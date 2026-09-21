@@ -4,10 +4,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Everything that must be green before a commit: the host build's selftests
-# under the sanitisers and the guard against ROM-derived bytes in the tree.
-# Extended as the milestones add checks (goldens, codec round-trips against
-# the ROM, the script walker, the audio bake, the size budget, cited.py
-# non-regression).
+# under the sanitisers, the tools' own selftests, the checks that read the
+# user's ROM (set ATTORNEY_ROM_DIR, default ../resources), and the guard
+# against ROM-derived bytes in the tree. Extended as the milestones add
+# checks (goldens, the script walker, the audio bake, the size budget,
+# cited.py non-regression).
 #
 # Usage: scripts/check.sh
 #
@@ -18,6 +19,20 @@ cd "$SRC"
 echo "== host selftest"
 MAKE="$(command -v gmake || command -v make)"   # GNU make; gmake on macOS
 "$MAKE" -s -f Makefile.host check
+
+echo "== tool selftests"
+python3 tools/aa_codec.py --selftest
+python3 tools/aa_lz.py --selftest
+# The committed test vectors are what the generator writes.
+python3 tools/mk_inflate_vectors.py >/dev/null
+git diff --quiet -- host/inflate_vectors.h || {
+    echo "host/inflate_vectors.h differs from what tools/mk_inflate_vectors.py writes" >&2
+    exit 1
+}
+
+echo "== against the ROM"
+python3 tools/aa_script.py --check
+python3 tools/aa_pack_check.py
 
 echo "== tree guard"
 scripts/hooks/pre-commit --all
