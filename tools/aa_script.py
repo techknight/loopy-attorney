@@ -154,7 +154,8 @@ def census(script):
                     # pointer at 0x02022334); a[1] == 0 removes it
                     objects.add(a[0])
                 elif op == 0x05 and a[0] != 0xFF:
-                    # sub_020254E4(fade frames, track): 0xFF stops
+                    # sub_020254E4(fade frames, track): 0xFF is no track
+                    # (it brings faded-out or paused music back)
                     music.add(a[0])
                 elif op == 0x06 and a[1] & 1:
                     # flag bit 0 set plays the effect (sub_020258F4);
