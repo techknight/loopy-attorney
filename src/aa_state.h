@@ -23,6 +23,22 @@ void AaState_Suspend(AaCtx *ctx, AaGlobals *g);
 
 // sub_02025C24's four copies: 0x400, 0x2CC, 0x4C and 0x4C bytes of the
 // game's state put by, so that the menu can come back to it.
+//
+// **This is only the first of two.** Game state 10's own entry
+// (0x02027B30, read 2026-09-21; notes frame.md) makes a second set once
+// the state is running, of different blocks and sizes:
+//
+//   0x020CF4B4 -> 0x02273A0C, 0x3A0   the script context
+//   0x020CF114 -> 0x02273DAC, 0x3A0   the second one
+//   0x020CE23C -> 0x022738CC, 0xA8    the display record
+//   0x020CE0F8 -> 0x02274734, 0xA0
+//
+// with sub_02023E34 called on both contexts before and sub_02023E10
+// after. Whatever this port does for the menu has to do both, in that
+// order; AaState_Suspend calling this alone is half of it. (A third
+// put-by, 0x2CC of the globals to 0x02273600, happens at a section's end
+// in state3_sub2 -- every destination is in the 0x0227xxxx region, where
+// a suspended session lives.)
 void AaPort_SaveState(void);
 // One frame of the penalty mark being taken away: 0x80 bytes from /data.bin
 // 0x01A8D174 + frame * 0x80 to sprite VRAM 0xE380.
