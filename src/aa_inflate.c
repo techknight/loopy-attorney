@@ -32,6 +32,20 @@
 #define AA_HOT_TABLE static const
 #endif
 
+// The timing ROM builds this file a second time, under another name, to
+// compare ways of writing the inner loop on the console
+// (platform/lp_bench.c). Variant 1 shifts the bit buffer with C's shift
+// operators, which on the SH-1 -- it has no barrel shifter -- are calls to
+// libgcc. Variant 2 shifts through a switch over constant amounts, which
+// the compiler can do with the CPU's own 1-, 2-, 8- and 16-place shifts,
+// and takes the low-bit masks from a table.
+#ifndef AA_INFLATE_FN
+#define AA_INFLATE_FN aa_inflate
+#endif
+#ifndef AA_INFLATE_VARIANT
+#define AA_INFLATE_VARIANT 1
+#endif
+
 #define MAXBITS   15
 #define MAXLCODES 286
 #define MAXDCODES 30
@@ -74,6 +88,66 @@ AA_HOT_TABLE uint8_t dist_extra[30] = {
 	0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10,
 	11, 11, 12, 12, 13, 13
 };
+
+#if AA_INFLATE_VARIANT == 2
+AA_HOT_TABLE uint16_t low_mask[14] = {
+	0x0000, 0x0001, 0x0003, 0x0007, 0x000F, 0x001F, 0x003F, 0x007F, 0x00FF,
+	0x01FF, 0x03FF, 0x07FF, 0x0FFF, 0x1FFF
+};
+
+static inline uint32_t Shr(uint32_t v, unsigned n)
+{
+	switch (n) {
+	case 0: return v;
+	case 1: return v >> 1;
+	case 2: return v >> 2;
+	case 3: return v >> 3;
+	case 4: return v >> 4;
+	case 5: return v >> 5;
+	case 6: return v >> 6;
+	case 7: return v >> 7;
+	case 8: return v >> 8;
+	case 9: return v >> 9;
+	case 10: return v >> 10;
+	case 11: return v >> 11;
+	case 12: return v >> 12;
+	case 13: return v >> 13;
+	case 14: return v >> 14;
+	case 15: return v >> 15;
+	default: return v >> n;
+	}
+}
+
+static inline uint32_t Shl(uint32_t v, unsigned n)
+{
+	switch (n) {
+	case 0: return v;
+	case 1: return v << 1;
+	case 2: return v << 2;
+	case 3: return v << 3;
+	case 4: return v << 4;
+	case 5: return v << 5;
+	case 6: return v << 6;
+	case 7: return v << 7;
+	case 8: return v << 8;
+	case 9: return v << 9;
+	case 10: return v << 10;
+	case 11: return v << 11;
+	case 12: return v << 12;
+	case 13: return v << 13;
+	case 14: return v << 14;
+	default: return v << n;
+	}
+}
+
+#define SHR(v, n) Shr((v), (n))
+#define SHL(v, n) Shl((v), (n))
+#define MASK(n)   ((unsigned) low_mask[n])
+#else
+#define SHR(v, n) ((v) >> (n))
+#define SHL(v, n) ((v) << (n))
+#define MASK(n)   ((1u << (n)) - 1)
+#endif
 
 // Make at least n bits available (n <= 24). Past the end of the input the
 // stream reads as zeros, because the table look-up peeks further than the
@@ -236,14 +310,14 @@ AA_RAMFUNC static int Walk(uint32_t bits, const huff_t *h)
 #define FILL() do {                                                       \
 		if (nbits < MAXBITS) {                                    \
 			if (in_end - in >= 2) {                           \
-				bits |= ((uint32_t) in[0] |               \
-				         ((uint32_t) in[1] << 8)) << nbits; \
+				bits |= SHL((uint32_t) in[0] |            \
+				            ((uint32_t) in[1] << 8), nbits); \
 				in += 2;                                  \
 				nbits += 16;                              \
 			} else {                                          \
 				do {                                      \
 					if (in != in_end)                 \
-						bits |= (uint32_t) *in++ << nbits; \
+						bits |= SHL((uint32_t) *in++, nbits); \
 					else                              \
 						++pad;                    \
 					nbits += 8;                       \
@@ -283,7 +357,7 @@ AA_RAMFUNC static int Codes(bits_t *b, uint8_t *dst, unsigned cap, unsigned *pou
 			len = (unsigned) r >> 16;
 			sym = (unsigned) r & 0xFFFF;
 		}
-		bits >>= len;
+		bits = SHR(bits, len);
 		nbits -= len;
 
 		if (sym < 256) {
@@ -303,8 +377,8 @@ AA_RAMFUNC static int Codes(bits_t *b, uint8_t *dst, unsigned cap, unsigned *pou
 			break;
 		}
 		FILL();
-		len = len_base[sym] + (bits & ((1u << len_extra[sym]) - 1));
-		bits >>= len_extra[sym];
+		len = len_base[sym] + (bits & MASK(len_extra[sym]));
+		bits = SHR(bits, len_extra[sym]);
 		nbits -= len_extra[sym];
 
 		FILL();
@@ -322,15 +396,15 @@ AA_RAMFUNC static int Codes(bits_t *b, uint8_t *dst, unsigned cap, unsigned *pou
 			dist = (unsigned) r >> 16;
 			sym = (unsigned) r & 0xFFFF;
 		}
-		bits >>= dist;
+		bits = SHR(bits, dist);
 		nbits -= dist;
 		if (sym >= MAXDCODES) {
 			err = AA_INFLATE_ERR_DATA;
 			break;
 		}
 		FILL();
-		dist = dist_base[sym] + (bits & ((1u << dist_extra[sym]) - 1));
-		bits >>= dist_extra[sym];
+		dist = dist_base[sym] + (bits & MASK(dist_extra[sym]));
+		bits = SHR(bits, dist_extra[sym]);
 		nbits -= dist_extra[sym];
 
 		if (dist > (unsigned) (to - dst)) {
@@ -465,8 +539,8 @@ static int Dynamic(bits_t *b)
 	return 0;
 }
 
-int aa_inflate(const uint8_t *src, unsigned src_len, uint8_t *dst,
-               unsigned dst_cap)
+int AA_INFLATE_FN(const uint8_t *src, unsigned src_len, uint8_t *dst,
+                  unsigned dst_cap)
 {
 	bits_t b;
 	unsigned out = 0;

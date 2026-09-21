@@ -155,7 +155,7 @@ ifeq ($(BENCH),inflate)
 GEN_HEADERS += src/aa_gen/aa_bench.h
 endif
 
-src/aa_gen/aa_bench.h: tools/aa_bench_gen.py tools/aa_rom.py tools/aa_arc.py tools/aa_codec.py tools/aa_gfx.py tools/aa_census.py $(OBJDIR)/.flags
+src/aa_gen/aa_bench.h: tools/aa_bench_gen.py tools/aa_rom.py tools/aa_arc.py tools/aa_codec.py tools/aa_gfx.py tools/aa_census.py tools/aa_lz.py $(OBJDIR)/.flags
 	python3 tools/aa_bench_gen.py
 
 .PHONY: all clean distclean rom dump gen

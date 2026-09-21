@@ -6,8 +6,9 @@
 // sanitisers, so it can be tested without a Loopy or an emulator.
 //
 //   aahost selftest       the core's self-checks; exit status 0 when all pass
-//   aahost inflate FILE   unpack a container of DEFLATE streams the tools
-//                         wrote, printing each result's length and hash
+//   aahost inflate FILE [2]   unpack a container of DEFLATE streams the
+//                         tools wrote, printing each result's length and
+//                         hash; 2 selects the decoder's second variant
 //
 // Commands are added as the core grows (frames, golden, walk).
 //
@@ -20,6 +21,12 @@
 #include "aa_screen.h"
 
 #include "inflate_vectors.h"
+
+// The decoder's second inner-loop variant (host/inflate_v2.c), and the one
+// the tests and the inflate command are currently pointed at.
+int aa_inflate_v2(const uint8_t *src, unsigned src_len, uint8_t *dst,
+                  unsigned dst_cap);
+static int (*decoder)(const uint8_t *, unsigned, uint8_t *, unsigned) = aa_inflate;
 
 static int failures;
 
@@ -90,7 +97,7 @@ static void test_inflate(void)
 	uint32_t x = 88172645u;
 
 	for (i = 0; i < sizeof inflate_vectors / sizeof inflate_vectors[0]; ++i) {
-		int got = aa_inflate(inflate_vectors[i].packed,
+		int got = decoder(inflate_vectors[i].packed,
 		                     inflate_vectors[i].packed_len, out, sizeof out);
 
 		if (got != (int) inflate_vectors[i].raw_len ||
@@ -101,10 +108,10 @@ static void test_inflate(void)
 		}
 		// The same stream cut short, and unpacked into too little room.
 		if (inflate_vectors[i].packed_len > 4) {
-			CHECK(aa_inflate(inflate_vectors[i].packed,
+			CHECK(decoder(inflate_vectors[i].packed,
 			                 inflate_vectors[i].packed_len - 3, out,
 			                 sizeof out) == AA_INFLATE_ERR_INPUT);
-			CHECK(aa_inflate(inflate_vectors[i].packed,
+			CHECK(decoder(inflate_vectors[i].packed,
 			                 inflate_vectors[i].packed_len, out,
 			                 inflate_vectors[i].raw_len - 1) ==
 			      AA_INFLATE_ERR_OUTPUT);
@@ -134,7 +141,7 @@ static void test_inflate(void)
 	put_bits(&w, 8191, 13);                 // 24577 + 8191 = 32768
 	put_code(&w, 0, 7);                     // end of block
 	n = 5 + 32768 + ((w.bitpos + 7) >> 3);
-	CHECK(aa_inflate(far_in, n, out, sizeof out) == 32768 + 258);
+	CHECK(decoder(far_in, n, out, sizeof out) == 32768 + 258);
 	CHECK(memcmp(out, far_in + 5, 32768) == 0);
 	CHECK(memcmp(out + 32768, far_in + 5, 258) == 0);
 	// One byte further back than anything written: refused.
@@ -148,21 +155,25 @@ static void test_inflate(void)
 	far_in[1] = 0xFF; far_in[2] = 0x7F;     // LEN 32767: the match now
 	far_in[3] = 0x00; far_in[4] = 0x80;     // reaches before the start
 	memmove(far_in + 5 + 32767, far_in + 5 + 32768, (w.bitpos + 7) >> 3);
-	CHECK(aa_inflate(far_in, n - 1, out, sizeof out) == AA_INFLATE_ERR_DATA);
+	CHECK(decoder(far_in, n - 1, out, sizeof out) == AA_INFLATE_ERR_DATA);
 
 	// The block type that does not exist, and no input at all.
 	{
 		static const uint8_t reserved[] = { 0x07 };
 
-		CHECK(aa_inflate(reserved, 1, out, sizeof out) == AA_INFLATE_ERR_DATA);
-		CHECK(aa_inflate(reserved, 0, out, sizeof out) == AA_INFLATE_ERR_INPUT);
+		CHECK(decoder(reserved, 1, out, sizeof out) == AA_INFLATE_ERR_DATA);
+		CHECK(decoder(reserved, 0, out, sizeof out) == AA_INFLATE_ERR_INPUT);
 	}
 }
 
 static int selftest(void)
 {
 	test_screen();
+	decoder = aa_inflate;
 	test_inflate();
+	decoder = aa_inflate_v2;
+	test_inflate();
+	decoder = aa_inflate;
 	if (failures) {
 		printf("selftest: %d failure(s)\n", failures);
 		return 1;
@@ -225,7 +236,7 @@ static int inflate_file(const char *path)
 			out_cap = raw + 1;
 			out = malloc(out_cap);
 		}
-		got = aa_inflate(buf + at, packed, out, raw + 1);
+		got = decoder(buf + at, packed, out, raw + 1);
 		printf("%u %d %08x\n", (unsigned) i, got,
 		       got >= 0 ? (unsigned) fnv1a(out, (unsigned) got) : 0u);
 		if (got != (int) raw)
@@ -245,8 +256,11 @@ int main(int argc, char **argv)
 {
 	if (argc >= 2 && strcmp(argv[1], "selftest") == 0)
 		return selftest();
-	if (argc >= 3 && strcmp(argv[1], "inflate") == 0)
+	if (argc >= 3 && strcmp(argv[1], "inflate") == 0) {
+		if (argc >= 4 && strcmp(argv[3], "2") == 0)
+			decoder = aa_inflate_v2;
 		return inflate_file(argv[2]);
-	fprintf(stderr, "usage: aahost selftest | inflate FILE\n");
+	}
+	fprintf(stderr, "usage: aahost selftest | inflate FILE [2]\n");
 	return 2;
 }

@@ -16,7 +16,7 @@
 CC ?= cc
 BIN = ./aahost
 
-SRCS = $(wildcard src/*.c) host/main.c
+SRCS = $(wildcard src/*.c) $(wildcard host/*.c)
 
 CFLAGS  = -O1 -g -std=c99
 CFLAGS += -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion

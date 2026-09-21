@@ -26,6 +26,7 @@ import zlib
 import aa_census
 import aa_codec
 import aa_gfx
+import aa_lz
 from aa_arc import Archive
 from aa_rom import Rom, RomError
 
@@ -79,6 +80,11 @@ def main(argv):
     raw = loopy_palette(arc.entry(0)) + pixels
     c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
     packed = c.compress(raw) + c.flush()
+    # The same bytes under the cartridge's plain LZSS (platform/lp_lz.c), for
+    # the bench to time beside DEFLATE: a worse ratio, but no bit stream and
+    # so no variable shifts, which the SH-1 has to call out for.
+    lzss = aa_lz.compress(raw)
+    assert aa_lz.decompress(lzss, len(raw)) == raw
 
     stamp = 'DO NOT' + ' COMMIT:'       # split so this file does not carry it
     lines = [
@@ -102,11 +108,16 @@ def main(argv):
     ]
     for i in range(0, len(packed), 16):
         lines.append('\t' + ', '.join(f'0x{b:02x}' for b in packed[i:i + 16]) + ',')
+    lines += ['};', '', '// The same bytes packed with tools/aa_lz.py.',
+              'static const uint8_t aa_bench_lzss[] = {']
+    for i in range(0, len(lzss), 16):
+        lines.append('\t' + ', '.join(f'0x{b:02x}' for b in lzss[i:i + 16]) + ',')
     lines += ['};', '', '#endif', '']
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write('\n'.join(lines))
-    print(f'{OUT}: picture {pic:#x}, {len(raw)} bytes raw, {len(packed)} packed')
+    print(f'{OUT}: picture {pic:#x}, {len(raw)} bytes raw, {len(packed)} '
+          f'DEFLATE, {len(lzss)} LZSS')
     return 0
 
 

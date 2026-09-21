@@ -78,24 +78,30 @@ def main():
         for raw, pk in zip(blobs, packed):
             fh.write(struct.pack('<2I', len(pk), len(raw)))
             fh.write(pk)
-    run = subprocess.run([harness, 'inflate', path], capture_output=True,
-                         text=True)
-    lines = run.stdout.split('\n')
-    bad = 0
-    for i, raw in enumerate(blobs):
-        want = f'{i} {len(raw)} {fnv1a(raw):08x}'
-        got = lines[i] if i < len(lines) else '(no output)'
-        if got != want:
-            bad += 1
-            if bad <= 10:
-                print(f'asset {i}: decoder says "{got}", expected "{want}"')
-    if run.stderr:
-        print(run.stderr.strip())
-    print(f'aa_pack_check: {len(blobs) - bad} of {len(blobs)} assets unpack '
-          f'identically ({sum(len(b) for b in blobs)} bytes raw, '
-          f'{sum(len(p) for p in packed)} packed); harness exit '
-          f'{run.returncode}')
-    return 0 if bad == 0 and run.returncode == 0 else 1
+    want = [f'{i} {len(raw)} {fnv1a(raw):08x}' for i, raw in enumerate(blobs)]
+    failed = False
+    # Both of the decoder's inner-loop variants (src/aa_inflate.c).
+    for variant, extra in (('1', []), ('2', ['2'])):
+        run = subprocess.run([harness, 'inflate', path] + extra,
+                             capture_output=True, text=True)
+        lines = run.stdout.split('\n')
+        bad = 0
+        for i, line in enumerate(want):
+            got = lines[i] if i < len(lines) else '(no output)'
+            if got != line:
+                bad += 1
+                if bad <= 10:
+                    print(f'variant {variant}, asset {i}: decoder says '
+                          f'"{got}", expected "{line}"')
+        if run.stderr:
+            print(run.stderr.strip())
+        print(f'aa_pack_check: variant {variant}: {len(blobs) - bad} of '
+              f'{len(blobs)} assets unpack identically '
+              f'({sum(len(b) for b in blobs)} bytes raw, '
+              f'{sum(len(p) for p in packed)} packed); harness exit '
+              f'{run.returncode}')
+        failed = failed or bad != 0 or run.returncode != 0
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':
