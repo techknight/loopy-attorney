@@ -76,13 +76,22 @@ ZLIB_SPREAD = 1062
 #                          effects at 99,833, which is what is reserved
 #                          now.
 #
-# **The maps are not in that 99,833 and are not measured yet.**  They come
-# out of whatever is spare below, and M7 is where they are counted.  Until
-# then the margin this file prints is not the last word.
+# **The maps are measured too, and listed separately below.**  They were
+# M7's open number and came to 1,634 bytes: see tools/aa_sseq.py --maps.
+# What is still open is not their size but their contents -- which preset
+# stands for which program, and how each phrase goes -- which is authoring
+# by ear, not counting.
 
 RESERVES = (
     ('code (reserve)', 262144),
     ('audio (note data, measured)', 99833),
+    # Measured 2026-09-21 by tools/aa_sseq.py --maps, which was M7's open
+    # number: 50 bytes of instrument map (the 25 programs the music
+    # selects, each a uPD937 preset) and 1,584 of gesture map (the 48 a
+    # sampled effect selects, each a short authored phrase).  The effects'
+    # own note data is already in the 99,833 above -- every effect in the
+    # census is an SSEQ -- so this is only what a program *sounds like*.
+    ('audio (instrument and gesture maps)', 1634),
     ('interface pieces (reserve)', 131072),
 )
 
@@ -120,9 +129,12 @@ def main(argv):
           f'screens')
     print(f'  dropped, and the audio reserve down to the measured note '
           f'data.')
-    print(f'  **The instrument and gesture maps are not counted yet** and '
-          f'come out of')
-    print(f'  this margin; M7 measures them.')
+    print(f'  The instrument and gesture maps are counted too '
+          f'(aa_sseq.py --maps).')
+    print(f'  What is open is their contents, not their size: which preset '
+          f'stands for')
+    print(f'  which program, and how each phrase goes, are authoring by '
+          f'ear.')
     if abs(margin) < ZLIB_SPREAD:
         print(f'\n  And {abs(margin)} is smaller than the difference '
               f'between two deflates')

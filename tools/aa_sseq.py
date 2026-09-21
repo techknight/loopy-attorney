@@ -7,6 +7,7 @@
     python3 tools/aa_sseq.py --check          # decode every sequence
     python3 tools/aa_sseq.py --seq N          # one sequence's events
     python3 tools/aa_sseq.py --bake           # the cases 1-4 estimate
+    python3 tools/aa_sseq.py --maps           # the instrument and gesture maps
 
 An SSEQ is byte-code for Nintendo's sequencer: one byte of command, then
 its arguments, with a variable-length integer for every duration.  The
@@ -195,6 +196,86 @@ def check(sdat):
     return bad
 
 
+# The uPD937 has 110 preset instruments (LoopySoundlib docs/instruments.md),
+# so one byte names any of them.
+#
+# **The unit of both maps is a program, not a sequence.**  Every effect in
+# the census is itself an SSEQ, so its note data is already inside the
+# 99,833 the bake measures; counting a phrase per effect as well would be
+# counting the same sound twice.  What is *not* in that figure is what
+# each program sounds like, and that splits in two:
+#
+#   * a **music** program becomes a uPD937 preset -- one byte, chosen by
+#     ear.  That table is the instrument map.
+#   * an **effect** program is a sampled voice the synth cannot play at
+#     all (DIFFERENCES.md, Sound), so it becomes a short authored phrase.
+#     That table is the gesture map.
+#
+# The voice clips are effects like any other here: sub_020258F4 swaps six
+# effect IDs for SE0B0-SE0B5 when the language is English (docs
+# sound_cmd.md), and they select their own programs, so they are already
+# among the effect programs counted.
+GESTURE_NOTES = 8               # a generous phrase for one sampled voice
+GESTURE_OVERHEAD = 1            # its length byte
+
+
+def programs(rom, sdat):
+    """-> (programs the music selects, programs the effects select)."""
+    tracks, effects = aa_census.sound(rom)
+    out = []
+    for ids in (tracks, effects):
+        used = set()
+        for n in ids:
+            sq = sdat.seq[n] if n < len(sdat.seq) else None
+            if sq is None:
+                continue
+            try:
+                evs = events(bytecode(sdat.file(sq.file)))
+            except SseqError:
+                continue
+            for _at, cmd, args in evs:
+                if cmd == 0x81 and args:
+                    used.add(args[-1])
+        out.append(used)
+    return out[0], out[1]
+
+
+def maps(rom, sdat):
+    music, effects = programs(rom, sdat)
+    phrase = GESTURE_NOTES * NOTE_BYTES + GESTURE_OVERHEAD
+
+    print('what the bake does not carry: what each program sounds like\n')
+    print(f'  {"":34s}{"programs":>9s}{"bytes":>8s}')
+
+    pairs = 2 * len(music)
+    flat = (max(music) - min(music) + 1) if music else 0
+    instr = min(pairs, flat) if music else 0
+    print(f'  instrument map (music -> preset)  {len(music):9d}{instr:8d}')
+
+    gest = len(effects) * phrase
+    print(f'  gesture map (effect -> phrase)    {len(effects):9d}{gest:8d}')
+
+    total = instr + gest
+    print(f'  {"":34s}{"":9s}{"-" * 7:>8s}')
+    print(f'  {"together":34s}{"":9s}{total:8d}')
+
+    print(f'\n  the instrument map is {pairs} bytes as (program, preset) '
+          f'pairs and\n  {flat} as a flat array over programs '
+          f'{min(music) if music else 0}-{max(music) if music else 0}; '
+          f'the cheaper is taken.')
+    print(f'  a phrase is {GESTURE_NOTES} notes at {NOTE_BYTES} bytes plus '
+          f'a length byte = {phrase}.')
+
+    spare = 18570 - total
+    print(f'\n  D10 left 18,570 spare. With the maps counted, '
+          f'**{spare} is still spare**.')
+    print('\n  This is the size of the tables, not their contents: which '
+          'preset stands for\n  which program, and how each phrase goes, '
+          'are authoring questions\n  (LoopyShanghai docs/audio*.md is the '
+          'worked example).')
+    return total
+
+
 def bake(rom, sdat):
     tracks, effects = aa_census.sound(rom)
     print(f'{len(tracks)} tracks and {len(effects)} effects for cases 1-4\n')
@@ -237,6 +318,9 @@ def main(argv):
     sdat = Sdat(rom.file('/sound_data.sdat'))
     if argv == ['--check']:
         return 1 if check(sdat) else 0
+    if argv == ['--maps']:
+        maps(rom, sdat)
+        return 0
     if argv == ['--bake']:
         bake(rom, sdat)
         return 0
