@@ -81,7 +81,7 @@ def main():
     want = [f'{i} {len(raw)} {fnv1a(raw):08x}' for i, raw in enumerate(blobs)]
     failed = False
     # Both of the decoder's inner-loop variants (src/aa_inflate.c).
-    for variant, extra in (('1', []), ('2', ['2'])):
+    for variant, extra in (('2 (default)', []), ('1 (alt)', ['alt'])):
         run = subprocess.run([harness, 'inflate', path] + extra,
                              capture_output=True, text=True)
         lines = run.stdout.split('\n')

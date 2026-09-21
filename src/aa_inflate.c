@@ -32,18 +32,20 @@
 #define AA_HOT_TABLE static const
 #endif
 
-// The timing ROM builds this file a second time, under another name, to
-// compare ways of writing the inner loop on the console
-// (platform/lp_bench.c). Variant 1 shifts the bit buffer with C's shift
-// operators, which on the SH-1 -- it has no barrel shifter -- are calls to
-// libgcc. Variant 2 shifts through a switch over constant amounts, which
-// the compiler can do with the CPU's own 1-, 2-, 8- and 16-place shifts,
-// and takes the low-bit masks from a table.
+// Two ways of writing the inner loop. Variant 1 shifts the bit buffer with
+// C's shift operators, which on the SH-1 -- it has no barrel shifter -- are
+// calls to libgcc. Variant 2 shifts through a switch over constant amounts,
+// which the compiler does with the CPU's own 1-, 2-, 8- and 16-place shifts,
+// and takes the low-bit masks from a table. Measured on a console, one
+// 49,664-byte picture: 380 ms against 283 ms, so variant 2 is the default
+// (LoopyMSE had them only 10 % apart). The tests and the timing ROM build
+// this file a second time, under another name, to keep the other variant
+// honest (host/inflate_alt.c, platform/lp_bench_alt.c).
 #ifndef AA_INFLATE_FN
 #define AA_INFLATE_FN aa_inflate
 #endif
 #ifndef AA_INFLATE_VARIANT
-#define AA_INFLATE_VARIANT 1
+#define AA_INFLATE_VARIANT 2
 #endif
 
 #define MAXBITS   15

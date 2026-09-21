@@ -6,9 +6,9 @@
 // sanitisers, so it can be tested without a Loopy or an emulator.
 //
 //   aahost selftest       the core's self-checks; exit status 0 when all pass
-//   aahost inflate FILE [2]   unpack a container of DEFLATE streams the
+//   aahost inflate FILE [alt]   unpack a container of DEFLATE streams the
 //                         tools wrote, printing each result's length and
-//                         hash; 2 selects the decoder's second variant
+//                         hash; alt selects the decoder's other variant
 //
 // Commands are added as the core grows (frames, golden, walk).
 //
@@ -22,9 +22,9 @@
 
 #include "inflate_vectors.h"
 
-// The decoder's second inner-loop variant (host/inflate_v2.c), and the one
+// The decoder's other inner-loop variant (host/inflate_alt.c), and the one
 // the tests and the inflate command are currently pointed at.
-int aa_inflate_v2(const uint8_t *src, unsigned src_len, uint8_t *dst,
+int aa_inflate_alt(const uint8_t *src, unsigned src_len, uint8_t *dst,
                   unsigned dst_cap);
 static int (*decoder)(const uint8_t *, unsigned, uint8_t *, unsigned) = aa_inflate;
 
@@ -171,7 +171,7 @@ static int selftest(void)
 	test_screen();
 	decoder = aa_inflate;
 	test_inflate();
-	decoder = aa_inflate_v2;
+	decoder = aa_inflate_alt;
 	test_inflate();
 	decoder = aa_inflate;
 	if (failures) {
@@ -257,10 +257,10 @@ int main(int argc, char **argv)
 	if (argc >= 2 && strcmp(argv[1], "selftest") == 0)
 		return selftest();
 	if (argc >= 3 && strcmp(argv[1], "inflate") == 0) {
-		if (argc >= 4 && strcmp(argv[3], "2") == 0)
-			decoder = aa_inflate_v2;
+		if (argc >= 4 && strcmp(argv[3], "alt") == 0)
+			decoder = aa_inflate_alt;
 		return inflate_file(argv[2]);
 	}
-	fprintf(stderr, "usage: aahost selftest | inflate FILE [2]\n");
+	fprintf(stderr, "usage: aahost selftest | inflate FILE [alt]\n");
 	return 2;
 }

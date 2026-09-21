@@ -10,11 +10,13 @@
 // full-screen picture (src/aa_gen/aa_bench.h, taken from the user's own
 // game ROM at build time) packed two ways, shows it in the game view -- the
 // proof that the decode is right -- and then times four ways of producing
-// its 49,664 bytes, ten runs each, over and over. A panel at the top left
-// has a line for each, top to bottom:
+// its 49,664 bytes, ten runs each, over and over. A panel near the top left
+// (24 lines down, inside a television's safe area) has a line for each, top
+// to bottom:
 //
 //   1  DEFLATE, inner loop variant 1 (C shifts: calls to libgcc's helpers)
-//   2  DEFLATE, inner loop variant 2 (shifts by switch, masks by table)
+//   2  DEFLATE, inner loop variant 2 (shifts by switch, masks by table):
+//      the default since the console measured it a quarter faster
 //   3  the plain LZSS of platform/lp_lz.c (no bit stream, no variable shifts)
 //   4  a plain copy of the unpacked bytes: what the memory bus alone costs
 //
@@ -40,7 +42,7 @@
 
 #include "aa_bench.h"
 
-int aa_inflate_v2(const uint8_t *src, unsigned src_len, uint8_t *dst,
+int aa_inflate_alt(const uint8_t *src, unsigned src_len, uint8_t *dst,
                   unsigned dst_cap);
 
 #define RUNS    10
@@ -48,7 +50,10 @@ int aa_inflate_v2(const uint8_t *src, unsigned src_len, uint8_t *dst,
 #define LINES   4
 #define PITCH   18
 #define PANEL_W 176
-#define PANEL_H (LINES * PITCH + 6)
+// Down from the top edge: a television hides the first lines of the picture
+// (the first version of this panel started at line 2 and its top line was
+// partly lost on the user's set).
+#define PANEL_Y 24
 
 // One more byte than the picture needs, so an unpack that runs long shows.
 static uint8_t raw[AA_BENCH_RAW_LEN + 1];
@@ -130,12 +135,12 @@ static unsigned Luma(uint16_t c)
 static int Run(unsigned m)
 {
 	switch (m) {
-	case 0:
+	case 0:     // variant 1: no longer the default, built as the alternate
+		return aa_inflate_alt(aa_bench_packed, sizeof aa_bench_packed, raw,
+		                      sizeof raw);
+	case 1:     // variant 2: the default
 		return aa_inflate(aa_bench_packed, sizeof aa_bench_packed, raw,
 		                  sizeof raw);
-	case 1:
-		return aa_inflate_v2(aa_bench_packed, sizeof aa_bench_packed, raw,
-		                     sizeof raw);
 	case 2:
 		LP_LzDecode(raw, aa_bench_lzss, AA_BENCH_RAW_LEN);
 		return (int) AA_BENCH_RAW_LEN;
@@ -191,7 +196,7 @@ void LP_BenchInflate(void)
 	for (;;) {
 		for (m = 0; m < LINES; ++m) {
 			uint32_t t0 = LP_ClockMS(), ms;
-			int y = 4 + (int) m * PITCH;
+			int y = PANEL_Y + 4 + (int) m * PITCH;
 
 			for (i = 0; i < RUNS; ++i)
 				(void) Run(m);
