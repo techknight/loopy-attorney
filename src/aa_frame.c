@@ -58,6 +58,18 @@ void AaFrame_Shake(AaGlobals *g)
 	}
 }
 
+// sub_020193A8.
+void AaFrame_ShakeStop(AaGlobals *g)
+{
+	if (!(g->flags1 & AA_GF1_SHAKING))
+		return;
+	g->flags1 &= ~AA_GF1_SHAKING;
+	g->shake_frames = 0;
+	g->shake_dx = 0;
+	g->shake_dy = 0;
+	AaPort_ShakeEnd();
+}
+
 // What sub_02017ADC leaves in the blend registers when a fade in ends, and
 // in the counter when a fade out does.
 #define BLEND_CONTROL_IDLE 0x1D42u

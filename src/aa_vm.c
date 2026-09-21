@@ -197,7 +197,7 @@ static void PreOpcode(AaCtx *ctx)
 
 // The per-run state function, table 0x020B3C1C indexed by +0x70. Entries
 // 0-3 are sub_020679BC; entry 4 (sub_02068B7C) belongs to the fifth case.
-static void StateFunction(AaCtx *ctx)
+static void StateFunction(AaCtx *ctx, AaGlobals *g)
 {
 	unsigned i;
 
@@ -205,8 +205,8 @@ static void StateFunction(AaCtx *ctx)
 		ctx->trap_op = AA_TRAP_MODE;
 		return;
 	}
-	if (ctx->mode == 0x62) {                // sub_0205AF68, not ported yet
-		ctx->trap_op = AA_TRAP_MODE;
+	if (ctx->mode == 0x62) {
+		AaFx_Run(ctx, g);
 		return;
 	}
 	if (ctx->mode != 0)
@@ -831,6 +831,38 @@ static int Op5D(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 69, 0x0205ACF0: hand a sub-command to the per-run state function. arg2's
+// high byte says how: 1 wait here until it is done (it steps the pointer on
+// itself), 2 run it once and go on, 0 only name it; 8 or more only sets the
+// high nibble of +0x72 from its top four bits, shifted down one.
+static int Op69(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	uint16_t a = ARG(1), b = ARG(2);
+
+	(void) pad;
+	if ((b >> 8) >> 3 != 0) {
+		ctx->mode_hi = (uint8_t) ((ctx->mode_hi & 0x0F) | (((b >> 8) & 0xF0) >> 1));
+		ctx->pc += 3;
+		return 0;
+	}
+	ctx->mode_index = (uint8_t) (a >> 8);
+	ctx->mode = (uint8_t) a;
+	ctx->mode_hi = (uint8_t) ((ctx->mode_hi & 0xF0) | (b >> 8));
+	ctx->mode_arg = (uint8_t) b;
+	switch (ctx->mode_hi & 0x0F) {
+	case 1:
+		StateFunction(ctx, g);
+		return 1;
+	case 2:
+		StateFunction(ctx, g);
+		break;
+	default:
+		break;
+	}
+	ctx->pc += 3;
+	return 0;
+}
+
 // 6B, 0x0205AC4C.
 static int Op6B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -853,7 +885,7 @@ static const Handler handlers[0x80] = {
 	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
 	[0x2A] = Op2A, [0x2C] = Op2C, [0x30] = Op30, [0x35] = Op35, [0x36] = Op36,
-	[0x42] = Op42, [0x5D] = Op5D, [0x6B] = Op6B, [0x78] = Op36,
+	[0x42] = Op42, [0x5D] = Op5D, [0x69] = Op69, [0x6B] = Op6B, [0x78] = Op36,
 };
 
 // sub_0203A070, step 3, once the chosen button has slid away.
@@ -881,7 +913,7 @@ void AaVm_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	if (ctx->run_state != 0 && ctx->run_state != 4)
 		return;
-	StateFunction(ctx);
+	StateFunction(ctx, g);
 	if (ctx->trap_op)
 		return;
 	if (g->fade_kind != 0 && !(ctx->flags & AA_CF_RUN_IN_FADE))

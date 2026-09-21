@@ -157,7 +157,8 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	printf("walk: stopped in message 0x%X at token +%ld: %s",
 	       ctx.message, (long) (ctx.pc - ctx.msg), why);
 	if (ctx.trap_op == AA_TRAP_MODE)
-		printf(" (the fifth case's state function)");
+		printf(" (state function %u, mode %02X, sub-command %02X)",
+		       ctx.mode_index, ctx.mode, ctx.mode_arg);
 	else if (ctx.trap_op)
 		printf(" (opcode %02X)", ctx.trap_op - 1);
 	printf("\n");

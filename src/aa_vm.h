@@ -82,17 +82,19 @@ typedef struct AaCtx {
 	uint8_t mode_index;             // +0x70  which per-run state function (table 0x020B3C1C)
 	uint8_t mode;                   // +0x71  the per-run state function's switch (0x63: idle)
 	uint8_t mode_hi;                // +0x72  low nibble 1: no run; high nibble 1: no fast-forward input
+	uint8_t mode_arg;               // +0x73  mode 0x62's sub-command (opcode 69)
 	uint16_t mode_words[8];         // +0x74..+0x82, zeroed when mode 0 runs
-	uint16_t word8a, word8c, word8e;// +0x8A..  opcode 6B's arguments; reader not yet found
+	uint16_t word8a, word8c, word8e;// +0x8A..  opcode 6B's arguments: the sub-command's parameters
 	uint32_t flags2;                // +0x390 bit 2: no blips
 	uint8_t run_state;              // +0x395 the script runs only when this is 0 or 4
+	uint8_t byte399, byte39b;       // +0x399, +0x39B  set by sub-command 43; not yet traced
 
 	// The port's own, not the original's: set when a run meets something
 	// that is not ported yet, so a walker can report it and stop.
 	uint16_t trap_op;               // opcode + 1, or AA_TRAP_MODE
 } AaCtx;
 
-#define AA_TRAP_MODE 0x100u             // the DS-added state function (mode 0x62)
+#define AA_TRAP_MODE 0x100u             // a state function, or a sub-command of mode 0x62's
 
 #define AA_CF2_NO_BLIPS 0x00000004u
 
@@ -116,6 +118,7 @@ typedef struct AaDisplay {
 // The scene block (0x020CE060): what the script asks to be on screen. The
 // scene code polls it, as in the original; no handler loads a picture.
 typedef struct AaScene {
+	uint8_t flags;                  // +0x00
 	uint16_t picture;               // +0x0C  the background's picture ID
 	uint16_t picture_before;        // +0x10
 	uint8_t picture_changed;        // +0x14  set by the script, cleared by the scene code
@@ -168,6 +171,11 @@ typedef struct AaGlobals {
 	uint16_t fade_counter;          // +0x48
 	uint8_t fade_period;            // +0x4A
 	uint8_t fade_step;              // +0x4B
+	uint16_t fade2_layers;          // +0x4C  the same five for the second screen (sub_02017AA8);
+	uint16_t fade2_kind;            // +0x4E  kept, not stepped: the port has no second screen
+	uint16_t fade2_counter;         // +0x50
+	uint8_t fade2_period;           // +0x52
+	uint8_t fade2_step;             // +0x53
 	uint8_t section;                // +0x69
 	int8_t lives;                   // +0x6B  the penalty count left
 	uint32_t flags0[8];             // +0x70  flag group 0: 256 bits
@@ -216,6 +224,7 @@ typedef struct AaTouch {
 	uint32_t busy_word;             // +0xE34
 	uint8_t state[AA_TOUCH_DEPTH];  // byte 0 of each 0xBC-byte state record
 	uint8_t skipped;                // +0xEA7 set by the wait opcode when it advances under fast-forward
+	uint8_t byte6ec;                // +0x6EC cleared by sub-command 71; not yet traced
 } AaTouch;
 
 // sub_0203BE18.
@@ -225,6 +234,9 @@ int AaTouch_Busy(const AaTouch *t);
 int AaTouch_Request(AaTouch *t, unsigned request, int lives);
 
 #define AA_DF_TEXT_LAYER 0x00000200u
+#define AA_DF_LAYER_2    0x00000400u    // the next layer up: the gavel's picture (sub_0205D5C0)
+
+#define AA_SF_BIT2 0x04u                // scene +0x00 bit 2: set with the gavel's layer; not yet traced
 
 // The halt byte (+0x64 of the context) while the text window slides.
 #define AA_HALT_PUT_AWAY  1
@@ -234,6 +246,7 @@ int AaTouch_Request(AaTouch *t, unsigned request, int lives);
 
 #define AA_GF1_SHAKING   0x00000001u    // +0x90 bit 0 (opcode 27)
 #define AA_GF1_BIT4      0x00000010u    // +0x90 bit 4 (opcode 26); meaning not yet read
+#define AA_GF1_BIT11     0x00000800u    // +0x90 bit 11 (sub-command 3A); meaning not yet read
 
 // sub_0201A170 / sub_0201A144: set or clear, and test, bit `bit` of a group.
 void AaGlobals_FlagSet(AaGlobals *g, unsigned group, unsigned bit, int value);
@@ -250,6 +263,8 @@ unsigned AaFrame_Random(AaGlobals *g);
 void AaFrame_Shake(AaGlobals *g);
 // sub_02017ADC's fade: call once a frame, after the script and game state.
 void AaFrame_Fade(AaGlobals *g);
+// sub_020193A8: end a shake now, the layers back in place.
+void AaFrame_ShakeStop(AaGlobals *g);
 // sub_0201C4B0: start the text window's slide in (kinds 3, 5) or put it
 // away (4, 6). The script is switched off until a slide in arrives.
 void AaFrame_WindowStart(AaCtx *ctx, AaGlobals *g, unsigned kind);
@@ -273,6 +288,12 @@ void AaVm_ChoiceResolve(AaCtx *ctx, AaGlobals *g);
 
 // sub_020249E8: run the script for one frame.
 void AaVm_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+
+// aa_fx.c ------------------------------------------------------------------
+
+// sub_0205AF68: a frame of the sub-command opcode 69 named (mode 0x62 of the
+// per-run state function).
+void AaFx_Run(AaCtx *ctx, AaGlobals *g);
 
 // aa_text.c ----------------------------------------------------------------
 
@@ -309,5 +330,14 @@ void AaPort_WindowClear(void);
 void AaPort_WindowShow(void);
 // sub_02023A08(ctx, 0): show the advance arrow this frame; x includes the bob.
 void AaPort_Arrow(unsigned x, unsigned y);
+// sub_02018708(8) and sub_0205D5C0's loading: the gavel's full-screen picture
+// (16 colours, 32 x 24 tiles) in the layer AA_DF_LAYER_2 shows, at scroll 8, 0.
+void AaPort_GavelLoad(void);
+// Sub-command 43: 0x140 words from +0x40 of the map the text window is in
+// (0x020D1C54) cleared: rows 2 to 11.
+void AaPort_BoxClear(void);
+// Sub-command 71: the second screen's background becomes picture `picture`
+// (sub_0201EC30 and sub_0201E164 on the block at 0x020CE0AC).
+void AaPort_SecondPicture(unsigned picture);
 
 #endif

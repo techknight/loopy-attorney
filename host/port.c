@@ -116,3 +116,19 @@ void AaPort_WindowShow(void)
 {
 	port_trace.window_shows++;
 }
+
+void AaPort_GavelLoad(void)
+{
+	port_trace.gavel_loads++;
+}
+
+void AaPort_BoxClear(void)
+{
+	port_trace.box_clears++;
+}
+
+void AaPort_SecondPicture(unsigned picture)
+{
+	port_trace.second_pictures++;
+	port_trace.second_picture = picture;
+}

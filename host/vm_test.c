@@ -817,8 +817,130 @@ static void test_window(void)
 	CHECK(display.text_scroll_y == 7);
 }
 
+// Opcode 69 and the sub-commands of sub_0205AF68.
+static void test_fx(void)
+{
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned frames, blows[3], hidden = 0, n = 0;
+
+	// The high byte of the second argument at 8 or more only sets +0x72's
+	// high nibble.
+	{
+		static const uint16_t t[] = { 0x69, 0, 0x2000, 0x69, 0, 0x1000, 0x7F };
+
+		Start(&ctx, &g, t);
+		ctx.mode_hi = 0x02;
+		ctx.mode = 0x63;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(ctx.pc == t + 6 && ctx.mode_hi == 0x0A && ctx.mode == 0x63);
+	}
+
+	// The gavel, one blow: the script waits on the opcode; on the 23rd frame
+	// the effect, a 10-frame shake and the picture's layer, and on it goes.
+	{
+		static const uint16_t t[] = { 0x6B, 0, 0, 0, 0x69, 0x0062, 0x0111, 0x7F };
+
+		Start(&ctx, &g, t);
+		ctx.mode = 0x63;
+		ctx.mode_hi = 0x10;
+		g.flags1 = AA_GF1_SHAKING;      // a shake in progress is ended first
+		g.shake_frames = 50;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(ctx.pc == t + 4 && port_trace.gavel_loads == 1 && port_trace.shake_ends == 1);
+		CHECK(!(g.flags1 & AA_GF1_SHAKING) && g.shake_frames == 0);
+		for (frames = 1; port_trace.effects == 0 && frames < 100; ++frames)
+			AaVm_Run(&ctx, &g, &idle);
+		CHECK(frames == 23 && port_trace.effect[0] == 0x3A);
+		CHECK(g.shake_frames == 10 && g.shake_size == 1 && (g.flags1 & AA_GF1_SHAKING));
+		CHECK(port_trace.shake_begins == 1);
+		CHECK((display.flags & AA_DF_LAYER_2) && (scene.flags & AA_SF_BIT2));
+		CHECK(display.blend_control == 0x1946 && display.blend_alpha == 0x0F18);
+		CHECK(ctx.mode == 0x63 && ctx.mode_hi == 0x10 && ctx.mode_words[7] == 0xFFFE);
+		CHECK(ctx.mode_words[0] == 0 && ctx.mode_words[1] == 0);
+		CHECK(ctx.pc == t + 7 && ctx.trap_op == 0x7F + 1);     // the same run went on
+	}
+
+	// Three blows, at frames 23, 45 and 68; the layer hidden in between. The
+	// other effect when opcode 6B's first argument is not 0.
+	{
+		static const uint16_t t[] = { 0x6B, 1, 0, 0, 0x69, 0x0062, 0x0113, 0x7F };
+
+		Start(&ctx, &g, t);
+		ctx.mode = 0x63;
+		ctx.mode_hi = 0x10;
+		for (frames = 1; !ctx.trap_op && frames < 200; ++frames) {
+			AaVm_Run(&ctx, &g, &idle);
+			if (port_trace.effects > n && n < 3)
+				blows[n++] = frames;
+			if (n > 0 && !(display.flags & AA_DF_LAYER_2))
+				++hidden;
+		}
+		CHECK(n == 3 && blows[0] == 23 && blows[1] == 45 && blows[2] == 68);
+		CHECK(port_trace.effect[2] == 0x6F);
+		CHECK(hidden == (0x2C - 0x20) + (0x43 - 0x36));
+		CHECK(ctx.mode_hi == 0 && ctx.mode_words[7] == 0xFFFE && ctx.pc == t + 7);
+	}
+
+	// The sub-commands that are done at once, started with 2.
+	{
+		static const uint16_t t[] = {
+			0x69, 0x0062, 0x0243,
+			0x6B, 4, 1, 0x1F, 0x69, 0x0062, 0x0272,
+			0x6B, 2, 0, 0, 0x69, 0x0062, 0x0274,
+			0x6B, 5, 0, 0, 0x69, 0x0062, 0x0271,
+			0x6B, 2, 0, 0, 0x69, 0x0062, 0x0220,
+			0x7F,
+		};
+
+		Start(&ctx, &g, t);
+		ctx.mode = 0x63;
+		ctx.byte399 = 9;
+		touch.byte6ec = 7;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(ctx.trap_op == 0x7F + 1 && ctx.pc == t + 31);
+		CHECK(port_trace.box_clears == 1 && ctx.byte39b == 2 && ctx.byte399 == 0);
+		CHECK(g.fade2_kind == 2 && g.fade2_period == 4 && g.fade2_step == 1);
+		CHECK(g.fade2_layers == 0x1F && g.fade_kind == 0);
+		CHECK(g.byte23a == 2);
+		CHECK(port_trace.second_pictures == 1 && port_trace.second_picture == 0xFFF);
+		CHECK(touch.byte6ec == 0);
+		CHECK(ctx.mode == 0x63 && ctx.mode_words[6] == 2 && ctx.mode_words[7] == 0xFFFF);
+		CHECK((ctx.mode_hi & 0x0F) == 2);       // nothing clears a "2"
+	}
+
+	// 3A sets or clears a bit and never goes idle: it runs again every frame.
+	// 73 fades the second screen in.
+	{
+		static const uint16_t t[] = { 0x6B, 1, 0, 0, 0x69, 0x0062, 0x023A, 0x7F };
+		static const uint16_t u[] = { 0x6B, 2, 1, 0x1F, 0x69, 0x0062, 0x0273, 0x7F };
+
+		Start(&ctx, &g, t);
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK((g.flags1 & AA_GF1_BIT11) && ctx.mode == 0x62);
+		ctx.word8a = 0;
+		ctx.trap_op = 0;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(!(g.flags1 & AA_GF1_BIT11));
+		Start(&ctx, &g, u);
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(g.fade2_kind == 1 && g.fade2_period == 2 && g.fade2_step == 1);
+	}
+
+	// A sub-command that is not ported stops the walk.
+	{
+		static const uint16_t t[] = { 0x69, 0x0062, 0x0134, 0x7F };
+
+		Start(&ctx, &g, t);
+		ctx.mode = 0x63;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(ctx.trap_op == AA_TRAP_MODE && ctx.pc == t);
+	}
+}
+
 void test_vm(void)
 {
+	test_fx();
 	test_window();
 	test_character_opcode();
 	test_scene_requests();
