@@ -221,6 +221,9 @@ int AaGlobals_Flag(const AaGlobals *g, unsigned group, unsigned bit);
 
 // aa_frame.c ---------------------------------------------------------------
 
+// The generator's state as the globals' initialiser (sub_02018A84) leaves it.
+#define AA_RNG_SEED 0x0D37u
+
 // sub_0201A1C0: the game's 16-bit random number generator; returns a byte.
 unsigned AaFrame_Random(AaGlobals *g);
 // The shake, from sub_02019490: call once a frame, before the game state.

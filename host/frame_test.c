@@ -35,10 +35,12 @@ static void test_random(void)
 	CHECK(AaFrame_Random(&g) == 0x03 && g.rng == 0x0303);
 	CHECK(AaFrame_Random(&g) == 0x0C && g.rng == 0x090C);
 	CHECK(AaFrame_Random(&g) == 0x27 && g.rng == 0x1B27);
-	// A state below 0x56 has no high byte to add: it never moves. (So the
-	// original's seed matters; it is not yet traced.)
+	// A state below 0x56 has no high byte to add: it never moves.
 	g.rng = 0x0055;
 	CHECK(AaFrame_Random(&g) == 0x55 && g.rng == 0x0055);
+	// The original's seed is clear of them: 0x0D37 * 3 = 0x27A5.
+	g.rng = AA_RNG_SEED;
+	CHECK(AaFrame_Random(&g) == 0x5E && g.rng == 0x275E);
 	g.rng = 0x0056;
 	CHECK(AaFrame_Random(&g) == 0x57 && g.rng == 0x0157);
 }
