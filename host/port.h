@@ -22,6 +22,8 @@ typedef struct PortTrace {
 	unsigned text_clears;
 	unsigned animations;
 	unsigned last_animation;
+	unsigned arrows;
+	unsigned arrow_x, arrow_y;
 } PortTrace;
 
 extern PortTrace port_trace;

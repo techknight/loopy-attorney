@@ -17,10 +17,14 @@
 
 static const AaPad idle = { 0, 0 };
 
+static AaTouch touch;
+
 static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 {
 	memset(ctx, 0, sizeof *ctx);
 	memset(g, 0, sizeof *g);
+	memset(&touch, 0, sizeof touch);
+	g->touch = &touch;
 	ctx->pc = ctx->msg = tokens;
 	ctx->message = 0x81;
 	ctx->margin = 9;
@@ -384,8 +388,93 @@ static void test_touch(void)
 	CHECK(Ask(0x02, 9, 0, 0) && Ask(0x15, 9, 0, 0) && Ask(0x1E, 9, 0, 0) && Ask(0x20, 9, 0, 0));
 }
 
+static void test_wait(void)
+{
+	static const uint16_t s[] = { G(1), 0x02, G(2), 0x7F };
+	static const AaPad press_a = { 0, AA_KEY_A };
+	static const AaPad hold_b = { AA_KEY_B, 0 };
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned i;
+
+	// Type a glyph, then wait. First waiting frame: the idle animation.
+	Start(&ctx, &g, s);
+	g.state = 3;
+	g.anim_idle = 0x11;
+	g.anim_talk = 0x22;
+	ctx.speed = 1;
+	AaVm_Run(&ctx, &g, &idle);              // the glyph
+	AaVm_Run(&ctx, &g, &idle);              // the wait's first frame
+	CHECK(ctx.pc == s + 1 && port_trace.last_animation == 0x11);
+	CHECK(ctx.flags & AA_CF_IN_WAIT);
+	// It waits for ever, showing the arrow every frame, bobbing 0..3 pixels
+	// to the right on an 18-frame cycle from x = 243 at the text's y + 36.
+	ctx.text_y = 0x86;
+	for (i = 0; i < 40; ++i) {
+		static const unsigned bob[6] = { 0, 1, 2, 3, 2, 1 };
+
+		g.frames = i;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(port_trace.arrow_x == 243 + bob[(i / 3) % 6] && port_trace.arrow_y == 170);
+	}
+	CHECK(ctx.pc == s + 1 && port_trace.arrows == 40);
+	// A: the advance effect, the talking animation, a clean text state.
+	AaVm_Run(&ctx, &g, &press_a);
+	CHECK(ctx.pc == s + 2 && port_trace.last_animation == 0x22);
+	CHECK(port_trace.effect[port_trace.effects - 1] == 0x2F);
+	CHECK(ctx.column == 0 && ctx.pen_x == 0 && !(ctx.flags & AA_CF_IN_WAIT));
+	CHECK(port_trace.text_clears == 1);
+
+	// Outside game states 3-6 the wait takes no input and shows no arrow.
+	Start(&ctx, &g, s + 1);
+	g.state = 2;
+	for (i = 0; i < 5; ++i)
+		AaVm_Run(&ctx, &g, &press_a);
+	CHECK(ctx.pc == s + 1 && port_trace.arrows == 0);
+
+	// Nor while the touch screen's machine is busy: not even its first frame.
+	Start(&ctx, &g, s + 1);
+	g.state = 3;
+	touch.request = 7;
+	AaVm_Run(&ctx, &g, &press_a);
+	CHECK(ctx.pc == s + 1 && port_trace.animations == 0 && !(ctx.flags & AA_CF_IN_WAIT));
+
+	// Fast-forward: the wait still lasts until its counter reaches 8.
+	Start(&ctx, &g, s + 1);
+	g.state = 3;
+	ctx.flags = AA_CF_SKIP_OK;
+	for (i = 1; ctx.pc == s + 1 && i < 50; ++i)
+		AaVm_Run(&ctx, &g, &hold_b);
+	CHECK(i - 1 == 8 && touch.skipped == 1);
+
+	// 0A goes to a message on the advance; 07 asks the touch screen for 7,
+	// fixes the text's speed and lets the script run on in the same frame.
+	BuildSection();
+	{
+		uint16_t *t = Tokens();
+
+		t[0] = 0x0A; t[1] = 0x82;
+		StartSection(&ctx, &g);
+		ctx.message = 0x80;
+		g.state = 3;
+		AaVm_Run(&ctx, &g, &idle);
+		AaVm_Run(&ctx, &g, &press_a);
+		CHECK(ctx.message == 0x82 && ctx.pc == t + 17);
+
+		t[0] = 0x07; t[1] = 0x03; t[2] = 2;
+		StartSection(&ctx, &g);
+		g.state = 3;
+		touch.state[0] = 2;
+		AaVm_Run(&ctx, &g, &idle);
+		AaVm_Run(&ctx, &g, &idle);          // 07 advances without a key
+		CHECK(touch.request == 7 && (ctx.flags & AA_CF_FIXED_SPEED));
+		CHECK(ctx.colour == 2 && ctx.pc == t + 3 && port_trace.arrows == 0);
+	}
+}
+
 void test_vm(void)
 {
+	test_wait();
 	test_touch();
 	test_messages();
 	test_jumps();

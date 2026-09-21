@@ -48,3 +48,10 @@ void AaPort_CharacterAnimation(unsigned slot)
 	port_trace.animations++;
 	port_trace.last_animation = slot;
 }
+
+void AaPort_Arrow(unsigned x, unsigned y)
+{
+	port_trace.arrows++;
+	port_trace.arrow_x = x;
+	port_trace.arrow_y = y;
+}

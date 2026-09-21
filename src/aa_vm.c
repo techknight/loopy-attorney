@@ -241,6 +241,82 @@ static int Op01(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// sub_02023A08(ctx, 0), main context: the advance arrow. (The layer's scroll,
+// which the original adds so that the arrow shakes with the text box, is the
+// host's to add when it places the sprite.)
+static void Arrow(const AaCtx *ctx, const AaGlobals *g)
+{
+	static const uint8_t bob[6] = { 0, 1, 2, 3, 2, 1 };    // the words at 0x020B3C30
+
+	AaPort_Arrow(0xF3u + bob[(g->frames / 3) % 6], ctx->text_y + 0x24u);
+}
+
+// 02, 07, 0A and 2D, 0x0202B068: wait for the player.
+static int Op02(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	struct AaTouch *touch = g->touch;
+
+	if (AaTouch_Busy(touch))
+		return 1;
+	ctx->flags |= AA_CF_IN_WAIT;
+	if (g->sub_state != 1 && (g->state == 5 || g->state == 6))
+		return 1;
+	if (g->second_ctx == 0 && g->state == 7 && touch->depth != 0 &&
+	    touch->state[touch->depth - 1] != 0x10)
+		return 1;
+	if ((ctx->scratch & 0xFF) == 0) {       // the first frame
+		if (!ctx->second_screen)
+			AaPort_CharacterAnimation(g->anim_idle);
+		ctx->scratch++;
+		return 1;
+	}
+	if ((ctx->scratch & 0xF0) == 0x80) {
+		ctx->scratch &= 0xFF7F;
+		return 1;
+	}
+	ctx->scratch++;
+	ctx->flags &= ~AA_CF_SKIPPING;
+	if ((ctx->flags & AA_CF_SKIP_OK) && (pad->held & AA_KEY_B))
+		ctx->flags |= AA_CF_SKIPPING;
+	if ((ctx->flags & AA_CF_SKIPPING) && (ctx->scratch & 0xFF) < 8)
+		return 1;
+	if (ctx->flags & AA_CF_SKIPPING)
+		touch->skipped = 1;
+	ctx->scratch--;
+	if (!((g->state > 2 && g->state < 7) || g->second_ctx == 1 ||
+	      (ctx->flags & AA_CF_ADVANCE)))
+		return 1;
+	if (g->state != 9 && ctx->token != 0x07)
+		Arrow(ctx, g);
+	if (!((pad->pressed & AA_KEY_A) || (ctx->flags & AA_CF_SKIPPING) ||
+	      (ctx->flags & AA_CF_ADVANCE_2) || (ctx->flags & AA_CF_ADVANCE) ||
+	      ctx->token == 0x07))
+		return 1;
+	ctx->flags &= ~(AA_CF_SKIPPING | AA_CF_ADVANCE_2 | AA_CF_ADVANCE | AA_CF_IN_WAIT |
+	                AA_CF_HALTED);
+	AaPort_Effect(0x2F);
+	if (ctx->token == 0x0A) {
+		AaVm_GoTo(ctx, g, ARG(1));
+		return 1;
+	}
+	if (ctx->token == 0x02) {
+		if (!ctx->second_screen)
+			AaPort_CharacterAnimation(g->anim_talk);
+	} else if (ctx->token == 0x07) {
+		ctx->pc += 1;
+		ctx->flags |= AA_CF_FIXED_SPEED;
+		AaTouch_Request(touch, 7, g->lives);
+		return 0;
+	}
+	ctx->scratch &= 0xFF00;
+	ctx->column = 0;
+	ctx->pen_x = 0;
+	ctx->line = 0;
+	AaPort_TextClear();
+	ctx->pc += 1;
+	return 1;
+}
+
 // 03, 0x0202B03C: text colour.
 static int Op03(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -444,7 +520,8 @@ static int Op6B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 
 // The table at 0x020B3F98; a slot left empty here is an opcode not ported yet.
 static const Handler handlers[0x80] = {
-	[0x00] = Op00, [0x01] = Op01, [0x03] = Op03, [0x0B] = Op0B, [0x0C] = Op0C,
+	[0x00] = Op00, [0x01] = Op01, [0x02] = Op02, [0x03] = Op03, [0x07] = Op02,
+	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
 	[0x2A] = Op2A, [0x2C] = Op2C, [0x30] = Op30, [0x35] = Op35, [0x36] = Op36,
 	[0x42] = Op42, [0x5D] = Op5D, [0x6B] = Op6B, [0x78] = Op36,

@@ -18,10 +18,13 @@
 #include <stdint.h>
 
 // Context flags (the word at +0x00).
+#define AA_CF_IN_WAIT      0x00000001u  // set while the wait-for-the-player opcode runs
+#define AA_CF_ADVANCE      0x00000002u  // the wait advances without a key press
 #define AA_CF_FIXED_SPEED  0x00000004u  // fast-forward has no effect on this text
 #define AA_CF_HALTED       0x00000008u  // set by the halt opcodes on their first frame
 #define AA_CF_SKIP_OK      0x00000800u  // fast-forward allowed: the message was read before
 #define AA_CF_SKIPPING     0x00002000u  // fast-forward is being held
+#define AA_CF_ADVANCE_2    0x00004000u  // the same as AA_CF_ADVANCE, set elsewhere (not yet read)
 #define AA_CF_GLYPH_SEEN   0x00008000u  // a glyph has been handled since the last opcode change
 #define AA_CF_RUN_IN_FADE  0x00010000u  // the script runs on while a screen fade does
 #define AA_CF_NO_MARK      0x00040000u  // do not mark the message being left as read
@@ -90,11 +93,15 @@ typedef struct AaCtx {
 // Everything a script can change lives in this one block.
 #define AA_FLAG_GROUPS 4
 
+struct AaTouch;
+
 typedef struct AaGlobals {
+	uint32_t frames;                // +0x00  a frame counter (the advance arrow's bob reads it)
 	uint8_t state;                  // +0x08  game state: the per-frame routine's index
 	uint8_t sub_state;              // +0x09
 	uint32_t return_state;          // +0x0C  the state word a handler saved before changing it
 	uint8_t script_on;              // +0x24  zero: sub_0202513C does not run the script
+	uint8_t second_ctx;             // +0x25  which context go-to acts on; 1 also lets the wait take input
 	uint16_t rng;                   // +0x3C  sub_0201A1C0's state
 	uint16_t fade_layers;           // +0x44  sub_02017E54's arguments, and its counter
 	uint16_t fade_kind;             // +0x46  non-zero while a screen fade runs
@@ -102,6 +109,7 @@ typedef struct AaGlobals {
 	uint8_t fade_period;            // +0x4A
 	uint8_t fade_step;              // +0x4B
 	uint8_t section;                // +0x69
+	int8_t lives;                   // +0x6B  the penalty count left
 	uint32_t flags0[8];             // +0x70  flag group 0: 256 bits
 	uint32_t flags1;                // +0x90  flag group 1; handlers also set bits here directly
 	uint32_t flags2[12];            // +0x94  flag group 2
@@ -118,6 +126,9 @@ typedef struct AaGlobals {
 	// current section's (0x0211E1C0), numbered from 0x80.
 	const uint8_t *resident;
 	const uint8_t *current;
+	// The port's own: the touch screen's machine, a block of its own in the
+	// original (DAT_0203BE4C), reached from here so handlers need one pointer.
+	struct AaTouch *touch;
 } AaGlobals;
 
 // The touch screen's state machine (the block at DAT_0203BE4C), as far as
@@ -131,6 +142,7 @@ typedef struct AaTouch {
 	uint8_t busy_byte;              // +0xE32
 	uint32_t busy_word;             // +0xE34
 	uint8_t state[AA_TOUCH_DEPTH];  // byte 0 of each 0xBC-byte state record
+	uint8_t skipped;                // +0xEA7 set by the wait opcode when it advances under fast-forward
 } AaTouch;
 
 // sub_0203BE18.
@@ -182,6 +194,8 @@ void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line, unsigned colour
 void AaPort_Effect(unsigned id);
 // sub_0202424C: clear the text canvas.
 void AaPort_TextClear(void);
+// sub_02023A08(ctx, 0): show the advance arrow this frame; x includes the bob.
+void AaPort_Arrow(unsigned x, unsigned y);
 // sub_02022CB8 on the character object: play animation slot `slot`.
 void AaPort_CharacterAnimation(unsigned slot);
 
