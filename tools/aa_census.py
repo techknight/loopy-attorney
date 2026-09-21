@@ -33,6 +33,7 @@ import aa_lz
 import aa_script
 from aa_arc import Archive
 from aa_mes import Script
+from aa_sdat import Sdat
 from aa_rom import Rom, RomError
 
 # Addresses in the USA ROM's ARM9 (notes: gfx_formats.md).
@@ -199,7 +200,93 @@ def classes(rom, first=CASES_1_TO_4[0], last=CASES_1_TO_4[1]):
             ('script sections', text, text_ds)]
 
 
+# The English voice clips: six effect numbers become SDAT sequences of their
+# own when the language byte is 1 (sub_020258F4; notes: sound_cmd.md).
+VOICE_CLIPS = {0x37: 405, 0x38: 403, 0x39: 402, 0x41: 404, 0x47: 401, 0x51: 400}
+# The one track no script names: state 3's ending sub-state (0x0202F128)
+# starts it through sub_02025874 when a part of a case is over.
+CODE_TRACKS = (0x10,)
+# Effects the game's own code fires, from the constant arguments at
+# sub_020258F4's call sites below 0x02068000 (the fifth case's modules start
+# there).  Read once with a scratch pass over the Ghidra export.
+CODE_EFFECTS = (0x0E, 0x0F, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x31, 0x33,
+                0x36, 0x37, 0x3A, 0x40, 0x44, 0x47, 0x4C, 0x51, 0x53, 0x56,
+                0x66, 0x6F)
+
+
+def sound(rom):
+    """-> (tracks, effects) cases 1-4 can make, each a sorted list of IDs.
+
+    Three sources: the scripts (opcodes 05 and 06), the animation frames a
+    character or object plays (a frame record whose flag bit 1 is set fires
+    its effect number), and the game's own code.
+    """
+    import aa_anim
+
+    script = Script(rom.file('/mes_all.bin'))
+    data = rom.file('/data.bin')
+    tracks, effects = set(CODE_TRACKS), set(CODE_EFFECTS)
+    slots, objects = set(), set()
+    for s in range(CASES_1_TO_4[0], CASES_1_TO_4[1] + 1):
+        msgs, _ = script.section(s)
+        for i in msgs:
+            for _off, op, a in aa_script.decode(msgs[i])[0]:
+                if op == 0x06 and a[1] & 1:
+                    effects.add(a[0])
+                elif op == 0x05 and a[0] != 0xFF:
+                    tracks.add(a[0])
+                elif op == 0x1E:
+                    slots.update(a[1:3])
+                elif op == 0x2F and a[1]:
+                    objects.add(a[0])
+
+    table = aa_anim.slots(rom)
+    records = aa_anim.records(rom)
+    for i in list(objects) + list(GENERAL_OBJECTS):
+        if i < len(records):
+            slots.add(records[i][0])
+    arc = Archive(data, PAIR_ARCHIVE)
+    for slot in sorted(slots):
+        if slot >= len(table):
+            continue
+        pair, header = table[slot]
+        if 2 * pair + 1 >= len(arc):
+            continue
+        for _layout, _dur, flags, effect, _cue in aa_anim.frames(
+                arc.entry(2 * pair + 1), header)[0]:
+            if flags & 2:
+                effects.add(effect)
+    return sorted(tracks), sorted(effects)
+
+
+def sound_report(rom):
+    tracks, effects = sound(rom)
+    sdat = Sdat(rom.file('/sound_data.sdat'))
+    sizes = {n: sdat.file_size_of(s.file) for n, s in enumerate(sdat.seq) if s}
+    music = sum(sizes.get(t, 0) for t in tracks)
+    ids = [VOICE_CLIPS.get(e, e) for e in effects]
+    fx = sum(sizes.get(i, 0) for i in ids)
+    print(f'{len(tracks)} tracks: ' + ' '.join(f'{t:02X}' for t in tracks))
+    print(f'  {music} bytes of sequence data on the DS')
+    print(f'{len(effects)} effects: ' + ' '.join(f'{e:02X}' for e in effects))
+    print(f'  {fx} bytes; the English voice clips are '
+          + ' '.join(f'{e:02X}->{VOICE_CLIPS[e]}' for e in effects if e in VOICE_CLIPS))
+    absent = [f'{i}' for i in ids if i not in sizes]
+    if absent:
+        print(f'  no sequence in the SDAT for: {" ".join(absent)}')
+    print(f'{music + fx} bytes of DS sequence data in all. That is the source '
+          f'material, not\nwhat the port will store: the Loopy plays notes '
+          f'through the uPD937 and the\nmusic is re-baked for it (M7).')
+    return 0
+
+
 def main(argv):
+    if argv[:1] == ['--sound']:
+        try:
+            return sound_report(Rom.open())
+        except RomError as e:
+            print(f'aa_census: {e}', file=sys.stderr)
+            return 1
     first, last = ((int(argv[0]), int(argv[1])) if len(argv) == 2
                    else CASES_1_TO_4)
     try:
