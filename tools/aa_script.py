@@ -136,6 +136,7 @@ def census(script):
         msgs, _ = script.section(s)
         used = collections.Counter()
         pictures, slots, chars_ids, music, effects = set(), set(), set(), set(), set()
+        objects = set()
         text = 0
         for i in sorted(msgs):
             ops, _b, chars, _o = decode(msgs[i])
@@ -147,13 +148,23 @@ def census(script):
                 elif op == 0x1E:
                     chars_ids.add(a[0] & 0xFF)
                     slots.update(a[1:3])
-                elif op == 0x06:
-                    (effects if a[1] & 1 else music).add(a[0])
+                elif op == 0x2F and a[1]:
+                    # an object by animation ID (sub_020221AC, through the
+                    # pointer at 0x02022334); a[1] == 0 removes it
+                    objects.add(a[0])
+                elif op == 0x05 and a[0] != 0xFF:
+                    # sub_020254E4(fade frames, track): 0xFF stops
+                    music.add(a[0])
+                elif op == 0x06 and a[1] & 1:
+                    # flag bit 0 set plays the effect (sub_020258F4);
+                    # clear stops it by ID (sub_0205ECD8)
+                    effects.add(a[0])
         total.update(used)
         ds = sorted(op for op in used if op >= 0x65)
         print(f'section {s:2d}: {len(msgs):3d} messages, {text:6d} characters, '
               f'{len(pictures):3d} pictures, {len(chars_ids):2d} characters '
-              f'({len(slots):3d} slots), {len(music):2d} music, '
+              f'({len(slots):3d} slots), {len(objects):2d} objects, '
+              f'{len(music):2d} music, '
               f'{len(effects):3d} effects; opcodes >= 65: '
               + (' '.join(f'{op:02X}x{used[op]}' for op in ds) or '-'))
     print('opcode use over all sections:')
