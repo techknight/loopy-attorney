@@ -14,6 +14,7 @@
 
 #include "aa_vm.h"
 #include "aa_sound.h"
+#include "aa_anim.h"
 #include "aa_text_gen.h"
 
 typedef int (*Handler)(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
@@ -269,7 +270,7 @@ static int Op02(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		return 1;
 	if ((ctx->scratch & 0xFF) == 0) {       // the first frame
 		if (!ctx->second_screen)
-			AaPort_CharacterAnimation(g->anim_idle);
+			AaAnim_Set(g->character, g->anim_idle, 0);
 		ctx->scratch++;
 		return 1;
 	}
@@ -304,7 +305,7 @@ static int Op02(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	}
 	if (ctx->token == 0x02) {
 		if (!ctx->second_screen)
-			AaPort_CharacterAnimation(g->anim_talk);
+			AaAnim_Set(g->character, g->anim_talk, 0);
 	} else if (ctx->token == 0x07) {
 		ctx->pc += 1;
 		ctx->flags |= AA_CF_FIXED_SPEED;
@@ -509,7 +510,7 @@ static int Op15(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		ctx->scratch++;
 	if (!(ctx->flags & AA_CF_HALTED)) {
 		if (ctx->token == 0x15 && !ctx->second_screen)
-			AaPort_CharacterAnimation(g->anim_idle);
+			AaAnim_Set(g->character, g->anim_idle, 0);
 		ctx->flags &= ~AA_CF_SKIPPING;
 		ctx->flags |= AA_CF_HALTED;
 	}
@@ -609,6 +610,26 @@ static int Op1B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 1;
 }
 
+// 1E, 0x02029FD8: the character. args: the character word (0 removes it),
+// the talking slot, the idle slot. It appears talking.
+static int Op1E(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	uint16_t who = ARG(1);
+
+	(void) pad;
+	g->anim_talk = ARG(2);
+	g->anim_idle = ARG(3);
+	ctx->pc += 4;
+	if (who == 0) {
+		AaAnim_Remove(g->character);
+		g->character_shown = 0;
+	} else {
+		AaAnim_Character(g->character, g, who, g->anim_talk);
+		g->character_shown = 1;
+	}
+	return 0;
+}
+
 // 22: stop the music (arg2 == 0) or fade it out over arg2 frames. arg1 is
 // stepped over unread.
 static int Op22(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
@@ -680,7 +701,7 @@ static int Op2C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	ctx->line = 0;
 	AaPort_TextClear();
 	if (!ctx->second_screen)
-		AaPort_CharacterAnimation(g->anim_idle);
+		AaAnim_Set(g->character, g->anim_idle, 0);
 	return 0;
 }
 
@@ -770,7 +791,7 @@ static const Handler handlers[0x80] = {
 	[0x00] = Op00, [0x01] = Op01, [0x02] = Op02, [0x03] = Op03, [0x07] = Op02,
 	[0x05] = Op05, [0x06] = Op06, [0x22] = Op22, [0x23] = Op23,
 	[0x17] = Op17, [0x18] = Op18, [0x19] = Op19,
-	[0x0E] = Op0E, [0x1B] = Op1B, [0x27] = Op27,
+	[0x0E] = Op0E, [0x1B] = Op1B, [0x1E] = Op1E, [0x27] = Op27,
 	[0x08] = Op08, [0x09] = Op09, [0x15] = Op15, [0x45] = Op15, [0x79] = Op15,
 	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,

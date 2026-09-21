@@ -102,6 +102,7 @@ typedef struct AaCtx {
 
 struct AaTouch;
 struct AaSound;
+struct AaObject;
 
 // The display's shadow registers (0x020CE23C), as far as the fade uses them.
 typedef struct AaDisplay {
@@ -116,6 +117,7 @@ typedef struct AaScene {
 	uint16_t picture;               // +0x0C  the background's picture ID
 	uint16_t picture_before;        // +0x10
 	uint8_t picture_changed;        // +0x14  set by the script, cleared by the scene code
+	uint16_t flags22;               // +0x22  bits 0x10, 0x20: the picture is wide to the left, to the right
 } AaScene;
 
 // The court record (the block at DAT_0203077C): two lists of item numbers,
@@ -155,6 +157,7 @@ typedef struct AaGlobals {
 	int8_t shake_dx, shake_dy;      // +0x12, +0x13  this frame's offsets
 	uint16_t shake_frames;          // +0x20  opcode 27; counted down by the frame's update
 	uint8_t shake_size;             // +0x22  0, 1, 2: offsets up to 1, 3, 7 pixels
+	uint8_t byte23a;                // +0x23A read where a character is placed; not yet traced
 	uint8_t script_on;              // +0x24  zero: sub_0202513C does not run the script
 	uint8_t second_ctx;             // +0x25  which context go-to acts on; 1 also lets the wait take input
 	uint16_t rng;                   // +0x3C  sub_0201A1C0's state
@@ -190,6 +193,10 @@ typedef struct AaGlobals {
 	AaRecord *record;
 	AaScene *scene;
 	AaDisplay *display;
+	// The character's object (0x020D2CA8), and the byte at +5 of the block at
+	// 0x020CDF24 that opcode 1E keeps: a character is on screen.
+	struct AaObject *character;
+	uint8_t character_shown;
 } AaGlobals;
 
 // The touch screen's state machine (the block at DAT_0203BE4C), as far as
@@ -280,7 +287,5 @@ void AaPort_ShakeBegin(void);
 void AaPort_ShakeEnd(void);
 // sub_02023A08(ctx, 0): show the advance arrow this frame; x includes the bob.
 void AaPort_Arrow(unsigned x, unsigned y);
-// sub_02022CB8 on the character object: play animation slot `slot`.
-void AaPort_CharacterAnimation(unsigned slot);
 
 #endif

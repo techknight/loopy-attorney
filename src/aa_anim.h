@@ -1,0 +1,76 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Sprite animation: an object plays an animation *slot*, a list of frame
+// records each holding a frame for a number of frames and perhaps firing a
+// cue. Transcribed from the USA ROM's ARM9 (sub_02021A4C, sub_02022AD0,
+// sub_02021BA8, sub_02022338, sub_0202252C, sub_02022590). Drawing a frame's
+// layout is the host's; the object says which layout is current.
+
+#ifndef __AA_ANIM_H__
+#define __AA_ANIM_H__
+
+#include <stdint.h>
+
+#include "aa_vm.h"
+
+// Object flags (the word at +0x00).
+#define AA_OF_MIRRORED   0x00000001u
+#define AA_OF_PAUSED     0x00000100u    // the step does nothing
+#define AA_OF_LIVE       0x10000000u
+#define AA_OF_NEW_FRAME  0x40000000u    // the layout changed: redraw
+#define AA_OF_PLAYING    0x80000000u
+
+// A frame record, as it lies in a pair's animation blob (machine byte order).
+typedef struct AaFrameRecord {
+	uint16_t layout;                // from the animation's start
+	uint8_t duration;               // or AA_FRAME_LOOP / _STOP / _REMOVE
+	uint8_t flags;
+	uint16_t effect;
+	uint16_t cue;
+} AaFrameRecord;
+
+#define AA_FRAME_LOOP    0xFFu
+#define AA_FRAME_STOP    0xFEu
+#define AA_FRAME_REMOVE  0xFDu
+#define AA_FRAME_EFFECT  0x02u          // flags: play `effect`
+#define AA_FRAME_CUE     0x04u          // flags: sub_02022590(`cue`)
+
+typedef struct AaObject {
+	uint32_t flags;                 // +0x00
+	uint16_t id;                    // +0x0C  0xFF for the character
+	uint16_t slot;                  // +0x10
+	uint16_t character;             // +0x12  the script's character word
+	int16_t x, y;                   // +0x14, +0x16
+	uint16_t pair;                  // +0x24
+	const uint8_t *anim;            // +0x1C + +0x20: the animation in the pair's blob
+	int16_t timer;                  // +0x38
+	const AaFrameRecord *record;    // +0x48
+	const uint8_t *layout;          // +0x44
+} AaObject;
+
+// The step's return values, the original's.
+#define AA_STEP_GONE     0              // removed, or stopped on its last frame
+#define AA_STEP_HOLD     4
+#define AA_STEP_NEXT     5
+#define AA_STEP_LOOPED   7
+
+// sub_02021A4C: one frame of an object's animation.
+int AaAnim_Step(AaObject *obj, AaGlobals *g);
+// sub_02022AD0 (sub_02022CB8 with force 0): play another slot.
+void AaAnim_Set(AaObject *obj, unsigned slot, int force);
+// sub_02021440: remove.
+void AaAnim_Remove(AaObject *obj);
+// sub_0202252C: the script's character (opcode 1E). Word 0 removes it.
+void AaAnim_Character(AaObject *obj, AaGlobals *g, unsigned character, unsigned slot);
+// sub_02022590: a frame's second cue. 1: a 30-frame shake; 2: the white flash.
+void AaAnim_Cue(AaGlobals *g, unsigned cue);
+
+// The host's ---------------------------------------------------------------
+
+// The animation blob of a pair (entry 2 * pair + 1 of the pair archive), in
+// the machine's byte order; 0 if it cannot be had.
+const uint8_t *AaPort_PairAnimations(unsigned pair);
+
+#endif

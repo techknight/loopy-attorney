@@ -20,8 +20,6 @@ typedef struct PortTrace {
 	unsigned effects;
 	unsigned effect[PORT_TRACE_MAX];
 	unsigned text_clears;
-	unsigned animations;
-	unsigned last_animation;
 	// Music: the last of each call, and how many.
 	unsigned music_starts, music_number;
 	unsigned volume_calls, volume_target, volume_frames;
@@ -37,5 +35,8 @@ typedef struct PortTrace {
 extern PortTrace port_trace;
 
 void Port_Reset(void);
+
+// What AaPort_PairAnimations hands out: a test sets it. Port_Reset leaves it.
+extern const unsigned char *port_pair_animations;
 
 #endif

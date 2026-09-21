@@ -9,6 +9,7 @@
 
 #include "aa_vm.h"
 #include "aa_sound.h"
+#include "aa_anim.h"
 #include "aa_text_gen.h"
 
 #include "check.h"
@@ -17,11 +18,14 @@
 #define G(n) ((uint16_t) (0x80 + (n)))
 
 static const AaPad idle = { 0, 0 };
+#define idle_pad idle
 
 static AaTouch touch;
 static AaSound sound;
 static AaRecord record;
 static AaScene scene;
+static AaDisplay display;
+static AaObject character;
 
 static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 {
@@ -37,6 +41,12 @@ static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 	g->record = &record;
 	memset(&scene, 0, sizeof scene);
 	g->scene = &scene;
+	memset(&display, 0, sizeof display);
+	g->display = &display;
+	memset(&character, 0, sizeof character);
+	character.slot = 0xFFFF;
+	g->character = &character;
+	port_pair_animations = 0;               // no animation data: only the slot asked for is looked at
 	ctx->pc = ctx->msg = tokens;
 	ctx->message = 0x81;
 	ctx->margin = 9;
@@ -278,7 +288,7 @@ static void test_messages(void)
 	t[0] = 0x2C; t[1] = 0x82; t[2] = 0x0D;
 	AaVm_Run(&ctx, &g, &idle);
 	CHECK(ctx.message == 0x82 && ctx.pc == t + 17 && ctx.trap_op == 0x7F + 1);
-	CHECK(port_trace.animations == 1 && port_trace.last_animation == 0x44);
+	CHECK(character.slot == 0x44);
 
 	BuildSection();
 	StartSection(&ctx, &g);
@@ -417,7 +427,7 @@ static void test_wait(void)
 	ctx.speed = 1;
 	AaVm_Run(&ctx, &g, &idle);              // the glyph
 	AaVm_Run(&ctx, &g, &idle);              // the wait's first frame
-	CHECK(ctx.pc == s + 1 && port_trace.last_animation == 0x11);
+	CHECK(ctx.pc == s + 1 && character.slot == 0x11);
 	CHECK(ctx.flags & AA_CF_IN_WAIT);
 	// It waits for ever, showing the arrow every frame, bobbing 0..3 pixels
 	// to the right on an 18-frame cycle from x = 243 at the text's y + 36.
@@ -432,7 +442,7 @@ static void test_wait(void)
 	CHECK(ctx.pc == s + 1 && port_trace.arrows == 40);
 	// A: the advance effect, the talking animation, a clean text state.
 	AaVm_Run(&ctx, &g, &press_a);
-	CHECK(ctx.pc == s + 2 && port_trace.last_animation == 0x22);
+	CHECK(ctx.pc == s + 2 && character.slot == 0x22);
 	CHECK(port_trace.effect[port_trace.effects - 1] == 0x2F);
 	CHECK(ctx.column == 0 && ctx.pen_x == 0 && !(ctx.flags & AA_CF_IN_WAIT));
 	CHECK(port_trace.text_clears == 1);
@@ -449,7 +459,7 @@ static void test_wait(void)
 	g.state = 3;
 	touch.request = 7;
 	AaVm_Run(&ctx, &g, &press_a);
-	CHECK(ctx.pc == s + 1 && port_trace.animations == 0 && !(ctx.flags & AA_CF_IN_WAIT));
+	CHECK(ctx.pc == s + 1 && character.slot == 0xFFFF && !(ctx.flags & AA_CF_IN_WAIT));
 
 	// Fast-forward: the wait still lasts until its counter reaches 8.
 	Start(&ctx, &g, s + 1);
@@ -570,11 +580,11 @@ static void test_halt(void)
 	AaVm_Run(&ctx, &g, &idle);
 	AaVm_Run(&ctx, &g, &idle);
 	CHECK(ctx.pc == s && (ctx.flags & AA_CF_HALTED) && !(ctx.flags & AA_CF_SKIPPING));
-	CHECK(port_trace.animations == 1 && port_trace.last_animation == 0x33);
+	CHECK(character.slot == 0x33);
 
 	Start(&ctx, &g, u);                     // 45: the same without the animation
 	AaVm_Run(&ctx, &g, &idle);
-	CHECK(ctx.pc == u && (ctx.flags & AA_CF_HALTED) && port_trace.animations == 0);
+	CHECK(ctx.pc == u && (ctx.flags & AA_CF_HALTED) && character.slot == 0xFFFF);
 }
 
 static void test_sound_opcodes(void)
@@ -708,8 +718,42 @@ static void test_scene_requests(void)
 	}
 }
 
+static void test_character_opcode(void)
+{
+	// A blob of nothing but zeroes is a valid animation wherever a slot's
+	// offset lands in it: one frame of layout 0 and duration 0, for ever.
+	static const uint16_t zeroes[0x10000];
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned talk = 0, idle_slot = 1;
+	uint16_t s[] = { 0x1E, 0x2002, 0, 1, 0x02, 0x1E, 0, 0, 0, 0x7F };
+
+	s[2] = (uint16_t) talk;
+	s[3] = (uint16_t) idle_slot;
+	Start(&ctx, &g, s);
+	g.state = 3;
+	port_pair_animations = (const unsigned char *) zeroes;
+	AaVm_Run(&ctx, &g, &idle_pad);
+	// The character appears talking, mirrored by bit 13 of its word; the
+	// wait's first frame then puts it in its idle animation.
+	CHECK(g.anim_talk == talk && g.anim_idle == idle_slot && g.character_shown == 1);
+	CHECK((character.flags & AA_OF_LIVE) && (character.flags & AA_OF_MIRRORED));
+	CHECK(character.character == 0x2002 && character.slot == idle_slot && ctx.pc == s + 4);
+	{
+		static const AaPad press_a = { 0, AA_KEY_A };
+
+		AaVm_Run(&ctx, &g, &idle_pad);
+		AaVm_Run(&ctx, &g, &press_a);   // advance: talking again
+		CHECK(character.slot == talk);
+	}
+	AaVm_Run(&ctx, &g, &idle_pad);          // character word 0 removes it
+	CHECK(!(character.flags & AA_OF_LIVE) && g.character_shown == 0);
+	CHECK(ctx.trap_op == 0x7F + 1);
+}
+
 void test_vm(void)
 {
+	test_character_opcode();
 	test_scene_requests();
 	test_record();
 	test_sound_opcodes();

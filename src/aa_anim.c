@@ -1,0 +1,177 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Sprite animation; see aa_anim.h. The slot table comes from the user's ROM
+// (tools/aa_anim_gen.py).
+//
+// Not ported: the second objects two characters carry (0x2E and 0x32:
+// sub_02022F18, sub_02022EC8, sub_02023044). Neither character appears in
+// cases 1-4.
+
+#include "aa_anim.h"
+#include "aa_sound.h"
+#include "aa_anim_gen.h"
+
+#define OF_PALETTE      0x01000000u     // palette to upload
+#define OF_BLENDED      0x02000000u
+#define OF_KEPT_8       0x08000000u
+#define OF_DRAWN        0x20000000u
+// What sub_0202315C gives a found or fresh object.
+#define OF_FRESH        (AA_OF_PLAYING | AA_OF_NEW_FRAME | OF_DRAWN | AA_OF_LIVE | OF_PALETTE)
+
+static const AaFrameRecord *FirstRecord(const AaObject *obj)
+{
+	return (const AaFrameRecord *) (const void *) (obj->anim + 8);
+}
+
+static void Show(AaObject *obj)
+{
+	obj->layout = obj->anim + obj->record->layout;
+}
+
+// The pointers sub_02021BA8 and sub_02022AD0 both set once the pair is in.
+static int Load(AaObject *obj)
+{
+	const uint8_t *blob;
+
+	if (obj->slot >= AA_ANIM_SLOTS)
+		return 0;
+	obj->pair = aa_anim_slot[obj->slot][0];
+	blob = AaPort_PairAnimations(obj->pair);
+	if (!blob)
+		return 0;
+	obj->anim = blob + aa_anim_slot[obj->slot][1];
+	obj->record = FirstRecord(obj);
+	Show(obj);
+	return 1;
+}
+
+// sub_02021440, as far as the object itself goes.
+void AaAnim_Remove(AaObject *obj)
+{
+	obj->flags &= ~(AA_OF_LIVE | AA_OF_PLAYING | AA_OF_NEW_FRAME | OF_DRAWN);
+	obj->anim = 0;
+	obj->record = 0;
+	obj->layout = 0;
+}
+
+// sub_02022590.
+void AaAnim_Cue(AaGlobals *g, unsigned cue)
+{
+	if (cue == 1) {
+		if (g->flags1 & AA_GF1_SHAKING)
+			return;
+		AaPort_ShakeBegin();
+		g->shake_frames = 0x1E;
+		g->flags1 |= AA_GF1_SHAKING;
+		g->shake_size = 1;
+	} else if (cue == 2) {
+		if (g->fade_kind != 0)
+			return;
+		g->fade_layers = 0x1F;          // sub_02017E54(3, 1, 8, 0x1F): the white flash
+		g->fade_kind = 3;
+		g->fade_period = 1;
+		g->fade_step = 8;
+		g->fade_counter = 0;
+	}
+}
+
+static void Cues(const AaObject *obj, AaGlobals *g)
+{
+	if (obj->record->flags & AA_FRAME_EFFECT)
+		AaSound_Effect(obj->record->effect);
+	if (obj->record->flags & AA_FRAME_CUE)
+		AaAnim_Cue(g, obj->record->cue);
+}
+
+// sub_02021A4C.
+int AaAnim_Step(AaObject *obj, AaGlobals *g)
+{
+	if (obj->flags & AA_OF_PAUSED)
+		return AA_STEP_HOLD;
+	obj->timer++;
+	if (obj->timer < (int16_t) obj->record->duration)
+		return AA_STEP_HOLD;
+	obj->timer = 0;
+	obj->record++;
+	Cues(obj, g);                           // fired before the record is looked at
+	switch (obj->record->duration) {
+	case AA_FRAME_REMOVE:
+		AaAnim_Remove(obj);
+		return AA_STEP_GONE;
+	case AA_FRAME_STOP:
+		obj->flags &= ~AA_OF_PLAYING;
+		obj->record--;
+		return AA_STEP_GONE;
+	case AA_FRAME_LOOP:
+		obj->record = FirstRecord(obj);
+		Show(obj);
+		obj->flags |= AA_OF_NEW_FRAME;
+		return AA_STEP_LOOPED;
+	default:
+		Show(obj);
+		obj->flags |= AA_OF_NEW_FRAME;
+		return AA_STEP_NEXT;
+	}
+}
+
+// sub_02022AD0.
+void AaAnim_Set(AaObject *obj, unsigned slot, int force)
+{
+	if (!obj)
+		return;
+	if (obj->slot == slot && !force)
+		return;
+	obj->slot = (uint16_t) slot;
+	if (!Load(obj)) {
+		AaAnim_Remove(obj);             // the port's guard: no such animation
+		return;
+	}
+	obj->flags |= AA_OF_PLAYING | AA_OF_NEW_FRAME;
+	obj->timer = -1;
+}
+
+// sub_0202252C, sub_02022338 and the part of sub_02021BA8 that is not the
+// host's (loading graphics, the draw list).
+void AaAnim_Character(AaObject *obj, AaGlobals *g, unsigned character, unsigned slot)
+{
+	unsigned who = character & 0xFF;
+	uint32_t kept;
+	int x = 0x80, y = 0x60;
+
+	if ((character & 0x8000) && (g->scene->flags22 & 0x10))
+		x = -0x80;
+	if ((character & 0x4000) && (g->scene->flags22 & 0x20))
+		x += 0x100;
+	if (who == 0) {
+		if (obj->flags & AA_OF_LIVE)
+			AaAnim_Remove(obj);
+		return;
+	}
+	// One character stands 24 lines higher for most of its slots, outside
+	// game state 4 or when the byte at globals + 0x23A is 1 (and not 2).
+	if (!((((who != 0x1C) || g->state == 4) && g->byte23a != 1) || g->byte23a == 2)) {
+		unsigned k = slot - 0x129u;
+
+		if (!(k <= 3 || (k >= 8 && k <= 10)))
+			y -= 0x18;
+	}
+	kept = (obj->flags & OF_KEPT_8) ? OF_KEPT_8 : (obj->flags & OF_BLENDED);
+	obj->flags = kept | OF_FRESH;
+	if (kept & OF_KEPT_8)
+		obj->flags &= ~OF_DRAWN;
+	if (character & 0x2000)
+		obj->flags |= AA_OF_MIRRORED;
+	obj->id = 0xFF;
+	obj->slot = (uint16_t) slot;
+	obj->character = (uint16_t) character;
+	obj->x = (int16_t) x;
+	obj->y = (int16_t) y;
+	if (!Load(obj)) {
+		AaAnim_Remove(obj);
+		return;
+	}
+	obj->timer = 0;
+	Cues(obj, g);                           // the first frame's
+}

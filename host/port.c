@@ -8,6 +8,7 @@
 
 #include "aa_vm.h"
 #include "aa_sound.h"
+#include "aa_anim.h"
 #include "port.h"
 
 PortTrace port_trace;
@@ -42,12 +43,6 @@ void AaPort_EffectStart(unsigned id)
 void AaPort_TextClear(void)
 {
 	port_trace.text_clears++;
-}
-
-void AaPort_CharacterAnimation(unsigned slot)
-{
-	port_trace.animations++;
-	port_trace.last_animation = slot;
 }
 
 void AaPort_Arrow(unsigned x, unsigned y)
@@ -102,4 +97,12 @@ void AaPort_ShakeBegin(void)
 void AaPort_ShakeEnd(void)
 {
 	port_trace.shake_ends++;
+}
+
+const unsigned char *port_pair_animations;
+
+const uint8_t *AaPort_PairAnimations(unsigned pair)
+{
+	(void) pair;
+	return port_pair_animations;
 }

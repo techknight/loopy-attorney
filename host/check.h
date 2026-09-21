@@ -28,5 +28,7 @@ void test_vm(void);
 void test_sound(void);
 // host/frame_test.c
 void test_frame(void);
+// host/anim_test.c
+void test_anim(void);
 
 #endif

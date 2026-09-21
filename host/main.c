@@ -165,6 +165,7 @@ static int selftest(void)
 	test_text();
 	test_sound();
 	test_frame();
+	test_anim();
 	test_vm();
 	decoder = aa_inflate;
 	test_inflate();
