@@ -66,6 +66,11 @@ ITEM_SMALL = 0x01B14878         # archive of LZ10 blocks unpacking to 0x400
 # are reachable only through a dispatch table, and the one remaining -- in
 # sub_0206B480, part of the chain -- passes its ID in a register, so it was
 # never a candidate for this list.  Nothing is missing.
+# The bound is still a bound, and 0xDA and 0xDB are the case it was written
+# for: they are the **GBA cartridge** screens the title menus load (notes:
+# archive.md), Japanese even in this image, and the Loopy has no second
+# cartridge slot.  55,040 packed that the port cannot reach.  They stay
+# counted until the user signs off on dropping them (decision D10).
 GENERAL_PICTURES = (0x01, 0x0C, 0x43, 0x48, 0x6F, 0x70, 0x74, 0xDA, 0xDB, 0xF1)
 # Objects the general code creates by constant animation ID (the call sites
 # of sub_02022328, the tail call into sub_020221AC, below 0x02068000).  Six
