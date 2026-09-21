@@ -42,6 +42,11 @@ void AaSound_MusicStop(AaSound *s);
 void AaSound_MusicFadeOut(AaSound *s, unsigned frames);
 // sub_020253D4 (opcode 47): the music's volume to `volume` over `frames`
 // frames. Nothing happens while the music is stopping or paused.
+//
+// `volume` is the original's own argument and is **halved inside**, as
+// sub_020253D4 does it: 0x100 is full, 0x40 a quarter. Do not pre-scale
+// at a call site -- opcode 47 used to, which was correct for that one
+// caller and would have been wrong for the next.
 void AaSound_MusicRamp(AaSound *s, unsigned volume, unsigned frames);
 // sub_020257E8 / sub_02025714.
 void AaSound_MusicPause(AaSound *s);

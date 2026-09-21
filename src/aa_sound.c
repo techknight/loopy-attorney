@@ -125,11 +125,22 @@ void AaSound_MusicResume(AaSound *s)
 }
 
 // sub_020253D4.
+//
+// **The halving belongs here, not at the call site.** The listing is
+// `lsr r0, r0, #1` and only then `cmp r0, #0x7f`, so 0x100 means full and
+// 0x40 a quarter. Opcode 47 used to do the shift itself and this did not,
+// which was right for that one caller and a trap for the next: game state
+// 8's pop-up also ramps (ducking with globals.s16[0x3A] >> 1 over four
+// frames, back up with 0x100 over thirty), and it would have arrived
+// twice as loud.
+//
+// Pass what the game passes. Do not pre-scale.
 void AaSound_MusicRamp(AaSound *s, unsigned volume, unsigned frames)
 {
 	if (s->state & (AA_MUS_STOP_PENDING | AA_MUS_PAUSED))
 		return;
-	AaPort_MusicVolume(volume > 0x7F ? 0x7F : volume, frames);
+	volume >>= 1;
+	AaPort_MusicVolume(volume > 0x7F ? 0x7F : (volume & 0x7F), frames);
 	if (frames != 0)
 		s->state |= AA_MUS_RAMPING;
 }

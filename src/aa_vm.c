@@ -1425,7 +1425,8 @@ static int Op46(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 static int Op47(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	(void) pad;
-	AaSound_MusicRamp(g->sound, ARG(1) >> 1, ARG(2));
+	// The >> 1 lives in AaSound_MusicRamp now, where sub_020253D4 has it.
+	AaSound_MusicRamp(g->sound, ARG(1), ARG(2));
 	ctx->pc += 3;
 	return 0;
 }
