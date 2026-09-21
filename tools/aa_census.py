@@ -175,6 +175,43 @@ def sizes(blobs):
 CASES_1_TO_4 = (0, 16)          # script sections (notes: script_vm.md)
 
 
+# The choice screen's buttons (notes: archive.md). Touch state 3's set-up,
+# sub_0203A7DC, looks the current part and message up in a 200-record table
+# and gets three button numbers from a second one; each numbers an entry of
+# an archive of its own, English or Japanese, whose entries are LZ10 blocks
+# unpacking to a fixed 0x10B4 bytes -- 0x1000 of 4-bit tiles (a 256 x 32
+# strip) and five palettes. The text on them is drawn into the image: it is
+# nowhere else in the ROM.
+# CHOICE_RECORDS (200 x 6: part, message, and a byte) and CHOICE_BUTTONS
+# (200 x 3 x u16, the English numbers) are per image, in tools/aa_facts.py.
+CHOICE_ARCHIVE = 0x025CF5E4     # /data.bin, English (Japanese: 0x0263BF4C)
+CHOICE_COUNT = 200
+NO_BUTTON = 0xFFFF
+CASES_1_TO_4_PARTS = 0x10       # the part byte, globals + 0x69
+
+
+def choice_blobs(rom, data):
+    """-> ([unpacked buttons], size as the DS stores them) for cases 1-4."""
+    arm9, base = rom.arm9(), rom.arm9_base
+    at = facts(rom)
+    entries = struct.unpack_from('<I', data, CHOICE_ARCHIVE)[0]
+    want = set()
+    for i in range(CHOICE_COUNT):
+        part = arm9[at['CHOICE_RECORDS'] - base + 6 * i]
+        if part > CASES_1_TO_4_PARTS:       # 0xFF is an empty record
+            continue
+        for b in struct.unpack_from('<3H', arm9, at['CHOICE_BUTTONS'] - base + 6 * i):
+            if b != NO_BUTTON and b < entries:
+                want.add(b)
+    out, ds = [], 0
+    for b in sorted(want):
+        off, size = struct.unpack_from('<2I', data, CHOICE_ARCHIVE + 4 + 8 * b)
+        out.append(aa_codec.decode(data[CHOICE_ARCHIVE + off:
+                                        CHOICE_ARCHIVE + off + size]))
+        ds += size
+    return out, ds
+
+
 def classes(rom, first=CASES_1_TO_4[0], last=CASES_1_TO_4[1]):
     """-> [(class name, [unpacked assets], size as the DS stores them)] for
     script sections first..last: the one definition of the asset set, shared
@@ -191,6 +228,7 @@ def classes(rom, first=CASES_1_TO_4[0], last=CASES_1_TO_4[1]):
     code_prs = pair_blobs(data, pair_numbers(rom, (), GENERAL_OBJECTS)
                           - named_pairs)
     its, its_ds = item_blobs(rom, data, items)
+    buttons, buttons_ds = choice_blobs(rom, data)
     text = [script.raw(s) for s in sections]
     text_ds = sum(len(script.arc.entry(2 * s + script.language))
                   for s in sections)
@@ -200,6 +238,7 @@ def classes(rom, first=CASES_1_TO_4[0], last=CASES_1_TO_4[1]):
             ('sprite pairs from code', code_prs,
              sum(len(b) for b in code_prs)),
             ('court-record graphics', its, its_ds),
+            ('choice buttons', buttons, buttons_ds),
             ('script sections', text, text_ds)]
 
 
