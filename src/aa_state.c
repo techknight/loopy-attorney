@@ -296,6 +296,46 @@ static void State2(AaGlobals *g)
 	g->state_b2 = 0;
 }
 
+// state_05 (0x0202EEDC): a banner, of the kind the testimony's title card
+// is. Four sub-states; 0 and 2 are the two that are wholly read.
+//
+// **Its art is what game state 8's pop-up restores** when it returns to
+// state 5 -- same sources, same destinations, same slots -- because the
+// pop-up can interrupt this state and has to leave it as it found it.
+#define S5_SHEET_AT     0x01A961F4u     // English; see below
+#define S5_SHEET_LEN    0x800
+#define S5_PAL_AT       0x01AB0D34u
+#define S5_PAL_LEN      0x20
+
+static void State5(AaGlobals *g)
+{
+	switch (g->sub_state) {
+	case 0:
+		// The original branches on globals + 4, the language byte, and
+		// loads 0x01A959F4 / 0x01AB0D14 when it is 0. **This port is
+		// English only** (DIFFERENCES.md, Content), so the Japanese arm
+		// is not transcribed rather than transcribed and never taken.
+		AaPort_Transfer(S5_SHEET_AT, 0x3A00, S5_SHEET_LEN, 0x0F);
+		AaPort_Transfer(S5_PAL_AT, 0xA0, S5_PAL_LEN, 0x0E);
+		g->ui2_byte1 = 0;
+		g->sub_state = 3;
+		break;
+	case 2:
+		// The original hides one OAM entry by writing 0x200 into
+		// 0x020D0154 + 0x10 -- the **second screen's** shadow. There is
+		// no second screen here, so there is nothing to hide, and the
+		// state's only other act is to hand back to the dialogue.
+		g->state = 3;
+		g->sub_state = 1;
+		g->state_b2 = 0;
+		g->state_b3 = 0;
+		break;
+	default:
+		g->state_trap = 1;      // 1 and 3 are not read yet
+		break;
+	}
+}
+
 // sub_02019490's dispatch, the table at 0x020B3B2C.
 void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -305,6 +345,9 @@ void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		break;
 	case 2:
 		State2(g);
+		break;
+	case 5:
+		State5(g);
 		break;
 	case 7:
 		State7(g);

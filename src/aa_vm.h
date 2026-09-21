@@ -307,9 +307,12 @@ typedef struct AaGlobals {
 	// +6, +0xA, +0xB, +0xC, +0xD, +0xE of the same block; not yet traced
 	uint8_t ui_byte6, ui_byte8, ui_byte9, ui_bytea, ui_byteb;
 	uint8_t ui_bytec, ui_byted, ui_bytee;
-	// Bytes 0, 2, 3 and the word at 4 of the block at 0x020CDEC4, which
-	// opcode 29 sets up before handing over; not yet traced.
-	uint8_t ui2_byte0, ui2_byte2, ui2_byte3;
+	// The block at 0x020CDEC4. state3_sub0 clears it at a scene's start,
+	// and it belongs to the **cross-examination**: game state 6's entry
+	// writes +4 = 0x100, +2 = 0xE0, +0 = 0 and copies +2 into +3, and
+	// game state 5 clears +1 (notes docs\frame.md). What the fields mean
+	// individually is still open.
+	uint8_t ui2_byte0, ui2_byte1, ui2_byte2, ui2_byte3;
 	uint16_t ui2_word4;
 	uint8_t tag_side;               // +0x239 the name tag's side, as the speaker opcode last drew it
 	uint8_t byte244;                // +0x244 set by the window opcode's mode 3; not yet traced
