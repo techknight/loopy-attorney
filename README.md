@@ -1,0 +1,92 @@
+# Loopy Attorney
+
+A port of the first Ace Attorney game to the Casio Loopy: the English script
+of the Nintendo DS release, cases 1 to 4.
+
+**Status: early bring-up.** The ROM this builds today is a test card. See
+"Milestones" below.
+
+Nothing from the game is in this repository: no code, art, script, music or
+tables. Everything is extracted at build time from a ROM image you supply.
+
+## What you need
+
+- Your own dump of **Phoenix Wright: Ace Attorney (USA)** for the Nintendo
+  DS, game code `AGYE`. The build checks it by SHA-1 and reads nothing else:
+
+  | Image | SHA-1 |
+  |---|---|
+  | Phoenix Wright - Ace Attorney (USA).nds | `0631d0cd418ac4f1cbc387a85303c8ad8b104d58` |
+
+  Put it in `../resources` (beside this repository), or point
+  `ATTORNEY_ROM_DIR` at the directory that holds it.
+- Linux, macOS or WSL2 with GNU make 4.3+, python3, rsync and dd.
+- The [Wonderful Toolchain](https://wonderful.asie.pl/)'s `sh-elf-gcc`;
+  `scripts/setup-toolchain.sh` installs it. The build finds it in
+  `/opt/wonderful` or `~/wonderful`.
+
+## Building
+
+    scripts/build.sh
+
+produces
+
+- `LoopyAttorney.bin`: native byte order, for LoopyMSE and the Floopy Drive
+- `LoopyAttorney-byteswapped.bin`: for flashers that expect swapped words
+- `LoopyAttorney.elf`: the same with DWARF, for debugging
+
+`scripts/check.sh` runs everything that must pass before a commit.
+`scripts/setup-hooks.sh` installs the pre-commit guard that keeps
+ROM-derived bytes and screenshots out of the repository.
+
+## The rules of this port
+
+- **The port is driven by the original's code.** Every behaviour, timing,
+  animation and table is traced to the routine or data structure it came
+  from in the DS game, and cited where it is implemented (`sub_02XXXXXX`
+  addresses in the USA ROM's ARM9 binary). Emulator observation only ever
+  verifies a result derived from the disassembly; it is never the source.
+  Whatever cannot be traced stays unported.
+- **One screen.** The DS shows the game on its top screen and its controls
+  on the touch screen. Here the top screen is drawn pixel for pixel in the
+  top 192 lines of the Loopy's 224, a 32-line status strip sits under it,
+  and the touch screen's functions work the way the Game Boy Advance
+  original (Gyakuten Saiban, 2001) already worked them on one screen. That
+  game is a reference for behaviour only; the build does not read it.
+- **Every deviation is declared** in [DIFFERENCES.md](DIFFERENCES.md).
+- **One 4 MB cartridge.** The SH7021's cartridge window is 4 MB and the
+  whole game has to fit it.
+
+## Layout
+
+    boot/       SH-1 startup and vector table (loopy-homebrew-template)
+    include/    Loopy hardware and BIOS headers
+    platform/   the Loopy backend: video, input, clock, save, sound glue
+    platform/lps/   the sound library: MIDI driver, sequencer, effects
+    src/        the game core, free of hardware dependencies
+    src/aa_gen/ generated from your ROM at build time; never committed
+    host/       native harness for the core (sanitisers, tests)
+    tools/      linker scripts, ROM checksum, extractor and bake tools
+    assets/     hand-made inputs only (instrument and effect maps)
+    test/       goldens: hashes only
+    scripts/    build, check, emulator capture, hooks
+
+## Milestones
+
+- [x] M0: build skeleton, test card, host harness, commit guard
+- [ ] M1: extraction tools, archive formats, size census (the 4 MB gate)
+- [ ] M2: script interpreter and text, running on the host
+- [ ] M3: first scene on the Loopy
+- [ ] M4: characters, animation, effects
+- [ ] M5: court mechanics
+- [ ] M6: investigation mechanics
+- [ ] M7: audio
+- [ ] M8: all four cases, final packing
+- [ ] M9: title, episode select, save
+- [ ] M10: hardware performance pass, release
+
+## Licence
+
+GPL-2.0-or-later; see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for the
+third-party parts. Ace Attorney is Capcom's; this project is not affiliated
+with or endorsed by Capcom, Nintendo or Casio.

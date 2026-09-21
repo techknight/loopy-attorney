@@ -1,0 +1,185 @@
+# Loopy Attorney
+#
+# A port of the first Ace Attorney game (Capcom; English script from the
+# Nintendo DS release, cases 1-4) to the Casio Loopy. Game data, art, script
+# and music are extracted at build time from a user-supplied ROM image;
+# nothing from the game lives in this repository.
+#
+# Produces:
+#   LoopyAttorney.bin             - native big-endian (LoopyMSE, Floopy Drive)
+#   LoopyAttorney-byteswapped.bin - byteswapped (mask-ROM / some flashers)
+#
+# Layout follows Kasami's loopy-homebrew-template: boot/ is the SH-1
+# startup and vector table, platform/ is the Casio Loopy backend, and src/
+# is the game core -- kept free of any hardware dependency so host/ can build
+# the same sources natively for debugging and regression testing
+# (Makefile.host).
+
+# Cart battery-backed save RAM.
+SRAMSIZE  = 8K
+STACKSIZE = 8K
+# The SH7021's cartridge window. The whole game has to fit it.
+ROMSIZE   = 4M
+
+# SuperH cross-compiler, from the Wonderful Toolchain:
+#   make WONDERFUL_TOOLCHAIN=$HOME/wonderful
+# Also required: python3 (ROM checksum fixer, extractor) and dd.
+WONDERFUL_TOOLCHAIN ?= /opt/wonderful
+TOOLBIN ?= $(WONDERFUL_TOOLCHAIN)/toolchain/gcc-sh-elf/bin/
+PREFIX  ?= sh-elf-
+CC  = $(TOOLBIN)$(PREFIX)gcc
+OBJ = $(TOOLBIN)$(PREFIX)objcopy
+
+FIXROM = /usr/bin/env python3 ./tools/fixrom.py
+
+OBJDIR = ./obj
+ROM    = ./LoopyAttorney.bin
+ROMSWP = ./LoopyAttorney-byteswapped.bin
+ELF    = ./LoopyAttorney.elf
+
+LDSCRIPT = ./tools/loopy.ld
+
+SRCS_S = $(wildcard boot/*.s)
+
+# platform/ holds the Loopy backend; platform/lps/ the sound library (the
+# MIDI driver, sequencer and effect engine).
+SRCS_C = $(wildcard boot/*.c) $(wildcard platform/*.c) \
+         $(wildcard platform/lps/*.c) $(wildcard src/*.c)
+
+OBJS = $(patsubst %.s,$(OBJDIR)/%.o,$(SRCS_S)) \
+       $(patsubst %.c,$(OBJDIR)/%.o,$(SRCS_C))
+
+OPTIMIZE = -O2
+
+INCLUDES = -Iinclude -Iplatform -Iplatform/lps -Isrc -Isrc/aa_gen
+
+CFLAGS  = $(OPTIMIZE) -g -gdwarf-4
+# Extra flags from the command line, for a diagnostic build.
+CFLAGS += $(CFLAGS_EXTRA)
+# -m1 selects the SH-1 ISA. -mrenesas is not optional: without it,
+# __attribute__((interrupt_handler)) generates the wrong prologue, and the
+# calling convention stops matching the BIOS.
+CFLAGS += -m1 -mrenesas
+CFLAGS += -MMD -MP
+CFLAGS += -ffreestanding
+CFLAGS += -falign-functions=4 -ffunction-sections -fdata-sections
+CFLAGS += -fomit-frame-pointer -fno-asynchronous-unwind-tables -fno-unwind-tables
+CFLAGS += $(INCLUDES)
+CFLAGS += -DCASIO_LOOPY
+
+# The display: the 256x192 game view over a 32-line status strip
+# (src/aa_screen.h) is exactly the VDP's 224-line mode.
+VRES = 224
+CFLAGS += -DLP_VRES=$(VRES)
+
+# ---- Test and debug builds. None of these is a build to ship.
+#
+# TRACE=1: boot checkpoint trace via a scratch VDP register (lp_platform.h).
+TRACE ?= 0
+ifeq ($(TRACE),1)
+CFLAGS += -DLP_TRACE_BOOT
+endif
+# PROFILE=1: on-screen frame-time breakdown.
+PROFILE ?= 0
+ifeq ($(PROFILE),1)
+CFLAGS += -DLP_PROFILE -DLP_TRACE_BOOT
+endif
+# DIRTYTEST=1: after every LP_FbClear() the framebuffer must equal the
+# backdrop; a writer that did not declare its touch reddens the top rows.
+DIRTYTEST ?= 0
+ifeq ($(DIRTYTEST),1)
+CFLAGS += -DLP_DIRTYTEST
+endif
+# PAGETEST=1 reads the VRAM page back after every blit; =2 withholds a
+# band on purpose to prove the test can fail. BLITALL=1 sends every band.
+PAGETEST ?= 0
+ifeq ($(PAGETEST),1)
+CFLAGS += -DLP_PAGETEST
+endif
+ifeq ($(PAGETEST),2)
+CFLAGS += -DLP_PAGETEST -DLP_PAGETEST_FAULT
+endif
+BLITALL ?= 0
+ifeq ($(BLITALL),1)
+CFLAGS += -DLP_BLIT_ALL
+endif
+# SCENE= boots straight into a scene instead of the title; FROM= is a
+# scene-specific starting point. Scenes are added as they are ported.
+SCENE ?=
+FROM ?= 0
+CFLAGS += -DLP_SCENE_FROM=$(FROM)
+ifneq ($(SCENE),)
+CFLAGS += -DLP_SCENE_$(SCENE)
+endif
+
+# make cannot see changes to CFLAGS, so the active flag set is stamped into
+# a sentinel every object depends on; its mtime bumps only when the set
+# changes. (Pattern from LoopyDOOM.)
+.DEFAULT_GOAL := all
+FLAGSIG := TRACE=$(TRACE) PROFILE=$(PROFILE) DIRTYTEST=$(DIRTYTEST) PAGETEST=$(PAGETEST) BLITALL=$(BLITALL) OPTIMIZE=$(OPTIMIZE) SCENE=$(SCENE) FROM=$(FROM) EXTRA=$(CFLAGS_EXTRA)
+.PHONY: force
+force:
+$(OBJDIR)/.flags: force
+	@mkdir -p $(OBJDIR)
+	@printf '%s\n' '$(FLAGSIG)' | cmp -s - $@ 2>/dev/null || printf '%s\n' '$(FLAGSIG)' > $@
+
+SIZEDEFS  = -Wl,--defsym=SRAMSIZE=$(SRAMSIZE)
+SIZEDEFS += -Wl,--defsym=STACKSIZE=$(STACKSIZE)
+
+LDFLAGS  = -nostartfiles -Wl,--gc-sections -Wl,--no-warn-rwx-segment
+# A stray section silently vanishing is a very expensive bug on a machine
+# with no MMU; make it a link error instead.
+LDFLAGS += -Wl,--orphan-handling=error -Wl,--print-memory-usage
+LDFLAGS += $(SIZEDEFS) -Wl,-T $(LDSCRIPT)
+
+# picolibc supplies string/memory routines and malloc. The printf family
+# comes from platform/lp_printf.c, not picolibc.
+LIBS = -lc
+
+# Assets extracted from the user's ROM at build time go in src/aa_gen/. The
+# ROM is not in this repository and never may be, so those files are
+# generated, never committed -- tools/aa_rom.py verifies the image by SHA-1
+# before anything reads it (set ATTORNEY_ROM_DIR to the directory holding
+# it; default ../resources). Nothing is generated yet.
+GEN_HEADERS =
+
+.PHONY: all clean distclean rom dump gen
+
+all: rom
+
+gen: $(GEN_HEADERS)
+
+rom: $(ROM) $(ROMSWP)
+
+$(OBJS): $(GEN_HEADERS)
+
+$(ELF): $(OBJS)
+	$(CC) $(LDFLAGS) $^ $(LIBS) -o $@
+
+$(ROM): $(ELF)
+	$(OBJ) -O binary $< $@
+	$(FIXROM) $@
+
+$(ROMSWP): $(ROM)
+	dd if=$< of=$@ conv=swab 2>/dev/null
+
+$(OBJDIR)/%.o: %.s $(OBJDIR)/.flags
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(OBJDIR)/%.o: %.c $(OBJDIR)/.flags
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+dump:
+	@echo "size: $$(stat -c%s $(ROM)) bytes"
+	@od -Ax -tx1 $(ROM) | head -2
+
+clean:
+	rm -rf $(OBJDIR) $(ELF) $(ROM) $(ROMSWP)
+
+# The generated assets too (they are rebuilt from the ROM by `make gen`).
+distclean: clean
+	rm -rf src/aa_gen
+
+-include $(OBJS:.o=.d)

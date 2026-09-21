@@ -1,0 +1,46 @@
+# Host build of the game core.
+#
+# Compiles the same src/ natively, so the core can be exercised without a
+# Loopy or an emulator in the way. src/ is kept free of hardware
+# dependencies precisely so this is possible -- if this build ever needs a
+# #ifdef to succeed, something has leaked into the wrong directory.
+#
+# Sanitisers are on by default: the target has no MMU and no fault handler
+# worth the name, so an out-of-bounds write there is a mystery days later;
+# here it is a stack trace immediately.
+#
+#   make -f Makefile.host check
+#
+# Asset headers come from `make gen` and are shared with the cartridge build.
+
+CC ?= cc
+BIN = ./aahost
+
+SRCS = $(wildcard src/*.c) host/main.c
+
+CFLAGS  = -O1 -g -std=c99
+CFLAGS += -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion
+CFLAGS += -Isrc -Ihost
+CFLAGS += -DAA_HOST
+
+SAN ?= 1
+ifeq ($(SAN),1)
+CFLAGS  += -fsanitize=address,undefined -fno-omit-frame-pointer
+LDFLAGS += -fsanitize=address,undefined
+endif
+
+GEN_HEADERS =
+
+.PHONY: all clean check
+
+all: $(BIN)
+
+$(BIN): $(GEN_HEADERS) $(SRCS)
+	$(CC) $(CFLAGS) $(SRCS) $(LDFLAGS) -lm -o $@
+
+check: $(BIN)
+	$(BIN) selftest
+
+clean:
+	rm -f $(BIN)
+	rm -rf $(BIN).dSYM

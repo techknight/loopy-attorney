@@ -1,0 +1,45 @@
+# Build output
+/obj/
+/build/
+/LoopyAttorney.bin
+/LoopyAttorney-byteswapped.bin
+/LoopyAttorney.elf
+/LoopyAttorney*.sav
+
+# ROM images, saves, BIOS dumps and anything read from them. None of it may
+# ever be committed: the build extracts from the user's own copy.
+*.nds
+*.gba
+*.sav
+*.bin
+*.sdat
+*.sseq
+*.sbnk
+*.swar
+*.swav
+*.wav
+*.mid
+*.lz
+
+# Generated from the ROM at build time -- never committed
+/src/aa_gen/
+
+# Disassembly listings, coverage reports and decompiler output are derived
+# from the game's code and stay out too.
+*.lst
+*_routines.txt
+/tools/ghidra/project/
+*.gpr
+*.rep/
+/decomp/
+
+__pycache__/
+*.pyc
+
+# Host harness binary
+/aahost
+/aahost.exe
+/aahost.dSYM/
+
+# Dev screenshots (none are committed)
+*.png
