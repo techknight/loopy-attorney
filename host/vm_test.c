@@ -1528,8 +1528,32 @@ static void test_controls_and_66(void)
 	CHECK(port_trace.picture_show == 0x8000);
 }
 
+// Opcode 34: the court record's screen asked to go away.
+static void test_record_away(void)
+{
+	static const uint16_t t[] = { 0x34, 0x7F };
+	AaCtx ctx;
+	AaGlobals g;
+
+	// It asks once and then waits, never stepping the pointer.
+	Start(&ctx, &g, t);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(touch.request == 0x15 && ctx.pc == t && (ctx.scratch & 0xFF) == 1);
+	touch.busy_word = 1;                    // the screen took it up
+	touch.request = 0;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == t && touch.request == 0 && ctx.trap_op == 0);
+
+	// The screen going idle without moving the script is the port's own
+	// fault, and says so rather than spinning as the original would.
+	touch.busy_word = 0;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.trap_op == 0x34 + 1 && ctx.pc == t);
+}
+
 void test_vm(void)
 {
+	test_record_away();
 	test_controls_and_66();
 	test_script_sprites();
 	test_object_pass();

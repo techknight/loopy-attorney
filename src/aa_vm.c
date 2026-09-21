@@ -1394,6 +1394,26 @@ static int Op4C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 34, 0x0202969C: ask the touch screen to take the court record away, and
+// wait for it. Like a halt this never steps the pointer -- the listing
+// (0x0202969C-0x020296D8) writes nothing to +0xC -- and the tokens after it
+// are reached by no jump: the record's screen moves the script on with a
+// go-to once it has gone (state 07, sub-state 2, which is what consumes
+// request 0x15; docs/input.md). Were the screen to stop being busy without
+// doing that, the original would spin on this token inside one frame; the
+// port says so instead, because that could only be its own screen's fault.
+static int Op34(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	if ((ctx->scratch & 0xFF) == 0) {
+		AaTouch_Request(g->touch, 0x15, g->lives);
+		ctx->scratch++;
+	}
+	if (!AaTouch_Busy(g->touch))
+		ctx->trap_op = (uint16_t) (0x34 + 1);
+	return 1;
+}
+
 // 35, 0x02029544: branch on a flag of group 0. arg1: flag << 8, bit 0 the
 // sense wanted, bit 7 far.
 static int Op35(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
@@ -1582,7 +1602,7 @@ static const Handler handlers[0x80] = {
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x13] = Op13, [0x14] = Op14,
 	[0x1A] = Op1A, [0x16] = Op16, [0x1F] = Op1F, [0x21] = Op21, [0x24] = Op24,
 	[0x28] = Op28, [0x29] = Op29, [0x2B] = Op2B, [0x3E] = Op3E,
-	[0x38] = Op38, [0x39] = Op39, [0x3A] = Op3A, [0x3B] = Op3B,
+	[0x34] = Op34, [0x38] = Op38, [0x39] = Op39, [0x3A] = Op3A, [0x3B] = Op3B,
 	[0x3C] = Op3C, [0x3D] = Op3D, [0x40] = Op40, [0x4B] = Op4B,
 	[0x4A] = Op4A, [0x4E] = Op4E, [0x7A] = Op7A,
 	[0x41] = Op41, [0x47] = Op47, [0x48] = Op48, [0x4D] = Op4D, [0x6F] = Op6F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,

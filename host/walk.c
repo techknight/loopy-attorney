@@ -191,7 +191,14 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			g.state_b3 = 0;
 			g.script_on = 1;
 		}
-		if (touch.request == 8) {       // a confirmed choice: the first outcome, at once
+		// Stand-in for the court record's screen: opcode 34 asks it to go
+		// away, and it is the screen that then moves the script on, to a
+		// message of its own choosing. The walker takes the next one.
+		if (touch.request == 0x15) {
+			touch.request = 0;
+			AaVm_GoTo(&ctx, &g, ctx.next_message);
+			++resumed;
+		} else if (touch.request == 8) { // a confirmed choice: the first outcome, at once
 			touch.request = 0;
 			touch.depth = 1;
 			AaVm_ChoiceResolve(&ctx, &g);
