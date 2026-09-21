@@ -53,6 +53,12 @@ ITEM_ICONS = 0x01B68614         # raw records of 0x820 bytes (palette + 64x64)
 ITEM_ICON_SIZE = 0x820
 ITEM_LARGE = 0x01AE2EA4         # archive of LZ10 blocks unpacking to 0x1000
 ITEM_SMALL = 0x01B14878         # archive of LZ10 blocks unpacking to 0x400
+# Pictures the game's general code loads by constant ID (the call sites of
+# the picture loader sub_0201EC30 in routines below 0x02068000: the scene
+# set-up sub_02025F30, sub_0202F690, sub_0204673C, sub_0204EF00,
+# sub_0204FFE4, sub_0205AF68).  An upper bound for cases 1-4: a screen among
+# them may turn out to be the fifth case's alone.
+GENERAL_PICTURES = (0x01, 0x0C, 0x43, 0x48, 0x6F, 0x70, 0x74, 0xDA, 0xDB, 0xF1)
 
 
 def referenced(script, sections):
@@ -163,6 +169,8 @@ def main(argv):
     pictures, slots, objects, items = referenced(script,
                                                  range(first, last + 1))
     pics, pics_ds = picture_blobs(rom, data, pictures)
+    code_pics, code_pics_ds = picture_blobs(
+        rom, data, set(GENERAL_PICTURES) - pictures)
     prs = pair_blobs(rom, data, slots, objects)
     its, its_ds = item_blobs(rom, data, items)
     text = [script.raw(s) for s in range(first, last + 1)]
@@ -175,6 +183,7 @@ def main(argv):
           f'{"deflate":>11s}{"LZMA":>11s}')
     total = [0, 0, 0, 0, 0]
     for name, blobs, ds in (('pictures', pics, pics_ds),
+                            ('pictures from code', code_pics, code_pics_ds),
                             ('sprite pairs', prs, sum(len(b) for b in prs)),
                             ('court-record graphics', its, its_ds),
                             ('script sections', text, text_ds)):
