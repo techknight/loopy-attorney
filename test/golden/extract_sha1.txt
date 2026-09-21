@@ -1,0 +1,16 @@
+# What tools/aa_golden.py extracts from the USA ROM: class, count,
+# SHA-1. Hashes only. Rewrite with --write after a deliberate change.
+arm9 static        1  bdf466a99d843738efde9cd3c6ac5f60750b3669
+arm9 autoload      2  f782e1c4f24464c2c30c830c6fef6f99e046ff06
+arm7               1  e3731108f8ef238271c79be744698dbdbb8e88c7
+pictures                 97  5464bd69523e51a2670088f4e8f6871ae51941e7
+pictures from code        7  d67343594049651113f395f2334fb43cffa59860
+sprite pairs            128  978f3a88d99ab79996cb4d2c7da1b75436d10b29
+sprite pairs from code    6  c1ccaa9da19cf84ec64f7defe74a4d3efef4afe8
+court-record graphics   243  1f98976418d6114eb5576f1fe071bb26844515a5
+script sections          17  9cf389ce5db225556115518f058bb04a4e757fe4
+picture ids              98  7581fcd24dd1d42cc8555cd86634e9fb9d4cbded
+character slots         364  a7b9d2dd7fd0fee40df34b48e0ec3c7f6288a34f
+object ids               47  d3cb11afb0afd416ce82c4cfd42433f860b3441a
+item numbers             97  f12e6fce6beda510d9c0a209e8cfce75c4e5b4dc
+opcode lengths          128  8c80c7bb2d83bfc0e8896c94b47b30e8be503a41

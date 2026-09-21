@@ -168,17 +168,17 @@ def sizes(blobs):
     return raw, lzss, defl, xz
 
 
-def main(argv):
-    first, last = (int(argv[0]), int(argv[1])) if len(argv) == 2 else (0, 16)
-    try:
-        rom = Rom.open()
-    except RomError as e:
-        print(f'aa_census: {e}', file=sys.stderr)
-        return 1
+CASES_1_TO_4 = (0, 16)          # script sections (notes: script_vm.md)
+
+
+def classes(rom, first=CASES_1_TO_4[0], last=CASES_1_TO_4[1]):
+    """-> [(class name, [unpacked assets], size as the DS stores them)] for
+    script sections first..last: the one definition of the asset set, shared
+    by this report, the decoder check and the budget check."""
     data = rom.file('/data.bin')
     script = Script(rom.file('/mes_all.bin'))
-    pictures, slots, objects, items = referenced(script,
-                                                 range(first, last + 1))
+    sections = range(first, last + 1)
+    pictures, slots, objects, items = referenced(script, sections)
     pics, pics_ds = picture_blobs(rom, data, pictures)
     code_pics, code_pics_ds = picture_blobs(
         rom, data, set(GENERAL_PICTURES) - pictures)
@@ -187,22 +187,33 @@ def main(argv):
     code_prs = pair_blobs(data, pair_numbers(rom, (), GENERAL_OBJECTS)
                           - named_pairs)
     its, its_ds = item_blobs(rom, data, items)
-    text = [script.raw(s) for s in range(first, last + 1)]
+    text = [script.raw(s) for s in sections]
     text_ds = sum(len(script.arc.entry(2 * s + script.language))
-                  for s in range(first, last + 1))
+                  for s in sections)
+    return [('pictures', pics, pics_ds),
+            ('pictures from code', code_pics, code_pics_ds),
+            ('sprite pairs', prs, sum(len(b) for b in prs)),
+            ('sprite pairs from code', code_prs,
+             sum(len(b) for b in code_prs)),
+            ('court-record graphics', its, its_ds),
+            ('script sections', text, text_ds)]
+
+
+def main(argv):
+    first, last = ((int(argv[0]), int(argv[1])) if len(argv) == 2
+                   else CASES_1_TO_4)
+    try:
+        rom = Rom.open()
+    except RomError as e:
+        print(f'aa_census: {e}', file=sys.stderr)
+        return 1
 
     print(f'script sections {first}-{last}; sizes in bytes, each asset packed '
           f'on its own')
     print(f'{"":26s}{"count":>6s}{"as on DS":>11s}{"raw":>11s}{"LZSS":>11s}'
           f'{"deflate":>11s}{"LZMA":>11s}')
     total = [0, 0, 0, 0, 0]
-    for name, blobs, ds in (('pictures', pics, pics_ds),
-                            ('pictures from code', code_pics, code_pics_ds),
-                            ('sprite pairs', prs, sum(len(b) for b in prs)),
-                            ('sprite pairs from code', code_prs,
-                             sum(len(b) for b in code_prs)),
-                            ('court-record graphics', its, its_ds),
-                            ('script sections', text, text_ds)):
+    for name, blobs, ds in classes(rom, first, last):
         row = (ds,) + sizes(blobs)
         total = [t + r for t, r in zip(total, row)]
         print(f'{name:26s}{len(blobs):6d}' + ''.join(f'{v:11d}' for v in row))

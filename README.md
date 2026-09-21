@@ -3,7 +3,8 @@
 A port of the first Ace Attorney game to the Casio Loopy: the English script
 of the Nintendo DS release, cases 1 to 4.
 
-**Status: early bring-up.** The ROM this builds today is a test card. See
+**Status: early.** The ROM this builds today is a test card; the tools that
+read the game's ROM, the size census and the cartridge's decoder exist. See
 "Milestones" below.
 
 Nothing from the game is in this repository: no code, art, script, music or
@@ -74,7 +75,8 @@ ROM-derived bytes and screenshots out of the repository.
 ## Milestones
 
 - [x] M0: build skeleton, test card, host harness, commit guard
-- [ ] M1: extraction tools, archive formats, size census (the 4 MB gate)
+- [x] M1: extraction tools, archive formats, size census (the 4 MB gate:
+      cases 1-4 fit, about 3.9 MB, with DEFLATE-packed assets and nothing cut)
 - [ ] M2: script interpreter and text, running on the host
 - [ ] M3: first scene on the Loopy
 - [ ] M4: characters, animation, effects

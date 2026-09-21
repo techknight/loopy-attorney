@@ -22,7 +22,6 @@ import sys
 import zlib
 
 import aa_census
-from aa_mes import Script
 from aa_rom import Rom, RomError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,21 +41,8 @@ def deflate(data):
 
 
 def assets(rom):
-    data = rom.file('/data.bin')
-    script = Script(rom.file('/mes_all.bin'))
-    sections = range(0, 17)
-    pictures, slots, objects, items = aa_census.referenced(script, sections)
-    named = aa_census.pair_numbers(rom, slots, objects)
-    out = []
-    out += aa_census.picture_blobs(rom, data, pictures)[0]
-    out += aa_census.picture_blobs(
-        rom, data, set(aa_census.GENERAL_PICTURES) - pictures)[0]
-    out += aa_census.pair_blobs(data, named)
-    out += aa_census.pair_blobs(
-        data, aa_census.pair_numbers(rom, (), aa_census.GENERAL_OBJECTS) - named)
-    out += aa_census.item_blobs(rom, data, items)[0]
-    out += [script.raw(s) for s in sections]
-    return out
+    return [blob for _name, blobs, _ds in aa_census.classes(rom)
+            for blob in blobs]
 
 
 def main():
