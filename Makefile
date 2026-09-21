@@ -152,7 +152,8 @@ LIBS = -lc
 GEN_HEADERS = src/aa_gen/aa_text_gen.h src/aa_gen/aa_anim_gen.h \
               src/aa_gen/aa_picture_gen.h src/aa_gen/aa_ops_gen.h \
               src/aa_gen/aa_over_gen.h src/aa_gen/aa_slide_gen.h \
-              src/aa_gen/aa_sprite_gen.h src/aa_gen/aa_item_gen.h \n              src/aa_gen/aa_scene_gen.h
+              src/aa_gen/aa_sprite_gen.h src/aa_gen/aa_item_gen.h \
+              src/aa_gen/aa_scene_gen.h
 ifeq ($(BENCH),inflate)
 GEN_HEADERS += src/aa_gen/aa_bench.h
 endif
