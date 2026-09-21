@@ -1093,6 +1093,15 @@ static int Op37(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 38, 0x020293D0: the character shown (arg1 non-zero) or hidden.
+static int Op38(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	AaAnim_Show(g->character, ARG(1) != 0);
+	ctx->pc += 2;
+	return 0;
+}
+
 // 3E, 0x02028C08: two bytes of the interface block, and two context flags.
 static int Op3E(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -1379,7 +1388,7 @@ static const Handler handlers[0x80] = {
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x13] = Op13, [0x14] = Op14,
 	[0x1A] = Op1A, [0x16] = Op16, [0x1F] = Op1F, [0x21] = Op21, [0x24] = Op24,
 	[0x28] = Op28, [0x29] = Op29, [0x2B] = Op2B, [0x3E] = Op3E,
-	[0x4A] = Op4A, [0x4E] = Op4E, [0x7A] = Op7A,
+	[0x38] = Op38, [0x4A] = Op4A, [0x4E] = Op4E, [0x7A] = Op7A,
 	[0x41] = Op41, [0x47] = Op47, [0x48] = Op48, [0x4D] = Op4D, [0x6F] = Op6F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
 	[0x2A] = Op2A, [0x2C] = Op2C, [0x2E] = Op2E, [0x2F] = Op2F, [0x30] = Op30, [0x31] = Op31, [0x32] = Op32,
 	[0x33] = Op33, [0x37] = Op37, [0x4C] = Op4C, [0x35] = Op35, [0x36] = Op36,

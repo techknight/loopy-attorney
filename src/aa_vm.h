@@ -393,6 +393,11 @@ void AaPort_TextPlace(unsigned margin, unsigned y);
 // sub_0201ABB0: show speaker `speaker`'s name tag, on the right if `right`;
 // speaker 0 removes it (sub_0201AB50).
 void AaPort_NameTag(unsigned speaker, int right);
+// An object's own sprites (the OAM entries it was given, its bytes +0x4E
+// and +0x4F) disabled. Only hiding needs it: showing leaves them to the
+// next draw.
+struct AaObject;
+void AaPort_ObjectShown(struct AaObject *obj, int shown);
 // Entry `slot` of the main screen's OAM shadow (0x020D0154, eight bytes an
 // entry) disabled: its first attribute word set to 0x200.
 void AaPort_HideSprite(unsigned slot);

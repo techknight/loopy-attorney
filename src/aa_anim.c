@@ -16,7 +16,7 @@
 
 #define OF_PALETTE      0x01000000u     // palette to upload
 #define OF_BLENDED      AA_OF_FADING
-#define OF_KEPT_8       0x08000000u
+#define OF_KEPT_8       AA_OF_KEPT
 #define OF_DRAWN        0x20000000u
 // What sub_0202315C gives a found or fresh object.
 #define OF_FRESH        (AA_OF_PLAYING | AA_OF_NEW_FRAME | OF_DRAWN | AA_OF_LIVE | OF_PALETTE)
@@ -97,6 +97,22 @@ void AaAnim_Fade(AaGlobals *g, unsigned how, unsigned period)
 	g->fade_counter = 0;
 	d->blend_control = 0x0940;
 	d->blend_alpha = (uint16_t) ((0x10 - g->fade_step) | g->fade_step << 8);
+}
+
+// sub_02022CF4, as far as the object itself goes. (Its two companions, which
+// only two characters outside cases 1-4 have, get the same treatment.)
+void AaAnim_Show(AaObject *obj, int shown)
+{
+	if (!obj || !(obj->flags & AA_OF_LIVE))
+		return;
+	if (shown) {
+		obj->flags &= ~AA_OF_KEPT;
+		obj->flags |= OF_DRAWN;
+	} else {
+		obj->flags &= ~OF_DRAWN;
+		obj->flags |= AA_OF_KEPT;
+		AaPort_ObjectShown(obj, 0);     // its sprites disabled
+	}
 }
 
 // sub_02022590.

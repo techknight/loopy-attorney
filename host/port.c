@@ -122,6 +122,13 @@ void AaPort_GavelLoad(void)
 	port_trace.gavel_loads++;
 }
 
+void AaPort_ObjectShown(struct AaObject *obj, int shown)
+{
+	(void) obj;
+	port_trace.objects_shown++;
+	port_trace.object_shown = shown;
+}
+
 void AaPort_SlideGraphics(void)
 {
 	port_trace.slide_graphics++;

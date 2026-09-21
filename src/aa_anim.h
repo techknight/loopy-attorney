@@ -22,6 +22,7 @@
 #define AA_OF_PAUSED     0x00000100u    // the step does nothing
 #define AA_OF_FADING     0x02000000u    // blended in or out, a level a period (sub_020215E8)
 #define AA_OF_FADE_HIDE  0x04000000u    // faded out, it is hidden, not removed
+#define AA_OF_KEPT       0x08000000u    // hidden, but its graphics are still loaded
 #define AA_OF_LIVE       0x10000000u
 #define AA_OF_NEW_FRAME  0x40000000u    // the layout changed: redraw
 #define AA_OF_PLAYING    0x80000000u
@@ -91,6 +92,9 @@ void AaAnim_Slide(AaObject *obj, AaGlobals *g);
 // removed: the test for that is bits 2-3, and bit 2 is how one gets there.
 // The stepping (sub_020215E8) belongs to the frame's object pass.
 void AaAnim_Fade(AaGlobals *g, unsigned how, unsigned period);
+// sub_02022CF4: show or hide a live object without removing it. Hidden, it
+// keeps its graphics (the flag that says so) and its sprites are disabled.
+void AaAnim_Show(AaObject *obj, int shown);
 // sub_02022590: a frame's second cue. 1: a 30-frame shake; 2: the white flash.
 void AaAnim_Cue(AaGlobals *g, unsigned cue);
 
