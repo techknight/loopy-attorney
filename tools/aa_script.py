@@ -15,6 +15,7 @@ for the port).
 
     python3 tools/aa_script.py --check     # do the lengths hold?
     python3 tools/aa_script.py --census    # what each section uses
+    python3 tools/aa_script.py --glyphs    # the characters cases 1-4 type
 
 --check decodes every message of every section from its first token to its
 last and tests the result against the game's own data: every label in a
@@ -173,9 +174,31 @@ def census(script):
                                        if op not in total))
 
 
+def glyphs(script, sections):
+    """-> Counter of glyph numbers (token - 0x80) typed by those sections."""
+    used = collections.Counter()
+    for s in sections:
+        msgs, _ = script.section(s)
+        for i in msgs:
+            msg = msgs[i]
+            n = len(msg) // 2
+            k = 0
+            while k < n:
+                t = msg[2 * k] | (msg[2 * k + 1] << 8)
+                if t >= 0x80:
+                    used[t - 0x80] += 1
+                    k += 1
+                elif k + WORDS[t] > n:
+                    break               # the one message that ends mid-opcode
+                else:
+                    k += WORDS[t]
+    return used
+
+
 def main(argv):
-    if argv not in (['--check'], ['--census']):
-        print('usage: aa_script.py --check | --census', file=sys.stderr)
+    if argv not in (['--check'], ['--census'], ['--glyphs']):
+        print('usage: aa_script.py --check | --census | --glyphs',
+              file=sys.stderr)
         return 2
     try:
         script = Script(Rom.open().file('/mes_all.bin'))
@@ -184,6 +207,13 @@ def main(argv):
         return 1
     if argv == ['--check']:
         return 0 if check(script) else 1
+    if argv == ['--glyphs']:
+        used = glyphs(script, range(0, 17))     # cases 1-4: sections 0-16
+        high = sorted(g for g in used if g >= 0x100)
+        print(f'{len(used)} distinct glyphs, {sum(used.values())} characters; '
+              f'{len(high)} at 0x100 or above: '
+              + ' '.join(f'{g:#x}' for g in high))
+        return 0
     census(script)
     return 0
 
