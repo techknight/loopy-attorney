@@ -12,6 +12,7 @@
 
 #include "aa_state.h"
 #include "aa_anim.h"
+#include "aa_render.h"
 #include "aa_sound.h"
 
 // The penalty bar: the five marks at OAM entries 36 to 40 (the ones opcodes
@@ -154,12 +155,48 @@ static void State3(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	}
 }
 
+// state_12 (0x02026D90): fade both screens out, then ask the touch screen
+// for request 0x36. Two sub-states and that is the whole of it.
+//
+// **The original waits for two fades and this waits for one.** It reads
+// globals + 0x46 (the main screen) and globals + 0x4E (the second), and
+// the port has no second screen: aa_vm.h keeps fade2_kind without ever
+// stepping it, so waiting on it here would hang for ever. DIFFERENCES.md
+// carries the entry; notes/docs/render.md has the reading.
+//
+// Kind 2 is the fade out, against the kind 1 a scene starts with.
+#define FADE_OUT        2
+#define FADE_LAYERS     0x1F
+#define REQUEST_AFTER   0x36
+
+static void State12(AaGlobals *g)
+{
+	switch (g->sub_state) {
+	case 0:
+		AaPort_Fade(FADE_OUT, FADE_LAYERS);
+		g->sub_state++;
+		break;
+	case 1:
+		// sub_02017E54's counter. The original tests the second
+		// screen's here too; see above for why this does not.
+		if (g->fade_kind != 0)
+			return;
+		AaTouch_Request(g->touch, REQUEST_AFTER, g->lives);
+		break;
+	default:
+		break;                  // the original returns for anything else
+	}
+}
+
 // sub_02019490's dispatch, the table at 0x020B3B2C.
 void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	switch (g->state) {
 	case 3:
 		State3(ctx, g, pad);
+		break;
+	case 12:
+		State12(g);
 		break;
 	default:
 		g->state_trap = 1;

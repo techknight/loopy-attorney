@@ -29,6 +29,11 @@ entries are added as each part of the game is ported, and the ones marked
   expose in the current mode (button hints, the court record tab, the
   penalty state), and nothing else. (Decided 2026-09-20. The alternative,
   centring the view with blank borders, left the spare lines unused.)
+- **One fade, not two.** The DS fades its two screens separately, and
+  parts of the game wait for both to finish before going on (game state 12
+  does exactly that). The port has one screen and one fade, so it waits for
+  the one; the second screen's fade is not kept. Nothing is visible in
+  this: the wait is the same length, because the two ran together.
 - **The touch screen's functions** -- advancing text, the court record,
   choices, press and present, the investigation menu, examining a scene --
   are overlaid on the view and driven from the pad, the way the Game Boy
