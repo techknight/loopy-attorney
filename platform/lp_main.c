@@ -8,9 +8,10 @@
 // backend up and runs the frame loop. For now it is a bring-up ROM: a test
 // card that marks out the 256x192 game view and the 32-line status strip
 // under it (src/aa_screen.h), a grey ramp and colour bars that prove BM0 and
-// the palette path, a row of boxes in the strip for the pad's twelve
-// buttons, and Start plays a note through the sound driver -- which proves
-// the SCI1 transmitter, the ITU1 tick and the vector table in one go.
+// the palette path, overscan rulers on all four edges, a row of boxes in the
+// strip for the pad's twelve buttons, and Start plays a note through the
+// sound driver -- which proves the SCI1 transmitter, the ITU1 tick and the
+// vector table in one go.
 //
 
 #include <string.h>
@@ -132,6 +133,21 @@ int main(void)
 		for (i = 0; i < 12; ++i)
 			FbBox(22 + (int) i * 18, AA_STRIP_Y + 9, 14, 14,
 			      (held & pad_bits[i]) ? C_HELD : C_DARK);
+
+		// Overscan rulers, drawn last so nothing covers them: eight ticks
+		// from each edge of the screen, 4 px apart (0, 4, ... 28 px in),
+		// each longer than the one outside it, so the first one a
+		// television shows says how much it hides. Top and bottom ticks
+		// start at x = 96; the side ones hang from y = 66, in the clear
+		// band between the ramp and the bars.
+		for (i = 0; i < 8; ++i) {
+			int d = (int) i * 4;
+
+			FbBox(96, d, 8 + (int) i * 8, 1, C_FRAME);
+			FbBox(96, LP_FB_H - 1 - d, 8 + (int) i * 8, 1, C_FRAME);
+			FbBox(d, 66, 1, 6 + (int) i * 3, C_FRAME);
+			FbBox(LP_FB_W - 1 - d, 66, 1, 6 + (int) i * 3, C_FRAME);
+		}
 
 		// Start: one note, held ten frames.
 		if ((edges & GAMEPAD_BTN_START) && LP_SoundUp()) {
