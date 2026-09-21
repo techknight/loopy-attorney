@@ -61,10 +61,18 @@ ITEM_SMALL = 0x01B14878         # archive of LZ10 blocks unpacking to 0x400
 # set-up sub_02025F30, sub_0202F690, sub_0204673C, sub_0204EF00,
 # sub_0204FFE4, sub_0205AF68).  An upper bound for cases 1-4: a screen among
 # them may turn out to be the fifth case's alone.
+# Re-checked without the address filter (see CODE_EFFECTS below for why it
+# is rough): of the loader's 76 call sites, 32 are below the boundary, 43
+# are reachable only through a dispatch table, and the one remaining -- in
+# sub_0206B480, part of the chain -- passes its ID in a register, so it was
+# never a candidate for this list.  Nothing is missing.
 GENERAL_PICTURES = (0x01, 0x0C, 0x43, 0x48, 0x6F, 0x70, 0x74, 0xDA, 0xDB, 0xF1)
 # Objects the general code creates by constant animation ID (the call sites
 # of sub_02022328, the tail call into sub_020221AC, below 0x02068000).  Six
 # more call sites take their ID at run time and are not covered here.
+# Re-checked the same way: of 48 call sites, 28 are below the boundary and
+# all 20 above it are reachable only through a dispatch table.  Nothing is
+# missing.
 GENERAL_OBJECTS = (0x01, 0x02, 0x04, 0x0B, 0x0C, 0x15, 0x18, 0x19, 0x3E, 0x44,
                    0x45, 0x46, 0x47, 0x4E, 0x4F)
 
@@ -376,12 +384,14 @@ VOICE_CLIPS = {0x37: 405, 0x38: 403, 0x39: 402, 0x41: 404, 0x47: 401, 0x51: 400}
 CODE_TRACKS = (0x10,)
 # Effects the game's own code fires, from the constant arguments at
 # sub_020258F4's call sites below 0x02068000.  That cut-off is rougher than
-# it looks: above it is the DS port's added code, which is where the fifth
-# case's scene modules live but *also* shared infrastructure the main code
-# branches into 85 times (the touch input, for one).  So this list may be
-# short by any effect cases 1-4 fire from a shared DS-port routine, and the
-# only way to settle one is the selector, not the address (notes:
-# archive.md, where the same cut-off gave a wrong reason once).
+# it looks -- above it is the DS port's added code, which holds the fifth
+# case's scene modules but *also* shared infrastructure the main code
+# branches into 85 times -- so the list was re-checked without it: of
+# sub_020258F4's 194 call sites, 120 are below the boundary and the other
+# 74 are all in routines nothing reaches except through a dispatch table,
+# which is the fifth case's scene code.  **None** is in a routine the main
+# code calls directly or transitively by BL.  So the list is complete for
+# cases 1-4, and now for a reason rather than by luck.
 CODE_EFFECTS = (0x0E, 0x0F, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x31, 0x33,
                 0x36, 0x37, 0x3A, 0x40, 0x44, 0x47, 0x4C, 0x51, 0x53, 0x56,
                 0x66, 0x6F)
