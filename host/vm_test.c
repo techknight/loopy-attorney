@@ -472,8 +472,103 @@ static void test_wait(void)
 	}
 }
 
+static void test_choice(void)
+{
+	static const AaPad up = { 0, AA_KEY_UP };
+	static const AaPad down = { 0, AA_KEY_DOWN };
+	static const AaPad press_a = { 0, AA_KEY_A };
+	AaCtx ctx;
+	AaGlobals g;
+	uint16_t *t;
+
+	BuildSection();
+	t = Tokens();
+	t[0] = 0x09; t[1] = 0x80; t[2] = 0x81; t[3] = 0x82;
+
+	// The cursor wraps both ways, with the move effect each time.
+	StartSection(&ctx, &g);
+	ctx.message = 0x80;
+	g.state = 3;
+	touch.state[0] = 3;
+	AaVm_Run(&ctx, &g, &up);
+	CHECK(ctx.selection == 2 && port_trace.effect[0] == 0x2A);
+	AaVm_Run(&ctx, &g, &down);
+	CHECK(ctx.selection == 0);
+	AaVm_Run(&ctx, &g, &down);
+	AaVm_Run(&ctx, &g, &down);
+	CHECK(ctx.selection == 2 && ctx.pc == t);
+
+	// A: the confirm effect and request 8; the opcode stays put while the
+	// touch screen's machine is busy with it.
+	AaVm_Run(&ctx, &g, &press_a);
+	CHECK(touch.request == 8 && port_trace.effect[port_trace.effects - 1] == 0x2B);
+	AaVm_Run(&ctx, &g, &down);
+	CHECK(ctx.selection == 2 && ctx.pc == t);
+
+	// The touch screen's choice state, done with its blink and slide, takes
+	// the selection's outcome: message 0x82, the saved speed, its state popped.
+	touch.request = 0;
+	touch.depth = 1;
+	ctx.speed = 9;
+	ctx.speed_saved = 5;
+	ctx.flags |= AA_CF_FIXED_SPEED;
+	AaVm_ChoiceResolve(&ctx, &g);
+	CHECK(ctx.message == 0x82 && ctx.pc == t + 17 && touch.depth == 0);
+	CHECK(ctx.speed == 3 && !(ctx.flags & AA_CF_FIXED_SPEED));     // go-to's own reset came first
+	CHECK(ctx.chosen_wait == 10 && ctx.text_y == 0x86);
+
+	// With two options the cursor wraps at 1; no input outside states 3-6.
+	t[0] = 0x08;
+	StartSection(&ctx, &g);
+	g.state = 3;
+	AaVm_Run(&ctx, &g, &up);
+	CHECK(ctx.selection == 1);
+	AaVm_Run(&ctx, &g, &down);
+	CHECK(ctx.selection == 0);
+	g.state = 2;
+	AaVm_Run(&ctx, &g, &down);
+	CHECK(ctx.selection == 0);
+
+	// The hold-off, and the tail once the flag is set: idle, then step over
+	// the opcode and its outcomes.
+	StartSection(&ctx, &g);
+	g.state = 3;
+	ctx.choice_hold = 2;
+	AaVm_Run(&ctx, &g, &down);
+	AaVm_Run(&ctx, &g, &down);
+	CHECK(ctx.selection == 0 && ctx.choice_hold == 0);
+	ctx.flags |= AA_CF_CHOSEN;
+	ctx.chosen_wait = 1;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == t);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == t + 3 && !(ctx.flags & AA_CF_CHOSEN));
+}
+
+static void test_halt(void)
+{
+	static const uint16_t s[] = { 0x15, 0x7F };
+	static const uint16_t u[] = { 0x45, 0x7F };
+	AaCtx ctx;
+	AaGlobals g;
+
+	Start(&ctx, &g, s);
+	g.anim_idle = 0x33;
+	ctx.flags = AA_CF_SKIPPING;
+	AaVm_Run(&ctx, &g, &idle);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == s && (ctx.flags & AA_CF_HALTED) && !(ctx.flags & AA_CF_SKIPPING));
+	CHECK(port_trace.animations == 1 && port_trace.last_animation == 0x33);
+
+	Start(&ctx, &g, u);                     // 45: the same without the animation
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == u && (ctx.flags & AA_CF_HALTED) && port_trace.animations == 0);
+}
+
 void test_vm(void)
 {
+	test_choice();
+	test_halt();
 	test_wait();
 	test_touch();
 	test_messages();

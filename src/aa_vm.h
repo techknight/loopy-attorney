@@ -22,6 +22,7 @@
 #define AA_CF_ADVANCE      0x00000002u  // the wait advances without a key press
 #define AA_CF_FIXED_SPEED  0x00000004u  // fast-forward has no effect on this text
 #define AA_CF_HALTED       0x00000008u  // set by the halt opcodes on their first frame
+#define AA_CF_CHOSEN       0x00000020u  // a choice has been resolved (the touch screen sets it)
 #define AA_CF_SKIP_OK      0x00000800u  // fast-forward allowed: the message was read before
 #define AA_CF_SKIPPING     0x00002000u  // fast-forward is being held
 #define AA_CF_ADVANCE_2    0x00004000u  // the same as AA_CF_ADVANCE, set elsewhere (not yet read)
@@ -32,6 +33,8 @@
 // The pad as the original keeps it at 0x020CDEDC: held, then newly pressed.
 #define AA_KEY_A 0x0001u
 #define AA_KEY_B 0x0002u
+#define AA_KEY_UP   0x0040u
+#define AA_KEY_DOWN 0x0080u
 
 typedef struct AaPad {
 	uint16_t held;
@@ -65,10 +68,14 @@ typedef struct AaCtx {
 	uint16_t next_message;          // +0x4C  where the go-to-next opcode goes
 	uint8_t colour;                 // +0x50  0..3
 	uint8_t speed;                  // +0x51  frames per glyph, before the English table
+	uint8_t speed_saved;            // +0x52  restored when a choice is resolved
 	uint8_t wait;                   // +0x53  frames waited for the current glyph
 	uint8_t centre;                 // +0x5B  low nibble: 0 off, 1 each line, 2 one centred line
 	uint8_t dirty_lines;            // +0x5D
+	uint8_t chosen_wait;            // +0x5E  frames the choice opcode idles once resolved
 	uint8_t speaker;                // +0x60
+	uint8_t choice_hold;            // +0x61  frames the choice opcode ignores input
+	uint8_t selection;              // +0x65  the choice's cursor
 	uint16_t word58;                // +0x58  opcode 0F's two arguments; reader not yet found
 	uint8_t byte5a;                 // +0x5A
 	uint8_t halt;                   // +0x64  3: script_run returns before reading a token
@@ -167,6 +174,11 @@ void AaVm_GoTo(AaCtx *ctx, AaGlobals *g, unsigned message);
 // sub_0202376C / sub_02023720: the read-message bits.
 void AaGlobals_MarkRead(AaGlobals *g, unsigned message);
 int AaGlobals_WasRead(const AaGlobals *g, unsigned message);
+
+// The last step of the touch screen's choice state (sub_0203A070, step 3):
+// take the outcome the selection names. Call when the confirmed choice's
+// button has finished its blink and slide.
+void AaVm_ChoiceResolve(AaCtx *ctx, AaGlobals *g);
 
 // sub_020249E8: run the script for one frame.
 void AaVm_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad);

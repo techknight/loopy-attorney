@@ -123,6 +123,7 @@ static void MessageStart(AaCtx *ctx, const AaGlobals *g)
 	ctx->flags = 0;
 	ctx->colour = 0;
 	ctx->speed = 3;
+	ctx->speed_saved = 3;
 	ctx->wait = 0;
 	ctx->dirty_lines = 0;
 	if (ctx->message < 0x80) {
@@ -327,6 +328,59 @@ static int Op03(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 08 and 09, 0x0202ADD4 and 0x0202AC84: a choice of two or three. The
+// handler moves the cursor and confirms; the touch screen's choice state
+// takes the outcome (AaVm_ChoiceResolve).
+static int Choice(AaCtx *ctx, AaGlobals *g, const AaPad *pad, unsigned options)
+{
+	struct AaTouch *touch = g->touch;
+
+	if (AaTouch_Busy(touch))
+		return 1;
+	if (ctx->flags & AA_CF_CHOSEN) {
+		if (ctx->chosen_wait == 0) {
+			ctx->flags &= ~AA_CF_CHOSEN;
+			ctx->pc += 1 + options;
+		} else {
+			ctx->chosen_wait--;
+		}
+		return 1;
+	}
+	if (ctx->choice_hold != 0) {
+		ctx->choice_hold--;
+		return 1;
+	}
+	if (!((g->state > 2 && g->state < 7) ||
+	      (touch->depth != 0 && touch->state[touch->depth - 1] == 0x10)))
+		return 1;
+	if (pad->pressed & AA_KEY_UP) {
+		AaPort_Effect(0x2A);
+		ctx->selection--;
+		if (ctx->selection > options - 1)
+			ctx->selection = (uint8_t) (options - 1);
+	} else if (pad->pressed & AA_KEY_DOWN) {
+		AaPort_Effect(0x2A);
+		ctx->selection++;
+		if (ctx->selection > options - 1)
+			ctx->selection = 0;
+	} else if (pad->pressed & AA_KEY_A) {
+		AaPort_Effect(0x2B);
+		AaTouch_Request(touch, 8, g->lives);
+		return 0;                       // run again at once: now the machine is busy
+	}
+	return 1;
+}
+
+static int Op08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	return Choice(ctx, g, pad, 2);
+}
+
+static int Op09(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	return Choice(ctx, g, pad, 3);
+}
+
 // 0B, 0x0202AC48: text speed.
 static int Op0B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -399,6 +453,23 @@ static int Op12(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	FadeStart(g, a >> 8, a & 0xFFu, ARG(2) & 0xFFu, ARG(3));
 	ctx->pc += 4;
 	return 0;
+}
+
+// 15, 45 and 79, 0x0202A7F4: halt. Something else moves the script on.
+static int Op15(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	if (ctx->token == 0x79)
+		return 1;
+	if (!(ctx->scratch & 2))
+		ctx->scratch++;
+	if (!(ctx->flags & AA_CF_HALTED)) {
+		if (ctx->token == 0x15 && !ctx->second_screen)
+			AaPort_CharacterAnimation(g->anim_idle);
+		ctx->flags &= ~AA_CF_SKIPPING;
+		ctx->flags |= AA_CF_HALTED;
+	}
+	return 1;
 }
 
 // 26, 0x02029D54.
@@ -521,11 +592,32 @@ static int Op6B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 // The table at 0x020B3F98; a slot left empty here is an opcode not ported yet.
 static const Handler handlers[0x80] = {
 	[0x00] = Op00, [0x01] = Op01, [0x02] = Op02, [0x03] = Op03, [0x07] = Op02,
+	[0x08] = Op08, [0x09] = Op09, [0x15] = Op15, [0x45] = Op15, [0x79] = Op15,
 	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
 	[0x2A] = Op2A, [0x2C] = Op2C, [0x30] = Op30, [0x35] = Op35, [0x36] = Op36,
 	[0x42] = Op42, [0x5D] = Op5D, [0x6B] = Op6B, [0x78] = Op36,
 };
+
+// sub_0203A070, step 3, once the chosen button has slid away.
+void AaVm_ChoiceResolve(AaCtx *ctx, AaGlobals *g)
+{
+	struct AaTouch *touch = g->touch;
+	unsigned which = (ctx->selection == 0) ? 1 : (ctx->selection == 1) ? 2 : 3;
+
+	ctx->chosen_wait = 10;
+	ctx->flags |= AA_CF_CHOSEN;
+	AaVm_GoTo(ctx, g, ctx->pc[which]);
+	ctx->column = 0;
+	ctx->pen_x = 0;
+	ctx->line = 0;
+	ctx->flags &= ~AA_CF_FIXED_SPEED;
+	ctx->margin = 9;
+	ctx->text_y = 0x86;
+	ctx->speed = ctx->speed_saved;
+	if (touch->depth != 0)
+		touch->depth--;
+}
 
 // sub_020249E8.
 void AaVm_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
