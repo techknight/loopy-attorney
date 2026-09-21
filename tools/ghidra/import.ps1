@@ -81,7 +81,14 @@ switch ($Target) {
     }
     "gba" {
         if (-not $GbaRom -or -not (Test-Path -LiteralPath $GbaRom)) { Write-Error "-Target gba needs -GbaRom <path to the GBA ROM>"; exit 1 }
-        $bin = (Resolve-Path -LiteralPath $GbaRom).Path
+        # Ghidra is launched through analyzeHeadless.bat, and cmd.exe cannot
+        # be talked into a path with brackets in it -- which every No-Intro
+        # name has. Stage the ROM under build\ with a plain name, as the DS
+        # targets already do with arm9.bin and arm7.bin.
+        $gbadir = Join-Path $repo "build\gba"
+        New-Item -ItemType Directory -Force -Path $gbadir | Out-Null
+        $bin = Join-Path $gbadir "rom.gba"
+        Copy-Item -LiteralPath (Resolve-Path -LiteralPath $GbaRom).Path -Destination $bin -Force
         $base = "0x08000000"; $cpu = "ARM:LE:32:v4t"
     }
 }
