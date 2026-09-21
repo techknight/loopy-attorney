@@ -56,9 +56,18 @@ CARTRIDGE = 4 * 1024 * 1024
 #                          are in Japanese even in the USA image, and the
 #                          Loopy has no second slot, so the port cannot
 #                          reach them at all.
+#   audio re-baked         the reserve is 157,286 for note data and the
+#                          instrument and gesture maps.  The note data
+#                          measured (tools/aa_sseq.py --bake) is 99,833
+#                          for cases 1-4's 28 tracks and 56 effects, so
+#                          57,453 of the reserve is left for the maps.
+#                          That is the saving IF the maps are small; the
+#                          bake proper is M7 and will say.  Listed last
+#                          because it is the least certain of the three.
 LEVERS = (
     ('thumbnails at 4 bits', 106967),
     ('the GBA cartridge screens', 55040),
+    ('audio re-baked, if the maps are small', 57453),
 )
 
 RESERVES = (
@@ -100,10 +109,14 @@ def main(argv):
             left -= size
             print(f'    less {name:34s}{size:9d}   ->{left:9d} over')
         if left > 0:
-            print(f'    still {left} over: the audio reserve (157286, for '
-                  f'music re-baked')
-            print(f'    onto a synth that stores no samples) is the next '
-                  f'number, at M7.')
+            print(f'    still {left} over. The code reserve (262144) is the '
+                  f'only one left.')
+        else:
+            print(f'    inside the cartridge, by {-left}. It is a thin '
+                  f'margin and the audio')
+            print(f'    lever is an estimate -- the instrument and gesture '
+                  f'maps are not measured')
+            print(f'    yet (M7), and they come out of the same 57,453.')
 
     built = os.path.join(REPO, 'LoopyAttorney.bin')
     if os.path.exists(built):
