@@ -18,7 +18,7 @@
 #define G(n) ((uint16_t) (0x80 + (n)))  // the token of glyph n
 #define OP_NEWLINE 0x01
 
-static const AaGlobals globals = { 0, 1 };      // no fade; not section 0
+static const AaGlobals globals = { .section = 1 };       // no fade; not section 0
 static const AaPad idle = { 0, 0 };
 
 // A context as sub_02024D58 leaves it (the fields the glyph path reads).
@@ -101,7 +101,7 @@ static void test_speed_and_blips(void)
 	Type(&ctx, &idle, 6);
 	CHECK(port_trace.effects == 0 && port_trace.glyphs == 6);
 	{
-		static const AaGlobals resident = { 0, 0 };
+		static const AaGlobals resident = { .section = 0 };
 		unsigned i;
 
 		Start(&ctx, line);

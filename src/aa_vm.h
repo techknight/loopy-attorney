@@ -63,17 +63,59 @@ typedef struct AaCtx {
 	uint8_t centre;                 // +0x5B  low nibble: 0 off, 1 each line, 2 one centred line
 	uint8_t dirty_lines;            // +0x5D
 	uint8_t speaker;                // +0x60
-	uint8_t mode_hi;                // +0x72  high nibble 1: fast-forward input ignored
+	uint16_t word58;                // +0x58  opcode 0F's two arguments; reader not yet found
+	uint8_t byte5a;                 // +0x5A
+	uint8_t halt;                   // +0x64  3: script_run returns before reading a token
+	uint8_t mode_index;             // +0x70  which per-run state function (table 0x020B3C1C)
+	uint8_t mode;                   // +0x71  the per-run state function's switch (0x63: idle)
+	uint8_t mode_hi;                // +0x72  low nibble 1: no run; high nibble 1: no fast-forward input
+	uint16_t mode_words[8];         // +0x74..+0x82, zeroed when mode 0 runs
+	uint16_t word8a, word8c, word8e;// +0x8A..  opcode 6B's arguments; reader not yet found
 	uint32_t flags2;                // +0x390 bit 2: no blips
+	uint8_t run_state;              // +0x395 the script runs only when this is 0 or 4
+
+	// The port's own, not the original's: set when a run meets something
+	// that is not ported yet, so a walker can report it and stop.
+	uint16_t trap_op;               // opcode + 1, or AA_TRAP_MODE
 } AaCtx;
+
+#define AA_TRAP_MODE 0x100u             // the DS-added state function (mode 0x62)
 
 #define AA_CF2_NO_BLIPS 0x00000004u
 
-// The few globals (0x020CEB08) the glyph path reads.
+// The game's global state (0x020CEB08), as far as the interpreter uses it.
+// Everything a script can change lives in this one block.
+#define AA_FLAG_GROUPS 4
+
 typedef struct AaGlobals {
+	uint8_t state;                  // +0x08  game state: the per-frame routine's index
+	uint8_t sub_state;              // +0x09
+	uint32_t return_state;          // +0x0C  the state word a handler saved before changing it
+	uint8_t script_on;              // +0x24  zero: sub_0202513C does not run the script
+	uint16_t rng;                   // +0x3C  sub_0201A1C0's state
+	uint16_t fade_layers;           // +0x44  sub_02017E54's arguments, and its counter
 	uint16_t fade_kind;             // +0x46  non-zero while a screen fade runs
+	uint16_t fade_counter;          // +0x48
+	uint8_t fade_period;            // +0x4A
+	uint8_t fade_step;              // +0x4B
 	uint8_t section;                // +0x69
+	uint32_t flags0[8];             // +0x70  flag group 0: 256 bits
+	uint32_t flags1;                // +0x90  flag group 1; handlers also set bits here directly
+	uint32_t flags2[12];            // +0x94  flag group 2
+	uint32_t flags3[5];             // +0xC4  flag group 3, up to the read-message bits
 } AaGlobals;
+
+#define AA_GF1_SHAKING   0x00000001u    // +0x90 bit 0 (opcode 27)
+#define AA_GF1_BIT4      0x00000010u    // +0x90 bit 4 (opcode 26); meaning not yet read
+
+// sub_0201A170 / sub_0201A144: set or clear, and test, bit `bit` of a group.
+void AaGlobals_FlagSet(AaGlobals *g, unsigned group, unsigned bit, int value);
+int AaGlobals_Flag(const AaGlobals *g, unsigned group, unsigned bit);
+
+// aa_vm.c ------------------------------------------------------------------
+
+// sub_020249E8: run the script for one frame.
+void AaVm_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 
 // aa_text.c ----------------------------------------------------------------
 
