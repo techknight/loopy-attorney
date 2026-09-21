@@ -1,0 +1,167 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// aahost walk: run a script section through the interpreter, frame by frame
+// in the original's order, pressing A to get through the text, and report
+// how far it got. It is a coverage tool: it says which opcode the port
+// cannot run yet, not how long anything takes.
+//
+// Where the rest of the game is not ported yet the walker stands in for it,
+// in the simplest way that lets the script go on; each stand-in says so
+// below. They are the harness's, not the port's.
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "aa_anim.h"
+#include "aa_sound.h"
+#include "aa_vm.h"
+
+#include "port.h"
+#include "walk.h"
+
+#define MAX_FRAMES   2000000u
+#define QUIET_FRAMES 3000u              // no progress for this long: stuck
+
+static uint8_t *Load(const char *path, long *size)
+{
+	FILE *fh = fopen(path, "rb");
+	uint8_t *data;
+
+	if (!fh) {
+		fprintf(stderr, "walk: cannot open %s\n", path);
+		return 0;
+	}
+	fseek(fh, 0, SEEK_END);
+	*size = ftell(fh);
+	fseek(fh, 0, SEEK_SET);
+	data = malloc((size_t) *size + 8);
+	if (!data || fread(data, 1, (size_t) *size, fh) != (size_t) *size) {
+		fprintf(stderr, "walk: cannot read %s\n", path);
+		fclose(fh);
+		free(data);
+		return 0;
+	}
+	fclose(fh);
+	return data;
+}
+
+int Walk(const char *resident_path, const char *section_path, unsigned first_message)
+{
+	// An animation blob of zeroes is a valid one-frame animation wherever a
+	// slot's offset lands in it. The walker never steps animations.
+	static const uint8_t no_animations[0x10000];
+	static AaTouch touch;
+	static AaSound sound;
+	static AaRecord record;
+	static AaScene scene;
+	static AaDisplay display;
+	static AaObject character;
+	static uint8_t seen[0x200 / 8];
+	AaCtx ctx;
+	AaGlobals g;
+	AaPad pad;
+	long rsize, csize;
+	uint8_t *resident = Load(resident_path, &rsize);
+	uint8_t *current = Load(section_path, &csize);
+	unsigned frame, last_progress = 0, messages = 0, choices = 0;
+	const uint16_t *last_pc = 0;
+	const char *why = "frame limit";
+
+	if (!resident || !current) {
+		free(resident);
+		free(current);
+		return 1;
+	}
+	memset(&ctx, 0, sizeof ctx);
+	memset(&g, 0, sizeof g);
+	AaRecord_Clear(&record);
+	sound.state = AA_MUS_STOP_PENDING;
+	sound.track = AA_NO_TRACK;
+	g.touch = &touch;
+	g.sound = &sound;
+	g.record = &record;
+	g.scene = &scene;
+	g.display = &display;
+	g.character = &character;
+	g.resident = resident;
+	g.current = current;
+	g.rng = AA_RNG_SEED;
+	g.lives = 5;
+	g.section = 1;
+	g.state = 3;                            // stand-in: the talk state, where waits take input
+	g.script_on = 1;
+	touch.state[0] = 3;                     // stand-in: so a choice's request is accepted
+	port_pair_animations = no_animations;
+	Port_Reset();
+
+	ctx.message = 0xFFFF;
+	AaVm_GoTo(&ctx, &g, first_message);
+
+	for (frame = 0; frame < MAX_FRAMES; ++frame) {
+		g.frames = frame;
+		pad.held = 0;
+		pad.pressed = (frame & 1) ? AA_KEY_A : 0;
+
+		if (g.script_on)
+			AaVm_Run(&ctx, &g, &pad);
+		if (ctx.trap_op) {
+			why = "an opcode that is not ported";
+			break;
+		}
+		AaFrame_Window(&ctx, &g);
+		AaFrame_Shake(&g);
+
+		// Stand-ins for the game state and the touch screen's machine:
+		scene.picture_changed = 0;      // the picture is "loaded" at once
+		if (g.state == 8) {             // the court record's pop-up is dismissed at once
+			g.state = (uint8_t) g.return_state;
+			g.sub_state = (uint8_t) (g.return_state >> 8);
+		}
+		if (touch.request == 8) {       // a confirmed choice: the first outcome, at once
+			touch.request = 0;
+			touch.depth = 1;
+			AaVm_ChoiceResolve(&ctx, &g);
+			touch.depth = 0;
+			++choices;
+		} else {
+			touch.request = 0;      // any other request is "done" at once
+		}
+		AaFrame_Fade(&g);
+
+		if (ctx.message >= 0x80 && ctx.message < 0x80 + 0x200) {
+			unsigned bit = ctx.message - 0x80u;
+
+			if (!(seen[bit >> 3] & (1u << (bit & 7)))) {
+				seen[bit >> 3] |= (uint8_t) (1u << (bit & 7));
+				++messages;
+			}
+		}
+		if (ctx.pc != last_pc) {
+			last_pc = ctx.pc;
+			last_progress = frame;
+		} else if (frame - last_progress > QUIET_FRAMES) {
+			why = (ctx.flags & AA_CF_HALTED) ? "the script halted (opcode 15 / 45): "
+			                                   "something not ported moves it on"
+			                                 : "no progress";
+			break;
+		}
+	}
+
+	printf("walk: %u frames, %u messages of %u visited, %u choices taken, "
+	       "%u glyphs typed, %u effects\n",
+	       frame, messages, ctx.message_count, choices, port_trace.glyphs,
+	       port_trace.effects);
+	printf("walk: stopped in message 0x%X at token +%ld: %s",
+	       ctx.message, (long) (ctx.pc - ctx.msg), why);
+	if (ctx.trap_op == AA_TRAP_MODE)
+		printf(" (the fifth case's state function)");
+	else if (ctx.trap_op)
+		printf(" (opcode %02X)", ctx.trap_op - 1);
+	printf("\n");
+	free(resident);
+	free(current);
+	return 0;
+}

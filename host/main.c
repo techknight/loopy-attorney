@@ -6,6 +6,9 @@
 // sanitisers, so it can be tested without a Loopy or an emulator.
 //
 //   aahost selftest       the core's self-checks; exit status 0 when all pass
+//   aahost walk RESIDENT SECTION [MESSAGE]   run a script section (dumps
+//                         from tools/aa_mes.py --dump) and report how far
+//                         the interpreter gets
 //   aahost inflate FILE [alt]   unpack a container of DEFLATE streams the
 //                         tools wrote, printing each result's length and
 //                         hash; alt selects the decoder's other variant
@@ -21,6 +24,7 @@
 #include "aa_screen.h"
 
 #include "check.h"
+#include "walk.h"
 
 #include "inflate_vectors.h"
 
@@ -259,6 +263,10 @@ int main(int argc, char **argv)
 			decoder = aa_inflate_alt;
 		return inflate_file(argv[2]);
 	}
-	fprintf(stderr, "usage: aahost selftest | inflate FILE [alt]\n");
+	if (argc >= 4 && strcmp(argv[1], "walk") == 0)
+		return Walk(argv[2], argv[3],
+		            argc >= 5 ? (unsigned) strtoul(argv[4], 0, 0) : 0x80u);
+	fprintf(stderr, "usage: aahost selftest | inflate FILE [alt] | "
+	                "walk RESIDENT SECTION [MESSAGE]\n");
 	return 2;
 }
