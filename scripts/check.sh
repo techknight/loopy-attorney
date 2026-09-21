@@ -32,6 +32,7 @@ git diff --quiet -- host/inflate_vectors.h || {
 
 echo "== against the ROM"
 python3 tools/aa_script.py --check
+python3 tools/aa_anim.py --check
 python3 tools/aa_golden.py --check
 python3 tools/aa_pack_check.py
 echo "== the 4 MB budget"
