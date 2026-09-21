@@ -120,6 +120,25 @@ typedef struct AaGlobals {
 	const uint8_t *current;
 } AaGlobals;
 
+// The touch screen's state machine (the block at DAT_0203BE4C), as far as
+// the interpreter deals with it: requests go in, "busy" comes out. On the
+// one-screen port it is what the status strip and the overlays stand in for.
+#define AA_TOUCH_DEPTH 19               // 0xBC-byte records that fit below +0xE30
+
+typedef struct AaTouch {
+	uint8_t request;                // +0xE30 the pending request; 0: none
+	uint8_t depth;                  // +0xE31 index of the current state record
+	uint8_t busy_byte;              // +0xE32
+	uint32_t busy_word;             // +0xE34
+	uint8_t state[AA_TOUCH_DEPTH];  // byte 0 of each 0xBC-byte state record
+} AaTouch;
+
+// sub_0203BE18.
+int AaTouch_Busy(const AaTouch *t);
+// sub_0203BE50: ask for `request`; `lives` is the byte at globals + 0x6B.
+// Returns the original's value: 1 when accepted.
+int AaTouch_Request(AaTouch *t, unsigned request, int lives);
+
 #define AA_GF1_SHAKING   0x00000001u    // +0x90 bit 0 (opcode 27)
 #define AA_GF1_BIT4      0x00000010u    // +0x90 bit 4 (opcode 26); meaning not yet read
 

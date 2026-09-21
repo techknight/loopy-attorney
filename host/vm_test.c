@@ -328,8 +328,65 @@ static void test_jumps(void)
 	CHECK(!AaGlobals_WasRead(&g, 0x82) && !(ctx.flags & AA_CF_NO_MARK));
 }
 
+static int Ask(unsigned request, unsigned state, unsigned depth, int lives)
+{
+	AaTouch t;
+	int ok;
+
+	memset(&t, 0, sizeof t);
+	t.depth = (uint8_t) depth;
+	t.state[depth] = (uint8_t) state;
+	ok = AaTouch_Request(&t, request, lives);
+	// Accepted means stored; refused means nothing stored, except 0x42.
+	// (Request 0 is "none", so for it stored and not stored look alike.)
+	if (request != 0)
+		CHECK((t.request == request) == (ok || request == 0x42));
+	else
+		CHECK(t.request == 0);
+	return ok;
+}
+
+static void test_touch(void)
+{
+	AaTouch t;
+	unsigned r;
+
+	memset(&t, 0, sizeof t);
+	CHECK(!AaTouch_Busy(&t));
+	t.request = 7;
+	CHECK(AaTouch_Busy(&t));
+	t.request = 0;
+	t.busy_byte = 1;
+	CHECK(AaTouch_Busy(&t));
+	t.busy_byte = 0;
+	t.busy_word = 0x100;
+	CHECK(AaTouch_Busy(&t));
+
+	CHECK(Ask(0x01, 0, 0, 3) && !Ask(0x01, 0, 1, 3));      // only on an empty stack
+	CHECK(Ask(0x04, 1, 0, 3) && !Ask(0x04, 2, 0, 3));
+	CHECK(Ask(0x05, 0, 0, 3) && Ask(0x0D, 0x1B, 0, 3) && Ask(0x05, 0x10, 0, 3));
+	CHECK(!Ask(0x05, 2, 0, 3) && !Ask(0x0D, 4, 0, 3));
+	CHECK(Ask(0x07, 2, 0, 3) && Ask(0x07, 5, 0, 3) && Ask(0x07, 10, 0, 3) &&
+	      Ask(0x07, 0x10, 0, 3) && !Ask(0x07, 3, 0, 3));
+	CHECK(Ask(0x09, 2, 0, 1) && !Ask(0x09, 2, 0, 0) && !Ask(0x0A, 3, 0, 5));
+	CHECK(Ask(0x0B, 4, 0, 3) && Ask(0x0C, 4, 0, 3) && !Ask(0x0C, 2, 0, 3));
+	CHECK(Ask(0x10, 5, 0, 3) && !Ask(0x11, 4, 0, 3));
+	CHECK(Ask(0x18, 2, 0, 3) && !Ask(0x18, 0x0B, 0, 3));
+	CHECK(Ask(0x19, 0x0B, 0, 3) && Ask(0x1B, 0x0D, 0, 3) && !Ask(0x1A, 0x0E, 0, 3));
+	CHECK(Ask(0x1D, 0x0E, 0, 3) && Ask(0x1D, 2, 0, 3) && !Ask(0x1D, 3, 0, 3));
+	CHECK(!Ask(0x42, 2, 0, 3));                             // stored all the same
+	CHECK(!Ask(0x00, 2, 0, 3) && !Ask(0x0E, 2, 0, 3) && !Ask(0x12, 2, 0, 3));
+	CHECK(!Ask(0x4A, 2, 0, 3));
+	// The rest are accepted in any state; the state read is the top record's.
+	for (r = 0x21; r <= 0x49; ++r)
+		if (r != 0x42)
+			CHECK(Ask(r, 0x0B, 2, 0));
+	CHECK(Ask(0x02, 9, 0, 0) && Ask(0x15, 9, 0, 0) && Ask(0x1E, 9, 0, 0) && Ask(0x20, 9, 0, 0));
+}
+
 void test_vm(void)
 {
+	test_touch();
 	test_messages();
 	test_jumps();
 	test_flags();
