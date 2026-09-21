@@ -44,11 +44,20 @@ ANIM_COUNT = 184
 ANIM_VARIANTS = 0x020A8AC4      # 27 x 0x18-byte English variant records
 ANIM_VARIANT_COUNT = 27
 PAIR_ARCHIVE = 0x02202220       # /data.bin: 281 pairs of raw blobs
+# Court-record items (sub_02030A3C): a table of 0x18-byte records by item
+# number -- u16 icon, u16 -, u16 small block (English), u16 large block --
+# and the English resources in /data.bin.
+ITEM_TABLE = 0x020AB048
+ITEM_MASK = 0x3FFF              # opcodes 17/18/19: bit 15 = which list, 14 = pop-up
+ITEM_ICONS = 0x01B68614         # raw records of 0x820 bytes (palette + 64x64)
+ITEM_ICON_SIZE = 0x820
+ITEM_LARGE = 0x01AE2EA4         # archive of LZ10 blocks unpacking to 0x1000
+ITEM_SMALL = 0x01B14878         # archive of LZ10 blocks unpacking to 0x400
 
 
 def referenced(script, sections):
-    """-> (picture IDs, character slots, object animation IDs)."""
-    pictures, slots, objects = set(), set(), set()
+    """-> (picture IDs, character slots, object animation IDs, item numbers)."""
+    pictures, slots, objects, items = set(), set(), set(), set()
     for s in sections:
         msgs, _ = script.section(s)
         for i in msgs:
@@ -59,7 +68,37 @@ def referenced(script, sections):
                     slots.update(a[1:3])
                 elif op == 0x2F and a[1]:
                     objects.add(a[0])
-    return pictures, slots, objects
+                elif op == 0x17:                # add an item
+                    items.add(a[0] & ITEM_MASK)
+                elif op == 0x19:                # replace one item by another
+                    items.update((a[0] & ITEM_MASK, a[1] & ITEM_MASK))
+    return pictures, slots, objects, items
+
+
+def item_blobs(rom, data, items):
+    """-> [raw icon records and unpacked blocks], size as on the DS."""
+    arm9, base = rom.arm9(), rom.arm9_base
+    large, small = Archive(data, ITEM_LARGE), Archive(data, ITEM_SMALL)
+    icons, larges, smalls = set(), set(), set()
+    for i in items:
+        icon, _, sm, lg = struct.unpack_from('<4H', arm9,
+                                             ITEM_TABLE + 0x18 * i - base)
+        icons.add(icon)
+        if sm < len(small):
+            smalls.add(sm)
+        if lg < len(large):
+            larges.add(lg)
+    out, ds = [], 0
+    for k in sorted(icons):
+        rec = data[ITEM_ICONS + ITEM_ICON_SIZE * k:
+                   ITEM_ICONS + ITEM_ICON_SIZE * (k + 1)]
+        out.append(rec)
+        ds += len(rec)
+    for arc, ids in ((large, larges), (small, smalls)):
+        for k in sorted(ids):
+            out.append(aa_codec.decode(arc.entry(k)))
+            ds += len(arc.entry(k))
+    return out, ds
 
 
 def picture_blobs(rom, data, ids):
@@ -121,9 +160,11 @@ def main(argv):
         return 1
     data = rom.file('/data.bin')
     script = Script(rom.file('/mes_all.bin'))
-    pictures, slots, objects = referenced(script, range(first, last + 1))
+    pictures, slots, objects, items = referenced(script,
+                                                 range(first, last + 1))
     pics, pics_ds = picture_blobs(rom, data, pictures)
     prs = pair_blobs(rom, data, slots, objects)
+    its, its_ds = item_blobs(rom, data, items)
     text = [script.raw(s) for s in range(first, last + 1)]
     text_ds = sum(len(script.arc.entry(2 * s + script.language))
                   for s in range(first, last + 1))
@@ -135,6 +176,7 @@ def main(argv):
     total = [0, 0, 0, 0, 0]
     for name, blobs, ds in (('pictures', pics, pics_ds),
                             ('sprite pairs', prs, sum(len(b) for b in prs)),
+                            ('court-record graphics', its, its_ds),
                             ('script sections', text, text_ds)):
         row = (ds,) + sizes(blobs)
         total = [t + r for t, r in zip(total, row)]
