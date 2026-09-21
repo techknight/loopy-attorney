@@ -23,6 +23,7 @@
 #define AA_CF_FIXED_SPEED  0x00000004u  // fast-forward has no effect on this text
 #define AA_CF_HALTED       0x00000008u  // set by the halt opcodes on their first frame
 #define AA_CF_CHOSEN       0x00000020u  // a choice has been resolved (the touch screen sets it)
+#define AA_CF_BIT4         0x00000010u  // set by opcode 21; meaning not yet read
 #define AA_CF_SKIP_OK      0x00000800u  // fast-forward allowed: the message was read before
 #define AA_CF_SKIPPING     0x00002000u  // fast-forward is being held
 #define AA_CF_ADVANCE_2    0x00004000u  // the same as AA_CF_ADVANCE, set elsewhere (not yet read)
@@ -134,6 +135,7 @@ typedef struct AaScene {
 	uint16_t picture;               // +0x0C  the background's picture ID
 	uint16_t picture_before;        // +0x10
 	uint8_t picture_changed;        // +0x14  set by the script, cleared by the scene code
+	uint8_t flags15;               // +0x15  bit 0, by opcode 4D's second argument
 	uint8_t scrolling;              // +0x16  opcode 1D: the picture is a wide one
 	int8_t scroll_dx, scroll_dy;    // +0x24, +0x25  its speed; the scene code scrolls
 	uint16_t flags22;               // +0x22  bits 0x10, 0x20: the picture is wide to the left, to the right
@@ -178,6 +180,7 @@ typedef struct AaGlobals {
 	uint16_t shake_frames;          // +0x20  opcode 27; counted down by the frame's update
 	uint8_t shake_size;             // +0x22  0, 1, 2: offsets up to 1, 3, 7 pixels
 	uint32_t flags23c;              // +0x23C bit 0: the answer banner is up
+	uint16_t word2e;                // +0x2E  set by opcode 6F; not yet traced
 	uint8_t byte23a;                // +0x23A read where a character is placed; not yet traced
 	uint8_t script_on;              // +0x24  zero: sub_0202513C does not run the script
 	uint8_t second_ctx;             // +0x25  which context go-to acts on; 1 also lets the wait take input
@@ -235,6 +238,10 @@ typedef struct AaGlobals {
 	uint8_t character_shown;
 	// +6, +0xA, +0xB, +0xC, +0xD, +0xE of the same block; not yet traced
 	uint8_t ui_byte6, ui_bytea, ui_byteb, ui_bytec, ui_byted, ui_bytee;
+	// Bytes 0, 2, 3 and the word at 4 of the block at 0x020CDEC4, which
+	// opcode 29 sets up before handing over; not yet traced.
+	uint8_t ui2_byte0, ui2_byte2, ui2_byte3;
+	uint16_t ui2_word4;
 	uint8_t tag_side;               // +0x239 the name tag's side, as the speaker opcode last drew it
 	uint8_t byte244;                // +0x244 set by the window opcode's mode 3; not yet traced
 } AaGlobals;
@@ -276,6 +283,7 @@ int AaTouch_Request(AaTouch *t, unsigned request, int lives);
 #define AA_GF1_SHAKING   0x00000001u    // +0x90 bit 0 (opcode 27)
 #define AA_GF1_BIT4      0x00000010u    // +0x90 bit 4 (opcode 26); meaning not yet read
 #define AA_GF1_BIT11     0x00000800u    // +0x90 bit 11 (sub-command 3A); meaning not yet read
+#define AA_GF1_BITS89    0x00000300u    // +0x90 bits 8 and 9 (opcode 21); likewise
 
 // sub_0201A170 / sub_0201A144: set or clear, and test, bit `bit` of a group.
 void AaGlobals_FlagSet(AaGlobals *g, unsigned group, unsigned bit, int value);
@@ -358,6 +366,9 @@ void AaPort_TextPlace(unsigned margin, unsigned y);
 // sub_0201ABB0: show speaker `speaker`'s name tag, on the right if `right`;
 // speaker 0 removes it (sub_0201AB50).
 void AaPort_NameTag(unsigned speaker, int right);
+// Entry `slot` of the main screen's OAM shadow (0x020D0154, eight bytes an
+// entry) disabled: its first attribute word set to 0x200.
+void AaPort_HideSprite(unsigned slot);
 // Opcode 27, first of overlapping shakes: remember the layers' positions.
 void AaPort_ShakeBegin(void);
 // The shake is over: put the layers back where they were.

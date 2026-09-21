@@ -17,6 +17,7 @@
 #define AA_MUS_STOP_PENDING 0x01u       // also: a pause asked for while nothing played
 #define AA_MUS_PAUSED       0x02u
 #define AA_MUS_PLAYING      0x04u
+#define AA_MUS_RAMPING      0x08u       // a volume ramp asked for by opcode 47
 #define AA_MUS_FADING       0x10u
 
 #define AA_NO_TRACK 0xFFu
@@ -39,6 +40,9 @@ void AaSound_Music(AaSound *s, unsigned fade, unsigned track);
 void AaSound_MusicStop(AaSound *s);
 // sub_020256B8: fade the music out over `frames`.
 void AaSound_MusicFadeOut(AaSound *s, unsigned frames);
+// sub_020253D4 (opcode 47): the music's volume to `volume` over `frames`
+// frames. Nothing happens while the music is stopping or paused.
+void AaSound_MusicRamp(AaSound *s, unsigned volume, unsigned frames);
 // sub_020257E8 / sub_02025714.
 void AaSound_MusicPause(AaSound *s);
 void AaSound_MusicResume(AaSound *s);

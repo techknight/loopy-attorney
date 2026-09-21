@@ -21,6 +21,7 @@ typedef struct PortTrace {
 	unsigned effect[PORT_TRACE_MAX];
 	unsigned text_clears;
 	unsigned text_places, text_margin, text_y;
+	unsigned sprites_hidden, sprite_hidden;
 	// Music: the last of each call, and how many.
 	unsigned music_starts, music_number;
 	unsigned volume_calls, volume_target, volume_frames;

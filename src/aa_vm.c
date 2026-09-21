@@ -771,6 +771,90 @@ static int Op1E(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 21, 0x02029E9C: over to the court record (game state 7), keeping the state
+// to come back to.
+static int Op21(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	ctx->pc += 1;
+	AaSound_Effect(0x31);
+	ctx->flags |= AA_CF_BIT4;
+	g->flags1 |= AA_GF1_BITS89;
+	g->return_state = (uint32_t) (g->state | g->sub_state << 8 |
+	                              g->state_b2 << 16 | g->state_b3 << 24);
+	g->state = 7;
+	g->sub_state = 0;
+	g->state_b2 = 0;
+	g->state_b3 = 1;
+	return 0;
+}
+
+// 28, 0x02029BF8: arg1 zero steps the game state's sub-state on; anything
+// else hands over to game state 5, keeping the state to come back to.
+static int Op28(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	if (ARG(1) == 0) {
+		g->sub_state++;
+	} else {
+		g->return_state = (uint32_t) (g->state | g->sub_state << 8 |
+		                              g->state_b2 << 16 | g->state_b3 << 24);
+		g->state = 5;
+		g->sub_state = 0;
+		g->state_b2 = 0;
+		g->state_b3 = 0;
+	}
+	ctx->pc += 2;
+	return 0;
+}
+
+// 29, 0x02029AAC: hand the screen over, by arg1. Cases 1-4 use 0, 1 and 2.
+static int Op29(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaDisplay *d = g->display;
+	unsigned slot;
+
+	(void) pad;
+	switch (ARG(1)) {
+	case 0:                                 // back to the talk state
+		g->state = 3;
+		g->sub_state = 1;
+		g->state_b2 = 0;
+		g->state_b3 = 0;
+		AaTouch_Request(g->touch, 0x0B, g->lives);
+		break;
+	case 2:                                 // the testimony's screen, text shown
+	case 3:                                 // the same with the text layer off
+		g->ui2_byte2 = 0xE0;
+		g->ui2_word4 = 0x100;
+		g->ui2_byte3 = g->ui2_byte2;
+		g->ui2_byte0 = (ARG(1) == 2) ? 0 : 2;
+		if (ARG(1) == 2)
+			d->flags |= AA_DF_TEXT_LAYER;
+		else
+			d->flags &= ~AA_DF_TEXT_LAYER;
+		AaTouch_Request(g->touch, 0x0A, g->lives);
+		if (ARG(1) == 2)
+			for (slot = 4; slot <= 8; ++slot)
+				AaPort_HideSprite(slot);
+		break;
+	case 4:
+		AaTouch_Request(g->touch, 0x0B, g->lives);
+		break;
+	default:                                // 1: the cross-examination
+		g->return_state = (uint32_t) (g->state | g->sub_state << 8 |
+		                              g->state_b2 << 16 | g->state_b3 << 24);
+		g->state = 6;
+		g->sub_state = 0;
+		g->state_b2 = 0;
+		g->state_b3 = 0;
+		AaTouch_Request(g->touch, 9, g->lives);
+		break;
+	}
+	ctx->pc += 2;
+	return 0;
+}
+
 // 22: stop the music (arg2 == 0) or fade it out over arg2 frames. arg1 is
 // stepped over unread.
 static int Op22(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
@@ -952,6 +1036,42 @@ static int Op41(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 47, 0x0202BA2C: the music's volume to arg1 over arg2 frames.
+static int Op47(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	AaSound_MusicRamp(g->sound, ARG(1) >> 1, ARG(2));
+	ctx->pc += 3;
+	return 0;
+}
+
+// 4D, 0x0202B774: ask for background arg1, as opcode 1B does, and set the
+// scene's bit 0 when arg2 is zero. Ends the frame's run.
+static int Op4D(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaScene *scene = g->scene;
+
+	(void) pad;
+	scene->picture_before = scene->picture;
+	scene->picture = ARG(1);
+	scene->picture_changed = 1;
+	if (ARG(2) == 0)
+		scene->flags15 |= 1;
+	else
+		scene->flags15 &= (uint8_t) ~1u;
+	ctx->pc += 3;
+	return 1;
+}
+
+// 6F, 0x0205AC18: a word of the globals, read by something not traced yet.
+static int Op6F(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	g->word2e = ARG(1);
+	ctx->pc += 2;
+	return 0;
+}
+
 // 48, 0x0202B950: where the text is drawn. arg1 0xFFFF puts it back to the
 // per-language default (English: 9, 0x86) and shows the text layer; any other
 // pair is a place of its own, with the layer off.
@@ -1126,7 +1246,8 @@ static const Handler handlers[0x80] = {
 	[0x08] = Op08, [0x09] = Op09, [0x15] = Op15, [0x45] = Op15, [0x79] = Op15,
 	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x13] = Op13, [0x14] = Op14,
-	[0x16] = Op16, [0x41] = Op41, [0x48] = Op48, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
+	[0x16] = Op16, [0x21] = Op21, [0x28] = Op28, [0x29] = Op29,
+	[0x41] = Op41, [0x47] = Op47, [0x48] = Op48, [0x4D] = Op4D, [0x6F] = Op6F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
 	[0x2A] = Op2A, [0x2C] = Op2C, [0x2E] = Op2E, [0x2F] = Op2F, [0x30] = Op30, [0x31] = Op31, [0x32] = Op32,
 	[0x33] = Op33, [0x37] = Op37, [0x4C] = Op4C, [0x35] = Op35, [0x36] = Op36,
 	[0x42] = Op42, [0x5D] = Op5D, [0x69] = Op69, [0x6B] = Op6B, [0x74] = Op74,

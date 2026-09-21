@@ -124,6 +124,16 @@ void AaSound_MusicResume(AaSound *s)
 	s->state |= AA_MUS_PLAYING;
 }
 
+// sub_020253D4.
+void AaSound_MusicRamp(AaSound *s, unsigned volume, unsigned frames)
+{
+	if (s->state & (AA_MUS_STOP_PENDING | AA_MUS_PAUSED))
+		return;
+	AaPort_MusicVolume(volume > 0x7F ? 0x7F : volume, frames);
+	if (frames != 0)
+		s->state |= AA_MUS_RAMPING;
+}
+
 // sub_020258F4, the English branch: six effects are the voice clips'
 // sequences instead.
 void AaSound_Effect(unsigned id)

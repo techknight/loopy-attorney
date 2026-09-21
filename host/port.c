@@ -122,6 +122,12 @@ void AaPort_GavelLoad(void)
 	port_trace.gavel_loads++;
 }
 
+void AaPort_HideSprite(unsigned slot)
+{
+	port_trace.sprites_hidden++;
+	port_trace.sprite_hidden = slot;
+}
+
 void AaPort_TextPlace(unsigned margin, unsigned y)
 {
 	port_trace.text_places++;
