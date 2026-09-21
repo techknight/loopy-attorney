@@ -6,6 +6,7 @@
 
     python3 tools/aa_gfx.py --pictures [START [COUNT]]
     python3 tools/aa_gfx.py --sheet SUB [START [COUNT [STEP]]]
+    python3 tools/aa_gfx.py --font
 
 --pictures writes build/sheets/pictures_START.png: COUNT pictures (default
 32) from the game's picture table, starting at ID START (default 0), eight
@@ -13,6 +14,8 @@ to a row in ID order; an unused ID leaves its cell blank.
 --sheet writes build/sheets/subSUB_START.png: COUNT entries (default 32) of
 one of the archives at the head of /data.bin (the frame sequences), from
 START, every STEP-th.
+--font writes build/sheets/font.png: the 256 glyphs of the English font, 16
+to a row, each in a cell as wide as the game advances the pen for it.
 
 The sheets are the game's art: they belong under build/, which is never
 committed, and the pre-commit guard refuses any PNG anyway.  Needs Pillow.
@@ -25,6 +28,10 @@ nibble first), an 8-bit tile 64.  Colours are little-endian 15-bit BGR.
   records of /data.bin offset, size, flags, language-variant index) is an
   archive of seven entries: the palette, raw (32 bytes or 512), then the
   picture in six equal LZ10 strips.  Flag bit 31 means 4-bit pixels.
+
+  A glyph (sub_020245B8 reads 0x80 bytes of /data.bin at FONT_ENGLISH +
+  glyph * 0x80) is four 4-bit tiles, two across: 16x16 pixels.  The pen
+  advances by the glyph's byte in the table at FONT_WIDTHS.
 
   A frame of the sequences at the head of /data.bin is a 32-byte palette
   followed by 4-bit tiles: 24 rows of tiles in a 24,608-byte entry
@@ -51,6 +58,13 @@ PICTURE_TABLE = 0x020A7A80
 PICTURE_COUNT = 243
 NO_VARIANT = 0x8000
 FLAG_4BPP = 0x80000000
+# sub_020245B8's literal pool: where the fonts lie in /data.bin, and the
+# pen advance of each glyph below FONT_WIDTH_COUNT.
+FONT_ENGLISH = 0x01BFC374       # glyphs 0..0xFF when the language is English
+FONT_JAPANESE = 0x01BCB374      # every glyph otherwise
+FONT_WIDTHS = 0x020B3D08
+FONT_WIDTH_COUNT = 0x110
+GLYPH_BYTES = 0x80
 
 
 def palette(raw):
@@ -113,6 +127,43 @@ def picture_image(data, record):
     return to_image(arc.entry(0), body, bool(flags & FLAG_4BPP))
 
 
+def glyph_pixels(raw):
+    """One glyph's 0x80 bytes -> 16 rows of 16 colour numbers (0..15)."""
+    rows = []
+    for y in range(16):
+        row = []
+        for tile in (0, 1):
+            at = ((y // 8) * 2 + tile) * 32 + (y % 8) * 4
+            for b in raw[at:at + 4]:
+                row += [b & 15, b >> 4]
+        rows.append(row)
+    return rows
+
+
+def font():
+    from PIL import Image
+    rom = Rom.open()
+    data = rom.file('/data.bin')
+    arm9 = rom.arm9()
+    at = FONT_WIDTHS - rom.arm9_base
+    widths = arm9[at:at + FONT_WIDTH_COUNT]
+    shade = {0: (32, 0, 32)}
+    out = Image.new('RGB', (16 * 18, 16 * 18), (0, 0, 0))
+    for g in range(256):
+        raw = data[FONT_ENGLISH + g * GLYPH_BYTES:][:GLYPH_BYTES]
+        x0, y0 = (g % 16) * 18 + 1, (g // 16) * 18 + 1
+        for y, row in enumerate(glyph_pixels(raw)):
+            for x, c in enumerate(row):
+                inside = x < widths[g]
+                out.putpixel((x0 + x, y0 + y),
+                             (c * 17, c * 17, c * 17) if c
+                             else (shade[0] if inside else (0, 0, 0)))
+    path = os.path.join(REPO, 'build', 'sheets', 'font.png')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    out.save(path)
+    print(f'{path}: glyphs 0..255; the tinted part of a cell is its advance')
+
+
 def paste_grid(ims, cell, path):
     from PIL import Image
     cols = 8
@@ -171,6 +222,9 @@ def main(argv):
         nums = [int(a) for a in argv[1:5]]
         nums += [0, 32, 1][len(nums) - 1:]
         sheet(nums[0], nums[1], nums[2], nums[3])
+        return 0
+    if argv == ['--font']:
+        font()
         return 0
     print(__doc__.strip().split('\n\n')[1], file=sys.stderr)
     return 2
