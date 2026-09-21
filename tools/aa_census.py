@@ -59,6 +59,11 @@ ITEM_SMALL = 0x01B14878         # archive of LZ10 blocks unpacking to 0x400
 # sub_0204FFE4, sub_0205AF68).  An upper bound for cases 1-4: a screen among
 # them may turn out to be the fifth case's alone.
 GENERAL_PICTURES = (0x01, 0x0C, 0x43, 0x48, 0x6F, 0x70, 0x74, 0xDA, 0xDB, 0xF1)
+# Objects the general code creates by constant animation ID (the call sites
+# of sub_02022328, the tail call into sub_020221AC, below 0x02068000).  Six
+# more call sites take their ID at run time and are not covered here.
+GENERAL_OBJECTS = (0x01, 0x02, 0x04, 0x0B, 0x0C, 0x15, 0x18, 0x19, 0x3E, 0x44,
+                   0x45, 0x46, 0x47, 0x4E, 0x4F)
 
 
 def referenced(script, sections):
@@ -129,7 +134,9 @@ def picture_blobs(rom, data, ids):
     return out, packed
 
 
-def pair_blobs(rom, data, slots, objects):
+def pair_numbers(rom, slots, objects):
+    """-> the sprite pairs behind character slots and object animation IDs
+    (the English variant record where an object has one)."""
     arm9, base = rom.arm9(), rom.arm9_base
     slot = [struct.unpack_from('<2H', arm9, SLOT_TABLE + 4 * i - base)
             for i in range(SLOT_COUNT)]
@@ -142,6 +149,10 @@ def pair_blobs(rom, data, slots, objects):
             rec = struct.unpack_from('<6I', arm9,
                                      ANIM_VARIANTS + 0x18 * rec[5] - base)
         pairs.add(slot[rec[0] & 0xFFFF][0])
+    return pairs
+
+
+def pair_blobs(data, pairs):
     arc = Archive(data, PAIR_ARCHIVE)
     return [arc.entry(2 * p) + arc.entry(2 * p + 1)
             for p in sorted(pairs) if 2 * p + 1 < len(arc)]
@@ -171,7 +182,10 @@ def main(argv):
     pics, pics_ds = picture_blobs(rom, data, pictures)
     code_pics, code_pics_ds = picture_blobs(
         rom, data, set(GENERAL_PICTURES) - pictures)
-    prs = pair_blobs(rom, data, slots, objects)
+    named_pairs = pair_numbers(rom, slots, objects)
+    prs = pair_blobs(data, named_pairs)
+    code_prs = pair_blobs(data, pair_numbers(rom, (), GENERAL_OBJECTS)
+                          - named_pairs)
     its, its_ds = item_blobs(rom, data, items)
     text = [script.raw(s) for s in range(first, last + 1)]
     text_ds = sum(len(script.arc.entry(2 * s + script.language))
@@ -185,6 +199,8 @@ def main(argv):
     for name, blobs, ds in (('pictures', pics, pics_ds),
                             ('pictures from code', code_pics, code_pics_ds),
                             ('sprite pairs', prs, sum(len(b) for b in prs)),
+                            ('sprite pairs from code', code_prs,
+                             sum(len(b) for b in code_prs)),
                             ('court-record graphics', its, its_ds),
                             ('script sections', text, text_ds)):
         row = (ds,) + sizes(blobs)
