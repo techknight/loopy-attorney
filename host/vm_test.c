@@ -185,8 +185,153 @@ static void test_gates(void)
 	CHECK(ctx.trap_op == AA_TRAP_MODE && ctx.pc == s);
 }
 
+// A made-up section in the game's layout: a u32 count, u32 table entries
+// (message offsets from the section's start, then one label), then tokens.
+// Message 0 of the current section is number 0x80.
+#define SEC_ENTRIES 4
+#define SEC_WORDS   (1 + SEC_ENTRIES)
+#define TOKENS_AT   (4 * SEC_WORDS)
+
+static uint32_t section[SEC_WORDS + 16];
+
+static uint16_t *Tokens(void)
+{
+	return (uint16_t *) (void *) ((uint8_t *) section + TOKENS_AT);
+}
+
+// Three messages of 8 tokens each; label 3 -> message 2, byte offset 4.
+static void BuildSection(void)
+{
+	uint16_t *t = Tokens();
+	unsigned m;
+
+	memset(section, 0, sizeof section);
+	section[0] = SEC_ENTRIES;
+	for (m = 0; m < 3; ++m)
+		section[1 + m] = TOKENS_AT + 2 * 8 * m;
+	section[1 + 3] = (2u << 16) | 4;
+	for (m = 0; m < 3 * 8; ++m)
+		t[m] = 0x7F;                    // unported: a run stops wherever it lands
+}
+
+static void StartSection(AaCtx *ctx, AaGlobals *g)
+{
+	Start(ctx, g, Tokens());
+	g->resident = g->current = (const uint8_t *) section;
+}
+
+static void test_messages(void)
+{
+	AaCtx ctx;
+	AaGlobals g;
+	uint16_t *t;
+
+	BuildSection();
+	t = Tokens();
+
+	// Go to a message: the pointer lands past its first token, the next
+	// message defaults to the one after, and the text state starts clean.
+	StartSection(&ctx, &g);
+	ctx.message = 0xFFFF;                   // none yet: nothing to mark
+	ctx.colour = 3;
+	ctx.speed = 9;
+	AaVm_GoTo(&ctx, &g, 0x81);
+	CHECK(ctx.message == 0x81 && ctx.msg == t + 8 && ctx.pc == t + 9);
+	CHECK(ctx.next_message == 0x82 && ctx.colour == 0 && ctx.speed == 3);
+	CHECK(ctx.blip_hold == 2 && ctx.margin == 9 && ctx.text_y == 0x86);
+	CHECK(ctx.message_count == SEC_ENTRIES && port_trace.text_clears == 1);
+	CHECK(!(ctx.flags & AA_CF_SKIP_OK));
+
+	// Leaving it marks it read; coming back, fast-forward is allowed.
+	AaVm_GoTo(&ctx, &g, 0x80);
+	CHECK(AaGlobals_WasRead(&g, 0x81) && !AaGlobals_WasRead(&g, 0x80));
+	AaVm_GoTo(&ctx, &g, 0x81);
+	CHECK(ctx.flags & AA_CF_SKIP_OK);
+	CHECK(AaGlobals_WasRead(&g, 0x80));
+
+	// Resident messages (below 0x80) and 0xFFFF are never marked.
+	AaGlobals_MarkRead(&g, 0x10);
+	AaGlobals_MarkRead(&g, 0xFFFF);
+	CHECK(!AaGlobals_WasRead(&g, 0x10) && !AaGlobals_WasRead(&g, 0xFFFF));
+
+	// 0D goes to the next-message field; 2C and 2A set it.
+	BuildSection();
+	StartSection(&ctx, &g);
+	ctx.message = 0x80;
+	g.anim_idle = 0x44;
+	t[0] = 0x2C; t[1] = 0x82; t[2] = 0x0D;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.message == 0x82 && ctx.pc == t + 17 && ctx.trap_op == 0x7F + 1);
+	CHECK(port_trace.animations == 1 && port_trace.last_animation == 0x44);
+
+	BuildSection();
+	StartSection(&ctx, &g);
+	ctx.message = 0x80;
+	t[0] = 0x2A; t[1] = 5; t[2] = 0x81; t[3] = 0x82; t[4] = 0x0D;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.message == 0x82);             // flag 5 clear: the third argument
+	StartSection(&ctx, &g);
+	ctx.message = 0x80;
+	AaGlobals_FlagSet(&g, 0, 5, 1);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.message == 0x81);
+}
+
+static void test_jumps(void)
+{
+	AaCtx ctx;
+	AaGlobals g;
+	uint16_t *t;
+
+	// 35, near: taken when the flag's state is not the one named in bit 0.
+	BuildSection();
+	t = Tokens();
+	t[0] = 0x35; t[1] = (7 << 8) | 0; t[2] = 10;   // to byte offset 10 of the message
+	StartSection(&ctx, &g);
+	ctx.message = 0x80;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == t + 5);                 // flag clear, sense 0: taken
+	StartSection(&ctx, &g);
+	AaGlobals_FlagSet(&g, 0, 7, 1);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == t + 3);                 // flag set: steps over both arguments
+	t[1] = (7 << 8) | 1;
+	StartSection(&ctx, &g);
+	AaGlobals_FlagSet(&g, 0, 7, 1);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == t + 5);                 // sense 1: taken when set
+
+	// 35 far and 36 go through the label: message 2, byte offset 4.
+	t[1] = (7 << 8) | 0x80;
+	t[2] = 3;
+	StartSection(&ctx, &g);
+	ctx.message = 0x80;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.message == 0x82 && ctx.msg == t + 16 && ctx.pc == t + 18);
+	CHECK(AaGlobals_WasRead(&g, 0x80));
+
+	t[0] = 0x36; t[1] = 3;
+	StartSection(&ctx, &g);
+	ctx.message = 0x81;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == t + 18 && AaGlobals_WasRead(&g, 0x81));
+	CHECK(!(ctx.flags & AA_CF_NO_MARK));
+
+	// 78: the same, and the message jumped to is not marked when left.
+	t[0] = 0x78;
+	StartSection(&ctx, &g);
+	ctx.message = 0x81;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == t + 18 && (ctx.flags & AA_CF_NO_MARK));
+	ctx.trap_op = 0;
+	AaVm_GoTo(&ctx, &g, 0x80);
+	CHECK(!AaGlobals_WasRead(&g, 0x82) && !(ctx.flags & AA_CF_NO_MARK));
+}
+
 void test_vm(void)
 {
+	test_messages();
+	test_jumps();
 	test_flags();
 	test_opcodes();
 	test_delay();

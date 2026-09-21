@@ -54,8 +54,11 @@ typedef struct AaCtx {
 	uint8_t window_shown;           // +0x2D
 	uint8_t blip_hold;              // +0x32
 	uint8_t voice;                  // +0x33  0, 1, 2
-	int16_t margin;                 // +0x44  the centring look-ahead's margin
+	int16_t margin;                 // +0x44  the text's x on screen; the centring look-ahead's margin
+	uint16_t text_y;                // +0x46  the text's y on screen (sub_020244D0)
 	uint16_t message;               // +0x4A
+	uint16_t message_bank;          // +0x4E  0 or 0x100, added to the number when marking
+	uint16_t message_count;         // +0x48  the section table's first word
 	uint16_t next_message;          // +0x4C  where the go-to-next opcode goes
 	uint8_t colour;                 // +0x50  0..3
 	uint8_t speed;                  // +0x51  frames per glyph, before the English table
@@ -103,6 +106,18 @@ typedef struct AaGlobals {
 	uint32_t flags1;                // +0x90  flag group 1; handlers also set bits here directly
 	uint32_t flags2[12];            // +0x94  flag group 2
 	uint32_t flags3[5];             // +0xC4  flag group 3, up to the read-message bits
+	uint32_t read_msgs[12];         // +0xD8  bit (message - 0x80): read before, so it may be skipped
+	uint16_t anim_talk;             // +0x6C  the character's animations, set by opcode 1E
+	uint16_t anim_idle;             // +0x6E
+	uint8_t bank_flag;              // +0x2A  non-zero: message numbers are offset by 0x100 when marked
+
+	// The port's own: the two script sections in memory, laid out as the
+	// game holds them (u32 count, u32 offsets from the section's start at
+	// +4 + 4n, then 16-bit tokens), in the machine's byte order. Messages
+	// below 0x80 are the resident section's (0x020DAD80), the others the
+	// current section's (0x0211E1C0), numbered from 0x80.
+	const uint8_t *resident;
+	const uint8_t *current;
 } AaGlobals;
 
 #define AA_GF1_SHAKING   0x00000001u    // +0x90 bit 0 (opcode 27)
@@ -113,6 +128,14 @@ void AaGlobals_FlagSet(AaGlobals *g, unsigned group, unsigned bit, int value);
 int AaGlobals_Flag(const AaGlobals *g, unsigned group, unsigned bit);
 
 // aa_vm.c ------------------------------------------------------------------
+
+// sub_02024FA4 (through sub_020250B4): leave the current message for
+// another, marking the one left as read.
+void AaVm_GoTo(AaCtx *ctx, AaGlobals *g, unsigned message);
+
+// sub_0202376C / sub_02023720: the read-message bits.
+void AaGlobals_MarkRead(AaGlobals *g, unsigned message);
+int AaGlobals_WasRead(const AaGlobals *g, unsigned message);
 
 // sub_020249E8: run the script for one frame.
 void AaVm_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
@@ -138,5 +161,9 @@ void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line, unsigned colour
                   unsigned centre_mode);
 // sub_020258F4: play a sound effect by the game's number.
 void AaPort_Effect(unsigned id);
+// sub_0202424C: clear the text canvas.
+void AaPort_TextClear(void);
+// sub_02022CB8 on the character object: play animation slot `slot`.
+void AaPort_CharacterAnimation(unsigned slot);
 
 #endif

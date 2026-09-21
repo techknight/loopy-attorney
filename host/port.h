@@ -19,6 +19,9 @@ typedef struct PortTrace {
 	PortGlyph glyph[PORT_TRACE_MAX];
 	unsigned effects;
 	unsigned effect[PORT_TRACE_MAX];
+	unsigned text_clears;
+	unsigned animations;
+	unsigned last_animation;
 } PortTrace;
 
 extern PortTrace port_trace;

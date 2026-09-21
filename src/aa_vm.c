@@ -54,6 +54,129 @@ static void FadeStart(AaGlobals *g, unsigned kind, unsigned period, unsigned ste
 	g->fade_counter = 0;
 }
 
+// The read-message bits. 0xFFFF is never marked or found (the original's
+// literal at 0x020237C0); nor is a resident message (below 0x80).
+#define READ_BITS (12u * 32u)
+#define NO_MESSAGE 0xFFFFu
+
+// sub_0202376C.
+void AaGlobals_MarkRead(AaGlobals *g, unsigned message)
+{
+	unsigned bit = message - 0x80;
+
+	if (message == NO_MESSAGE || message < 0x80 || bit >= READ_BITS)
+		return;
+	g->read_msgs[bit >> 5] |= (uint32_t) 1 << (bit & 0x1F);
+}
+
+// sub_02023720.
+int AaGlobals_WasRead(const AaGlobals *g, unsigned message)
+{
+	unsigned bit = message - 0x80;
+
+	if (message == NO_MESSAGE || message < 0x80 || bit >= READ_BITS)
+		return 0;
+	return (g->read_msgs[bit >> 5] & ((uint32_t) 1 << (bit & 0x1F))) != 0;
+}
+
+// A 32-bit word of a section, in the machine's byte order, whatever the
+// alignment.
+static uint32_t Read32(const uint8_t *p)
+{
+	uint32_t v = 0;
+
+	for (unsigned i = 0; i < 4; ++i)
+		((uint8_t *) &v)[i] = p[i];
+	return v;
+}
+
+// Entry `index` of a section's table (message offsets, then labels).
+static uint32_t Word32(const uint8_t *section, unsigned index)
+{
+	return Read32(section + 4 + 4 * index);
+}
+
+// sub_02024D58: set a context up at the start of message ctx->message.
+// (Its display side -- sub_020244D0 placing the text's sprites at margin,
+// text_y; sub_02024484 resetting eight per-message objects -- is the host's
+// when those are ported; see notes: text.md.)
+static void MessageStart(AaCtx *ctx, const AaGlobals *g)
+{
+	const uint8_t *section;
+	unsigned index;
+
+	AaPort_TextClear();                     // sub_0202424C
+	ctx->margin = 9;                        // the English values
+	ctx->text_y = 0x86;
+	ctx->token = 0;
+	ctx->prev_token = 0;
+	ctx->column = 0;
+	ctx->pen_x = 0;
+	ctx->line = 0;
+	ctx->centre = 0;
+	ctx->blip_hold = 2;                     // English
+	ctx->voice = 0;
+	ctx->next_message = (uint16_t) (ctx->message + 1);
+	ctx->word58 = 0;
+	ctx->byte5a = 0;
+	ctx->speaker = 0;
+	ctx->flags = 0;
+	ctx->colour = 0;
+	ctx->speed = 3;
+	ctx->wait = 0;
+	ctx->dirty_lines = 0;
+	if (ctx->message < 0x80) {
+		section = g->resident;
+		index = ctx->message;
+	} else {
+		section = g->current;
+		index = ctx->message - 0x80u;
+	}
+	ctx->pc = ctx->msg = (const uint16_t *) (const void *) (section + Word32(section, index));
+	ctx->message_count = (uint16_t) Read32(section);
+}
+
+// sub_02024FA4, reached through sub_020250B4.
+void AaVm_GoTo(AaCtx *ctx, AaGlobals *g, unsigned message)
+{
+	unsigned bank = ctx->message_bank;
+
+	ctx->message_bank = g->bank_flag ? 0x100 : 0;
+	if (!(ctx->flags & AA_CF_NO_MARK))
+		AaGlobals_MarkRead(g, ctx->message + bank);
+	else
+		ctx->flags &= ~AA_CF_NO_MARK;
+	ctx->message = (uint16_t) message;
+	MessageStart(ctx, g);
+	ctx->pc += 1;                           // over the message's first token
+	if (AaGlobals_WasRead(g, ctx->message + ctx->message_bank))
+		ctx->flags |= AA_CF_SKIP_OK;
+	else
+		ctx->flags &= ~AA_CF_SKIP_OK;
+	if (ctx->mode_words[7] == 0xFFFC)       // +0x82: hands over to sub_0205AF68
+		ctx->trap_op = AA_TRAP_MODE;
+}
+
+// The far jump shared by 35, 36 and 78: through entry `label` of the current
+// section's table, which holds message << 16 | byte offset.
+static void FarJump(AaCtx *ctx, AaGlobals *g, unsigned label)
+{
+	uint32_t w;
+
+	if (!(ctx->flags & AA_CF_NO_MARK))
+		AaGlobals_MarkRead(g, ctx->message);
+	else
+		ctx->flags &= ~AA_CF_NO_MARK;
+	w = Word32(g->current, label);
+	ctx->message = (uint16_t) ((w >> 16) + 0x80);
+	ctx->msg = (const uint16_t *) (const void *) (g->current + Word32(g->current, w >> 16));
+	ctx->pc = (const uint16_t *) (const void *) ((const uint8_t *) ctx->msg + (w & 0xFFFEu));
+	if (AaGlobals_WasRead(g, ctx->message))
+		ctx->flags |= AA_CF_SKIP_OK;
+	else
+		ctx->flags &= ~AA_CF_SKIP_OK;
+}
+
 // sub_020249B0: called before every opcode.
 static void PreOpcode(AaCtx *ctx)
 {
@@ -160,6 +283,14 @@ static int Op0C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 1;
 }
 
+// 0D, 0x0202AB94: go to the next message.
+static int Op0D(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	AaVm_GoTo(ctx, g, ctx->next_message);
+	return 0;
+}
+
 // 0F, 0x0202AA98.
 static int Op0F(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -206,6 +337,30 @@ static int Op26(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 2A, 0x02029A28: the next message by a flag of group 0.
+static int Op2A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	ctx->next_message = AaGlobals_Flag(g, 0, ARG(1)) ? ARG(2) : ARG(3);
+	ctx->pc += 4;
+	return 0;
+}
+
+// 2C, 0x0202991C: name the next message and clear the text.
+static int Op2C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	ctx->next_message = ARG(1);
+	ctx->pc += 2;
+	ctx->column = 0;
+	ctx->pen_x = 0;
+	ctx->line = 0;
+	AaPort_TextClear();
+	if (!ctx->second_screen)
+		AaPort_CharacterAnimation(g->anim_idle);
+	return 0;
+}
+
 // 30, 0x02029800: blip voice.
 static int Op30(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -215,6 +370,37 @@ static int Op30(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	if (ctx->voice == 2)
 		ctx->blip_hold = 0;
 	ctx->pc += 2;
+	return 0;
+}
+
+// 35, 0x02029544: branch on a flag of group 0. arg1: flag << 8, bit 0 the
+// sense wanted, bit 7 far.
+static int Op35(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	uint16_t a = ARG(1);
+	int set = AaGlobals_Flag(g, 0, a >> 8);
+
+	(void) pad;
+	if ((a & 1) ? !set : set) {
+		ctx->pc += 3;
+		return 0;
+	}
+	if (a & 0x80)
+		FarJump(ctx, g, ARG(2));
+	else
+		ctx->pc = (const uint16_t *) (const void *)
+		          ((const uint8_t *) ctx->msg + (ARG(2) & 0xFFFEu));
+	return 0;
+}
+
+// 36 and 78, 0x02029474: far jump; 78 then keeps the message jumped to from
+// being marked as read when it is left.
+static int Op36(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	FarJump(ctx, g, ARG(1));
+	if (ctx->token == 0x78)
+		ctx->flags |= AA_CF_NO_MARK;
 	return 0;
 }
 
@@ -259,8 +445,9 @@ static int Op6B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 // The table at 0x020B3F98; a slot left empty here is an opcode not ported yet.
 static const Handler handlers[0x80] = {
 	[0x00] = Op00, [0x01] = Op01, [0x03] = Op03, [0x0B] = Op0B, [0x0C] = Op0C,
-	[0x0F] = Op0F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26, [0x30] = Op30,
-	[0x42] = Op42, [0x5D] = Op5D, [0x6B] = Op6B,
+	[0x0D] = Op0D, [0x0F] = Op0F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
+	[0x2A] = Op2A, [0x2C] = Op2C, [0x30] = Op30, [0x35] = Op35, [0x36] = Op36,
+	[0x42] = Op42, [0x5D] = Op5D, [0x6B] = Op6B, [0x78] = Op36,
 };
 
 // sub_020249E8.

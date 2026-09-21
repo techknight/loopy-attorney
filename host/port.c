@@ -37,3 +37,14 @@ void AaPort_Effect(unsigned id)
 		port_trace.effect[port_trace.effects] = id;
 	port_trace.effects++;
 }
+
+void AaPort_TextClear(void)
+{
+	port_trace.text_clears++;
+}
+
+void AaPort_CharacterAnimation(unsigned slot)
+{
+	port_trace.animations++;
+	port_trace.last_animation = slot;
+}
