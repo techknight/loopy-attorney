@@ -19,6 +19,27 @@ void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // key does from the talk state.
 void AaState_Suspend(AaCtx *ctx, AaGlobals *g);
 
+// The block at 0x020CDF88, which game states 7 and 8 share: the court
+// record's screen and the "added to the court record" pop-up are one
+// mechanism, not two that resemble each other (notes/docs/frame.md).
+// Offsets are the original's.
+typedef struct AaScreen {
+	int8_t pos;                     // +0x00 the slide's position, signed
+	int8_t step;                    // +0x01 its velocity; also the phase a wait tests
+	int8_t ring;                    // +0x02 the tilemap row index, 0 to 0x21
+	uint8_t slide;                  // +0x03 which slide runs (table 0x020B3B8C)
+	uint16_t x, x2;                 // +0x04, +0x06 the sprites' offsets
+	uint8_t counter;                // +0x08 game state 6's entry steps it
+	uint8_t byte9;                  // +0x09 and clears this
+	uint8_t flag;                   // +0x0B
+	uint8_t page;                   // +0x0C cleared on entry
+	uint8_t selected;               // +0x0D the item the cursor is on
+	uint8_t shown;                  // +0x0E a copy of `count` taken on entry
+	uint8_t count;                  // +0x10 how many items there are
+	uint8_t flag12;                 // +0x12 cleared on entry
+	uint8_t item[AA_RECORD_SLOTS];  // +0x18 the item numbers (+0x14 points here)
+} AaScreen;
+
 // What the state asks of its host ------------------------------------------
 
 // sub_02025C24's four copies: 0x400, 0x2CC, 0x4C and 0x4C bytes of the

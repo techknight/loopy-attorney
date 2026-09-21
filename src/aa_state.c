@@ -188,12 +188,86 @@ static void State12(AaGlobals *g)
 	}
 }
 
+// state7_sub0 (0x02031A2C): the court record's screen opens. The original
+// sets rec + 0x14 to rec + 0x18; here the items are the array itself, so
+// there is no pointer to keep.
+#define RECORD_REQUEST  0x18            // the same request the pop-up makes
+
+static void Screen7Enter(AaGlobals *g)
+{
+	AaScreen *rec = g->screen;
+
+	rec->page = 0;
+	rec->selected = 0;
+	rec->flag12 = 0;
+	rec->shown = rec->count;
+	g->sub_state = 1;
+	AaTouch_Request(g->touch, RECORD_REQUEST, g->lives);
+}
+
+// state_07 (0x02031AB4): through the table at 0x020B4764. Sub-states 4 and
+// 5 are `bx lr` in the original -- deliberately empty, so they return
+// rather than trap.
+static void State7(AaGlobals *g)
+{
+	switch (g->sub_state) {
+	case 0:
+		Screen7Enter(g);
+		break;
+	case 4:
+	case 5:
+		break;
+	default:
+		g->state_trap = 1;
+		break;
+	}
+}
+
+// state8_sub3 (0x02030E70): the pop-up waits for the court record's list.
+// It advances on the screen, not on a timer: all three bytes of the touch
+// machine's record at the current depth have to read 0x0B, 0 and 1.
+#define RECORD_LIST_STATE   0x0B
+
+static void Popup8Wait(AaGlobals *g)
+{
+	const AaTouch *t = g->touch;
+	unsigned d = t->depth;
+
+	if (t->state[d] != RECORD_LIST_STATE)
+		return;
+	if (t->state_b1[d] != 0 || t->state_b2[d] != 1)
+		return;
+	g->sub_state = 1;
+	g->state_b2 = 0;
+}
+
+// state_08 (0x02031A70): sets bit 2 of the scene record and dispatches
+// through 0x020B4718. The order is 0 -> 3 -> 1 -> 2, because sub-state 0
+// ends by writing 3.
+static void State8(AaGlobals *g)
+{
+	switch (g->sub_state) {
+	case 3:
+		Popup8Wait(g);
+		break;
+	default:
+		g->state_trap = 1;
+		break;
+	}
+}
+
 // sub_02019490's dispatch, the table at 0x020B3B2C.
 void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	switch (g->state) {
 	case 3:
 		State3(ctx, g, pad);
+		break;
+	case 7:
+		State7(g);
+		break;
+	case 8:
+		State8(g);
 		break;
 	case 12:
 		State12(g);

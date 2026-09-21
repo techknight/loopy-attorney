@@ -290,6 +290,11 @@ typedef struct AaGlobals {
 	struct AaSound *sound;
 	// And the court record (DAT_0203077C).
 	AaRecord *record;
+	// The block at 0x020CDF88 that game states 7 and 8 share
+	// (AaScreen, aa_state.h). state3_sub0 clears it at a scene's start,
+	// along with the cross-examination's at 0x020CDEC4 and the
+	// investigation's at 0x020CDF24.
+	struct AaScreen *screen;
 	AaScene *scene;
 	AaSlide *slide;
 	AaDisplay *display;
@@ -321,6 +326,12 @@ typedef struct AaTouch {
 	uint8_t busy_byte;              // +0xE32
 	uint32_t busy_word;             // +0xE34
 	uint8_t state[AA_TOUCH_DEPTH];  // byte 0 of each 0xBC-byte state record
+	// Bytes 1 and 2 of the same records. Game state 8's sub-state 3
+	// (0x02030E70) waits for all three at the current depth to read
+	// 0x0B, 0 and 1 -- the court record's list, in its own sub-state --
+	// before the pop-up goes on, so the port needs more than byte 0.
+	uint8_t state_b1[AA_TOUCH_DEPTH];
+	uint8_t state_b2[AA_TOUCH_DEPTH];
 	uint8_t byteea0;                // +0xEA0 set by opcode 3F; not yet traced
 	uint8_t byteea4;                // +0xEA4 cleared when a section ends (opcode 16); not yet traced
 	uint8_t skipped;                // +0xEA7 set by the wait opcode when it advances under fast-forward
