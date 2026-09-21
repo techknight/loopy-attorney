@@ -49,39 +49,40 @@ CARTRIDGE = 4 * 1024 * 1024
 # fact about the compressor, not about the assets.
 ZLIB_SPREAD = 1062
 
-# Reductions that have been measured but NOT taken: asset reductions are
-# the user's to sign off (decision D10), so nothing here is subtracted
-# from the total.  They are printed under it so the decision can be seen
-# whole, with the measurement beside it.
+# Decision D10, signed off by the user on 2026-09-21.  All three measured
+# reductions are **taken**, and each has its entry in DIFFERENCES.md:
 #
-#   thumbnails at 4 bits   the Move screen's nineteen 128x128 thumbnails
-#                          are the game's only 8-bit pictures; re-quantised
-#                          to sixteen colours by median cut they come to
-#                          56,618 against 163,585.  The quality cost is in
-#                          screenshots/m1-thumbnails-8bit-vs-4bit.png.
-#   the GBA cartridge      pictures 0xDA and 0xDB, which offer to unlock
-#     screens              every episode when a Gyakuten Saiban Game Boy
-#                          Advance cartridge is in the second slot.  They
-#                          are in Japanese even in the USA image, and the
-#                          Loopy has no second slot, so the port cannot
-#                          reach them at all.
-#   audio re-baked         the reserve is 157,286 for note data and the
-#                          instrument and gesture maps.  The note data
-#                          measured (tools/aa_sseq.py --bake) is 99,833
-#                          for cases 1-4's 28 tracks and 56 effects, so
-#                          57,453 of the reserve is left for the maps.
-#                          That is the saving IF the maps are small; the
-#                          bake proper is M7 and will say.  Listed last
-#                          because it is the least certain of the three.
-LEVERS = (
-    ('thumbnails at 4 bits', 106967),
-    ('the GBA cartridge screens', 55040),
-    ('audio re-baked, if the maps are small', 57453),
-)
+#   thumbnails at 4 bits   the Move screen's thumbnails were the game's
+#                          only 8-bit pictures.  aa_census re-quantises
+#                          them to sixteen colours by median cut and packs
+#                          them at 4 bits, counting the saving rather than
+#                          remembering it, so it moves if the counting
+#                          does.  Measured as implemented: 174,675 -> 49,675
+#                          over the twenty-two thumbnails, a saving of
+#                          125,000 -- more than the 106,967 the decision was
+#                          taken on, because this also covers the three
+#                          fixed ones and drops their palettes from 512
+#                          bytes to 32.  The quality cost is in
+#                          screenshots/m1-thumbnails-8bit-vs-4bit.png,
+#                          rendered by the same code.
+#   the GBA cartridge      pictures 0xDA and 0xDB, dropped from
+#     screens              GENERAL_PICTURES.  sub_020685C8 looks for maker
+#                          "08" and game code "ASBJ" in the second slot;
+#                          the Loopy has no second slot, so the port could
+#                          never show them.
+#   audio re-baked         the reserve was 157,286 for note data and the
+#                          instrument and gesture maps.  tools/aa_sseq.py
+#                          --bake measures cases 1-4's 28 tracks and 56
+#                          effects at 99,833, which is what is reserved
+#                          now.
+#
+# **The maps are not in that 99,833 and are not measured yet.**  They come
+# out of whatever is spare below, and M7 is where they are counted.  Until
+# then the margin this file prints is not the last word.
 
 RESERVES = (
     ('code (reserve)', 262144),
-    ('audio (reserve)', 157286),
+    ('audio (note data, measured)', 99833),
     ('interface pieces (reserve)', 131072),
 )
 
@@ -112,32 +113,23 @@ def main(argv):
           f'{zlib.ZLIB_RUNTIME_VERSION}')
     over = total > CARTRIDGE
 
-    if over:
-        left = total - CARTRIDGE
-        print(f'\n  measured but not taken (decision D10; nothing above '
-              f'includes these):')
-        for name, size in LEVERS:
-            left -= size
-            print(f'    less {name:34s}{size:9d}   ->{left:9d} over')
-        if left > 0:
-            print(f'    still {left} over. The code reserve (262144) is the '
-                  f'only one left.')
-        else:
-            print(f'    inside the cartridge, by {-left}. It is a thin '
-                  f'margin and the audio')
-            print(f'    lever is an estimate -- the instrument and gesture '
-                  f'maps are not measured')
-            print(f'    yet (M7), and they come out of the same 57,453.')
-        if abs(left) < ZLIB_SPREAD:
-            print(f'\n    {abs(left)} is smaller than the difference '
-                  f'between two deflates. The same')
-            print(f'    census totals 4,414,165 under WSL (zlib 1.3) and '
-                  f'4,413,103 under Windows')
-            print(f'    (zlib-ng 1.3.1): {ZLIB_SPREAD} bytes apart, 401 over '
-                  f'against 661 inside,')
-            print(f'    from nothing but the compressor. At this margin only '
-                  f"the build's own")
-            print(f'    packer settles it.')
+    margin = CARTRIDGE - total
+    print(f'\n  decision D10 is signed off and all three reductions are '
+          f'taken above')
+    print(f'  (DIFFERENCES.md): the thumbnails at 4 bits, the GBA cartridge '
+          f'screens')
+    print(f'  dropped, and the audio reserve down to the measured note '
+          f'data.')
+    print(f'  **The instrument and gesture maps are not counted yet** and '
+          f'come out of')
+    print(f'  this margin; M7 measures them.')
+    if abs(margin) < ZLIB_SPREAD:
+        print(f'\n  And {abs(margin)} is smaller than the difference '
+              f'between two deflates')
+        print(f'  ({ZLIB_SPREAD} bytes between zlib 1.3 and zlib-ng 1.3.1 on '
+              f'this same census),')
+        print(f"  so at this margin only the build's own packer settles the "
+              f'sign.')
 
     built = os.path.join(REPO, 'LoopyAttorney.bin')
     if os.path.exists(built):

@@ -68,7 +68,34 @@ entries are added as each part of the game is ported, and the ones marked
 
 - **Asset reductions for the 4 MB cartridge.** The game is recompressed to
   fit the Loopy's 4 MB cartridge window. Any reduction beyond lossless
-  compression is to be listed here, asset by asset.
+  compression is listed here, asset by asset. Three were taken together in
+  September 2026, and no content is cut: every scene, line and piece of
+  music the four cases use is present.
+- **The Move screen's thumbnails are 16 colours, not 256.** The
+  investigation's Move screen shows a 128x128 photograph of each place you
+  can travel to. In the original these are the **only** 8-bit pictures in
+  the game; everything else is already 4-bit, and the Loopy is a 4-bit
+  machine throughout. They are re-quantised to sixteen colours by median
+  cut and stored at 4 bits a pixel, which takes the twenty-two of them
+  (nineteen places and three fixed) from 174,675 bytes to 49,675 -- a
+  saving of **125,000**, or 71%, because the flatter images compress
+  better and a sixteen-colour palette is 32 bytes where a 256-colour one
+  is 512. What you see: the same rooms, recognisably, with
+  visible banding, flattened wood tones and lost sky gradients. Nothing
+  else in the game is re-quantised for size. (No switch: the 8-bit
+  originals do not fit.)
+- **The Game Boy Advance cartridge screens are not included.** The DS game
+  looks for a *Gyakuten Saiban* Game Boy Advance cartridge in the console's
+  second slot and, finding one, offers to unlock every episode from the
+  start. The Loopy has no second cartridge slot, so neither screen can ever
+  be reached; they are dropped, saving **55,040 bytes**. Nothing else
+  changes, and the episodes unlock by being played as they always did.
+- **Music is stored as notes, not as a reserve.** The original's sequence
+  data for the four cases -- 28 tracks and 56 effects -- is re-baked for a
+  synth that stores notes rather than samples, and measures **99,833
+  bytes** against the 157,286 the port had set aside, freeing **57,453**.
+  This is a change of storage, not of content: see **Sound** above for what
+  the synth itself cannot reproduce.
 - **Loading pauses.** Where unpacking a scene takes longer than the
   original's own transition, the extra pause is to be listed here with its
   length as measured on the console.

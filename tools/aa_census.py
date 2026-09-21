@@ -66,12 +66,17 @@ ITEM_SMALL = 0x01B14878         # archive of LZ10 blocks unpacking to 0x400
 # are reachable only through a dispatch table, and the one remaining -- in
 # sub_0206B480, part of the chain -- passes its ID in a register, so it was
 # never a candidate for this list.  Nothing is missing.
-# The bound is still a bound, and 0xDA and 0xDB are the case it was written
-# for: they are the **GBA cartridge** screens the title menus load (notes:
-# archive.md), Japanese even in this image, and the Loopy has no second
-# cartridge slot.  55,040 packed that the port cannot reach.  They stay
-# counted until the user signs off on dropping them (decision D10).
-GENERAL_PICTURES = (0x01, 0x0C, 0x43, 0x48, 0x6F, 0x70, 0x74, 0xDA, 0xDB, 0xF1)
+# The bound is still a bound, and 0xDA and 0xDB were the case it was
+# written for: they are the **GBA cartridge** screens the title menus load
+# (notes: archive.md) -- "a Gyakuten Saiban Game Boy Advance cartridge has
+# been recognised", and the offer to unlock every episode.  sub_020685C8
+# looks for maker "08" and game code "ASBJ" in the second slot, and the
+# Loopy has no second slot, so nothing the port does can reach them.
+# **Dropped with the user's sign-off, 2026-09-21 (decision D10), worth
+# 55,040 packed** -- see DIFFERENCES.md.  They are listed here, commented
+# out, so the next reader knows they were considered rather than missed.
+GENERAL_PICTURES = (0x01, 0x0C, 0x43, 0x48, 0x6F, 0x70, 0x74, 0xF1)
+GBA_CARTRIDGE_PICTURES = (0xDA, 0xDB)
 # Objects the general code creates by constant animation ID (the call sites
 # of sub_02022328, the tail call into sub_020221AC, below 0x02068000).  Six
 # more call sites take their ID at run time and are not covered here.
@@ -352,12 +357,79 @@ def move_places(script, sections):
     return out
 
 
-def _entries(data, where, numbers):
+def _median_cut(colours, want):
+    """-> `want` representative colours, by repeated median cut."""
+    boxes = [list(colours)]
+    while len(boxes) < want:
+        box = max(boxes, key=lambda b: len(b) > 1 and max(
+            max(c[i] for c in b) - min(c[i] for c in b) for i in range(3)) or 0)
+        if len(box) < 2:
+            break
+        axis = max(range(3),
+                   key=lambda i: max(c[i] for c in box) - min(c[i] for c in box))
+        box.sort(key=lambda c: c[axis])
+        boxes.remove(box)
+        half = len(box) // 2
+        boxes += [box[:half], box[half:]]
+    out = []
+    for box in boxes:
+        n = len(box)
+        out.append(tuple(sum(c[i] for c in box) // n for i in range(3)))
+    return out
+
+
+def _to_four_bits(width, height, texels, palette):
+    """-> (pixels, palette) for one 8-bit picture re-quantised to sixteen.
+
+    The Move screen's thumbnails are the only 8-bit pictures in the game,
+    and the port takes them at 4 bits (decision D10, signed off
+    2026-09-21; DIFFERENCES.md).  The saving is counted here rather than
+    remembered as a number, so it moves if the counting does.
+
+    Palette entries are the DS's 16-bit BGR555, little-endian.
+    """
+    entries = [struct.unpack_from('<H', palette, 2 * i)[0]
+               for i in range(len(palette) // 2)]
+    rgb = [((e & 0x1F), ((e >> 5) & 0x1F), ((e >> 10) & 0x1F)) for e in entries]
+
+    # Size from the texels themselves, not from width x height: the three
+    # fixed thumbnails store fewer bytes than their header implies, and
+    # trusting the header walked off the end of the array.
+    count = min(len(texels), width * height)
+    used = sorted(set(texels[:count]))
+    if len(used) <= 16:
+        chosen = [rgb[i] if i < len(rgb) else (0, 0, 0) for i in used]
+    else:
+        chosen = _median_cut([rgb[i] for i in used if i < len(rgb)], 16)
+
+    # Nearest chosen colour for every original index, then two pixels a byte.
+    nearest = {}
+    for i in used:
+        c = rgb[i] if i < len(rgb) else (0, 0, 0)
+        nearest[i] = min(range(len(chosen)),
+                         key=lambda k: sum((c[j] - chosen[k][j]) ** 2
+                                           for j in range(3)))
+    packed = bytearray((count + 1) // 2)
+    for p in range(count):
+        v = nearest.get(texels[p], 0) & 0xF
+        if p % 2 == 0:
+            packed[p // 2] = v
+        else:
+            packed[p // 2] |= v << 4
+    pal = bytearray()
+    for r, g, b in chosen:
+        pal += struct.pack('<H', (b << 10) | (g << 5) | r)
+    return bytes(packed), bytes(pal)
+
+
+def _entries(data, where, numbers, four_bit=False):
     """-> the distinct pixel blocks and palettes of some array entries."""
     base, stride = where
     pixels, palettes = {}, {}
     for n in sorted(numbers):
-        _k, _w, _h, _b, px, pal = container(data, base + n * stride)
+        _k, w, h, _b, px, pal = container(data, base + n * stride)
+        if four_bit:
+            px, pal = _to_four_bits(w, h, px, pal)
         pixels.setdefault(px, None)
         palettes.setdefault(pal, None)
     return list(pixels) + list(palettes)
@@ -368,9 +440,13 @@ def investigation_blobs(rom, data, script, sections):
     talk = _entries(data, TALK_LABELS, talk_topics(rom))
     places = move_places(script, sections)
     move = _entries(data, MOVE_LABELS, places)
-    move += _entries(data, MOVE_THUMBS, places | set(MOVE_ALTERNATES))
+    # The thumbnails, and only the thumbnails, go to 4 bits: decision D10,
+    # signed off 2026-09-21.  DIFFERENCES.md carries the entry.
+    move += _entries(data, MOVE_THUMBS, places | set(MOVE_ALTERNATES),
+                     four_bit=True)
     for a in MOVE_FIXED:
-        _k, _w, _h, _b, px, pal = container(data, a)
+        _k, w, h, _b, px, pal = container(data, a)
+        px, pal = _to_four_bits(w, h, px, pal)
         move += [px, pal]
     return talk, move
 
