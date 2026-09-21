@@ -95,4 +95,16 @@ void AaPort_SceneSprite(unsigned id, int on);
 // touches and `AaDisplay` does not carry.
 void AaPort_DisplayPreset(unsigned n);
 
+// sub_02018694(0x020D0054): every one of the **128** OAM entries hidden,
+// which is how a scene starts -- with a clean shadow, putting back only
+// what it wants.
+void AaPort_ClearOam(void);
+
+// sub_02020878's tilemap: 32 x 24 cells, each holding `(row * 0x20 + col)
+// | 0x2000`, so cell n shows tile n. That is what lets a tile layer
+// behave like a bitmap, and it is what the glyph drawing in docs/text.md
+// writes into. The two blank uploads around it are the layer's tiles
+// being cleared.
+void AaPort_TextLayer(void);
+
 #endif

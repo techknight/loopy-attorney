@@ -141,16 +141,70 @@ void AaState_Suspend(AaCtx *ctx, AaGlobals *g)
 	g->state_b3 = 0;
 }
 
+// state3_sub0 (0x0202F690): the scene's whole set-up, and the gap between
+// "a section begins" and "this port can run". Every routine it calls is
+// read (notes/docs/frame.md); what is left is two tables that want
+// generating, and those are named where they bite rather than silently
+// skipped.
+#define SCENE_REQUEST   0x42            // the request a scene opens with
+#define SCENE_START_MSG 0x80            // every scene begins with this go-to
+#define SCENE_ART_1     0x01A7FFB4u
+#define SCENE_ART_2     0x01A807D4u
+#define SCENE_ART_3     0x01A8D174u     /* the penalty mark's frames */
+#define SCENE_ART_4     0x01AB0BB4u     /* and its palette */
+#define SCENE_FLAGS_0F  0x0Fu
+#define SCENE_LIVES     5
+
+static void SceneStart(AaCtx *ctx, AaGlobals *g)
+{
+	AaTouch_Request(g->touch, SCENE_REQUEST, g->lives);
+	AaPort_ClearOam();              /* sub_02018694, 128 entries */
+	AaPort_DisplayPreset(1);        /* sub_020186B4's eight */
+	AaPort_DisplayPreset(2);
+	AaPort_DisplayPreset(3);
+	AaPort_DisplayPreset(4);
+	AaPort_DisplayPreset(0x12);
+	AaPort_DisplayPreset(0x13);
+	AaPort_DisplayPreset(0x14);
+	AaPort_DisplayPreset(0x15);
+	AaPort_TextLayer();             /* sub_02020878 */
+
+	AaPort_Transfer(SCENE_ART_1, 0x3800, 0x800, 0x12);
+	AaPort_Transfer(SCENE_ART_2, 0, 0x1000, 0x12);
+	AaPort_Transfer(SCENE_ART_3, 0xE300, 0x80, 0x0F);
+	AaPort_Transfer(SCENE_ART_4, 0x60, 0x20, 0x0E);
+
+	// **Two things are not here, and the port stops rather than pretend.**
+	//
+	//   sub_020234E4  copies 0x1190 bytes -- 281 records of 16 -- and
+	//                 rebases two pointers in each. The records want a
+	//                 generator, as the item art did.
+	//   sub_020251E8  loads the font and the part's own text, both
+	//                 compressed and both keyed by language, through
+	//                 descriptors at 0x020B41C8 / 0x020B41D4 / 0x020B41E0.
+	//                 Two more generated tables.
+	//
+	// Without them a scene would come up with no glyphs and a table of
+	// dangling pointers, which is worse than not coming up. Everything
+	// above this line is faithful; everything below waits on those two.
+	g->state_trap = 1;
+	(void) ctx;
+	(void) g;
+}
+
 // state_03 (0x0202FA4C): through the 3-entry table at 0x020B457C.
 static void State3(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	switch (g->sub_state) {
+	case 0:
+		SceneStart(ctx, g);
+		break;
 	case 1:
 		Talk(ctx, g, pad);
 		break;
 	default:
-		// 0 is the scene's whole set-up and 2 the section's ending, both of
-		// which load the screen: they wait for the renderer.
+		// 2 is the section's ending: it saves, and the save's shape is
+		// read (frame.md) but the port has no save yet.
 		g->state_trap = 1;
 		break;
 	}

@@ -372,3 +372,13 @@ void AaPort_TransferPacked(uint32_t source, unsigned packed_len,
 	port_trace.packed_len = packed_len;
 	port_trace.packed_unpacked = unpacked_len;
 }
+
+void AaPort_ClearOam(void)
+{
+	port_trace.oam_clears++;
+}
+
+void AaPort_TextLayer(void)
+{
+	port_trace.text_layers++;
+}
