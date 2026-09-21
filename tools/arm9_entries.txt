@@ -158,3 +158,32 @@
 0202C780 tbl_020B4564_sub3
 0202C5FC tbl_020B4564_sub4
 0202C49C tbl_020B4564_sub5
+
+# Per-section routines of cases 1-4 (sections 1, 3 ... 15), from the three
+# 35-entry tables at 0x020b421c (A: section entry), 0x020b444c (B) and
+# 0x020b44d8 (C: called every frame of game state 4). Reached only through the
+# tables.
+02032110 sec01_a
+02031BC8 sec01_b
+02031BC4 sec01_c
+02032720 sec03_a
+020321F4 sec03_b
+02032158 sec03_c
+02032C08 sec05_a
+0203276C sec05_b
+02032768 sec05_c
+02033618 sec07_a
+02032C54 sec07_b
+02032C50 sec07_c
+02033C04 sec09_a
+0203373C sec09_b
+02033660 sec09_c
+02034320 sec11_a
+02033C50 sec11_b
+02033C4C sec11_c
+02034BF8 sec13_a
+0203436C sec13_b
+02034368 sec13_c
+020350F0 sec15_a
+02034C44 sec15_b
+02034C40 sec15_c
