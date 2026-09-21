@@ -179,12 +179,15 @@ CASES_1_TO_4 = (0, 16)          # script sections (notes: script_vm.md)
 # sub_0203A7DC, looks the current part and message up in a 200-record table
 # and gets three button numbers from a second one; each numbers an entry of
 # an archive of its own, English or Japanese, whose entries are LZ10 blocks
-# unpacking to a fixed 0x10B4 bytes -- 0x1000 of 4-bit tiles (a 256 x 32
-# strip) and five palettes. The text on them is drawn into the image: it is
-# nowhere else in the ROM.
+# unpacking to a fixed 0x10B4 bytes: the five-word container header every
+# picture in the tail carries, 0x1000 of 4-bit pixels -- 256 x 32, plain
+# rows, not tiles -- and five palettes. The text on them is drawn into the
+# image: it is nowhere else in the ROM.
 # CHOICE_RECORDS (200 x 6: part, message, and a byte) and CHOICE_BUTTONS
 # (200 x 3 x u16, the English numbers) are per image, in tools/aa_facts.py.
-CHOICE_ARCHIVE = 0x025CF5E4     # /data.bin, English (Japanese: 0x0263BF4C)
+# sub_0203A7DC picks the archive by the language byte: 1 (English) takes
+# this one, anything else the Japanese one at 0x025CF5E4 (347 entries).
+CHOICE_ARCHIVE = 0x0263BF4C     # /data.bin, English, 351 entries
 CHOICE_TILES = 0x14             # where the tiles start inside an entry
 CHOICE_TILE_BYTES = 0x1000      # 256 x 32 at 4 bits; the rest is palettes
 CHOICE_COUNT = 200
@@ -219,6 +222,76 @@ def choice_blobs(rom, data):
     return list(tiles) + ([palette] if palette else []), ds
 
 
+# The tail's pictures share a five-word container, which sub_02042CBC
+# reads as
+#     u8 kind; u8 width; u8 height; u8 pad; u32 off1, len1, off2, len2
+# -- block 1 the pixels, block 2 the palettes.  The two size bytes are
+# log2 of the size in 8-pixel tiles, so the picture is (8 << width) by
+# (8 << height); `kind` picks the palette's alignment in VRAM, and only
+# kind 4 is 8 bits a pixel (its palette block is 0x200, 256 colours).
+# Checked against every distinct header in the tail -- 21 of them, all
+# explained -- and against the row strides measured from the pixels.
+CONTAINER_HEADER = 0x14
+
+
+def container(blob, at=0):
+    """-> (kind, width, height, bits, pixels, palettes) of one container."""
+    kind, off1, len1, off2, len2 = struct.unpack_from('<5I', blob, at)
+    return (kind & 0xFF, 8 << ((kind >> 8) & 0xFF), 8 << ((kind >> 16) & 0xFF),
+            8 if (kind & 0xFF) == 4 else 4,
+            bytes(blob[at + off1:at + off1 + len1]),
+            bytes(blob[at + off2:at + off2 + len2]))
+
+
+# Two touch-screen states in the main code draw the investigation's menus
+# from plain arrays of those containers at the head of the tail's last
+# region, each stored twice, English then Japanese:
+#
+#   sub_0205548C  "Talk"  188 topic labels   ("Your name", "The DL6
+#                         Incident"): English 0x02726F58, Japanese
+#                         0x026C0B28, stride 0x8B4, 128 x 32 at 4 bits.
+#   sub_020569FC  "Move"   28 place labels   ("Gourd Lake Woods"): English
+#                         0x026B1778, Japanese 0x026A23C8, same stride; and
+#                         29 thumbnails of the places, English 0x02804FCC,
+#                         Japanese 0x0278D388, stride 0x4214, 128 x 128 at
+#                         8 bits; and three fixed pictures the screen always
+#                         wants, named thumb1d/e/f in the ROM's own strings.
+#
+# Both screens pick English when the language byte is 1 -- and both, like
+# the choice buttons, load the *other* address first, so the branch reads
+# the opposite way round to its test (sub_0205548C at 0x020564xx,
+# sub_020569FC at 0x020579xx).
+#
+# WHICH of them cases 1-4 reach is not traced: each screen takes its list
+# from a table the game fills at run time (the topics from 0x020CE608, the
+# places from globals+0x10C), and neither is in the ARM9 image.  So this
+# counts ALL of them.  It is an upper bound, and the notes say so.
+TALK_LABELS = (0x02726F58, 0x8B4, 188)          # base, stride, count
+MOVE_LABELS = (0x026B1778, 0x8B4, 28)
+MOVE_THUMBS = (0x02804FCC, 0x4214, 29)
+MOVE_FIXED = (0x0287CC10, 0x0287EC44, 0x02880C78)       # thumb1d, e, f
+
+
+def _array_blobs(data, base, stride, count):
+    """-> the distinct pixel blocks and palettes of a container array."""
+    pixels, palettes = {}, {}
+    for i in range(count):
+        _k, _w, _h, _b, px, pal = container(data, base + i * stride)
+        pixels.setdefault(px, None)
+        palettes.setdefault(pal, None)
+    return list(pixels) + list(palettes)
+
+
+def investigation_blobs(data):
+    """-> ([Talk blobs], [Move blobs]) -- every entry, an upper bound."""
+    talk = _array_blobs(data, *TALK_LABELS)
+    move = _array_blobs(data, *MOVE_LABELS) + _array_blobs(data, *MOVE_THUMBS)
+    for a in MOVE_FIXED:
+        _k, _w, _h, _b, px, pal = container(data, a)
+        move += [px, pal]
+    return talk, move
+
+
 def classes(rom, first=CASES_1_TO_4[0], last=CASES_1_TO_4[1]):
     """-> [(class name, [unpacked assets], size as the DS stores them)] for
     script sections first..last: the one definition of the asset set, shared
@@ -236,6 +309,7 @@ def classes(rom, first=CASES_1_TO_4[0], last=CASES_1_TO_4[1]):
                           - named_pairs)
     its, its_ds = item_blobs(rom, data, items)
     buttons, buttons_ds = choice_blobs(rom, data)
+    talk, move = investigation_blobs(data)
     text = [script.raw(s) for s in sections]
     text_ds = sum(len(script.arc.entry(2 * s + script.language))
                   for s in sections)
@@ -246,6 +320,11 @@ def classes(rom, first=CASES_1_TO_4[0], last=CASES_1_TO_4[1]):
              sum(len(b) for b in code_prs)),
             ('court-record graphics', its, its_ds),
             ('choice buttons', buttons, buttons_ds),
+            ('talk topics (upper bound)', talk,
+             TALK_LABELS[1] * TALK_LABELS[2]),
+            ('move screen (upper bound)', move,
+             MOVE_LABELS[1] * MOVE_LABELS[2] + MOVE_THUMBS[1] * MOVE_THUMBS[2]
+             + 0x2034 * len(MOVE_FIXED)),
             ('script sections', text, text_ds)]
 
 
