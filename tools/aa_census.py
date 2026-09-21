@@ -237,21 +237,32 @@ def choice_blobs(rom, data):
 
 # The tail's pictures share a five-word container, which sub_02042CBC
 # reads as
-#     u8 kind; u8 width; u8 height; u8 pad; u32 off1, len1, off2, len2
-# -- block 1 the pixels, block 2 the palettes.  The two size bytes are
-# log2 of the size in 8-pixel tiles, so the picture is (8 << width) by
-# (8 << height); `kind` picks the palette's alignment in VRAM, and only
-# kind 4 is 8 bits a pixel (its palette block is 0x200, 256 colours).
+#     u8 format; u8 width; u8 height; u8 pad; u32 off1, len1, off2, len2
+# -- block 1 the texels, block 2 the palettes.
+#
+# Those first three bytes are **a DS TEXIMAGE_PARAM in disguise**: the DS
+# encodes a texture's size as log2(size / 8) in three bits each, which is
+# why every picture in the tail is a power of two from 8 to 1024, and its
+# format in three more.  So the whole tail is textures, and the DS release
+# draws them with the 3D hardware (35 of the 37 routines that touch the
+# geometry ports are in the main code -- notes: gfx_formats.md).  That also
+# explains the palette alignments sub_02042CBC applies: 0x20 for sixteen
+# colours, 0x200 for 256, 0x40 for A3I5's 32.
+#
 # Checked against every distinct header in the tail -- 21 of them, all
-# explained -- and against the row strides measured from the pixels.
+# explained -- and against the row strides measured from the texels.
 CONTAINER_HEADER = 0x14
+# Bits a texel by DS texture format.  5 (4x4-block compressed) and 0 (no
+# texture) do not appear as containers; the game uses 3 almost throughout.
+TEXTURE_BITS = {1: 8, 2: 2, 3: 4, 4: 8, 6: 8, 7: 16}
 
 
 def container(blob, at=0):
-    """-> (kind, width, height, bits, pixels, palettes) of one container."""
-    kind, off1, len1, off2, len2 = struct.unpack_from('<5I', blob, at)
-    return (kind & 0xFF, 8 << ((kind >> 8) & 0xFF), 8 << ((kind >> 16) & 0xFF),
-            8 if (kind & 0xFF) == 4 else 4,
+    """-> (format, width, height, bits, texels, palettes) of one container."""
+    head, off1, len1, off2, len2 = struct.unpack_from('<5I', blob, at)
+    fmt = head & 0xFF
+    return (fmt, 8 << ((head >> 8) & 0xFF), 8 << ((head >> 16) & 0xFF),
+            TEXTURE_BITS.get(fmt, 4),
             bytes(blob[at + off1:at + off1 + len1]),
             bytes(blob[at + off2:at + off2 + len2]))
 

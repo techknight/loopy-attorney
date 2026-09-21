@@ -43,8 +43,12 @@ entries are added as each part of the game is ported, and the ones marked
 
 - **No touch screen.** Everything is on the pad. The mapping table is to be
   listed here once the original's input handling is documented.
-- **No microphone.** The original already accepts a button wherever it
-  accepts the microphone; the port uses that path.
+- **No microphone.** The Loopy has none. The DS release listens on it in
+  one place that concerns this port: at an objection, where shouting
+  "Objection!" does what the button does. The button is the ordinary way
+  in and the port keeps it, so nothing is lost but the shouting. (The
+  fifth case's other use of the microphone -- blowing powder off the touch
+  screen -- goes with the fifth case.)
 
 ## Sound
 
