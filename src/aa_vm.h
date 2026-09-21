@@ -459,10 +459,10 @@ void AaPort_PictureShow(unsigned word);
 // Its first form pastes a fixed block of 2 x 2 tiles at cell (5, 18)
 // instead: /data.bin 0x01F49D80, 0xBF bytes packed (sub_0205D9BC).
 void AaPort_PictureBlock(void);
-// The three controls the touch screen shows, each four sprites with art of
-// its own (sub_0202CD98, sub_0202CBDC, sub_0202CAA4): put at (x, y), or
-// taken away. The character's slide moves them too. On one screen they are
-// the status strip's, and what it shows for each is decided at M5.
+// One of three groups of four sprites (sub_0202CD98, sub_0202CBDC,
+// sub_0202CAA4) put at (x, y), or taken away. They are on the **main**
+// screen, entries 30 to 33 of its OAM, at y 0x90, each with art of its own,
+// and the character's slide moves them with it.
 void AaPort_Control(unsigned which, int x, int y, int on);
 // Its art loaded first (sub_0202CEE4 for control 0, sub_0202CD08 for 1).
 void AaPort_ControlArt(unsigned which);
@@ -471,9 +471,10 @@ void AaPort_ControlArt(unsigned which);
 void AaPort_SpriteArt(uint32_t offset, unsigned size, uint32_t dest);
 // The three OAM words of entry `slot` set (opcode 39 and 3C).
 void AaPort_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2);
-// Entry `slot` of the main screen's OAM shadow (0x020D0054, eight bytes an
-// entry; sub_02021440, sub_020232C0 and sub_02022CF4 all index it that way)
-// disabled: its first attribute word set to 0x200.
+// Entry `slot` of the main screen's OAM shadow disabled: its first attribute
+// word set to 0x200. The main screen's shadow is 0x020D0054 and the touch
+// screen's 0x020CFC54 -- sub_02021440, sub_020232C0 and sub_02022CF4 choose
+// between them by an object's flag 0x8000, and index by entry from there.
 void AaPort_HideSprite(unsigned slot);
 // Opcode 1A: the 62 KB resource at /data.bin 0x021F2F00 unpacked and given
 // to the slide (sub_02017F44), which is what it draws through.
