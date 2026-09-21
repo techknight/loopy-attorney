@@ -354,3 +354,9 @@ void AaPort_SceneSprite(unsigned id, int on)
 	port_trace.scene_sprite = id;
 	port_trace.scene_sprite_on = on;
 }
+
+void AaPort_DisplayPreset(unsigned n)
+{
+	port_trace.display_presets++;
+	port_trace.display_preset = n;
+}

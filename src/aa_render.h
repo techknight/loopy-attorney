@@ -72,4 +72,16 @@ void AaPort_Fade(unsigned kind, unsigned layers);
 // 0x41 for every part above 1 (state3_sub0).
 void AaPort_SceneSprite(unsigned id, int on);
 
+// sub_02018708(n): one of 37 display-register presets, each writing one or
+// two constants into the shadow at 0x020CE23C. The dispatch is a jump
+// table (`cmp r0, #0x24`, `addls pc, pc, r0 lsl #2`), not a switch the
+// decompiler might have grouped wrongly.
+//
+// Only the presets the port reaches need transcribing; `AaDisplay` in
+// aa_vm.h already models the fields the fade and the layers use, so a
+// preset that writes one of those can set it directly. n = 3 is the odd
+// one out -- it writes 0x4404 into the halfword at +4, which nothing else
+// touches and `AaDisplay` does not carry.
+void AaPort_DisplayPreset(unsigned n);
+
 #endif

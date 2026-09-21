@@ -256,12 +256,55 @@ static void State8(AaGlobals *g)
 	}
 }
 
+// state_02 (0x02036410), sub-state 0: a full-screen panel goes up. Four
+// sub-states in the original; this is the one that is wholly traced.
+//
+// It is the **third** customer of the tilemap buffer game state 8's slide
+// scrolls, after the court record and the pop-up, and it uses the same two
+// transfer slots the pop-up's art loader does -- which is the argument for
+// the renderer buying that surface once (notes/docs/render.md).
+#define S2_TILES_AT     0x01A97AF4u     // /data.bin, not the ROM image
+#define S2_TILES_LEN    0x2E0
+#define S2_TILES_SLOT   0x14
+#define S2_PAL_AT       0x01AB0FB4u
+#define S2_PAL_LEN      0x20
+#define S2_PAL_SLOT     0x11
+#define S2_BLEND_ALPHA  0x071Fu
+#define S2_BLEND_CTRL   0x1Fu
+#define S2_DISPLAY_FLAGS 0x00211D10u
+#define S2_SCENE_FLAGS  0x0Du
+
+static void State2(AaGlobals *g)
+{
+	if (g->sub_state != 0) {
+		g->state_trap = 1;      // 1 to 3 are not read yet
+		return;
+	}
+	AaPort_Transfer(S2_TILES_AT, 0x1000, S2_TILES_LEN, S2_TILES_SLOT);
+	AaPort_Transfer(S2_PAL_AT, 0x20, S2_PAL_LEN, S2_PAL_SLOT);
+	AaPort_TilemapClear(0);         // 0x800 halfwords at 0x020D5580
+
+	g->display->layer2_y = 0;       // +0x12
+	g->display->layer2_x = 8;       // +0x10
+	AaPort_DisplayPreset(3);
+	g->display->blend_alpha = S2_BLEND_ALPHA;
+	g->display->blend_control = S2_BLEND_CTRL;
+	g->display->flags = S2_DISPLAY_FLAGS;
+	g->scene->flags = S2_SCENE_FLAGS;
+
+	g->sub_state++;
+	g->state_b2 = 0;
+}
+
 // sub_02019490's dispatch, the table at 0x020B3B2C.
 void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	switch (g->state) {
 	case 3:
 		State3(ctx, g, pad);
+		break;
+	case 2:
+		State2(g);
 		break;
 	case 7:
 		State7(g);
