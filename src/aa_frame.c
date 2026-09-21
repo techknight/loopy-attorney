@@ -142,6 +142,26 @@ void AaFrame_IconWindow(AaCtx *ctx, AaGlobals *g)
 	}
 }
 
+// sub_02017E88, the tail of sub_02019490.
+void AaFrame_SlideStep(AaCtx *ctx, AaGlobals *g)
+{
+	AaSlide *slide = g->slide;
+
+	if (slide->running == 0)
+		return;
+	if ((slide->running & 1) == 0) {
+		slide->counter++;
+		if (slide->counter < slide->limit)
+			return;
+	} else {
+		slide->counter--;
+		if (slide->counter >= 0)
+			return;
+	}
+	slide->running = 0;
+	ctx->flags &= ~(AA_CF_BITS79 | AA_CF_BIT12);
+}
+
 // sub_020193A8.
 void AaFrame_ShakeStop(AaGlobals *g)
 {

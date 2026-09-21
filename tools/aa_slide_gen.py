@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+# Loopy Attorney
+# Copyright (C) 2026 Derek Quenneville
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Write src/aa_gen/aa_slide_gen.h: the character slide's speed profiles.
+
+    python3 tools/aa_slide_gen.py
+
+Opcode 1A slides the character on or off over 0x1F frames (notes:
+script_vm.md).  Each of the six routines of table 0x020B4564 moves the
+character's x by a byte of one of three tables, indexed by the slide's
+counter; every odd entry is zero, so the character moves on even frames.
+
+The output is the game's data: it is written under src/aa_gen/, which is
+never committed, and carries the stamp the commit guard refuses.
+"""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+
+from aa_rom import Rom, RomError            # noqa: E402
+
+OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_slide_gen.h')
+# The literals of tbl_020B4564_sub0, _sub2 and _sub1 in that order.
+TABLES = (0x020AAFD8, 0x020AAFF8, 0x020AB018)
+STEPS = 0x20
+
+
+def main(argv):
+    if argv:
+        print(__doc__.strip().split('\n\n')[1], file=sys.stderr)
+        return 2
+    try:
+        rom = Rom.open()
+    except RomError as e:
+        print(f'aa_slide_gen: {e}', file=sys.stderr)
+        return 1
+    arm9, base = rom.arm9(), rom.arm9_base
+    rows = []
+    for at in TABLES:
+        raw = arm9[at - base:at - base + STEPS]
+        rows.append([b - 256 if b > 127 else b for b in raw])
+    stamp = 'DO NOT' + ' COMMIT:'       # split so this file does not carry it
+    lines = [
+        f'// {stamp} generated from the user\'s ROM by tools/aa_slide_gen.py.',
+        '',
+        '#ifndef __AA_SLIDE_GEN_H__',
+        '#define __AA_SLIDE_GEN_H__',
+        '',
+        '#include <stdint.h>',
+        '',
+        f'#define AA_SLIDE_STEPS {STEPS}',
+        f'#define AA_SLIDE_PROFILES {len(TABLES)}',
+        '',
+        '// By profile, then by the slide\'s counter: pixels to move this frame.',
+        f'static const int8_t aa_slide_step[{len(TABLES)}][{STEPS}] = {{',
+    ]
+    for row in rows:
+        lines.append('\t{ ' + ' '.join(f'{v},' for v in row) + ' },')
+    lines += ['};', '', '#endif', '']
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write('\n'.join(lines))
+    print(f'{OUT}: {len(rows)} profiles of {STEPS} steps '
+          f'({", ".join(str(sum(r)) for r in rows)} pixels)')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

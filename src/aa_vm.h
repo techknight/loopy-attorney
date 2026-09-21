@@ -25,6 +25,7 @@
 #define AA_CF_CHOSEN       0x00000020u  // a choice has been resolved (the touch screen sets it)
 #define AA_CF_BIT4         0x00000010u  // set by opcode 21; meaning not yet read
 #define AA_CF_BITS79       0x00000280u  // set by opcode 3E; likewise
+#define AA_CF_BIT12        0x00001000u  // cleared when a slide ends; likewise
 #define AA_CF_SKIP_OK      0x00000800u  // fast-forward allowed: the message was read before
 #define AA_CF_SKIPPING     0x00002000u  // fast-forward is being held
 #define AA_CF_ADVANCE_2    0x00004000u  // the same as AA_CF_ADVANCE, set elsewhere (not yet read)
@@ -145,6 +146,18 @@ typedef struct AaScene {
 	uint8_t spot[AA_SPOT_RECORDS][AA_SPOT_SIZE];    // +0x5A8 (opcode 37)
 } AaScene;
 
+// The character's slide on or off (the block at 0x020CDECC), which opcode 1A
+// starts: the counter runs 0 up to `limit` or `limit - 1` down to below zero,
+// a frame at a time, and `kind` picks one of six ways to move (aa_anim.h).
+typedef struct AaSlide {
+	uint16_t running;               // +0x04  opcode 1A's second argument; 0: none
+	uint8_t kind;                   // +0x06  arg1 << 1, plus bit 0 of arg2
+	uint16_t character;             // +0x08  the character word to place mid-slide
+	uint16_t slot;                  // +0x0A  and its animation
+	int16_t counter;                // +0x0C
+	int16_t limit;                  // +0x0E  always 0x1F
+} AaSlide;
+
 // The court record (the block at DAT_0203077C): two lists of item numbers,
 // 0xFF marking an empty slot, kept without gaps.
 #define AA_RECORD_SLOTS 32
@@ -237,6 +250,7 @@ typedef struct AaGlobals {
 	// And the court record (DAT_0203077C).
 	AaRecord *record;
 	AaScene *scene;
+	AaSlide *slide;
 	AaDisplay *display;
 	// The pool of 32 objects (0x020D2C54; aa_anim.h).
 	struct AaObject *objects;
@@ -310,6 +324,9 @@ unsigned AaFrame_Random(AaGlobals *g);
 void AaFrame_Shake(AaGlobals *g);
 // sub_02017ADC's fade: call once a frame, after the script and game state.
 void AaFrame_Fade(AaGlobals *g);
+// sub_02017E88, at the end of the frame's update: step the slide's counter
+// and end the slide when it runs out.
+void AaFrame_SlideStep(AaCtx *ctx, AaGlobals *g);
 // sub_020193A8: end a shake now, the layers back in place.
 void AaFrame_ShakeStop(AaGlobals *g);
 // sub_02030290: a frame of the item icon window (opcodes 13 and 14). Call
@@ -379,6 +396,9 @@ void AaPort_NameTag(unsigned speaker, int right);
 // Entry `slot` of the main screen's OAM shadow (0x020D0154, eight bytes an
 // entry) disabled: its first attribute word set to 0x200.
 void AaPort_HideSprite(unsigned slot);
+// Opcode 1A: the 62 KB resource at /data.bin 0x021F2F00 unpacked and given
+// to the slide (sub_02017F44), which is what it draws through.
+void AaPort_SlideGraphics(void);
 // Opcode 1F: the map of the layer the gavel also uses (0x020D5580) cleared,
 // 21 rows of 0x80 bytes.
 void AaPort_Layer2Clear(void);

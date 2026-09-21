@@ -660,6 +660,32 @@ static int Op19(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 1A, 0x0202A47C: slide the character on or off. It yields a frame first,
+// then fills the slide's block: arg1 and bit 0 of arg2 pick one of six ways,
+// arg3 and arg4 are the character and animation to drop in mid-slide, and
+// arg2's bit 0 also says which end the counter starts from.
+static int Op1A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaSlide *slide = g->slide;
+
+	(void) pad;
+	if ((ctx->scratch & 0xFF) == 0) {
+		ctx->scratch |= 1;
+		return 1;
+	}
+	slide->kind = (uint8_t) ((ARG(1) << 1) | (ARG(2) & 1));
+	slide->character = ARG(3);
+	slide->slot = ARG(4);
+	AaPort_SlideGraphics();                 // sub_02017F44
+	slide->running = ARG(2);
+	slide->counter = (int16_t) ((ARG(2) & 1) ? 0x1E : 0);
+	slide->limit = 0x1F;
+	g->scene->scrolling = 0;
+	ctx->pc += 5;
+	ctx->scratch &= 0xFF00;
+	return 0;
+}
+
 // 1B, 0x0202A438: ask for background picture arg1. Ends the frame's run.
 static int Op1B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -1351,7 +1377,7 @@ static const Handler handlers[0x80] = {
 	[0x08] = Op08, [0x09] = Op09, [0x15] = Op15, [0x45] = Op15, [0x79] = Op15,
 	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x13] = Op13, [0x14] = Op14,
-	[0x16] = Op16, [0x1F] = Op1F, [0x21] = Op21, [0x24] = Op24,
+	[0x1A] = Op1A, [0x16] = Op16, [0x1F] = Op1F, [0x21] = Op21, [0x24] = Op24,
 	[0x28] = Op28, [0x29] = Op29, [0x2B] = Op2B, [0x3E] = Op3E,
 	[0x4A] = Op4A, [0x4E] = Op4E, [0x7A] = Op7A,
 	[0x41] = Op41, [0x47] = Op47, [0x48] = Op48, [0x4D] = Op4D, [0x6F] = Op6F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,

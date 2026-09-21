@@ -64,6 +64,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	static AaSound sound;
 	static AaRecord record;
 	static AaScene scene;
+	static AaSlide slide;
 	static AaDisplay display;
 	static AaObject objects[AA_OBJECTS];
 	static uint8_t seen[0x200 / 8];
@@ -94,6 +95,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	g.sound = &sound;
 	g.record = &record;
 	g.scene = &scene;
+	g.slide = &slide;
 	g.display = &display;
 	g.objects = objects;
 	g.character = &objects[AA_OBJECT_CHARACTER];
@@ -143,6 +145,9 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		AaFrame_Window(&ctx, &g);
 		AaFrame_IconWindow(&ctx, &g);
 		AaFrame_Shake(&g);
+		if (slide.running && (objects[AA_OBJECT_CHARACTER].flags & AA_OF_LIVE))
+			AaAnim_Slide(&objects[AA_OBJECT_CHARACTER], &g);
+		AaFrame_SlideStep(&ctx, &g);
 
 		// Stand-ins for the game state and the touch screen's machine:
 		scene.picture_changed = 0;      // the picture is "loaded" at once

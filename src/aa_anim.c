@@ -12,6 +12,7 @@
 #include "aa_anim.h"
 #include "aa_sound.h"
 #include "aa_anim_gen.h"
+#include "aa_slide_gen.h"
 
 #define OF_PALETTE      0x01000000u     // palette to upload
 #define OF_BLENDED      AA_OF_FADING
@@ -255,18 +256,24 @@ AaObject *AaAnim_Object(AaGlobals *g, unsigned id, uint32_t flags)
 	return obj;
 }
 
-// sub_0202252C, sub_02022338 and the part of sub_02021BA8 that is not the
-// host's (loading graphics, the draw list).
 void AaAnim_Character(AaObject *obj, AaGlobals *g, unsigned character, unsigned slot)
 {
-	unsigned who = character & 0xFF;
-	uint32_t kept;
-	int x = 0x80, y = 0x60;
+	int x = 0x80;
 
 	if ((character & 0x8000) && (g->scene->flags22 & 0x10))
 		x = -0x80;
 	if ((character & 0x4000) && (g->scene->flags22 & 0x20))
 		x += 0x100;
+	AaAnim_CharacterAt(obj, g, character, slot, x, 0x60);
+}
+
+// sub_02022338 and the part of sub_02021BA8 that is not the host's.
+void AaAnim_CharacterAt(AaObject *obj, AaGlobals *g, unsigned character, unsigned slot,
+                        int x, int y)
+{
+	unsigned who = character & 0xFF;
+	uint32_t kept;
+
 	if (who == 0) {
 		if (obj->flags & AA_OF_LIVE)
 			AaAnim_Remove(obj);
@@ -297,4 +304,39 @@ void AaAnim_Character(AaObject *obj, AaGlobals *g, unsigned character, unsigned 
 	}
 	obj->timer = 0;
 	Cues(obj, g);                           // the first frame's
+}
+
+// sub_0202C180 and the six routines of table 0x020B4564. Each moves the
+// character (and, in the original, its two companion objects: neither of the
+// two characters that have them is in cases 1-4) by a byte of one of three
+// speed profiles, and drops it at a fixed x part way through, so that it
+// comes in from off screen. The touch screen's own controls slide with it in
+// the original; on one screen that is the status strip's business (M5).
+void AaAnim_Slide(AaObject *obj, AaGlobals *g)
+{
+	// By kind: the profile, whether x goes up, the counter the character is
+	// placed on, and the x it is placed at.
+	static const struct {
+		uint8_t profile, forward, at;
+		int16_t x;
+	} way[6] = {
+		{ 0, 0, 0x0E,  0x14C }, { 2, 1, 0x0E,   0x1C },
+		{ 1, 1, 0x0F,  -0x66 }, { 1, 0, 0x0F,  0x166 },
+		{ 0, 1, 0x0E,  -0x4C }, { 2, 0, 0x0E,   0xE4 },
+	};
+	AaSlide *slide = g->slide;
+	unsigned kind = slide->kind;
+	int step;
+
+	if (kind >= 6 || slide->counter < 0 || slide->counter >= AA_SLIDE_STEPS)
+		return;
+	// Kind 3 reads its profile backwards; the rest read it as it lies.
+	step = aa_slide_step[way[kind].profile]
+	                    [kind == 3 ? 0x1E - slide->counter : slide->counter];
+	obj->x = (int16_t) (way[kind].forward ? obj->x + step : obj->x - step);
+	if (slide->counter == way[kind].at) {
+		AaAnim_CharacterAt(obj, g, slide->character, slide->slot, way[kind].x, 0x60);
+		g->anim_idle = slide->slot;     // sub_02022510
+		g->anim_talk = slide->slot;
+	}
 }

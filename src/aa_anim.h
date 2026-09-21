@@ -79,6 +79,12 @@ AaObject *AaAnim_Find(AaGlobals *g, unsigned id);
 AaObject *AaAnim_Object(AaGlobals *g, unsigned id, uint32_t flags);
 // sub_0202252C: the script's character (opcode 1E). Word 0 removes it.
 void AaAnim_Character(AaObject *obj, AaGlobals *g, unsigned character, unsigned slot);
+// sub_02022338: the same, at an x and y of the caller's (the slide's).
+void AaAnim_CharacterAt(AaObject *obj, AaGlobals *g, unsigned character, unsigned slot,
+                        int x, int y);
+// sub_0202C180, from the frame's object pass while a slide runs: move the
+// character this frame. Six ways, by the slide's `kind`.
+void AaAnim_Slide(AaObject *obj, AaGlobals *g);
 // sub_0202178C (opcode 31): start blending an object in (`how` bit 0) or out
 // (bit 2) over 16 levels, one every `period` frames. `how`'s high byte names
 // an object by ID; zero is the character. Out always ends hidden, not

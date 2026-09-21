@@ -151,7 +151,7 @@ LIBS = -lc
 # it; default ../resources). The timing ROM also takes one picture.
 GEN_HEADERS = src/aa_gen/aa_text_gen.h src/aa_gen/aa_anim_gen.h \
               src/aa_gen/aa_picture_gen.h src/aa_gen/aa_ops_gen.h \
-              src/aa_gen/aa_over_gen.h
+              src/aa_gen/aa_over_gen.h src/aa_gen/aa_slide_gen.h
 ifeq ($(BENCH),inflate)
 GEN_HEADERS += src/aa_gen/aa_bench.h
 endif
@@ -170,6 +170,9 @@ src/aa_gen/aa_ops_gen.h: tools/aa_ops_gen.py tools/aa_script.py
 
 src/aa_gen/aa_over_gen.h: tools/aa_over_gen.py tools/aa_rom.py
 	python3 tools/aa_over_gen.py
+
+src/aa_gen/aa_slide_gen.h: tools/aa_slide_gen.py tools/aa_rom.py
+	python3 tools/aa_slide_gen.py
 
 src/aa_gen/aa_bench.h: tools/aa_bench_gen.py tools/aa_rom.py tools/aa_arc.py tools/aa_codec.py tools/aa_gfx.py tools/aa_census.py tools/aa_lz.py $(OBJDIR)/.flags
 	python3 tools/aa_bench_gen.py

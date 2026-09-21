@@ -13,6 +13,7 @@
 #include "aa_text_gen.h"
 #include "aa_anim_gen.h"
 #include "aa_picture_gen.h"
+#include "aa_slide_gen.h"
 
 #include "check.h"
 #include "port.h"
@@ -26,6 +27,7 @@ static AaTouch touch;
 static AaSound sound;
 static AaRecord record;
 static AaScene scene;
+static AaSlide slide;
 static AaDisplay display;
 static AaObject objects[AA_OBJECTS];
 #define the_character objects[AA_OBJECT_CHARACTER]
@@ -44,6 +46,8 @@ static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 	g->record = &record;
 	memset(&scene, 0, sizeof scene);
 	g->scene = &scene;
+	memset(&slide, 0, sizeof slide);
+	g->slide = &slide;
 	memset(&display, 0, sizeof display);
 	g->display = &display;
 	memset(objects, 0, sizeof objects);
@@ -1244,8 +1248,73 @@ static void test_icon_window(void)
 	CHECK(ctx.run_state == 4 && port_trace.icon_shown == 1 && port_trace.icon_loads == 2);
 }
 
+// Opcode 1A: the character's slide on and off.
+static void test_slide(void)
+{
+	static const uint8_t no_animations[0x10000];
+	static const uint16_t t[] = { 0x1A, 0, 0, 0x0102, 7, 0x7F };
+	static const uint16_t u[] = { 0x1A, 1, 1, 0x0102, 7, 0x7F };
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned frames;
+	int x0, placed = 0;
+
+	// It yields one frame, then fills the block and goes on. Kind 0 = arg1
+	// doubled plus bit 0 of arg2; the counter starts at 0.
+	Start(&ctx, &g, t);
+	port_pair_animations = no_animations;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == t && slide.running == 0);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == t + 5 && slide.running == 0 && ctx.trap_op == 0x7F + 1);
+	CHECK(slide.kind == 0 && slide.character == 0x102 && slide.slot == 7);
+	CHECK(slide.counter == 0 && slide.limit == 0x1F && port_trace.slide_graphics == 1);
+
+	// Wait: arg2 is zero here, so nothing runs. With arg2 = 1 the counter
+	// starts at 0x1E and counts down, and kind is 3.
+	Start(&ctx, &g, u);
+	port_pair_animations = no_animations;
+	AaVm_Run(&ctx, &g, &idle);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(slide.kind == 3 && slide.running == 1 && slide.counter == 0x1E);
+
+	// The character moves by the profile every frame, is dropped at x 0x166
+	// on counter 0x0F, and the slide ends when the counter runs below zero.
+	the_character.flags = AA_OF_LIVE;
+	the_character.x = 0x80;
+	x0 = the_character.x;
+	for (frames = 0; slide.running && frames < 200; ++frames) {
+		int before = slide.counter;
+
+		AaAnim_Slide(&the_character, &g);
+		if (before == 0x0F)
+			placed = the_character.x == 0x166 && g.anim_idle == 7 && g.anim_talk == 7;
+		AaFrame_SlideStep(&ctx, &g);
+	}
+	CHECK(frames == 0x1F && slide.counter < 0 && placed);
+	// Both directions land the character on the default x, 0x80: the drop
+	// and the profile's remaining steps add up to it.
+	CHECK(the_character.x == 0x80 && x0 == 0x80);
+	CHECK(!(ctx.flags & AA_CF_BITS79) && !(ctx.flags & AA_CF_BIT12));
+
+	// Kind 0 counts up to the limit instead.
+	Start(&ctx, &g, t);
+	port_pair_animations = no_animations;
+	AaVm_Run(&ctx, &g, &idle);
+	AaVm_Run(&ctx, &g, &idle);
+	slide.running = 2;                      // any non-zero with bit 0 clear
+	the_character.flags = AA_OF_LIVE;
+	the_character.x = 0x200;
+	for (frames = 0; slide.running && frames < 200; ++frames) {
+		AaAnim_Slide(&the_character, &g);
+		AaFrame_SlideStep(&ctx, &g);
+	}
+	CHECK(frames == 0x1F && slide.counter == 0x1F && the_character.x == 0x80);
+}
+
 void test_vm(void)
 {
+	test_slide();
 	test_icon_window();
 	test_scroll_and_blend();
 	test_objects();
