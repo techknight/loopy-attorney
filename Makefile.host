@@ -20,7 +20,7 @@ SRCS = $(wildcard src/*.c) $(wildcard host/*.c)
 
 CFLAGS  = -O1 -g -std=c99
 CFLAGS += -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion
-CFLAGS += -Isrc -Ihost
+CFLAGS += -Isrc -Isrc/aa_gen -Ihost
 CFLAGS += -DAA_HOST
 
 SAN ?= 1
@@ -29,7 +29,10 @@ CFLAGS  += -fsanitize=address,undefined -fno-omit-frame-pointer
 LDFLAGS += -fsanitize=address,undefined
 endif
 
-GEN_HEADERS =
+GEN_HEADERS = src/aa_gen/aa_text_gen.h
+
+src/aa_gen/aa_text_gen.h: tools/aa_text_gen.py tools/aa_rom.py
+	python3 tools/aa_text_gen.py
 
 .PHONY: all clean check
 

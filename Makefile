@@ -148,12 +148,14 @@ LIBS = -lc
 # ROM is not in this repository and never may be, so those files are
 # generated, never committed -- tools/aa_rom.py verifies the image by SHA-1
 # before anything reads it (set ATTORNEY_ROM_DIR to the directory holding
-# it; default ../resources). The game proper generates nothing yet; the
-# timing ROM takes one picture.
-GEN_HEADERS =
+# it; default ../resources). The timing ROM also takes one picture.
+GEN_HEADERS = src/aa_gen/aa_text_gen.h
 ifeq ($(BENCH),inflate)
 GEN_HEADERS += src/aa_gen/aa_bench.h
 endif
+
+src/aa_gen/aa_text_gen.h: tools/aa_text_gen.py tools/aa_rom.py
+	python3 tools/aa_text_gen.py
 
 src/aa_gen/aa_bench.h: tools/aa_bench_gen.py tools/aa_rom.py tools/aa_arc.py tools/aa_codec.py tools/aa_gfx.py tools/aa_census.py tools/aa_lz.py $(OBJDIR)/.flags
 	python3 tools/aa_bench_gen.py

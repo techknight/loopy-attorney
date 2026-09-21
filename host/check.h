@@ -1,0 +1,26 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The selftests' one assertion, shared by the harness's test files.
+
+#ifndef __HOST_CHECK_H__
+#define __HOST_CHECK_H__
+
+#include <stdio.h>
+
+extern int failures;
+
+#define CHECK(cond)                                                       \
+	do {                                                              \
+		if (!(cond)) {                                            \
+			printf("FAIL %s:%d: %s\n", __FILE__, __LINE__,    \
+			       #cond);                                    \
+			++failures;                                       \
+		}                                                         \
+	} while (0)
+
+// host/text_test.c
+void test_text(void);
+
+#endif

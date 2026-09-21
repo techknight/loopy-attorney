@@ -20,6 +20,8 @@
 #include "aa_inflate.h"
 #include "aa_screen.h"
 
+#include "check.h"
+
 #include "inflate_vectors.h"
 
 // The decoder's other inner-loop variant (host/inflate_alt.c), and the one
@@ -28,16 +30,7 @@ int aa_inflate_alt(const uint8_t *src, unsigned src_len, uint8_t *dst,
                   unsigned dst_cap);
 static int (*decoder)(const uint8_t *, unsigned, uint8_t *, unsigned) = aa_inflate;
 
-static int failures;
-
-#define CHECK(cond)                                                       \
-	do {                                                              \
-		if (!(cond)) {                                            \
-			printf("FAIL %s:%d: %s\n", __FILE__, __LINE__,    \
-			       #cond);                                    \
-			++failures;                                       \
-		}                                                         \
-	} while (0)
+int failures;
 
 static void test_screen(void)
 {
@@ -169,6 +162,7 @@ static void test_inflate(void)
 static int selftest(void)
 {
 	test_screen();
+	test_text();
 	decoder = aa_inflate;
 	test_inflate();
 	decoder = aa_inflate_alt;
