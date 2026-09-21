@@ -46,6 +46,11 @@ typedef struct AaScreen {
 // scrolled a row at a time (notes/docs/frame.md, game state 8).
 void AaScreen_Slide(AaScreen *rec);
 
+// sub_0203093C: lay the screen's seven sprites out, every frame, each
+// carried sideways by rec->x. sub_0203090C hides them again.
+void AaScreen_Sprites(const AaScreen *rec);
+void AaScreen_Hide(void);
+
 // What the state asks of its host ------------------------------------------
 
 // sub_02025C24's four copies: 0x400, 0x2CC, 0x4C and 0x4C bytes of the

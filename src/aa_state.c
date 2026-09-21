@@ -239,6 +239,59 @@ void AaScreen_Slide(AaScreen *rec)
 	}
 }
 
+// sub_0203093C, every frame while the screen is up: seven sprites, one
+// alone and then two groups, **all carried sideways by rec->x**. That is
+// the whole of the sprites' part in the slide -- they do not move
+// themselves.
+//
+// The entries are main-screen: 51 for the single one, then 41-42 and
+// 43-46. (They are written in the original from 0x020D01EC and
+// 0x020D019C, which are the main shadow 0x020D0054 plus 0x198 and 0x148 --
+// see the note on 0x020D0154 in render.md before reading them as a second
+// screen, which is a mistake this port has now made twice.)
+#define REC_LONE_ENTRY  51
+#define REC_LONE_ATTR0  0x18
+#define REC_LONE_ATTR1  0xC000
+#define REC_LONE_ATTR2  0x1030
+#define REC_LONE_WRAP   0xFE            // x == 0xFE: add 0x140 instead
+#define REC_PAIR_ENTRY  41
+#define REC_QUAD_ENTRY  43
+#define REC_SPRITES     7
+
+void AaScreen_Sprites(const AaScreen *rec)
+{
+	unsigned i;
+	unsigned x = rec->x;
+
+	AaPort_SpriteOam(REC_LONE_ENTRY, REC_LONE_ATTR0,
+	                 REC_LONE_ATTR1 + (x == REC_LONE_WRAP ? 0x140 : x),
+	                 REC_LONE_ATTR2);
+
+	// Two at y 0x28, then four at y 0x18, each with its own tile and
+	// palette step. The literals are the original's packed words.
+	for (i = 0; i < 2; ++i)
+		AaPort_SpriteOam(REC_PAIR_ENTRY + i, 0x0028,
+		                 (0xC000 | (0x60 + i * 0x40)) + x,
+		                 0x2000 | (0x40 + i * 0x10));
+
+	for (i = 0; i < 4; ++i)
+		AaPort_SpriteOam(REC_QUAD_ENTRY + i, 0x4018,
+		                 (0x8000 | (0x60 + i * 0x20)) + x,
+		                 0x3000 | (0x60 + i * 2));
+}
+
+// sub_0203090C: put them away. Eleven entries, not seven -- the original
+// clears more than it draws, which costs nothing and covers whatever a
+// previous screen left behind.
+void AaScreen_Hide(void)
+{
+	unsigned i;
+
+	AaPort_HideSprite(REC_LONE_ENTRY);
+	for (i = 0; i < 10; ++i)
+		AaPort_HideSprite(REC_PAIR_ENTRY + i);
+}
+
 // state7_sub0 (0x02031A2C): the court record's screen opens. The original
 // sets rec + 0x14 to rec + 0x18; here the items are the array itself, so
 // there is no pointer to keep.
@@ -372,10 +425,14 @@ static void State5(AaGlobals *g)
 		g->sub_state = 3;
 		break;
 	case 2:
-		// The original hides one OAM entry by writing 0x200 into
-		// 0x020D0154 + 0x10 -- the **second screen's** shadow. There is
-		// no second screen here, so there is nothing to hide, and the
-		// state's only other act is to hand back to the dialogue.
+		// It hides one sprite by writing 0x200 into 0x020D0154 + 0x10.
+		// **That is not a second screen**, which is what this said at
+		// first: 0x020D0154 is the main shadow 0x020D0054 **plus 32
+		// entries**, as the penalty bar proves -- its marks live at
+		// 0x020D0154 + 4*8, which is entry 36, exactly
+		// PENALTY_FIRST_SLOT above. So +0x10 is entry 34, a real sprite
+		// this port has.
+		AaPort_HideSprite(34);
 		g->state = 3;
 		g->sub_state = 1;
 		g->state_b2 = 0;
