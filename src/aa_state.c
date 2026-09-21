@@ -327,6 +327,88 @@ static void State7(AaGlobals *g)
 	}
 }
 
+// sub_0201AD88: a frame of the screen. It does nothing at all while a
+// screen fade is running (globals + 0x46), and otherwise runs whichever
+// slide rec->slide names through the table at 0x020B3B8C. Entry 0 of that
+// table is a stub, so slide 0 is "not moving".
+void AaScreen_Step(AaGlobals *g, AaScreen *rec)
+{
+	if (g->fade_kind != 0)
+		return;
+	if (rec->slide != 0)
+		AaScreen_Slide(rec);
+}
+
+// state8_sub1 (0x02031078): the pop-up is up; wait, then bring the music
+// back. Three tests in a row, any of which ends the frame, and the last is
+// what makes the ramp happen once rather than every frame.
+#define POPUP_MUSIC_BACK   0x100        // full; AaSound_MusicRamp halves it
+#define POPUP_MUSIC_FRAMES 30
+
+static void Popup8Wait2(AaCtx *ctx, AaGlobals *g)
+{
+	AaScreen *rec = g->screen;
+
+	AaScreen_Step(g, rec);
+	AaScreen_Sprites(rec);
+
+	if (rec->step != 0)             // still sliding
+		return;
+	if ((ctx->flags & 1) == 0)      // the script has not got there yet
+		return;
+	if (g->state_b2 != 0)           // done already
+		return;
+	AaSound_MusicRamp(g->sound, POPUP_MUSIC_BACK, POPUP_MUSIC_FRAMES);
+	g->state_b2 = 1;
+}
+
+// state8_sub2 (0x02030EC8): take it down and put back what it borrowed.
+//
+// The art it restores is the **penalty mark's** (0x01A8D174 and its
+// palette) plus a third piece, and for a return to game state 5 that
+// state's own banner sheet -- which is why those transfers appear in two
+// places. The pop-up can interrupt either, and has to leave it as found.
+#define POPUP_PENALTY_AT   0x01A8D174u
+#define POPUP_PENALTY_PAL  0x01AB0BB4u
+#define POPUP_THIRD_AT     0x01C043B4u
+#define POPUP_S5_SHEET     0x01A961F4u  /* English; see state 5 */
+#define POPUP_S5_PAL       0x01AB0D34u
+#define SCENE_POPUP_BIT    0x04u
+#define DISPLAY_POPUP_BIT  0x400u
+
+static void Popup8Down(AaGlobals *g)
+{
+	AaScreen *rec = g->screen;
+
+	AaScreen_Step(g, rec);
+	AaScreen_Sprites(rec);
+	if (rec->step != 0)
+		return;
+
+	AaScreen_Hide();
+	g->scene->flags &= (uint8_t) ~SCENE_POPUP_BIT;
+	g->display->flags &= ~DISPLAY_POPUP_BIT;
+
+	// globals + 8 = globals + 0xC: the whole state word at once.
+	g->state = (uint8_t) g->return_state;
+	g->sub_state = (uint8_t) (g->return_state >> 8);
+	g->state_b2 = (uint8_t) (g->return_state >> 16);
+	g->state_b3 = (uint8_t) (g->return_state >> 24);
+
+	if (g->state == 4)              // the investigation reloads its own
+		return;
+
+	AaPort_Transfer(POPUP_PENALTY_AT, 0xE300, 0x80, 0x0F);
+	AaPort_Transfer(POPUP_PENALTY_PAL, 0x60, 0x20, 0x0E);
+	AaPort_Transfer(POPUP_THIRD_AT, 0xC0, 0x20, 0x0E);
+
+	if (g->state == 5) {
+		// English only, as state 5 itself is (DIFFERENCES.md).
+		AaPort_Transfer(POPUP_S5_SHEET, 0x3A00, 0x800, 0x0F);
+		AaPort_Transfer(POPUP_S5_PAL, 0xA0, 0x20, 0x0E);
+	}
+}
+
 // state8_sub3 (0x02030E70): the pop-up waits for the court record's list.
 // It advances on the screen, not on a timer: all three bytes of the touch
 // machine's record at the current depth have to read 0x0B, 0 and 1.
@@ -348,9 +430,15 @@ static void Popup8Wait(AaGlobals *g)
 // state_08 (0x02031A70): sets bit 2 of the scene record and dispatches
 // through 0x020B4718. The order is 0 -> 3 -> 1 -> 2, because sub-state 0
 // ends by writing 3.
-static void State8(AaGlobals *g)
+static void State8(AaCtx *ctx, AaGlobals *g)
 {
 	switch (g->sub_state) {
+	case 1:
+		Popup8Wait2(ctx, g);
+		break;
+	case 2:
+		Popup8Down(g);
+		break;
 	case 3:
 		Popup8Wait(g);
 		break;
@@ -461,7 +549,7 @@ void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		State7(g);
 		break;
 	case 8:
-		State8(g);
+		State8(ctx, g);
 		break;
 	case 12:
 		State12(g);

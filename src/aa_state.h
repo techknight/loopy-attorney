@@ -49,6 +49,8 @@ void AaScreen_Slide(AaScreen *rec);
 // sub_0203093C: lay the screen's seven sprites out, every frame, each
 // carried sideways by rec->x. sub_0203090C hides them again.
 void AaScreen_Sprites(const AaScreen *rec);
+// sub_0201AD88: one frame of the screen, gated on the fade.
+void AaScreen_Step(AaGlobals *g, AaScreen *rec);
 void AaScreen_Hide(void);
 
 // What the state asks of its host ------------------------------------------
