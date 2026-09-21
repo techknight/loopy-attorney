@@ -12,6 +12,7 @@
 #include "aa_anim.h"
 #include "aa_text_gen.h"
 #include "aa_anim_gen.h"
+#include "aa_picture_gen.h"
 
 #include "check.h"
 #include "port.h"
@@ -1097,8 +1098,79 @@ static void test_objects(void)
 	CHECK(ctx.pc == s + 9);
 }
 
+// Opcode 1D (the background's scroll) and 31 (blending an object in or out).
+static void test_scroll_and_blend(void)
+{
+	static const uint8_t no_animations[0x10000];
+	static const uint16_t s[] = { 0x1D, 0x0102, 0x1D, 0x0201, 0x7F };
+	static const uint16_t u[] = { 0x1D, 0x0003, 0x1D, 0x0304, 0x7F };
+	static const uint16_t in[] = { 0x31, 3, 1, 0x7F };
+	static const uint16_t out[] = { 0x31, 4, 2, 0x7F };
+	static const uint16_t out_object[] = { 0x31, 0x9504, 2, 0x7F };
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned wide, narrow;
+
+	for (wide = 0; wide < AA_PICTURES && !(aa_picture_flags[wide] & 0xF); ++wide)
+		;
+	for (narrow = 0; narrow < AA_PICTURES && (aa_picture_flags[narrow] & 0xF); ++narrow)
+		;
+	CHECK(wide < AA_PICTURES && narrow < AA_PICTURES);
+
+	Start(&ctx, &g, s);
+	scene.picture = (uint16_t) wide;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(scene.scrolling == 1 && scene.scroll_dx == 2 && scene.scroll_dy == -1 && ctx.pc == s + 4);
+	Start(&ctx, &g, u);
+	scene.picture = (uint16_t) narrow;
+	scene.scrolling = 1;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(scene.scrolling == 0 && scene.scroll_dx == -3 && scene.scroll_dy == 4);
+
+	// In: from level 16 (all background) down; out: from 0 up, ending hidden.
+	Start(&ctx, &g, in);
+	the_character.flags = AA_OF_LIVE | AA_OF_FADE_OUT | AA_OF_FADE_HIDE;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == in + 3 && (the_character.flags & AA_OF_FADING));
+	CHECK(!(the_character.flags & (AA_OF_FADE_OUT | AA_OF_FADE_HIDE)));
+	CHECK(g.fade_step == 0x10 && g.fade_period == 1 && g.fade_counter == 0);
+	CHECK(display.blend_control == 0x0940 && display.blend_alpha == 0x1000);
+	g.fade_counter = 5;                     // asked again while it runs: nothing
+	g.fade_step = 9;
+	ctx.pc = in;
+	ctx.trap_op = 0;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(g.fade_counter == 5 && g.fade_step == 9);
+
+	Start(&ctx, &g, out);
+	the_character.flags = AA_OF_LIVE;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK((the_character.flags & AA_OF_FADING) && (the_character.flags & AA_OF_FADE_OUT));
+	CHECK((the_character.flags & AA_OF_FADE_HIDE) && g.fade_step == 0 && g.fade_period == 2);
+	CHECK(display.blend_alpha == 0x0010);
+
+	// Nothing on a black screen, nor for an object that is not there.
+	Start(&ctx, &g, out);
+	the_character.flags = AA_OF_LIVE;
+	display.brightness = 0x10;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(!(the_character.flags & AA_OF_FADING) && ctx.pc == out + 3);
+	Start(&ctx, &g, out);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(!(the_character.flags & AA_OF_FADING) && display.blend_control == 0);
+
+	// An object by its ID.
+	Start(&ctx, &g, out_object);
+	port_pair_animations = no_animations;
+	CHECK(AaAnim_Object(&g, 0x95, 0) != 0);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(AaAnim_Find(&g, 0x95)->flags & AA_OF_FADE_OUT);
+	CHECK(!(the_character.flags & AA_OF_FADING));
+}
+
 void test_vm(void)
 {
+	test_scroll_and_blend();
 	test_objects();
 	test_fx();
 	test_window();

@@ -16,6 +16,7 @@
 #include "aa_sound.h"
 #include "aa_anim.h"
 #include "aa_text_gen.h"
+#include "aa_picture_gen.h"
 
 typedef int (*Handler)(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 
@@ -666,6 +667,29 @@ static int Op1C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 1D, 0x0202A08C: the background's scroll speed. arg1's high byte is the
+// direction (0 left, 1 right, 2 up, 3 down), its low byte the speed, a
+// signed byte. Whether the picture is a wide one comes from its record's
+// flags (sub_0201C82C).
+static int Op1D(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaScene *scene = g->scene;
+	int8_t speed = (int8_t) ARG(1);
+	uint32_t flags = scene->picture < AA_PICTURES ? aa_picture_flags[scene->picture] : 0;
+
+	(void) pad;
+	scene->scrolling = (flags & 0xF) != 0;
+	switch (ARG(1) >> 8) {
+	case 0: scene->scroll_dx = (int8_t) -speed; break;
+	case 1: scene->scroll_dx = speed; break;
+	case 2: scene->scroll_dy = (int8_t) -speed; break;
+	case 3: scene->scroll_dy = speed; break;
+	default: break;
+	}
+	ctx->pc += 2;
+	return 0;
+}
+
 // 1E, 0x02029FD8: the character. args: the character word (0 removes it),
 // the talking slot, the idle slot. It appears talking.
 static int Op1E(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
@@ -799,6 +823,15 @@ static int Op30(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	if (ctx->voice == 2)
 		ctx->blip_hold = 0;
 	ctx->pc += 2;
+	return 0;
+}
+
+// 31, 0x020297BC: blend the character, or an object, in or out.
+static int Op31(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	AaAnim_Fade(g, ARG(1), ARG(2) & 0xFFu);
+	ctx->pc += 3;
 	return 0;
 }
 
@@ -940,11 +973,11 @@ static const Handler handlers[0x80] = {
 	[0x00] = Op00, [0x01] = Op01, [0x02] = Op02, [0x03] = Op03, [0x07] = Op02,
 	[0x05] = Op05, [0x06] = Op06, [0x22] = Op22, [0x23] = Op23,
 	[0x17] = Op17, [0x18] = Op18, [0x19] = Op19,
-	[0x0E] = Op0E, [0x1B] = Op1B, [0x1C] = Op1C, [0x1E] = Op1E, [0x27] = Op27,
+	[0x0E] = Op0E, [0x1B] = Op1B, [0x1C] = Op1C, [0x1D] = Op1D, [0x1E] = Op1E, [0x27] = Op27,
 	[0x08] = Op08, [0x09] = Op09, [0x15] = Op15, [0x45] = Op15, [0x79] = Op15,
 	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
-	[0x2A] = Op2A, [0x2C] = Op2C, [0x2E] = Op2E, [0x2F] = Op2F, [0x30] = Op30, [0x35] = Op35, [0x36] = Op36,
+	[0x2A] = Op2A, [0x2C] = Op2C, [0x2E] = Op2E, [0x2F] = Op2F, [0x30] = Op30, [0x31] = Op31, [0x35] = Op35, [0x36] = Op36,
 	[0x42] = Op42, [0x5D] = Op5D, [0x69] = Op69, [0x6B] = Op6B, [0x74] = Op74,
 	[0x78] = Op36,
 };

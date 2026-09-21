@@ -14,7 +14,7 @@
 #include "aa_anim_gen.h"
 
 #define OF_PALETTE      0x01000000u     // palette to upload
-#define OF_BLENDED      0x02000000u
+#define OF_BLENDED      AA_OF_FADING
 #define OF_KEPT_8       0x08000000u
 #define OF_DRAWN        0x20000000u
 // What sub_0202315C gives a found or fresh object.
@@ -56,6 +56,46 @@ void AaAnim_Remove(AaObject *obj)
 	obj->anim = 0;
 	obj->record = 0;
 	obj->layout = 0;
+}
+
+// sub_0202178C. The blend uses the screen fade's period, counter and step
+// bytes, the step holding the level. (The two characters with companion
+// objects get the same flags on those; neither is in cases 1-4.)
+void AaAnim_Fade(AaGlobals *g, unsigned how, unsigned period)
+{
+	AaDisplay *d = g->display;
+	AaObject *obj = g->character;
+
+	if (how & 0xFF00) {
+		obj = AaAnim_Find(g, how >> 8);
+		how &= 0xFF;
+		if (!obj)                       // the port's guard: the original reads address 0
+			return;
+	}
+	if (d->brightness == 0x10)              // the screen is black
+		return;
+	if (!(obj->flags & AA_OF_LIVE) && !(how & 2))
+		return;
+	if (how & 1) {
+		if ((obj->flags & AA_OF_FADING) && !(obj->flags & AA_OF_FADE_OUT))
+			return;
+		obj->flags &= 0xF3FFFFFBu;
+		g->fade_step = 0x10;
+	} else if (how & 4) {
+		if ((obj->flags & AA_OF_FADING) && (obj->flags & AA_OF_FADE_OUT))
+			return;
+		obj->flags |= AA_OF_FADE_OUT;
+		g->fade_step = 0;
+		if (how & 0x0C)
+			obj->flags |= AA_OF_FADE_HIDE;
+	} else {
+		return;
+	}
+	obj->flags |= AA_OF_FADING | OF_DRAWN;
+	g->fade_period = (uint8_t) period;
+	g->fade_counter = 0;
+	d->blend_control = 0x0940;
+	d->blend_alpha = (uint16_t) ((0x10 - g->fade_step) | g->fade_step << 8);
 }
 
 // sub_02022590.

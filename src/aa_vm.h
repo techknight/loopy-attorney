@@ -122,6 +122,8 @@ typedef struct AaScene {
 	uint16_t picture;               // +0x0C  the background's picture ID
 	uint16_t picture_before;        // +0x10
 	uint8_t picture_changed;        // +0x14  set by the script, cleared by the scene code
+	uint8_t scrolling;              // +0x16  opcode 1D: the picture is a wide one
+	int8_t scroll_dx, scroll_dy;    // +0x24, +0x25  its speed; the scene code scrolls
 	uint16_t flags22;               // +0x22  bits 0x10, 0x20: the picture is wide to the left, to the right
 } AaScene;
 

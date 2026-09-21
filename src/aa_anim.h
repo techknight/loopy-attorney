@@ -17,8 +17,11 @@
 
 // Object flags (the word at +0x00).
 #define AA_OF_MIRRORED   0x00000001u
+#define AA_OF_FADE_OUT   0x00000004u    // the fade (AA_OF_FADING) runs outward
 #define AA_OF_HELD       0x00000010u    // made not playing (sub_02021BA8)
 #define AA_OF_PAUSED     0x00000100u    // the step does nothing
+#define AA_OF_FADING     0x02000000u    // blended in or out, a level a period (sub_020215E8)
+#define AA_OF_FADE_HIDE  0x04000000u    // faded out, it is hidden, not removed
 #define AA_OF_LIVE       0x10000000u
 #define AA_OF_NEW_FRAME  0x40000000u    // the layout changed: redraw
 #define AA_OF_PLAYING    0x80000000u
@@ -76,6 +79,12 @@ AaObject *AaAnim_Find(AaGlobals *g, unsigned id);
 AaObject *AaAnim_Object(AaGlobals *g, unsigned id, uint32_t flags);
 // sub_0202252C: the script's character (opcode 1E). Word 0 removes it.
 void AaAnim_Character(AaObject *obj, AaGlobals *g, unsigned character, unsigned slot);
+// sub_0202178C (opcode 31): start blending an object in (`how` bit 0) or out
+// (bit 2) over 16 levels, one every `period` frames. `how`'s high byte names
+// an object by ID; zero is the character. Out always ends hidden, not
+// removed: the test for that is bits 2-3, and bit 2 is how one gets there.
+// The stepping (sub_020215E8) belongs to the frame's object pass.
+void AaAnim_Fade(AaGlobals *g, unsigned how, unsigned period);
 // sub_02022590: a frame's second cue. 1: a 30-frame shake; 2: the white flash.
 void AaAnim_Cue(AaGlobals *g, unsigned cue);
 

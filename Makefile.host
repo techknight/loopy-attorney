@@ -29,13 +29,17 @@ CFLAGS  += -fsanitize=address,undefined -fno-omit-frame-pointer
 LDFLAGS += -fsanitize=address,undefined
 endif
 
-GEN_HEADERS = src/aa_gen/aa_text_gen.h src/aa_gen/aa_anim_gen.h
+GEN_HEADERS = src/aa_gen/aa_text_gen.h src/aa_gen/aa_anim_gen.h \
+              src/aa_gen/aa_picture_gen.h
 
 src/aa_gen/aa_text_gen.h: tools/aa_text_gen.py tools/aa_rom.py
 	python3 tools/aa_text_gen.py
 
 src/aa_gen/aa_anim_gen.h: tools/aa_anim_gen.py tools/aa_anim.py tools/aa_census.py tools/aa_rom.py
 	python3 tools/aa_anim_gen.py
+
+src/aa_gen/aa_picture_gen.h: tools/aa_picture_gen.py tools/aa_gfx.py tools/aa_rom.py
+	python3 tools/aa_picture_gen.py
 
 .PHONY: all clean check
 
