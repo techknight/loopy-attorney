@@ -927,6 +927,33 @@ static void test_fx(void)
 		CHECK(g.fade2_kind == 1 && g.fade2_period == 2 && g.fade2_step == 1);
 	}
 
+	// Opcode 74: requests to the touch screen. 2 asks by the game state.
+	{
+		static const uint16_t t[] = { 0x74, 1, 0, 0x7F };
+		static const uint16_t u[] = { 0x74, 2, 0, 0x7F };
+		static const uint16_t v[] = { 0x74, 9, 0, 0x7F };
+
+		Start(&ctx, &g, t);
+		touch.state[0] = 4;             // the state that takes request 0B
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(touch.request == 0x0B && ctx.pc == t + 3);
+		Start(&ctx, &g, u);
+		g.state = 3;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(touch.request == 0x05);
+		Start(&ctx, &g, u);
+		g.state = 4;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(touch.request == 0x0D);
+		Start(&ctx, &g, u);
+		g.state = 5;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(touch.request == 0 && ctx.pc == u + 3);
+		Start(&ctx, &g, v);             // not one cases 1-4 use
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(ctx.trap_op == 0x74 + 1 && ctx.pc == v);
+	}
+
 	// A sub-command that is not ported stops the walk.
 	{
 		static const uint16_t t[] = { 0x69, 0x0062, 0x0134, 0x7F };

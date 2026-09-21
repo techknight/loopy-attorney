@@ -762,6 +762,22 @@ static int Op2C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 2E, 0x02029894: clear the text and end the frame's run. (The glyph log's
+// drawn bits and +0x62, +0x63 go too; like the message start, the port keeps
+// neither.)
+static int Op2E(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) g;
+	(void) pad;
+	ctx->flags &= ~(AA_CF_IN_WAIT | AA_CF_ADVANCE | AA_CF_SKIPPING | AA_CF_ADVANCE_2);
+	ctx->pc += 1;
+	ctx->column = 0;
+	ctx->pen_x = 0;
+	ctx->line = 0;
+	AaPort_TextClear();
+	return 1;
+}
+
 // 30, 0x02029800: blip voice.
 static int Op30(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -875,6 +891,38 @@ static int Op6B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 74, 0x0205AA38: ask the touch screen for something, by arg1 (a branch table
+// of 14; cases 1-4 use these four). arg2 is read as a signed byte.
+static int Op74(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	unsigned what = ARG(1) & 0xFFu;
+	int arg = (int8_t) ARG(2);
+
+	(void) pad;
+	switch (what) {
+	case 1:
+		AaTouch_Request(g->touch, 0x0B, g->lives);
+		break;
+	case 2:
+		if (g->state == 4)
+			AaTouch_Request(g->touch, 0x0D, g->lives);
+		else if (g->state == 3)
+			AaTouch_Request(g->touch, 0x05, g->lives);
+		break;
+	case 3:
+		AaTouch_Request(g->touch, 0x42, g->lives);
+		break;
+	case 8:
+		AaTouch_Request(g->touch, (unsigned) arg, g->lives);
+		break;
+	default:
+		ctx->trap_op = (uint16_t) (ctx->token + 1);
+		return 1;
+	}
+	ctx->pc += 3;
+	return 0;
+}
+
 // The table at 0x020B3F98; a slot left empty here is an opcode not ported yet.
 static const Handler handlers[0x80] = {
 	[0x00] = Op00, [0x01] = Op01, [0x02] = Op02, [0x03] = Op03, [0x07] = Op02,
@@ -884,8 +932,9 @@ static const Handler handlers[0x80] = {
 	[0x08] = Op08, [0x09] = Op09, [0x15] = Op15, [0x45] = Op15, [0x79] = Op15,
 	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
-	[0x2A] = Op2A, [0x2C] = Op2C, [0x30] = Op30, [0x35] = Op35, [0x36] = Op36,
-	[0x42] = Op42, [0x5D] = Op5D, [0x69] = Op69, [0x6B] = Op6B, [0x78] = Op36,
+	[0x2A] = Op2A, [0x2C] = Op2C, [0x2E] = Op2E, [0x30] = Op30, [0x35] = Op35, [0x36] = Op36,
+	[0x42] = Op42, [0x5D] = Op5D, [0x69] = Op69, [0x6B] = Op6B, [0x74] = Op74,
+	[0x78] = Op36,
 };
 
 // sub_0203A070, step 3, once the chosen button has slid away.
