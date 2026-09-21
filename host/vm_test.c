@@ -21,6 +21,7 @@ static const AaPad idle = { 0, 0 };
 static AaTouch touch;
 static AaSound sound;
 static AaRecord record;
+static AaScene scene;
 
 static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 {
@@ -34,6 +35,8 @@ static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 	g->sound = &sound;
 	AaRecord_Clear(&record);
 	g->record = &record;
+	memset(&scene, 0, sizeof scene);
+	g->scene = &scene;
 	ctx->pc = ctx->msg = tokens;
 	ctx->message = 0x81;
 	ctx->margin = 9;
@@ -656,8 +659,58 @@ static void test_record(void)
 	}
 }
 
+static void test_scene_requests(void)
+{
+	static const uint16_t s[] = { 0x1B, 0x12, 0x1B, 0x34, 0x7F };
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned speaker;
+
+	// A background request is a note for the scene code, and ends the run.
+	Start(&ctx, &g, s);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == s + 2 && scene.picture == 0x12 && scene.picture_changed == 1);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(scene.picture == 0x34 && scene.picture_before == 0x12);
+
+	// The speaker sets the blip voice from the game's table; the name tag is
+	// drawn only while the window is shown; a non-zero low byte puts it on
+	// the right and is remembered in bit 7.
+	for (speaker = 0; speaker < AA_TEXT_VOICES; ++speaker) {
+		uint16_t t[] = { 0x0E, (uint16_t) (speaker << 8), 0x7F };
+
+		Start(&ctx, &g, t);
+		ctx.blip_hold = 2;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(ctx.speaker == speaker && ctx.voice == aa_text_voice[speaker]);
+		CHECK(port_trace.name_tags == 0);
+		CHECK(ctx.blip_hold == (aa_text_voice[speaker] == 2 ? 0 : 2));
+	}
+	{
+		static const uint16_t t[] = { 0x0E, (3 << 8) | 1, 0x7F };
+
+		Start(&ctx, &g, t);
+		ctx.window_shown = 1;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(port_trace.name_tags == 1 && port_trace.tag_speaker == 3 && port_trace.tag_right);
+		CHECK(ctx.speaker == (0x80 | 3));
+	}
+
+	// Shake: the layers' positions are remembered only by the first of
+	// overlapping shakes.
+	{
+		static const uint16_t t[] = { 0x27, 30, 1, 0x27, 12, 2, 0x7F };
+
+		Start(&ctx, &g, t);
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(port_trace.shake_begins == 1 && (g.flags1 & AA_GF1_SHAKING));
+		CHECK(g.shake_frames == 12 && g.shake_size == 2);
+	}
+}
+
 void test_vm(void)
 {
+	test_scene_requests();
 	test_record();
 	test_sound_opcodes();
 	test_choice();

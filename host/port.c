@@ -86,3 +86,15 @@ void AaPort_EffectStop(unsigned number)
 	port_trace.effect_stops++;
 	port_trace.effect_stopped = number;
 }
+
+void AaPort_NameTag(unsigned speaker, int right)
+{
+	port_trace.name_tags++;
+	port_trace.tag_speaker = speaker;
+	port_trace.tag_right = right;
+}
+
+void AaPort_ShakeBegin(void)
+{
+	port_trace.shake_begins++;
+}

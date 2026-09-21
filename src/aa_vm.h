@@ -103,6 +103,14 @@ typedef struct AaCtx {
 struct AaTouch;
 struct AaSound;
 
+// The scene block (0x020CE060): what the script asks to be on screen. The
+// scene code polls it, as in the original; no handler loads a picture.
+typedef struct AaScene {
+	uint16_t picture;               // +0x0C  the background's picture ID
+	uint16_t picture_before;        // +0x10
+	uint8_t picture_changed;        // +0x14  set by the script, cleared by the scene code
+} AaScene;
+
 // The court record (the block at DAT_0203077C): two lists of item numbers,
 // 0xFF marking an empty slot, kept without gaps.
 #define AA_RECORD_SLOTS 32
@@ -137,6 +145,8 @@ typedef struct AaGlobals {
 	uint32_t return_state;          // +0x0C  the state word a handler saved before changing it
 	uint8_t popup_step;             // +0x3E  the "added to the court record" pop-up (game state 8)
 	uint8_t popup_item;             // +0x3F
+	uint16_t shake_frames;          // +0x20  opcode 27; counted down by the frame's update
+	uint8_t shake_size;             // +0x22  0, 1, 2: offsets up to 1, 3, 7 pixels
 	uint8_t script_on;              // +0x24  zero: sub_0202513C does not run the script
 	uint8_t second_ctx;             // +0x25  which context go-to acts on; 1 also lets the wait take input
 	uint16_t rng;                   // +0x3C  sub_0201A1C0's state
@@ -170,6 +180,7 @@ typedef struct AaGlobals {
 	struct AaSound *sound;
 	// And the court record (DAT_0203077C).
 	AaRecord *record;
+	AaScene *scene;
 } AaGlobals;
 
 // The touch screen's state machine (the block at DAT_0203BE4C), as far as
@@ -239,6 +250,11 @@ void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line, unsigned colour
 // (Sound goes through aa_sound.h.)
 // sub_0202424C: clear the text canvas.
 void AaPort_TextClear(void);
+// sub_0201ABB0: show speaker `speaker`'s name tag, on the right if `right`;
+// speaker 0 removes it (sub_0201AB50).
+void AaPort_NameTag(unsigned speaker, int right);
+// Opcode 27, first of overlapping shakes: remember the layers' positions.
+void AaPort_ShakeBegin(void);
 // sub_02023A08(ctx, 0): show the advance arrow this frame; x includes the bob.
 void AaPort_Arrow(unsigned x, unsigned y);
 // sub_02022CB8 on the character object: play animation slot `slot`.

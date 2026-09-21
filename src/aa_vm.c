@@ -14,6 +14,7 @@
 
 #include "aa_vm.h"
 #include "aa_sound.h"
+#include "aa_text_gen.h"
 
 typedef int (*Handler)(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 
@@ -444,6 +445,26 @@ static int Op0D(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 0E, 0x0202AADC: the speaker. arg1: speaker << 8 | (non-zero: tag on the
+// right). The blip voice follows the speaker.
+static int Op0E(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	uint16_t a = ARG(1);
+
+	(void) g;
+	(void) pad;
+	ctx->speaker = (uint8_t) ((a >> 8) & 0x7F);
+	if (ctx->window_shown == 1)
+		AaPort_NameTag(ctx->speaker, (a & 0xFF) != 0);
+	ctx->voice = (ctx->speaker < AA_TEXT_VOICES) ? aa_text_voice[ctx->speaker] : 0;
+	if (ctx->voice == 2)
+		ctx->blip_hold = 0;
+	if ((a & 0xFF) != 0)
+		ctx->speaker |= 0x80;
+	ctx->pc += 2;
+	return 0;
+}
+
 // 0F, 0x0202AA98.
 static int Op0F(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -575,6 +596,19 @@ static int Op19(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 1B, 0x0202A438: ask for background picture arg1. Ends the frame's run.
+static int Op1B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaScene *scene = g->scene;
+
+	(void) pad;
+	scene->picture_before = scene->picture;
+	scene->picture = ARG(1);
+	scene->picture_changed = 1;
+	ctx->pc += 2;
+	return 1;
+}
+
 // 22: stop the music (arg2 == 0) or fade it out over arg2 frames. arg1 is
 // stepped over unread.
 static int Op22(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
@@ -609,6 +643,20 @@ static int Op26(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	else
 		g->flags1 |= AA_GF1_BIT4;
 	ctx->pc += 2;
+	return 0;
+}
+
+// 27, 0x02029C50: shake the screen for arg1 frames at size arg2. The frame's
+// update (sub_02019490) does the shaking.
+static int Op27(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	if (!(g->flags1 & AA_GF1_SHAKING))
+		AaPort_ShakeBegin();
+	g->shake_frames = ARG(1);
+	g->flags1 |= AA_GF1_SHAKING;
+	g->shake_size = (uint8_t) ARG(2);
+	ctx->pc += 3;
 	return 0;
 }
 
@@ -722,6 +770,7 @@ static const Handler handlers[0x80] = {
 	[0x00] = Op00, [0x01] = Op01, [0x02] = Op02, [0x03] = Op03, [0x07] = Op02,
 	[0x05] = Op05, [0x06] = Op06, [0x22] = Op22, [0x23] = Op23,
 	[0x17] = Op17, [0x18] = Op18, [0x19] = Op19,
+	[0x0E] = Op0E, [0x1B] = Op1B, [0x27] = Op27,
 	[0x08] = Op08, [0x09] = Op09, [0x15] = Op15, [0x45] = Op15, [0x79] = Op15,
 	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
