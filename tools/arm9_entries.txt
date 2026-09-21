@@ -1,0 +1,8 @@
+# Entry points to seed the ARM9 analysis with (tools/ghidra/SeedEntries.java).
+#
+#   HEXADDR [name]
+#
+# An odd address is a Thumb routine at the even address below it. Addresses
+# are facts about the user's ROM; nothing here is the game's code or data.
+
+02000800 entry        # the header's ARM9 entry address

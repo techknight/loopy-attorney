@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+# Loopy Attorney
+# Copyright (C) 2026 Derek Quenneville
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The one way into the user's ROM image.
+
+Every tool that reads anything from the game imports this module; nothing
+else opens the ROM.  The image is identified by its SHA-1 -- filenames are
+irrelevant -- and refused, naming what was found and what was expected, if
+it is not the known one.
+
+    from aa_rom import Rom
+    rom = Rom.open()                 # ATTORNEY_ROM_DIR, default ../resources
+    data = rom.file('/mes_all.bin')
+    arm9 = rom.arm9()                # the static segment, as loaded
+    for seg in rom.autoload(): ...   # (address, bytes, bss_size)
+
+    python3 tools/aa_rom.py --info
+    python3 tools/aa_rom.py --list
+    python3 tools/aa_rom.py --extract build/nds [PATH ...]
+
+--extract with no paths writes the program segments only (arm9.bin,
+arm9_itcm.bin, arm9_dtcm.bin, arm7.bin, for the disassembler); with paths,
+those files from the ROM's file system.  Everything it writes is the
+game's and belongs under build/, which is never committed.
+
+Format: a Nintendo DS cartridge image.  The header gives the ARM9 and ARM7
+program segments and the file system's two tables: the FAT (a start and end
+offset per file ID) and the FNT (directories of names, which assign the
+IDs).  The ARM9 segment carries a table of "autoload" blocks that its
+startup code copies elsewhere (here: into ITCM and DTCM); the table is found
+through the module parameters, whose offset follows the segment in the ROM.
+"""
+import glob
+import hashlib
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+
+# The one image this port is built from.
+KNOWN = {
+    '0631d0cd418ac4f1cbc387a85303c8ad8b104d58':
+        'Phoenix Wright - Ace Attorney (USA), game code AGYE',
+}
+
+# What follows the ARM9 segment in the ROM: this word, then the offset of
+# the module parameters within the segment.
+NITROCODE = 0xDEC00621
+
+
+class RomError(Exception):
+    """A problem with the ROM image; the message says exactly what."""
+
+
+def sha1_file(path, block=1 << 20):
+    h = hashlib.sha1()
+    with open(path, 'rb') as fh:
+        while True:
+            b = fh.read(block)
+            if not b:
+                break
+            h.update(b)
+    return h.hexdigest()
+
+
+def find_dir():
+    d = os.environ.get('ATTORNEY_ROM_DIR')
+    if not d:
+        d = os.path.join(REPO, '..', 'resources')
+    return os.path.abspath(d)
+
+
+def find_image(dirpath):
+    """The path of the known image in dirpath, whatever it is called."""
+    if not os.path.isdir(dirpath):
+        raise RomError(
+            f'{dirpath} is not a directory\n'
+            f'  Point ATTORNEY_ROM_DIR at the directory holding your dump of\n'
+            f'  Phoenix Wright - Ace Attorney (USA) for the Nintendo DS.')
+    found = []
+    for path in sorted(glob.glob(os.path.join(dirpath, '*.nds'))):
+        digest = sha1_file(path)
+        if digest in KNOWN:
+            return path, digest
+        found.append((os.path.basename(path), digest))
+    lines = [f'no known ROM image in {dirpath}', '  expected:']
+    lines += [f'    {d}  {name}' for d, name in KNOWN.items()]
+    lines.append('  found:' if found else '  found: no .nds files')
+    lines += [f'    {d}  {name}' for name, d in found]
+    raise RomError('\n'.join(lines))
+
+
+class Rom:
+    def __init__(self, path, digest, data):
+        self.path = path
+        self.sha1 = digest
+        self.data = data
+        self._parse_header()
+        self._parse_files()
+
+    @classmethod
+    def open(cls, dirpath=None):
+        path, digest = find_image(dirpath or find_dir())
+        with open(path, 'rb') as fh:
+            return cls(path, digest, fh.read())
+
+    # -- header ----------------------------------------------------------
+
+    def _u32(self, off):
+        return struct.unpack_from('<I', self.data, off)[0]
+
+    def _parse_header(self):
+        d = self.data
+        self.title = d[0x00:0x0C].rstrip(b'\0').decode('ascii')
+        self.code = d[0x0C:0x10].decode('ascii')
+        self.maker = d[0x10:0x12].decode('ascii')
+        (self.arm9_off, self.arm9_entry, self.arm9_base,
+         self.arm9_size) = struct.unpack_from('<4I', d, 0x20)
+        (self.arm7_off, self.arm7_entry, self.arm7_base,
+         self.arm7_size) = struct.unpack_from('<4I', d, 0x30)
+        self.fnt_off, self.fnt_size = struct.unpack_from('<2I', d, 0x40)
+        self.fat_off, self.fat_size = struct.unpack_from('<2I', d, 0x48)
+        self.ovl9_off, self.ovl9_size = struct.unpack_from('<2I', d, 0x50)
+        self.ovl7_off, self.ovl7_size = struct.unpack_from('<2I', d, 0x58)
+        if self.ovl9_size or self.ovl7_size:
+            raise RomError('the image has overlays; this one should not')
+
+    # -- file system -----------------------------------------------------
+
+    def _parse_files(self):
+        n = self.fat_size // 8
+        self.fat = [struct.unpack_from('<2I', self.data, self.fat_off + 8 * i)
+                    for i in range(n)]
+        self.files = {}      # '/dir/name' -> file ID
+        self._walk(0xF000, '')
+        for path, fid in self.files.items():
+            if fid >= n:
+                raise RomError(f'{path}: file ID {fid} is outside the FAT')
+
+    def _walk(self, dir_id, prefix):
+        # A directory's main-table entry: the offset of its name list, the
+        # ID of its first file, and (unused here) its parent.
+        entry = self.fnt_off + 8 * (dir_id & 0x0FFF)
+        sub_off, fid = struct.unpack_from('<IH', self.data, entry)
+        p = self.fnt_off + sub_off
+        while True:
+            t = self.data[p]
+            p += 1
+            if t == 0:
+                break
+            length = t & 0x7F
+            name = self.data[p:p + length].decode('ascii')
+            p += length
+            if t & 0x80:
+                sub_id = struct.unpack_from('<H', self.data, p)[0]
+                p += 2
+                self._walk(sub_id, f'{prefix}/{name}')
+            else:
+                self.files[f'{prefix}/{name}'] = fid
+                fid += 1
+
+    def file_span(self, path):
+        """-> (ROM offset, size) of a file.  The leading slash is optional:
+        Git Bash rewrites an argument that begins with one into a Windows
+        path before the tool ever sees it."""
+        if not path.startswith('/'):
+            path = '/' + path
+        if path not in self.files:
+            raise RomError(f'{path}: no such file in the ROM '
+                           f'(--list shows what there is)')
+        start, end = self.fat[self.files[path]]
+        return start, end - start
+
+    def file(self, path):
+        start, size = self.file_span(path)
+        return self.data[start:start + size]
+
+    # -- program segments --------------------------------------------------
+
+    def arm7(self):
+        return self.data[self.arm7_off:self.arm7_off + self.arm7_size]
+
+    def _arm9_raw(self):
+        return self.data[self.arm9_off:self.arm9_off + self.arm9_size]
+
+    def module_params(self):
+        """The ARM9 module parameters, as a dict of addresses."""
+        foot = self.arm9_off + self.arm9_size
+        if self._u32(foot) != NITROCODE:
+            raise RomError('no module-parameter footer after the ARM9 segment')
+        mp = self.arm9_off + self._u32(foot + 4)
+        names = ('autoload_list', 'autoload_list_end', 'autoload_start',
+                 'bss_start', 'bss_end', 'compressed_end', 'sdk_version')
+        vals = struct.unpack_from('<7I', self.data, mp)
+        out = dict(zip(names, vals))
+        out['offset'] = mp - self.arm9_off
+        if out['compressed_end']:
+            raise RomError('the ARM9 segment is compressed; this image\'s '
+                           'should not be')
+        return out
+
+    def autoload(self):
+        """-> [(address, bytes, bss_size)]: the blocks the ARM9's startup
+        copies out of its own segment, in order."""
+        mp = self.module_params()
+        raw = self._arm9_raw()
+        base = self.arm9_base
+        src = mp['autoload_start'] - base
+        out = []
+        p = mp['autoload_list'] - base
+        while p < mp['autoload_list_end'] - base:
+            addr, size, bss = struct.unpack_from('<3I', raw, p)
+            out.append((addr, raw[src:src + size], bss))
+            src += size
+            p += 12
+        return out
+
+    def arm9(self):
+        """The ARM9's static segment: what stays at its load address once
+        the autoload blocks have been copied away."""
+        mp = self.module_params()
+        return self._arm9_raw()[:mp['autoload_start'] - self.arm9_base]
+
+    # -- reports -----------------------------------------------------------
+
+    def info(self):
+        mp = self.module_params()
+        lines = [
+            f'{os.path.basename(self.path)}',
+            f'  {KNOWN[self.sha1]}',
+            f'  sha1 {self.sha1}',
+            f'  title {self.title!r} code {self.code} maker {self.maker} '
+            f'size {len(self.data)}',
+            f'  arm9  rom {self.arm9_off:#x} size {self.arm9_size:#x} '
+            f'base {self.arm9_base:#010x} entry {self.arm9_entry:#010x}',
+            f'  arm7  rom {self.arm7_off:#x} size {self.arm7_size:#x} '
+            f'base {self.arm7_base:#010x} entry {self.arm7_entry:#010x}',
+            f'  module params at arm9+{mp["offset"]:#x}: sdk '
+            f'{mp["sdk_version"]:#010x}, static ends '
+            f'{mp["autoload_start"]:#010x}, bss {mp["bss_start"]:#010x}..'
+            f'{mp["bss_end"]:#010x}',
+        ]
+        for addr, blob, bss in self.autoload():
+            lines.append(f'  autoload -> {addr:#010x} size {len(blob):#x} '
+                         f'bss {bss:#x}')
+        lines.append(f'  files {len(self.files)} (FAT entries {len(self.fat)})')
+        return '\n'.join(lines)
+
+    def listing(self):
+        rows = sorted(self.files.items(), key=lambda kv: kv[1])
+        return '\n'.join(
+            f'{fid:3d}  {self.fat[fid][0]:#010x}  '
+            f'{self.fat[fid][1] - self.fat[fid][0]:10d}  {path}'
+            for path, fid in rows)
+
+
+def extract(rom, outdir, paths):
+    os.makedirs(outdir, exist_ok=True)
+    todo = []
+    if paths:
+        for path in paths:
+            name = path.strip('/').replace('/', '_')
+            todo.append((name, rom.file(path)))
+    else:
+        todo.append(('arm9.bin', rom.arm9()))
+        todo.append(('arm7.bin', rom.arm7()))
+        for addr, blob, _bss in rom.autoload():
+            todo.append((f'arm9_autoload_{addr:08x}.bin', blob))
+    for name, blob in todo:
+        with open(os.path.join(outdir, name), 'wb') as fh:
+            fh.write(blob)
+        print(f'{len(blob):10d}  {os.path.join(outdir, name)}')
+
+
+def main(argv):
+    if not argv or argv[0] not in ('--info', '--list', '--extract'):
+        print(__doc__.strip().split('\n\n')[2], file=sys.stderr)
+        return 2
+    try:
+        rom = Rom.open()
+        if argv[0] == '--info':
+            print(rom.info())
+        elif argv[0] == '--list':
+            print(rom.listing())
+        else:
+            if len(argv) < 2:
+                raise RomError('--extract needs an output directory')
+            extract(rom, argv[1], argv[2:])
+    except RomError as e:
+        print(f'aa_rom: {e}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

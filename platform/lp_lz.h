@@ -10,7 +10,7 @@
 
 #include <stdint.h>
 
-// A compressed blob as the extractor emits it (src/sh_*.h).
+// A compressed blob as the extractor emits it (src/aa_gen/).
 typedef struct {
 	uint32_t raw_len;
 	uint32_t packed_len;

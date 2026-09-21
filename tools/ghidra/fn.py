@@ -2,13 +2,15 @@
 # Loopy Attorney
 # Copyright (C) 2026 Derek Quenneville
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Print functions from the Ghidra export (build/decomp/all.c) by address
-or name, for reading without opening a 1 MB file.
+"""Print functions from a Ghidra export (build/decomp/<target>/all.c) by
+address or name, for reading without opening a 3 MB file.
 
-    python3 tools/ghidra/fn.py 060219B4 0602909C     # by address
-    python3 tools/ghidra/fn.py main                   # by name
-    python3 tools/ghidra/fn.py --callers 060291E8    # who calls it
-    python3 tools/ghidra/fn.py --grep 'DAT_0609e5c4' # functions mentioning
+    python3 tools/ghidra/fn.py 02020A34 020251E8     # by address
+    python3 tools/ghidra/fn.py entry                  # by name
+    python3 tools/ghidra/fn.py --callers 020251E8    # who calls it
+    python3 tools/ghidra/fn.py --grep 'DAT_020b3be0' # functions mentioning
+    python3 tools/ghidra/fn.py --target gba ...       # another export
+                                                      # (default arm9)
 """
 import os
 import re
@@ -16,7 +18,11 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-ALLC = os.path.join(REPO, 'build', 'decomp', 'all.c')
+TARGET = 'arm9'
+
+
+def allc():
+    return os.path.join(REPO, 'build', 'decomp', TARGET, 'all.c')
 
 HEAD = re.compile(r'^// ---- (\S+) @ ([0-9A-F]{8}) \((\d+) bytes\)')
 
@@ -24,7 +30,7 @@ HEAD = re.compile(r'^// ---- (\S+) @ ([0-9A-F]{8}) \((\d+) bytes\)')
 def load():
     funcs = []   # (name, addr, text)
     cur = None
-    with open(ALLC, encoding='utf-8', errors='replace') as fh:
+    with open(allc(), encoding='utf-8', errors='replace') as fh:
         for line in fh:
             m = HEAD.match(line)
             if m:
@@ -40,6 +46,10 @@ def load():
 
 
 def main(argv):
+    global TARGET
+    if len(argv) >= 2 and argv[0] == '--target':
+        TARGET = argv[1]
+        argv = argv[2:]
     if not argv:
         sys.exit(__doc__)
     funcs = load()

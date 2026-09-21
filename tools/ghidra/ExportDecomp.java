@@ -10,10 +10,9 @@
 //   all.c           every function's C, in address order
 //   listing.txt     address, bytes, mnemonic, operands, EOL comments
 //
-// A reading aid beside tools/dis_sh2.py, which stays the ground truth for
-// coverage and citations.
+// tools/ghidra/fn.py reads all.c a function at a time.
 //
-//@category Shanghai
+//@category LoopyAttorney
 import java.io.File;
 import java.io.PrintWriter;
 

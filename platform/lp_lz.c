@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Derek Quenneville
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// LZSS decoder for the cartridge's asset store (tools/sh_lz.py is the
+// LZSS decoder for the cartridge's asset store (tools/aa_lz.py is the
 // encoder and the reference decoder).
 //
 //   flag byte: 8 tokens, MSB first; 1 = literal byte, 0 = match

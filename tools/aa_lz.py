@@ -4,11 +4,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """LZSS for the cartridge's asset store.
 
-The Loopy's cartridge is capped at 4 MB by the linker script and the
-disc's art is 4 MB raw, so backgrounds and sheets are stored compressed
-and unpacked into work RAM when a scene loads.  The format is the plain
-byte-oriented LZSS that decodes in a few dozen SH-1 instructions
-(platform/lp_lz.c):
+The Loopy's cartridge window is 4 MB and the game's art is many times
+that, so everything is stored compressed and unpacked into work RAM as it
+is needed.  This is the baseline format, the one every other candidate is
+measured against: the plain byte-oriented LZSS that decodes in a few dozen
+SH-1 instructions (platform/lp_lz.c):
 
     flag byte: 8 tokens, MSB first; 1 = literal byte, 0 = match
     match:     two bytes  dddddddd dddd llll
@@ -17,8 +17,12 @@ byte-oriented LZSS that decodes in a few dozen SH-1 instructions
 Matches may overlap their own output (a run is distance 1).  The raw
 length is carried by the caller, not the stream.
 
-    python3 tools/sh_lz.py --selftest        # round-trip every CG file, print ratios
-    python3 tools/sh_lz.py IN OUT            # compress a file
+    python3 tools/aa_lz.py --selftest        # round trips; needs no ROM
+    python3 tools/aa_lz.py --census [N]      # ratios over the ROM's art: every
+                                             # Nth entry of each /data.bin
+                                             # archive (default 25), decoded
+                                             # first, then packed with this
+    python3 tools/aa_lz.py IN OUT            # compress a file
 """
 import os
 import sys
@@ -126,31 +130,65 @@ def decompress(src, raw_len):
 
 
 def selftest():
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from saturn_disc import Disc
-    disc = Disc.open()
-    total_raw = total_packed = 0
+    noise = bytearray()
+    x = 2463534242
+    for _ in range(5000):
+        x ^= (x << 13) & 0xFFFFFFFF
+        x ^= x >> 17
+        x ^= (x << 5) & 0xFFFFFFFF
+        noise.append(x & 0xFF)
+    samples = [
+        ('empty', b''),
+        ('one byte', b'Q'),
+        ('noise (literals only)', bytes(noise)),
+        ('one long run (distance 1)', b'\x07' * 50000),
+        ('short period', b'xyz' * 700),
+        ('far match (distance 4096)', bytes(noise[:4096]) + bytes(noise[:40])),
+        ('past the window (distance 4097)', bytes(noise[:4097]) + bytes(noise[:40])),
+        ('match lengths 3..40', b''.join(
+            bytes(noise[:n]) + bytes([n]) for n in range(3, 41))),
+        ('seven tokens (a partial flag byte)', bytes(noise[:7])),
+    ]
     ok = True
-    for name, lba, size in disc.files():
-        if not name.startswith('CG_'):
-            continue
-        d = disc.file(name)
-        c = compress(d)
-        if decompress(c, len(d)) != d:
+    for name, d in samples:
+        if decompress(compress(d), len(d)) != d:
             print(f'{name}: ROUND TRIP FAILED')
             ok = False
-        total_raw += len(d)
-        total_packed += len(c)
-        print(f'{name:14} {len(d):8d} -> {len(c):8d}  {100.0 * len(c) / len(d):5.1f}%')
-    print(f'{"total":14} {total_raw:8d} -> {total_packed:8d}  '
-          f'{100.0 * total_packed / total_raw:5.1f}%')
-    print('sh_lz selftest:', 'ok' if ok else 'FAILED')
+    print('aa_lz selftest:', 'ok' if ok else 'FAILED')
+    return ok
+
+
+def census(step):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from aa_rom import Rom
+    from aa_arc import Chain
+    chain = Chain(Rom.open().file('/data.bin'))
+    print(f'every {step}th entry of each archive: decoded size, the ROM\'s own '
+          f'packing, this LZSS')
+    ok = True
+    for n, sub in enumerate(chain.subs):
+        raw = theirs = ours = count = 0
+        for i in range(0, len(sub), step):
+            d = sub.decoded(i)
+            c = compress(d)
+            if decompress(c, len(d)) != d:
+                print(f'sub {n} entry {i}: ROUND TRIP FAILED')
+                ok = False
+            raw += len(d)
+            theirs += len(sub.entry(i))
+            ours += len(c)
+            count += 1
+        print(f'sub {n}: {count:4d} entries  {raw:9d} raw  '
+              f'{theirs:8d} ({100.0 * theirs / raw:5.1f}%) ROM  '
+              f'{ours:8d} ({100.0 * ours / raw:5.1f}%) LZSS')
     return ok
 
 
 if __name__ == '__main__':
     if len(sys.argv) == 2 and sys.argv[1] == '--selftest':
         sys.exit(0 if selftest() else 1)
+    if len(sys.argv) in (2, 3) and sys.argv[1] == '--census':
+        sys.exit(0 if census(int(sys.argv[2]) if len(sys.argv) == 3 else 25) else 1)
     if len(sys.argv) == 3:
         with open(sys.argv[1], 'rb') as fh:
             d = fh.read()
