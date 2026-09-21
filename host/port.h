@@ -30,6 +30,18 @@ typedef struct PortTrace {
 	unsigned picture_blocks;
 	unsigned overlays, overlay, banner_arts, banner_readys;
 	unsigned state_saves, penalty_frames, penalty_frame, penalty_spins;
+	// The screen (aa_render.h): the last of each call, and how many.
+	unsigned transfers, transfer_len, transfer_slot, transfer_dest;
+	uint32_t transfer_source;
+	unsigned transfer_rams, transfer_ram_len, transfer_ram_slot;
+	unsigned tilemap_clears, tilemap_clear_buffer;
+	unsigned tilemap_scrolls, tilemap_scroll_buffer;
+	int tilemap_scroll_rows;
+	unsigned tilemap_rows, tilemap_row_buffer, tilemap_row_row;
+	uint32_t tilemap_row_source;
+	unsigned backgrounds, background;
+	unsigned fades, fade_kind, fade_layers;
+	unsigned scene_sprites, scene_sprite; int scene_sprite_on;
 	int banner_english;
 	int control_x, control_y, control_on;
 	unsigned layer2_clears, slide_graphics;

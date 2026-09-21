@@ -1,0 +1,75 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// What the game asks of the screen (M4). Every call here answers something
+// the original does, and the reading behind each is in notes/docs/render.md
+// with its routine; nothing here is a design the port invented.
+//
+// These are the eight that stand between the states already traced and
+// their transcription: state 3's sub-states 0 and 2, state 7, state 8 and
+// state 2 all wait on this header and nothing else.
+
+#ifndef __AA_RENDER_H__
+#define __AA_RENDER_H__
+
+#include <stdint.h>
+
+// sub_02019878(source, destination, length, slot): the one call that moves
+// nearly all of the game's art.
+//
+// **`source` is an offset into /data.bin**, not into the ROM image. Worth
+// the emphasis: reading it as a ROM offset renders convincing noise, which
+// is how the first attempt at game state 9's verdict art went.
+//
+// The slots the original uses, and what it puts in them:
+//
+//   0x0E  sprite palettes (0x20 bytes)      0x12  tiles at a scene's start
+//   0x0F  sprite tiles (0x80 .. 0x1000)     0x14  tiles (0x2E0, 0x460)
+//   0x11  a palette
+//
+// Which VRAM each slot becomes is the port's to choose; nothing in the
+// game needs to know.
+void AaPort_Transfer(uint32_t source, unsigned dest, unsigned len,
+                     unsigned slot);
+
+// sub_020197F0: the same, from data already in RAM. Game state 8's pop-up
+// sends its decompressed picture this way.
+void AaPort_TransferRam(const void *src, unsigned dest, unsigned len,
+                        unsigned slot);
+
+// The tilemap surface. Three buffers in the original -- 0x020D5580,
+// 0x020D5680, 0x020D6580 -- and three states want them: the court record
+// (7), the "added to the court record" pop-up (8) and state 2. They share
+// the buffers and two of the slots, so this is bought once for all three.
+//
+// The original scrolls because the DS has a tilemap; a blit may suit the
+// Loopy better. Either answers these three, and the choice is a
+// performance question for the console rather than a correctness one.
+void AaPort_TilemapClear(unsigned buffer);
+// Eight pixels' worth at a time, which is what the slide does: a
+// twelve-row window, rows of 0x44 and 0x42 bytes, a row index wrapping
+// over 0x21. Negative scrolls the other way.
+void AaPort_TilemapScroll(unsigned buffer, int rows);
+// A fresh row from the ARM9's own tables (0x020A6D38, 0x020A7068).
+void AaPort_TilemapRow(unsigned buffer, unsigned row, uint32_t source);
+
+// sub_0201EC30 / sub_0201E164 on the scene record: the background a scene
+// is set up with (state3_sub0).
+void AaPort_Background(unsigned picture);
+
+// sub_02017E54(kind, ...): the screen fade. **Kind 1 fades in, kind 2
+// out** (state 3 sub-state 0 against state 12).
+//
+// The second screen's fade (sub_02017AA8, counter globals + 0x4E) is NOT
+// here, because the port has one screen. **Game state 12 waits on both
+// counters before it goes on**, so its transcription must wait on this one
+// alone or hang for ever, and DIFFERENCES.md carries the entry.
+void AaPort_Fade(unsigned kind, unsigned layers);
+
+// sub_0201A170(a, id, c): a sprite the *scene* wants rather than the
+// script -- four IDs for part 0x13, a run for 0x19, three for 0x1F, and
+// 0x41 for every part above 1 (state3_sub0).
+void AaPort_SceneSprite(unsigned id, int on);
+
+#endif

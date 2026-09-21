@@ -9,6 +9,7 @@
 #include "aa_vm.h"
 #include "aa_sound.h"
 #include "aa_anim.h"
+#include "aa_render.h"
 #include "port.h"
 
 PortTrace port_trace;
@@ -287,4 +288,69 @@ void AaPort_SecondPicture(unsigned picture)
 {
 	port_trace.second_pictures++;
 	port_trace.second_picture = picture;
+}
+
+// The screen (aa_render.h). The harness records rather than draws, as it
+// does for the sprites and the text above; a Loopy build answers these
+// for real.
+
+void AaPort_Transfer(uint32_t source, unsigned dest, unsigned len,
+                     unsigned slot)
+{
+	port_trace.transfers++;
+	port_trace.transfer_source = source;
+	port_trace.transfer_dest = dest;
+	port_trace.transfer_len = len;
+	port_trace.transfer_slot = slot;
+}
+
+void AaPort_TransferRam(const void *src, unsigned dest, unsigned len,
+                        unsigned slot)
+{
+	(void) src;
+	port_trace.transfer_rams++;
+	port_trace.transfer_dest = dest;
+	port_trace.transfer_ram_len = len;
+	port_trace.transfer_ram_slot = slot;
+}
+
+void AaPort_TilemapClear(unsigned buffer)
+{
+	port_trace.tilemap_clears++;
+	port_trace.tilemap_clear_buffer = buffer;
+}
+
+void AaPort_TilemapScroll(unsigned buffer, int rows)
+{
+	port_trace.tilemap_scrolls++;
+	port_trace.tilemap_scroll_buffer = buffer;
+	port_trace.tilemap_scroll_rows = rows;
+}
+
+void AaPort_TilemapRow(unsigned buffer, unsigned row, uint32_t source)
+{
+	port_trace.tilemap_rows++;
+	port_trace.tilemap_row_buffer = buffer;
+	port_trace.tilemap_row_row = row;
+	port_trace.tilemap_row_source = source;
+}
+
+void AaPort_Background(unsigned picture)
+{
+	port_trace.backgrounds++;
+	port_trace.background = picture;
+}
+
+void AaPort_Fade(unsigned kind, unsigned layers)
+{
+	port_trace.fades++;
+	port_trace.fade_kind = kind;
+	port_trace.fade_layers = layers;
+}
+
+void AaPort_SceneSprite(unsigned id, int on)
+{
+	port_trace.scene_sprites++;
+	port_trace.scene_sprite = id;
+	port_trace.scene_sprite_on = on;
 }
