@@ -86,8 +86,13 @@ typedef struct AaCtx {
 	uint16_t mode_words[8];         // +0x74..+0x82, zeroed when mode 0 runs
 	uint16_t word8a, word8c, word8e;// +0x8A..  opcode 6B's arguments: the sub-command's parameters
 	uint32_t flags2;                // +0x390 bit 2: no blips
+	uint8_t icon_item;              // +0x394 the court-record item the icon window shows
 	uint8_t run_state;              // +0x395 the script runs only when this is 0 or 4
-	uint8_t byte399, byte39b;       // +0x399, +0x39B  set by sub-command 43; not yet traced
+	uint8_t icon_style;             // +0x396 0: the window grows from the left; 1: the right
+	uint8_t icon_direct;            // +0x398 opcode 76 names the icon itself; not ported
+	uint8_t icon_level;             // +0x399 the box's size, 0..8
+	uint8_t icon_tick;              // +0x39A
+	uint8_t icon_phase;             // +0x39B 1 shown, 2 gone, 3/5 growing, 4/6 shrinking
 
 	// The port's own, not the original's: set when a run meets something
 	// that is not ported yet, so a walker can report it and stop.
@@ -276,6 +281,9 @@ void AaFrame_Shake(AaGlobals *g);
 void AaFrame_Fade(AaGlobals *g);
 // sub_020193A8: end a shake now, the layers back in place.
 void AaFrame_ShakeStop(AaGlobals *g);
+// sub_02030290: a frame of the item icon window (opcodes 13 and 14). Call
+// once a frame, after the text window's slide and before the game state.
+void AaFrame_IconWindow(AaCtx *ctx, AaGlobals *g);
 // sub_0201C4B0: start the text window's slide in (kinds 3, 5) or put it
 // away (4, 6). The script is switched off until a slide in arrives.
 void AaFrame_WindowStart(AaCtx *ctx, AaGlobals *g, unsigned kind);
@@ -359,6 +367,22 @@ void AaPort_BoxClear(void);
 #define AA_DIM_CHARACTER 2u
 #define AA_DIM_EXTRA     4u
 void AaPort_Dim(unsigned level, unsigned what);
+// The item icon window (sub_02030290). `item` is a court-record item number:
+// its 0x820-byte record (a 16-colour palette and a 64x64 icon) goes to a
+// hidden 64x64 sprite at (16, 16) with style 0, (176, 16) with style 1
+// (sub_020300F4; OAM 0xC010 / 0x1030 and 0xC0B0 / 0x10FC, palette 1).
+void AaPort_IconLoad(unsigned item, unsigned style);
+// The box in the map: (level + 1) squared cells of tile 0x38 inside a border
+// (0x30-0x37), from cell 0x21 rightwards with style 0, from 0x3E leftwards
+// with style 1 (sub_0202FF68, sub_0202FDDC).
+void AaPort_IconBox(unsigned level, unsigned style);
+// 0x140 map words from cell 0x20 cleared, as every growing frame does.
+void AaPort_IconBoxClear(void);
+// The icon's sprite shown (the box is full) or hidden.
+void AaPort_IconShown(int shown);
+// The eight corner cells the tear-down clears (0x21, 0x22, 0x41, 0x42 and
+// 0x3D, 0x3E, 0x5D, 0x5E).
+void AaPort_IconCorners(void);
 // Sub-commands 0F and 12: the gavel's layer emptied (map zeroed, scroll 8, 0;
 // display control 3).
 void AaPort_GavelClear(void);

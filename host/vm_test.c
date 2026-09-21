@@ -899,11 +899,11 @@ static void test_fx(void)
 
 		Start(&ctx, &g, t);
 		ctx.mode = 0x63;
-		ctx.byte399 = 9;
+		ctx.icon_level = 9;
 		touch.byte6ec = 7;
 		AaVm_Run(&ctx, &g, &idle);
 		CHECK(ctx.trap_op == 0x7F + 1 && ctx.pc == t + 31);
-		CHECK(port_trace.box_clears == 1 && ctx.byte39b == 2 && ctx.byte399 == 0);
+		CHECK(port_trace.box_clears == 1 && ctx.icon_phase == 2 && ctx.icon_level == 0);
 		CHECK(g.fade2_kind == 2 && g.fade2_period == 4 && g.fade2_step == 1);
 		CHECK(g.fade2_layers == 0x1F && g.fade_kind == 0);
 		CHECK(g.byte23a == 2);
@@ -1168,8 +1168,85 @@ static void test_scroll_and_blend(void)
 	CHECK(!(the_character.flags & AA_OF_FADING));
 }
 
+// Opcodes 13 and 14: the court-record item's icon window.
+static void test_icon_window(void)
+{
+	static const uint16_t t[] = { 0x13, 0x0025, 0x7F };
+	static const uint16_t u[] = { 0x14, 0x7F };
+	static const uint16_t v[] = { 0x13, 0x0125, 0x7F };
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned frames, shown = 0;
+
+	// The opcode parks the script (run state 3) and asks for the window. The
+	// machine loads the icon and grows the box 0 to 8, a step a frame; the
+	// icon's sprite appears when the box is full. The script runs again from
+	// run state 4, and the opcode lets it past after 16 counted frames.
+	Start(&ctx, &g, t);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.run_state == 3 && ctx.icon_item == 0x25 && ctx.icon_style == 0);
+	CHECK(port_trace.effects == 1 && port_trace.effect[0] == 0x33 && ctx.pc == t);
+	frames = 0;
+	while (ctx.pc == t && frames < 100) {
+		++frames;
+		if (ctx.run_state == 0 || ctx.run_state == 4)
+			AaVm_Run(&ctx, &g, &idle);      // the gate script_run applies
+		AaFrame_IconWindow(&ctx, &g);
+		if (frames == 1) {
+			CHECK(port_trace.icon_loads == 1 && port_trace.icon_item == 0x25);
+			CHECK(port_trace.icon_style == 0 && ctx.run_state == 4);
+			CHECK(ctx.icon_phase == 3 && ctx.icon_level == 1);
+		}
+		if (ctx.icon_phase == 1 && !shown)
+			shown = frames;
+	}
+	CHECK(shown == 9 && port_trace.icon_shown == 1 && ctx.icon_level == 8);
+	CHECK(frames == 17 && ctx.pc == t + 2);
+
+	// 14 shrinks it away: the script is parked (run state 1, then 2) for the
+	// eight frames back down and the corners are cleared, and only then does
+	// the opcode count its 16.
+	Start(&ctx, &g, u);
+	ctx.icon_phase = 1;
+	ctx.icon_level = 8;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.run_state == 1 && ctx.pc == u && port_trace.effect[0] == 0x33);
+	frames = 0;
+	while (ctx.pc == u && frames < 100) {
+		++frames;
+		if (ctx.run_state == 0 || ctx.run_state == 4)
+			AaVm_Run(&ctx, &g, &idle);
+		AaFrame_IconWindow(&ctx, &g);
+		if (frames == 1)
+			CHECK(ctx.icon_phase == 4 && ctx.icon_level == 7 && !port_trace.icon_shown);
+		if (frames == 9)
+			CHECK(ctx.icon_phase == 2 && ctx.icon_level == 0 && ctx.run_state == 0 &&
+			      port_trace.icon_corners == 1);
+	}
+	CHECK(frames == 25 && ctx.pc == u + 1);
+
+	// A high byte of 1 is the window that grows from the right.
+	Start(&ctx, &g, v);
+	AaVm_Run(&ctx, &g, &idle);
+	AaFrame_IconWindow(&ctx, &g);
+	CHECK(ctx.icon_style == 1 && ctx.icon_phase == 5 && port_trace.icon_style == 1);
+	CHECK(port_trace.icon_box_style == 1 && port_trace.icon_box_clears == 1);
+
+	// Game state 10 puts the window away itself: the machine steps aside and
+	// loads the icon again when that state is over.
+	g.state = 10;
+	AaFrame_IconWindow(&ctx, &g);
+	CHECK(ctx.run_state == 6);
+	g.state = 3;
+	AaFrame_IconWindow(&ctx, &g);
+	CHECK(ctx.run_state == 5);
+	AaFrame_IconWindow(&ctx, &g);
+	CHECK(ctx.run_state == 4 && port_trace.icon_shown == 1 && port_trace.icon_loads == 2);
+}
+
 void test_vm(void)
 {
+	test_icon_window();
 	test_scroll_and_blend();
 	test_objects();
 	test_fx();

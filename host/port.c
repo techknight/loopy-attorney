@@ -122,6 +122,36 @@ void AaPort_GavelLoad(void)
 	port_trace.gavel_loads++;
 }
 
+void AaPort_IconLoad(unsigned item, unsigned style)
+{
+	port_trace.icon_loads++;
+	port_trace.icon_item = item;
+	port_trace.icon_style = style;
+}
+
+void AaPort_IconBox(unsigned level, unsigned style)
+{
+	port_trace.icon_boxes++;
+	port_trace.icon_level = level;
+	port_trace.icon_box_style = style;
+}
+
+void AaPort_IconBoxClear(void)
+{
+	port_trace.icon_box_clears++;
+}
+
+void AaPort_IconShown(int shown)
+{
+	port_trace.icon_shows++;
+	port_trace.icon_shown = shown;
+}
+
+void AaPort_IconCorners(void)
+{
+	port_trace.icon_corners++;
+}
+
 void AaPort_Dim(unsigned level, unsigned what)
 {
 	port_trace.dims++;

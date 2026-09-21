@@ -501,6 +501,46 @@ static int Op12(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 13, 0x0202A8D8: show court-record item arg1's icon in a window that grows
+// from the left, or from the right when arg1's high byte is not 0. The script
+// waits 16 frames (the counter's high nibble), while run state 3 keeps it from
+// running at all until the window's machine has started the growth.
+static int Op13(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) g;
+	(void) pad;
+	if ((ctx->scratch & 0xFF) == 0) {
+		ctx->run_state = 3;
+		ctx->icon_direct = 0;
+		ctx->icon_item = (uint8_t) ARG(1);
+		ctx->icon_style = (uint8_t) (ARG(1) >> 8);
+		AaSound_Effect(0x33);
+	}
+	if (ctx->scratch & 0xF0) {
+		ctx->pc += 2;
+		return 0;
+	}
+	ctx->scratch++;
+	return 1;
+}
+
+// 14, 0x0202A888: put that window away, the same 16 frames.
+static int Op14(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) g;
+	(void) pad;
+	if ((ctx->scratch & 0xFF) == 0) {
+		ctx->run_state = 1;
+		AaSound_Effect(0x33);
+	}
+	if (ctx->scratch & 0xF0) {
+		ctx->pc += 1;
+		return 0;
+	}
+	ctx->scratch++;
+	return 1;
+}
+
 // 15, 45 and 79, 0x0202A7F4: halt. Something else moves the script on.
 static int Op15(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -976,7 +1016,7 @@ static const Handler handlers[0x80] = {
 	[0x0E] = Op0E, [0x1B] = Op1B, [0x1C] = Op1C, [0x1D] = Op1D, [0x1E] = Op1E, [0x27] = Op27,
 	[0x08] = Op08, [0x09] = Op09, [0x15] = Op15, [0x45] = Op15, [0x79] = Op15,
 	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
-	[0x0D] = Op0D, [0x0F] = Op0F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
+	[0x0D] = Op0D, [0x0F] = Op0F, [0x13] = Op13, [0x14] = Op14, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
 	[0x2A] = Op2A, [0x2C] = Op2C, [0x2E] = Op2E, [0x2F] = Op2F, [0x30] = Op30, [0x31] = Op31, [0x35] = Op35, [0x36] = Op36,
 	[0x42] = Op42, [0x5D] = Op5D, [0x69] = Op69, [0x6B] = Op6B, [0x74] = Op74,
 	[0x78] = Op36,

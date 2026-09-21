@@ -66,7 +66,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	long rsize, csize;
 	uint8_t *resident = Load(resident_path, &rsize);
 	uint8_t *current = Load(section_path, &csize);
-	unsigned frame, last_progress = 0, messages = 0, choices = 0;
+	unsigned frame, last_progress = 0, messages = 0, choices = 0, resumed = 0;
 	const uint16_t *last_pc = 0;
 	const char *why = "frame limit";
 
@@ -113,10 +113,24 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			break;
 		}
 		AaFrame_Window(&ctx, &g);
+		AaFrame_IconWindow(&ctx, &g);
 		AaFrame_Shake(&g);
 
 		// Stand-ins for the game state and the touch screen's machine:
 		scene.picture_changed = 0;      // the picture is "loaded" at once
+		// A halt (opcode 15 / 45) ends a scripted block: the pointer can
+		// never leave it (nothing outside the handlers steps it), and the
+		// scene code decides where the script goes next, turning it back on
+		// (globals + 0x24) and calling the go-to -- as the court record's
+		// sub_020311C0 does. The walker stands in for that scene code by
+		// taking the 0D that closes every such message: "the next message".
+		if ((ctx.flags & AA_CF_HALTED) && ctx.pc[1] == 0x0D) {
+			g.script_on = 1;
+			ctx.window_shown = 1;
+			ctx.halt = 0;
+			AaVm_GoTo(&ctx, &g, ctx.next_message);
+			++resumed;
+		}
 		if (g.state == 8) {             // the court record's pop-up is dismissed at once
 			g.state = (uint8_t) g.return_state;
 			g.sub_state = (uint8_t) (g.return_state >> 8);
@@ -152,9 +166,9 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	}
 
 	printf("walk: %u frames, %u messages of %u visited, %u choices taken, "
-	       "%u glyphs typed, %u effects\n",
-	       frame, messages, ctx.message_count, choices, port_trace.glyphs,
-	       port_trace.effects);
+	       "%u halts resumed, %u glyphs typed, %u effects\n",
+	       frame, messages, ctx.message_count, choices, resumed,
+	       port_trace.glyphs, port_trace.effects);
 	printf("walk: stopped in message 0x%X at token +%ld: %s",
 	       ctx.message, (long) (ctx.pc - ctx.msg), why);
 	if (ctx.trap_op == AA_TRAP_MODE)

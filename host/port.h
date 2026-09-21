@@ -33,6 +33,10 @@ typedef struct PortTrace {
 	unsigned arrow_x, arrow_y;
 	unsigned gavel_loads, box_clears, gavel_clears;
 	unsigned dims, dim_level, dim_what;
+	unsigned icon_loads, icon_item, icon_style;
+	unsigned icon_boxes, icon_level, icon_box_style;
+	unsigned icon_box_clears, icon_corners;
+	unsigned icon_shows; int icon_shown;
 	unsigned second_pictures, second_picture;
 } PortTrace;
 

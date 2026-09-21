@@ -344,8 +344,8 @@ void AaFx_Run(AaCtx *ctx, AaGlobals *g)
 	case 0x43:                              // undoes opcodes 13 / 14: rows 2-11 of the
 		AaPort_BoxClear();              // window's map cleared, the script runs again
 		ctx->run_state = 0;
-		ctx->byte39b = 2;
-		ctx->byte399 = 0;
+		ctx->icon_phase = 2;
+		ctx->icon_level = 0;
 		Idle(ctx);
 		break;
 	case 0x71:                              // the second screen's picture, by a number 0..5

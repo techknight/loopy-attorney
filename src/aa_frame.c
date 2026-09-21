@@ -58,6 +58,90 @@ void AaFrame_Shake(AaGlobals *g)
 	}
 }
 
+// sub_0202FC88: one frame of the box's growth or shrinking. The level runs
+// 0 to 8 and back; the icon's sprite appears once the box is full.
+static void IconStep(AaCtx *ctx)
+{
+	if (ctx->icon_phase > 2)
+		AaPort_IconBoxClear();
+	switch (ctx->icon_phase) {
+	case 1:
+		AaPort_IconBox(ctx->icon_level, ctx->icon_style & 1);
+		break;
+	case 3: case 4:
+		AaPort_IconBox(ctx->icon_level, 0);
+		break;
+	case 5: case 6:
+		AaPort_IconBox(ctx->icon_level, 1);
+		break;
+	default:
+		break;
+	}
+	// The original counts a byte up and acts unless it wrapped to zero, then
+	// zeroes it: with nothing else writing it, every frame is a step.
+	if ((uint8_t) (ctx->icon_tick + 1) == 0) {
+		ctx->icon_tick++;
+		return;
+	}
+	ctx->icon_tick = 0;
+	if (ctx->icon_phase != 4 && ctx->icon_phase != 6) {
+		if (ctx->icon_level < 8)
+			ctx->icon_level++;
+		else
+			ctx->icon_phase = 1;
+		return;
+	}
+	if (ctx->icon_level < 1)
+		ctx->icon_phase = 2;
+	else
+		ctx->icon_level--;
+}
+
+// sub_02030290. The second context's is not ported (no second screen).
+void AaFrame_IconWindow(AaCtx *ctx, AaGlobals *g)
+{
+	switch (ctx->run_state) {
+	case 1:
+		AaPort_IconShown(0);
+		ctx->icon_phase = (ctx->icon_style == 0) ? 4 : 6;
+		ctx->run_state = 2;
+		/* fall through */
+	case 2:
+		IconStep(ctx);
+		if (ctx->icon_phase != 2)
+			return;
+		AaPort_IconCorners();
+		ctx->run_state = 0;
+		return;
+	case 3:
+		AaPort_IconLoad(ctx->icon_item, ctx->icon_style == 0 ? 0 : 1);
+		ctx->icon_phase = (ctx->icon_style == 0) ? 3 : 5;
+		AaPort_IconShown(0);
+		ctx->run_state = 4;
+		/* fall through */
+	case 4:
+		if (g->state == 10) {           // that state puts it away itself
+			ctx->run_state = 6;
+			return;
+		}
+		IconStep(ctx);
+		if (ctx->icon_phase == 1)
+			AaPort_IconShown(1);
+		return;
+	case 5:
+		AaPort_IconLoad(ctx->icon_item, ctx->icon_style == 0 ? 0 : 1);
+		AaPort_IconShown(1);
+		ctx->run_state = 4;
+		return;
+	case 6:
+		if (g->state != 10)
+			ctx->run_state = 5;
+		return;
+	default:
+		return;
+	}
+}
+
 // sub_020193A8.
 void AaFrame_ShakeStop(AaGlobals *g)
 {
