@@ -375,8 +375,13 @@ VOICE_CLIPS = {0x37: 405, 0x38: 403, 0x39: 402, 0x41: 404, 0x47: 401, 0x51: 400}
 # starts it through sub_02025874 when a part of a case is over.
 CODE_TRACKS = (0x10,)
 # Effects the game's own code fires, from the constant arguments at
-# sub_020258F4's call sites below 0x02068000 (the fifth case's modules start
-# there).  Read once with a scratch pass over the Ghidra export.
+# sub_020258F4's call sites below 0x02068000.  That cut-off is rougher than
+# it looks: above it is the DS port's added code, which is where the fifth
+# case's scene modules live but *also* shared infrastructure the main code
+# branches into 85 times (the touch input, for one).  So this list may be
+# short by any effect cases 1-4 fire from a shared DS-port routine, and the
+# only way to settle one is the selector, not the address (notes:
+# archive.md, where the same cut-off gave a wrong reason once).
 CODE_EFFECTS = (0x0E, 0x0F, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x31, 0x33,
                 0x36, 0x37, 0x3A, 0x40, 0x44, 0x47, 0x4C, 0x51, 0x53, 0x56,
                 0x66, 0x6F)
