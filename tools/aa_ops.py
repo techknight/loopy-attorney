@@ -36,9 +36,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+from aa_facts import facts                # noqa: E402
 from aa_rom import Rom, RomError          # noqa: E402
 
-OPCODE_TABLE = 0x020B3F98                 # sub_020249E8's literal pool
+# OPCODE_TABLE (tools/aa_facts.py) is sub_020249E8's literal pool.
 OPCODES = 0x80
 
 HEAD = re.compile(r'^// ---- (\S+) @ ([0-9A-F]{8}) \((\d+) bytes\)')
@@ -93,7 +94,7 @@ def advance(line, aliases):
 
 def handlers(rom):
     arm9 = rom.arm9()
-    at = OPCODE_TABLE - rom.arm9_base
+    at = facts(rom)['OPCODE_TABLE'] - rom.arm9_base
     return list(struct.unpack_from(f'<{OPCODES}I', arm9, at))
 
 
@@ -156,7 +157,8 @@ def report(rom):
         tally[key] += 1
         size = len(body.splitlines())
         lines.append(f'{op:02X}  {h:08X}  x{shared[h]:<2d} {size:4d} lines  {kind}')
-    head = (f'opcode table at {OPCODE_TABLE:#010x}: {len(set(table))} handlers; '
+    head = (f'opcode table at {facts(rom)["OPCODE_TABLE"]:#010x}: '
+            f'{len(set(table))} handlers; '
             f'straight-line with a length {tally["one"]}, branching '
             f'{tally["several"]}, no advance {tally["none"]}, missing '
             f'{tally["missing"]}')

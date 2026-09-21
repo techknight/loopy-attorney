@@ -65,7 +65,7 @@ def main(argv):
     off, size, flags, variant = aa_gfx.picture_records(rom)[pic]
     if variant != aa_gfx.NO_VARIANT:
         off, size = struct.unpack_from(
-            '<2I', arm9, aa_census.VARIANT_TABLE + 8 * variant - base)
+            '<2I', arm9, facts(rom)['VARIANT_TABLE'] + 8 * variant - base)
     if flags & aa_gfx.FLAG_4BPP:
         print(f'aa_bench_gen: picture {pic:#x} is a 16-colour one; the bench '
               f'wants 256 colours', file=sys.stderr)

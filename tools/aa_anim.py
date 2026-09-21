@@ -52,10 +52,12 @@ import struct
 import sys
 
 import aa_census
+from aa_facts import facts
 from aa_arc import Archive
 from aa_rom import Rom, RomError
 
-SHAPE_TABLE = 0x020A89B0        # sub_02020D24's literal: 16 x u32 (width << 24 | height << 16 | bytes)
+# SHAPE_TABLE (tools/aa_facts.py) is sub_02020D24's literal: 16 x u32,
+# width << 24 | height << 16 | bytes.
 PACKED = 0x80000000             # in a section's palette count: run-length packed tiles
 
 LOOP, STOP, REMOVE = 0xFF, 0xFE, 0xFD
@@ -69,7 +71,7 @@ class AnimError(Exception):
 
 def slots(rom):
     arm9, base = rom.arm9(), rom.arm9_base
-    at = aa_census.SLOT_TABLE - base
+    at = facts(rom)['SLOT_TABLE'] - base
     return [struct.unpack_from('<2H', arm9, at + 4 * i)
             for i in range(aa_census.SLOT_COUNT)]
 
@@ -83,10 +85,10 @@ def records(rom):
     arm9, base = rom.arm9(), rom.arm9_base
     out = []
     for i in range(aa_census.ANIM_COUNT):
-        at = aa_census.ANIM_TABLE + 0x18 * i - base
+        at = facts(rom)['ANIM_TABLE'] + 0x18 * i - base
         variant = struct.unpack_from('<H', arm9, at + 0x14)[0]
         if variant != 0xFFFF:
-            at = aa_census.ANIM_VARIANTS + 0x18 * variant - base
+            at = facts(rom)['ANIM_VARIANTS'] + 0x18 * variant - base
         slot, = struct.unpack_from('<H', arm9, at)
         x, y = struct.unpack_from('<2h', arm9, at + 8)
         flags, = struct.unpack_from('<I', arm9, at + 0x10)
@@ -120,7 +122,7 @@ def shapes(rom):
     arm9, base = rom.arm9(), rom.arm9_base
     out = {}
     for i in range(16):
-        v = struct.unpack_from('<I', arm9, SHAPE_TABLE + 4 * i - base)[0]
+        v = struct.unpack_from('<I', arm9, facts(rom)['SHAPE_TABLE'] + 4 * i - base)[0]
         if v >> 24:
             out[i] = (v >> 24, (v >> 16) & 0xFF, v & 0xFFFF)
     return out

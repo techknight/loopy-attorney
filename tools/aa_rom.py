@@ -20,6 +20,9 @@ it is not the known one.
     python3 tools/aa_rom.py --extract build/nds [PATH ...]
     python3 tools/aa_rom.py --compare OTHER.nds
 
+With more than one known image in the directory the first one listed in
+KNOWN wins; set ATTORNEY_ROM_SHA1 to pick another.
+
 --extract with no paths writes the program segments only (arm9.bin,
 arm9_itcm.bin, arm9_dtcm.bin, arm7.bin, for the disassembler); with paths,
 those files from the ROM's file system.  Everything it writes is the
@@ -41,10 +44,18 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 
-# The one image this port is built from.
+# The images this port can be built from, best first: with more than one in
+# the directory the first of these wins, so that adding an image can never
+# quietly change what a build reads. ATTORNEY_ROM_SHA1 forces one.
+#
+# Both carry the same data -- 14 of their 15 files are byte-identical and
+# cases 1-4's English script matches to the byte -- but their ARM9 addresses
+# differ, so every table is looked up per image (tools/aa_facts.py).
 KNOWN = {
     '0631d0cd418ac4f1cbc387a85303c8ad8b104d58':
         'Phoenix Wright - Ace Attorney (USA), game code AGYE',
+    '056070f41424f4a7f1613edcc97f4118db01c186':
+        'Gyakuten Saiban - Yomigaeru Gyakuten (Japan) (En,Ja), game code AGYJ',
 }
 
 # What follows the ARM9 segment in the ROM: this word, then the offset of
@@ -81,12 +92,26 @@ def find_image(dirpath):
             f'{dirpath} is not a directory\n'
             f'  Point ATTORNEY_ROM_DIR at the directory holding your dump of\n'
             f'  Phoenix Wright - Ace Attorney (USA) for the Nintendo DS.')
-    found = []
+    want = os.environ.get('ATTORNEY_ROM_SHA1', '').strip().lower()
+    found, known = [], {}
     for path in sorted(glob.glob(os.path.join(dirpath, '*.nds'))):
         digest = sha1_file(path)
         if digest in KNOWN:
-            return path, digest
-        found.append((os.path.basename(path), digest))
+            known.setdefault(digest, path)
+        else:
+            found.append((os.path.basename(path), digest))
+    if want:
+        if want in known:
+            return known[want], want
+        if want in KNOWN:
+            raise RomError(f'ATTORNEY_ROM_SHA1 asks for {want}\n'
+                           f'  ({KNOWN[want]})\n'
+                           f'  but no image in {dirpath} has that hash')
+        raise RomError(f'ATTORNEY_ROM_SHA1={want} is not an image this port '
+                       f'knows')
+    for digest in KNOWN:                    # best first
+        if digest in known:
+            return known[digest], digest
     lines = [f'no known ROM image in {dirpath}', '  expected:']
     lines += [f'    {d}  {name}' for d, name in KNOWN.items()]
     lines.append('  found:' if found else '  found: no .nds files')

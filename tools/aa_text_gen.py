@@ -29,15 +29,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+from aa_facts import facts                # noqa: E402
 from aa_rom import Rom, RomError            # noqa: E402
 
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_text_gen.h')
 
 # Where each routine keeps the table's address (USA ROM).
-POOL_SPEED = 0x02024D54
-POOL_ADVANCE = 0x02024870
-POOL_VOICE = 0x0202AB90
-POOL_SCAN_ARGS = 0x020249A8
+# The four pool addresses are per image (tools/aa_facts.py).
 
 SPEEDS = 16
 ADVANCES = 0x110
@@ -50,10 +48,11 @@ def tables(rom):
     def word(addr):
         return struct.unpack_from('<I', arm9, addr - base)[0]
 
-    speed_at = word(POOL_SPEED) - base
-    advance_at = word(POOL_ADVANCE) - base
-    voice_at = word(POOL_VOICE) - base
-    scan_at = word(POOL_SCAN_ARGS) - base
+    at = facts(rom)
+    speed_at = word(at['POOL_SPEED']) - base
+    advance_at = word(at['POOL_ADVANCE']) - base
+    voice_at = word(at['POOL_VOICE']) - base
+    scan_at = word(at['POOL_SCAN_ARGS']) - base
     # The voice table runs up to the table that follows it in the ARM9.
     voices = scan_at - voice_at
     if not 0 < voices <= 0x80:

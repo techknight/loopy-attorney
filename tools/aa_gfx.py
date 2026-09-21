@@ -47,6 +47,7 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 import aa_codec                             # noqa: E402
+from aa_facts import facts                  # noqa: E402
 from aa_rom import Rom                      # noqa: E402
 from aa_arc import Archive, ArcError, Chain  # noqa: E402
 
@@ -54,7 +55,6 @@ ACROSS = 32                     # tiles to a row
 FRAME_ROWS = {24608: 192, 20512: 160}
 
 # Addresses in the USA ROM's ARM9 (sub_0201EC30's literal pool).
-PICTURE_TABLE = 0x020A7A80
 PICTURE_COUNT = 243
 NO_VARIANT = 0x8000
 FLAG_4BPP = 0x80000000
@@ -62,7 +62,6 @@ FLAG_4BPP = 0x80000000
 # pen advance of each glyph below FONT_WIDTH_COUNT.
 FONT_ENGLISH = 0x01BFC374       # glyphs 0..0xFF when the language is English
 FONT_JAPANESE = 0x01BCB374      # every glyph otherwise
-FONT_WIDTHS = 0x020B3D08
 FONT_WIDTH_COUNT = 0x110
 GLYPH_BYTES = 0x80
 
@@ -113,7 +112,7 @@ def frame_image(raw):
 def picture_records(rom):
     """-> [(offset, size, flags, variant)] from the ARM9's picture table."""
     arm9 = rom.arm9()
-    at = PICTURE_TABLE - rom.arm9_base
+    at = facts(rom)['PICTURE_TABLE'] - rom.arm9_base
     return [struct.unpack_from('<4I', arm9, at + 16 * i)
             for i in range(PICTURE_COUNT)]
 
@@ -145,7 +144,7 @@ def font():
     rom = Rom.open()
     data = rom.file('/data.bin')
     arm9 = rom.arm9()
-    at = FONT_WIDTHS - rom.arm9_base
+    at = facts(rom)['FONT_WIDTHS'] - rom.arm9_base
     widths = arm9[at:at + FONT_WIDTH_COUNT]
     shade = {0: (32, 0, 32)}
     out = Image.new('RGB', (16 * 18, 16 * 18), (0, 0, 0))

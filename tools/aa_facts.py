@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+# Loopy Attorney
+# Copyright (C) 2026 Derek Quenneville
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Where each of the game's tables sits, per ROM image.
+
+Two DS images carry this game's English data: the USA release (`AGYE`) and
+the Japanese one (`AGYJ`, which has both languages in it).  Their *data* is
+the same -- 14 of the 15 files are byte-identical, and cases 1-4's English
+script matches to the byte (notes: rom.md) -- but their **ARM9 addresses
+are not**, and not by one constant either:
+
+    the main code           +4
+    the DS-added block and
+      most of the tables    +564
+    the font widths and
+      the opcode table      +544
+
+So every tool asks here instead of holding an address of its own:
+
+    from aa_facts import facts
+    at = facts(rom)['PICTURE_TABLE']
+
+Offsets into /data.bin are shared, because that file is identical in both
+images; they stay where they are used.
+
+How the JP column was derived, so it can be checked again: each table was
+found by searching the JP ARM9 for the USA table's bytes (unique in every
+case); the four literal pools are inside routines that move +4; and the
+opcode table, whose entries are all addresses, was found by building what
+it must contain (+4 below the DS-added block at 0x0205A000, +564 inside it)
+and searching for that -- one match, which is a check on the split as much
+as on the address.  `tools/aa_rom.py --compare` reports the first of those.
+"""
+
+# Keyed by the image's game code, which aa_rom reads from the header.
+ARM9 = {
+    'AGYE': {
+        'PICTURE_TABLE': 0x020A7A80,
+        'VARIANT_TABLE': 0x020A6B68,
+        'SLOT_TABLE': 0x020A8D4C,
+        'ANIM_TABLE': 0x020A984C,
+        'ANIM_VARIANTS': 0x020A8AC4,
+        'ITEM_TABLE': 0x020AB048,
+        'SHAPE_TABLE': 0x020A89B0,
+        'FONT_WIDTHS': 0x020B3D08,
+        'GAME_OVER_TABLE': 0x020AAB0C,
+        'SPRITE_TABLE': 0x020AAB9C,
+        'SPRITE_VARIANTS': 0x020AAB54,
+        'SLIDE_TABLES': 0x020AAFD8,
+        'OPCODE_TABLE': 0x020B3F98,
+        'POOL_SPEED': 0x02024D54,
+        'POOL_ADVANCE': 0x02024870,
+        'POOL_VOICE': 0x0202AB90,
+        'POOL_SCAN_ARGS': 0x020249A8,
+    },
+    'AGYJ': {
+        'PICTURE_TABLE': 0x020A7CB4,
+        'VARIANT_TABLE': 0x020A6D9C,
+        'SLOT_TABLE': 0x020A8F80,
+        'ANIM_TABLE': 0x020A9A80,
+        'ANIM_VARIANTS': 0x020A8CF8,
+        'ITEM_TABLE': 0x020AB27C,
+        'SHAPE_TABLE': 0x020A8BE4,
+        'FONT_WIDTHS': 0x020B3F28,
+        'GAME_OVER_TABLE': 0x020AAD40,
+        'SPRITE_TABLE': 0x020AADD0,
+        'SPRITE_VARIANTS': 0x020AAD88,
+        'SLIDE_TABLES': 0x020AB20C,
+        'OPCODE_TABLE': 0x020B41B8,
+        'POOL_SPEED': 0x02024D58,
+        'POOL_ADVANCE': 0x02024874,
+        'POOL_VOICE': 0x0202AB94,
+        'POOL_SCAN_ARGS': 0x020249AC,
+    },
+}
+
+
+class FactsError(Exception):
+    """No addresses are known for that image."""
+
+
+def facts(rom):
+    """-> the table addresses for the image `rom` was opened from."""
+    try:
+        return ARM9[rom.code]
+    except KeyError:
+        raise FactsError(
+            f'no table addresses for game code {rom.code!r}\n'
+            f'  aa_facts knows: {", ".join(sorted(ARM9))}') from None
+
+
+def main(argv):
+    if argv:
+        print('usage: aa_facts.py', file=__import__('sys').stderr)
+        return 2
+    keys = sorted(set().union(*(d.keys() for d in ARM9.values())))
+    codes = sorted(ARM9)
+    print(f'{"table":18s}' + ''.join(f'{c:>14s}' for c in codes) + '   moved')
+    for k in keys:
+        row = [ARM9[c].get(k) for c in codes]
+        moved = ('' if None in row
+                 else f'{row[1] - row[0]:+d}')
+        print(f'{k:18s}'
+              + ''.join(f'{v:#014x}' if v else f'{"-":>14s}' for v in row)
+              + f'   {moved}')
+    return 0
+
+
+if __name__ == '__main__':
+    import sys
+    sys.exit(main(sys.argv[1:]))

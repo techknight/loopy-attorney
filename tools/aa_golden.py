@@ -23,6 +23,7 @@ import struct
 import sys
 
 import aa_census
+import aa_facts
 import aa_script
 from aa_mes import Script
 from aa_rom import Rom, RomError
@@ -40,10 +41,14 @@ def sha1_blobs(blobs):
 
 
 def lines(rom):
-    out = [f'arm9 static        1  {sha1_blobs([rom.arm9()])}',
-           f'arm9 autoload      {len(rom.autoload())}  '
+    # The programs differ between the images this port accepts -- the JP
+    # ARM9 is 672 bytes longer -- so their hashes carry the image's game
+    # code. Everything below them is the data, which is identical in both,
+    # and is named without one: a change there is a change in both.
+    out = [f'arm9 static {rom.code}   1  {sha1_blobs([rom.arm9()])}',
+           f'arm9 autoload {rom.code} {len(rom.autoload())}  '
            f'{sha1_blobs([blob for _a, blob, _b in rom.autoload()])}',
-           f'arm7               1  {sha1_blobs([rom.arm7()])}']
+           f'arm7 {rom.code}          1  {sha1_blobs([rom.arm7()])}']
     for name, blobs, _ds in aa_census.classes(rom):
         out.append(f'{name:22s} {len(blobs):4d}  {sha1_blobs(blobs)}')
     # What the scripts of cases 1-4 reference, as the census sees it.
@@ -68,25 +73,42 @@ def main(argv):
     except RomError as e:
         print(f'aa_golden: {e}', file=sys.stderr)
         return 1
-    head = ['# What tools/aa_golden.py extracts from the USA ROM: class, count,',
-            '# SHA-1. Hashes only. Rewrite with --write after a deliberate change.']
-    if argv == ['--write']:
-        os.makedirs(os.path.dirname(PATH), exist_ok=True)
-        with open(PATH, 'w', encoding='utf-8', newline='\n') as fh:
-            fh.write('\n'.join(head + now) + '\n')
-        print(f'{PATH}: {len(now)} lines')
-        return 0
+    head = ['# What tools/aa_golden.py extracts: class, count, SHA-1. Hashes only.',
+            '# The three program lines carry the image they came from, because the',
+            '# images this port accepts have different programs; everything else is',
+            '# the data, which is identical in all of them. Rewrite with --write',
+            '# after a deliberate change -- it keeps the lines of images it cannot',
+            '# see, so running it with one image does not drop another\'s.']
     try:
         with open(PATH, encoding='utf-8') as fh:
             want = [l.rstrip('\n') for l in fh if not l.startswith('#')]
     except FileNotFoundError:
+        want = []
+    if argv == ['--write']:
+        mine = {line.rsplit('  ', 1)[0] for line in now}
+        kept = [l for l in want if l.rsplit('  ', 1)[0] not in mine]
+        codes = set(aa_facts.ARM9)
+        out = now + [l for l in kept
+                     if l.startswith(('arm9 ', 'arm7 '))
+                     and any(c in l.split('  ')[0] for c in codes)]
+        os.makedirs(os.path.dirname(PATH), exist_ok=True)
+        with open(PATH, 'w', encoding='utf-8', newline='\n') as fh:
+            fh.write('\n'.join(head + out) + '\n')
+        print(f'{PATH}: {len(out)} lines ({len(out) - len(now)} kept from '
+              f'other images)')
+        return 0
+    if not want:
         print(f'aa_golden: {PATH} is missing; --write makes it', file=sys.stderr)
         return 1
-    bad = [(w, n) for w, n in zip(want, now) if w != n]
-    if len(want) != len(now):
-        bad.append((f'{len(want)} lines', f'{len(now)} lines'))
-    for w, n in bad:
-        print(f'golden: {w}\n   now: {n}')
+    # Every line this image produces has to be in the file. Lines in the file
+    # for another image are not this image's business.
+    have = set(want)
+    bad = [n for n in now if n not in have]
+    for n in bad:
+        label = n.rsplit('  ', 1)[0]
+        was = [w for w in want if w.rsplit('  ', 1)[0] == label]
+        print(f'golden: {was[0] if was else "(no line for " + label + ")"}')
+        print(f'   now: {n}')
     print(f'aa_golden: {len(now) - len(bad)} of {len(now)} match')
     return 1 if bad else 0
 

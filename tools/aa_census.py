@@ -32,23 +32,25 @@ import aa_gfx
 import aa_lz
 import aa_script
 from aa_arc import Archive
+from aa_facts import facts
 from aa_mes import Script
 from aa_sdat import Sdat
 from aa_rom import Rom, RomError
 
 # Addresses in the USA ROM's ARM9 (notes: gfx_formats.md).
-VARIANT_TABLE = 0x020A6B68      # pictures: (offset, size) per English variant
-SLOT_TABLE = 0x020A8D4C         # 704 x (u16 pair, u16 header offset)
+# The tables' addresses are per image (tools/aa_facts.py); what they hold:
+#   VARIANT_TABLE    pictures: (offset, size) per English variant
+#   SLOT_TABLE       704 x (u16 pair, u16 header offset)
 SLOT_COUNT = 704
-ANIM_TABLE = 0x020A984C         # 184 x 0x18-byte records, by animation ID
+#   ANIM_TABLE       184 x 0x18-byte records, by animation ID
 ANIM_COUNT = 184
-ANIM_VARIANTS = 0x020A8AC4      # 27 x 0x18-byte English variant records
+#   ANIM_VARIANTS    27 x 0x18-byte English variant records
 ANIM_VARIANT_COUNT = 27
 PAIR_ARCHIVE = 0x02202220       # /data.bin: 281 pairs of raw blobs
 # Court-record items (sub_02030A3C): a table of 0x18-byte records by item
 # number -- u16 icon, u16 -, u16 small block (English), u16 large block --
 # and the English resources in /data.bin.
-ITEM_TABLE = 0x020AB048
+#   ITEM_TABLE       0x18-byte records by item number
 ITEM_MASK = 0x3FFF              # opcodes 17/18/19: bit 15 = which list, 14 = pop-up
 ITEM_ICONS = 0x01B68614         # raw records of 0x820 bytes (palette + 64x64)
 ITEM_ICON_SIZE = 0x820
@@ -94,7 +96,7 @@ def item_blobs(rom, data, items):
     icons, larges, smalls = set(), set(), set()
     for i in items:
         icon, _, sm, lg = struct.unpack_from('<4H', arm9,
-                                             ITEM_TABLE + 0x18 * i - base)
+                                             facts(rom)['ITEM_TABLE'] + 0x18 * i - base)
         icons.add(icon)
         if sm < len(small):
             smalls.add(sm)
@@ -124,7 +126,7 @@ def picture_blobs(rom, data, ids):
         off, size, _flags, variant = recs[i]
         if variant != aa_gfx.NO_VARIANT:
             off, size = struct.unpack_from(
-                '<2I', arm9, VARIANT_TABLE + 8 * variant - base)
+                '<2I', arm9, facts(rom)['VARIANT_TABLE'] + 8 * variant - base)
         try:
             arc = Archive(data, off)
         except Exception:
@@ -139,16 +141,17 @@ def pair_numbers(rom, slots, objects):
     """-> the sprite pairs behind character slots and object animation IDs
     (the English variant record where an object has one)."""
     arm9, base = rom.arm9(), rom.arm9_base
-    slot = [struct.unpack_from('<2H', arm9, SLOT_TABLE + 4 * i - base)
+    at = facts(rom)
+    slot = [struct.unpack_from('<2H', arm9, at['SLOT_TABLE'] + 4 * i - base)
             for i in range(SLOT_COUNT)]
     pairs = {slot[s][0] for s in slots if s < SLOT_COUNT}
     for i in objects:
         if i >= ANIM_COUNT:
             continue
-        rec = struct.unpack_from('<6I', arm9, ANIM_TABLE + 0x18 * i - base)
+        rec = struct.unpack_from('<6I', arm9, at['ANIM_TABLE'] + 0x18 * i - base)
         if rec[5] != 0xFFFF and rec[5] < ANIM_VARIANT_COUNT:
             rec = struct.unpack_from('<6I', arm9,
-                                     ANIM_VARIANTS + 0x18 * rec[5] - base)
+                                     at['ANIM_VARIANTS'] + 0x18 * rec[5] - base)
         pairs.add(slot[rec[0] & 0xFFFF][0])
     return pairs
 

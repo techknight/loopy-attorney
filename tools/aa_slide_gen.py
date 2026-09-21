@@ -21,11 +21,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+from aa_facts import facts                  # noqa: E402
 from aa_rom import Rom, RomError            # noqa: E402
 
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_slide_gen.h')
-# The literals of tbl_020B4564_sub0, _sub2 and _sub1 in that order.
-TABLES = (0x020AAFD8, 0x020AAFF8, 0x020AB018)
+# SLIDE_TABLES (tools/aa_facts.py) is the first of the three, the
+# literals of tbl_020B4564_sub0, _sub2 and _sub1 in that order; they lie
+# one after another, 0x20 bytes each.
 STEPS = 0x20
 
 
@@ -40,7 +42,8 @@ def main(argv):
         return 1
     arm9, base = rom.arm9(), rom.arm9_base
     rows = []
-    for at in TABLES:
+    first = facts(rom)['SLIDE_TABLES']
+    for at in (first, first + STEPS, first + 2 * STEPS):
         raw = arm9[at - base:at - base + STEPS]
         rows.append([b - 256 if b > 127 else b for b in raw])
     stamp = 'DO NOT' + ' COMMIT:'       # split so this file does not carry it
@@ -53,10 +56,10 @@ def main(argv):
         '#include <stdint.h>',
         '',
         f'#define AA_SLIDE_STEPS {STEPS}',
-        f'#define AA_SLIDE_PROFILES {len(TABLES)}',
+        f'#define AA_SLIDE_PROFILES {len(rows)}',
         '',
         '// By profile, then by the slide\'s counter: pixels to move this frame.',
-        f'static const int8_t aa_slide_step[{len(TABLES)}][{STEPS}] = {{',
+        f'static const int8_t aa_slide_step[{len(rows)}][{STEPS}] = {{',
     ]
     for row in rows:
         lines.append('\t{ ' + ' '.join(f'{v},' for v in row) + ' },')

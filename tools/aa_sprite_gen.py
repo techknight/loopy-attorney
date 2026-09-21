@@ -23,11 +23,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+from aa_facts import facts                  # noqa: E402
 from aa_rom import Rom, RomError            # noqa: E402
 
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_sprite_gen.h')
-TABLE = 0x020AAB9C              # sub_0202894C's literal, 0x10 bytes an ID
-VARIANTS = 0x020AAB54           # its English replacements, 8 bytes each
+# SPRITE_TABLE and SPRITE_VARIANTS (tools/aa_facts.py) are
+# sub_0202894C's two literals: 0x10 bytes an ID, and the English
+# replacements, 8 bytes each.
 NO_VARIANT = 9
 COUNT = 0x20                    # cases 1-4 use IDs 0 to 0x1F
 
@@ -42,12 +44,13 @@ def main(argv):
         print(f'aa_sprite_gen: {e}', file=sys.stderr)
         return 1
     arm9, base = rom.arm9(), rom.arm9_base
+    table, variants = facts(rom)['SPRITE_TABLE'], facts(rom)['SPRITE_VARIANTS']
     rows = []
     for i in range(COUNT):
-        at = TABLE + 0x10 * i - base
+        at = table + 0x10 * i - base
         off, size, attr0, attr1, _unused, variant = struct.unpack_from('<IHHHHH', arm9, at)
         if variant != NO_VARIANT:
-            vat = VARIANTS + 8 * variant - base
+            vat = variants + 8 * variant - base
             off, size = struct.unpack_from('<IH', arm9, vat)
         rows.append((off, size, attr0, attr1))
     stamp = 'DO NOT' + ' COMMIT:'       # split so this file does not carry it

@@ -22,10 +22,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+from aa_facts import facts                  # noqa: E402
 from aa_rom import Rom, RomError            # noqa: E402
 
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_over_gen.h')
-GAME_OVER_TABLE = 0x020AAB0C    # op_2B's literal
+# GAME_OVER_TABLE (tools/aa_facts.py) is op_2B's literal.
 COUNT = 32                      # the part number is a byte; 0x1F is the last one used
 
 
@@ -39,7 +40,7 @@ def main(argv):
         print(f'aa_over_gen: {e}', file=sys.stderr)
         return 1
     arm9, base = rom.arm9(), rom.arm9_base
-    at = GAME_OVER_TABLE - base
+    at = facts(rom)['GAME_OVER_TABLE'] - base
     messages = [struct.unpack_from('<H', arm9, at + 2 * i)[0] for i in range(COUNT)]
     stamp = 'DO NOT' + ' COMMIT:'       # split so this file does not carry it
     lines = [
