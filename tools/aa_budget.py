@@ -39,6 +39,28 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 
 CARTRIDGE = 4 * 1024 * 1024
+
+# Reductions that have been measured but NOT taken: asset reductions are
+# the user's to sign off (decision D10), so nothing here is subtracted
+# from the total.  They are printed under it so the decision can be seen
+# whole, with the measurement beside it.
+#
+#   thumbnails at 4 bits   the Move screen's nineteen 128x128 thumbnails
+#                          are the game's only 8-bit pictures; re-quantised
+#                          to sixteen colours by median cut they come to
+#                          56,618 against 163,585.  The quality cost is in
+#                          screenshots/m1-thumbnails-8bit-vs-4bit.png.
+#   the GBA cartridge      pictures 0xDA and 0xDB, which offer to unlock
+#     screens              every episode when a Gyakuten Saiban Game Boy
+#                          Advance cartridge is in the second slot.  They
+#                          are in Japanese even in the USA image, and the
+#                          Loopy has no second slot, so the port cannot
+#                          reach them at all.
+LEVERS = (
+    ('thumbnails at 4 bits', 106967),
+    ('the GBA cartridge screens', 55040),
+)
+
 RESERVES = (
     ('code (reserve)', 262144),
     ('audio (reserve)', 157286),
@@ -69,6 +91,19 @@ def main(argv):
     print(f'  {"total":30s}{total:10d}  ({100.0 * total / CARTRIDGE:.1f}% of '
           f'{CARTRIDGE}; {CARTRIDGE - total:+d} to spare)')
     over = total > CARTRIDGE
+
+    if over:
+        left = total - CARTRIDGE
+        print(f'\n  measured but not taken (decision D10; nothing above '
+              f'includes these):')
+        for name, size in LEVERS:
+            left -= size
+            print(f'    less {name:34s}{size:9d}   ->{left:9d} over')
+        if left > 0:
+            print(f'    still {left} over: the audio reserve (157286, for '
+                  f'music re-baked')
+            print(f'    onto a synth that stores no samples) is the next '
+                  f'number, at M7.')
 
     built = os.path.join(REPO, 'LoopyAttorney.bin')
     if os.path.exists(built):
