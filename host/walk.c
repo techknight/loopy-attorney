@@ -23,6 +23,7 @@
 #include "aa_anim.h"
 #include "aa_sound.h"
 #include "aa_vm.h"
+#include "aa_state.h"
 #include "aa_ops_gen.h"
 
 #include "port.h"
@@ -79,7 +80,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	uint8_t *current = Load(section_path, &csize);
 	unsigned frame, last_progress = 0, last_new = 0;
 	unsigned messages = 0, choices = 0, resumed = 0;
-	unsigned skipped[0x80], skipped_subs[0x100];
+	unsigned skipped[0x80], skipped_subs[0x100], wanted[0x10];
 	unsigned op;
 	const uint16_t *last_pc = 0;
 	const char *why = "frame limit";
@@ -121,6 +122,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	port_pair_animations = no_animations;
 	memset(skipped, 0, sizeof skipped);
 	memset(skipped_subs, 0, sizeof skipped_subs);
+	memset(wanted, 0, sizeof wanted);
 	Port_Reset();
 
 	ctx.message = 0xFFFF;
@@ -178,13 +180,18 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			AaVm_GoTo(&ctx, &g, ctx.next_message);
 			++resumed;
 		}
-		// Stand-in for the game states the port has none of yet. Whatever
-		// the script hands the screen over to -- the court record, a
-		// testimony, an investigation, the pop-up -- the walker hands it
-		// straight back, in the talk state, with the script running: those
-		// states are what would otherwise decide where the script goes, and
-		// a coverage walk has to keep going.
-		if (g.state != 3 || g.sub_state != 1) {
+		// The game state, where the frame runs it: after the script and
+		// before the fade.
+		AaState_Run(&ctx, &g, &pad);
+		// Stand-in for the states the port has none of yet. Whatever the
+		// script hands the screen over to -- the court record, a testimony,
+		// an investigation, the pop-up -- the walker hands it straight back,
+		// in the talk state, with the script running: those states are what
+		// would otherwise decide where the script goes, and a coverage walk
+		// has to keep going.
+		if (g.state_trap) {
+			g.state_trap = 0;
+			wanted[g.state & 0x0Fu]++;
 			g.state = 3;
 			g.sub_state = 1;
 			g.state_b2 = 0;
@@ -245,6 +252,14 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			if (skipped[op]) {
 				printf(" %02X:%u", op, skipped[op]);
 				total += skipped[op];
+			}
+		printf(total ? "\n" : " none\n");
+		printf("walk: game states with no code, stood in for:");
+		total = 0;
+		for (op = 0; op < 0x10; ++op)
+			if (wanted[op]) {
+				printf(" %u:%u", op, wanted[op]);
+				total += wanted[op];
 			}
 		printf(total ? "\n" : " none\n");
 		printf("walk: sub-commands of 69 with no handler, skipped:");

@@ -139,6 +139,22 @@ void AaPort_Layer2Clear(void)
 	port_trace.layer2_clears++;
 }
 
+void AaPort_SaveState(void)
+{
+	port_trace.state_saves++;
+}
+
+void AaPort_PenaltyFrame(unsigned frame)
+{
+	port_trace.penalty_frames++;
+	port_trace.penalty_frame = frame;
+}
+
+void AaPort_PenaltySpin(void)
+{
+	port_trace.penalty_spins++;
+}
+
 void AaPort_Overlay(unsigned which)
 {
 	port_trace.overlays++;

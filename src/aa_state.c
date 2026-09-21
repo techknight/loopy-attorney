@@ -1,0 +1,168 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The game state: what runs once a frame after the script, and decides what
+// the screen is doing. sub_02019490 dispatches on the byte at globals + 8
+// through the 15-entry table at 0x020B3B2C; each state dispatches again on
+// the sub-state at globals + 9. Transcribed from the USA ROM's ARM9.
+//
+// Only the states cases 1-4 reach are here, and of those only the parts that
+// are not the renderer's; anything else traps, as an unported opcode does.
+
+#include "aa_state.h"
+#include "aa_anim.h"
+#include "aa_sound.h"
+
+// The penalty bar: the five marks at OAM entries 36 to 40 (the ones opcodes
+// 29 and 43 hide), and the ten frames the breaking one plays.
+#define PENALTY_FIRST_SLOT 36
+#define PENALTY_MARKS      5
+#define PENALTY_FRAMES     10
+#define PENALTY_TICKS      3            // frames an animation frame is held
+#define PENALTY_NONE       0xFFu        // globals + 0x66 when none is breaking
+
+// What sub_0202CF70 puts in the marks' three OAM words.
+#define MARK_HIDDEN     0x0200u
+#define MARK_PLAIN      0x0010u
+#define MARK_DOUBLE     0x0308u         // the rotated, double-sized frames
+#define MARK_TILE       0x39C6u
+#define MARK_TILE_BREAK 0x39C7u
+#define MARK_X_BASE     0x4000u
+#define MARK_SPACING    0x10
+#define MARK_X_SHIFT    0x3FF8u         // from frame 5 the mark is drawn wider
+
+// sub_0202CF70: the penalty bar, once a frame while the flag opcode 43 sets
+// is on. `bar_x` is the block's word the state slides in (globals + 0x90's
+// bit 10 turns the bar on; the state walks the word down to 0xB0).
+static void PenaltyBar(AaGlobals *g, unsigned bar_x)
+{
+	unsigned slot;
+
+	for (slot = 0; slot < PENALTY_MARKS; ++slot) {
+		unsigned entry = PENALTY_FIRST_SLOT + slot;
+		unsigned x = bar_x + MARK_X_BASE + slot * MARK_SPACING;
+
+		if (g->penalty_from == PENALTY_NONE ||
+		    slot != (unsigned) (PENALTY_MARKS - g->penalty_from)) {
+			if (slot < (unsigned) (PENALTY_MARKS - g->lives))
+				AaPort_SpriteOam(entry, MARK_HIDDEN, 0, 0);
+			else
+				AaPort_SpriteOam(entry, MARK_PLAIN, x, MARK_TILE);
+			continue;
+		}
+		// The one being taken away: it turns as it goes (the original sets
+		// the four affine words of OAM entries 0 to 3 from a sine of 0x200),
+		// and its ten frames are uploaded one at a time.
+		AaPort_PenaltySpin();
+		g->penalty_tick++;
+		if (g->penalty_tick > PENALTY_TICKS - 1) {
+			g->penalty_tick = 0;
+			if (g->penalty_frame < PENALTY_FRAMES - 1) {
+				AaPort_PenaltyFrame(g->penalty_frame);
+				g->penalty_frame++;
+			} else {
+				g->penalty_from = PENALTY_NONE;
+			}
+		}
+		if (g->penalty_frame >= PENALTY_FRAMES - 1) {
+			AaPort_SpriteOam(entry, MARK_HIDDEN, 0, MARK_TILE_BREAK);
+			continue;
+		}
+		if (g->penalty_frame < 5)
+			AaPort_SpriteOam(entry, MARK_PLAIN, x, MARK_TILE_BREAK);
+		else
+			AaPort_SpriteOam(entry, MARK_DOUBLE,
+			                 (bar_x + slot * MARK_SPACING + MARK_X_SHIFT) & 0xFFFFu,
+			                 MARK_TILE_BREAK);
+	}
+}
+
+// sub_0202FA04 and sub_0202F9BC: whether the two keys are allowed just now.
+// Each is off while its own flag is set, and both are off while the
+// background is scrolling unless the scene says otherwise.
+static int KeyAllowed(const AaGlobals *g, uint32_t off_flag)
+{
+	if (g->flags1 & off_flag)
+		return 0;
+	if (g->scene->scrolling && !(g->scene->flags15 & 2))
+		return 0;
+	return 1;
+}
+
+// state3_sub1 (0x0202F578): the talk state, once a frame. The script is
+// already running by itself; this is what the two keys do while it waits,
+// and the penalty bar.
+static void Talk(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	if (g->fade_kind != 0)                  // a screen fade has the frame
+		return;
+	// Both keys are only offered while the script is waiting for the player
+	// (the context's flags 1 and 4).
+	if (!AaTouch_Busy(g->touch) && (ctx->flags & (AA_CF_IN_WAIT | AA_CF_FIXED_SPEED))) {
+		if ((pad->pressed & AA_KEY_START) && KeyAllowed(g, AA_GF1_BIT11)) {
+			AaState_Suspend(ctx, g);        // sub_02025C24(0)
+			AaSound_Effect(0x31);
+		} else if ((pad->pressed & AA_KEY_R) && KeyAllowed(g, AA_GF1_BIT4)) {
+			AaSound_Effect(0x31);
+			g->return_state = (uint32_t) (g->state | g->sub_state << 8 |
+			                              g->state_b2 << 16 | g->state_b3 << 24);
+			g->state = 7;                   // the court record
+			g->sub_state = 0;
+			g->state_b2 = 0;
+			g->state_b3 = 0;
+		}
+	}
+	if (!(g->flags1 & AA_GF1_BIT10))        // opcode 43 turns the bar on
+		return;
+	if (g->ui2_word4 > 0xB0)
+		g->ui2_word4 = (uint16_t) (g->ui2_word4 - 4);
+	PenaltyBar(g, g->ui2_word4);
+}
+
+// sub_02025C24: the menu key. The music is paused, a shake ended, four
+// blocks of state are put by, and game state 10 takes over; the wait opcode
+// is told to let one frame go by when the script comes back (its counter's
+// bit 7, which its own handler clears).
+void AaState_Suspend(AaCtx *ctx, AaGlobals *g)
+{
+	AaSound_MusicPause(g->sound);
+	AaFrame_ShakeStop(g);
+	AaPort_SaveState();
+	g->flags1 &= ~AA_GF1_SHAKING;
+	ctx->scratch |= 0x80;
+	g->return_state = (uint32_t) (g->state | g->sub_state << 8 |
+	                              g->state_b2 << 16 | g->state_b3 << 24);
+	g->state = 10;
+	g->sub_state = 0;
+	g->state_b2 = 0;
+	g->state_b3 = 0;
+}
+
+// state_03 (0x0202FA4C): through the 3-entry table at 0x020B457C.
+static void State3(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	switch (g->sub_state) {
+	case 1:
+		Talk(ctx, g, pad);
+		break;
+	default:
+		// 0 is the scene's whole set-up and 2 the section's ending, both of
+		// which load the screen: they wait for the renderer.
+		g->state_trap = 1;
+		break;
+	}
+}
+
+// sub_02019490's dispatch, the table at 0x020B3B2C.
+void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	switch (g->state) {
+	case 3:
+		State3(ctx, g, pad);
+		break;
+	default:
+		g->state_trap = 1;
+		break;
+	}
+}

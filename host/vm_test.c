@@ -10,6 +10,7 @@
 #include "aa_vm.h"
 #include "aa_sound.h"
 #include "aa_anim.h"
+#include "aa_state.h"
 #include "aa_text_gen.h"
 #include "aa_anim_gen.h"
 #include "aa_picture_gen.h"
@@ -1551,8 +1552,98 @@ static void test_record_away(void)
 	CHECK(ctx.trap_op == 0x34 + 1 && ctx.pc == t);
 }
 
+// The game state: the talk state's two keys and the penalty bar.
+static void test_game_state(void)
+{
+	static const AaPad start_key = { 0, AA_KEY_START };
+	static const AaPad r_key = { 0, AA_KEY_R };
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned frames;
+
+	// R opens the court record, keeping the state to come back to, but only
+	// while the script waits for the player.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	g.state = 3;
+	g.sub_state = 1;
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 3 && port_trace.effects == 0);         // not waiting: nothing
+	ctx.flags |= AA_CF_IN_WAIT;
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 7 && g.return_state == 0x0103 && port_trace.effect[0] == 0x31);
+
+	// Its own flag, and a scrolling background, hold it off.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	g.state = 3;
+	g.sub_state = 1;
+	ctx.flags |= AA_CF_IN_WAIT;
+	g.flags1 = AA_GF1_BIT4;
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 3);
+	g.flags1 = 0;
+	scene.scrolling = 1;
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 3);
+	scene.flags15 = 2;                      // unless the scene says otherwise
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 7);
+
+	// Start puts the game by and hands over to state 10, and tells the wait
+	// to let a frame go by when it comes back.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	g.state = 3;
+	g.sub_state = 1;
+	ctx.flags |= AA_CF_IN_WAIT;
+	g.flags1 = AA_GF1_SHAKING;
+	AaState_Run(&ctx, &g, &start_key);
+	CHECK(g.state == 10 && port_trace.state_saves == 1 && g.return_state == 0x0103);
+	CHECK(sound.state & AA_MUS_STOP_PENDING);       // nothing was playing to pause
+	CHECK((ctx.scratch & 0x80) && !(g.flags1 & AA_GF1_SHAKING));
+
+	// A fade has the frame to itself.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	g.state = 3;
+	g.sub_state = 1;
+	ctx.flags |= AA_CF_IN_WAIT;
+	g.fade_kind = 1;
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 3);
+
+	// The penalty bar: the word slides to 0xB0 four at a time, the five
+	// marks are placed, and the one going plays ten frames, three apart.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	g.state = 3;
+	g.sub_state = 1;
+	g.flags1 = AA_GF1_BIT10;
+	g.ui2_word4 = 0x100;
+	g.lives = 4;
+	g.penalty_from = 5;
+	g.penalty_frame = 1;
+	g.penalty_tick = 3;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.ui2_word4 == 0xFC && port_trace.sprite_oams >= 5);
+	CHECK(port_trace.penalty_frames == 1 && port_trace.penalty_frame == 1);
+	CHECK(g.penalty_frame == 2 && g.penalty_tick == 0 && port_trace.penalty_spins == 1);
+	for (frames = 0; g.penalty_from != 0xFF && frames < 100; ++frames)
+		AaState_Run(&ctx, &g, &idle);
+	CHECK(frames == 24 && port_trace.penalty_frames == 8);  // frames 1 to 8, three apart
+	CHECK(g.ui2_word4 == 0xB0);             // 0x100 down to 0xB0, four a frame
+
+	// A state the port has not got says so rather than doing nothing.
+	g.state = 6;
+	g.state_trap = 0;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state_trap == 1);
+	g.state = 3;
+	g.sub_state = 0;
+	g.state_trap = 0;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state_trap == 1);
+}
+
 void test_vm(void)
 {
+	test_game_state();
 	test_record_away();
 	test_controls_and_66();
 	test_script_sprites();

@@ -45,6 +45,8 @@
 #define AA_KEY_UP   0x0040u
 #define AA_KEY_DOWN 0x0080u
 #define AA_KEY_X    0x0400u
+#define AA_KEY_START 0x0008u
+#define AA_KEY_R    0x0100u
 
 typedef struct AaPad {
 	uint16_t held;
@@ -254,13 +256,14 @@ typedef struct AaGlobals {
 	uint8_t byte68;                 // +0x68  the room objects are made in; not yet traced
 	uint16_t obj_order;             // the port's: the next object's place in the draw list
 	uint8_t pass_trap;              // the port's: the pass met a branch that is not ported
+	uint8_t state_trap;             // the port's: a game state it has not got
 	uint8_t section;                // +0x69
 	int8_t lives;                   // +0x6B  the penalty count left
 	// The penalty's display (opcode 2B): what it counted down from, and two
 	// bytes the drawing reads. Not yet traced.
-	uint8_t penalty_show;           // +0x64
-	uint8_t penalty_step;           // +0x65
-	int8_t penalty_from;            // +0x66
+	uint8_t penalty_frame;          // +0x64  which of the ten frames it is on
+	uint8_t penalty_tick;           // +0x65  frames that one has been held
+	uint8_t penalty_from;           // +0x66  the mark going, counted from the right; 0xFF none
 	uint32_t flags0[8];             // +0x70  flag group 0: 256 bits
 	uint32_t flags1;                // +0x90  flag group 1; handlers also set bits here directly
 	uint32_t flags2[12];            // +0x94  flag group 2

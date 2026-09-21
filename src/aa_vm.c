@@ -995,10 +995,10 @@ static int Op2B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	(void) pad;
 	ctx->pc += 1;
-	g->penalty_from = g->lives;
+	g->penalty_from = (uint8_t) g->lives;
 	g->lives--;
-	g->penalty_show = 1;
-	g->penalty_step = 3;
+	g->penalty_frame = 1;                   // the first frame goes up at once
+	g->penalty_tick = 3;
 	AaSound_Effect(0x4C);
 	if (g->lives < 1 && g->section < AA_GAME_OVER_MESSAGES)
 		ctx->next_message = aa_game_over_message[g->section];
