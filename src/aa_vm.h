@@ -103,6 +103,13 @@ typedef struct AaCtx {
 struct AaTouch;
 struct AaSound;
 
+// The display's shadow registers (0x020CE23C), as far as the fade uses them.
+typedef struct AaDisplay {
+	uint16_t blend_control;         // +0x48
+	uint16_t blend_alpha;           // +0x4A
+	uint16_t brightness;            // +0x4C  the hardware treats anything above 16 as 16
+} AaDisplay;
+
 // The scene block (0x020CE060): what the script asks to be on screen. The
 // scene code polls it, as in the original; no handler loads a picture.
 typedef struct AaScene {
@@ -145,6 +152,7 @@ typedef struct AaGlobals {
 	uint32_t return_state;          // +0x0C  the state word a handler saved before changing it
 	uint8_t popup_step;             // +0x3E  the "added to the court record" pop-up (game state 8)
 	uint8_t popup_item;             // +0x3F
+	int8_t shake_dx, shake_dy;      // +0x12, +0x13  this frame's offsets
 	uint16_t shake_frames;          // +0x20  opcode 27; counted down by the frame's update
 	uint8_t shake_size;             // +0x22  0, 1, 2: offsets up to 1, 3, 7 pixels
 	uint8_t script_on;              // +0x24  zero: sub_0202513C does not run the script
@@ -181,6 +189,7 @@ typedef struct AaGlobals {
 	// And the court record (DAT_0203077C).
 	AaRecord *record;
 	AaScene *scene;
+	AaDisplay *display;
 } AaGlobals;
 
 // The touch screen's state machine (the block at DAT_0203BE4C), as far as
@@ -209,6 +218,15 @@ int AaTouch_Request(AaTouch *t, unsigned request, int lives);
 // sub_0201A170 / sub_0201A144: set or clear, and test, bit `bit` of a group.
 void AaGlobals_FlagSet(AaGlobals *g, unsigned group, unsigned bit, int value);
 int AaGlobals_Flag(const AaGlobals *g, unsigned group, unsigned bit);
+
+// aa_frame.c ---------------------------------------------------------------
+
+// sub_0201A1C0: the game's 16-bit random number generator; returns a byte.
+unsigned AaFrame_Random(AaGlobals *g);
+// The shake, from sub_02019490: call once a frame, before the game state.
+void AaFrame_Shake(AaGlobals *g);
+// sub_02017ADC's fade: call once a frame, after the script and game state.
+void AaFrame_Fade(AaGlobals *g);
 
 // aa_vm.c ------------------------------------------------------------------
 
@@ -255,6 +273,8 @@ void AaPort_TextClear(void);
 void AaPort_NameTag(unsigned speaker, int right);
 // Opcode 27, first of overlapping shakes: remember the layers' positions.
 void AaPort_ShakeBegin(void);
+// The shake is over: put the layers back where they were.
+void AaPort_ShakeEnd(void);
 // sub_02023A08(ctx, 0): show the advance arrow this frame; x includes the bob.
 void AaPort_Arrow(unsigned x, unsigned y);
 // sub_02022CB8 on the character object: play animation slot `slot`.

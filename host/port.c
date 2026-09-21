@@ -98,3 +98,8 @@ void AaPort_ShakeBegin(void)
 {
 	port_trace.shake_begins++;
 }
+
+void AaPort_ShakeEnd(void)
+{
+	port_trace.shake_ends++;
+}

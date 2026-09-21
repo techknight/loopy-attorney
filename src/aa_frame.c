@@ -1,0 +1,120 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// What the original does once a frame besides the script and the game
+// state: the screen fade (sub_02017ADC), the shake (the head of
+// sub_02019490) and the random numbers the shake draws (sub_0201A1C0).
+// USA ROM.
+//
+// The order of a frame is the original's (its top-level loop at
+// 0x02000E40): the script, then the shake and the game state, then the fade.
+
+#include "aa_vm.h"
+
+// sub_0201A1C0. The multiply is a signed 16 x 16 in the original and the
+// high byte is read back signed, but only the low 8 bits of each are kept.
+unsigned AaFrame_Random(AaGlobals *g)
+{
+	unsigned state = g->rng;
+	unsigned hi = ((state * 3u) >> 8) & 0xFFu;
+	unsigned lo = (state + hi) & 0xFFu;
+
+	g->rng = (uint16_t) (hi << 8 | lo);
+	return lo;
+}
+
+static int8_t ShakeOffset(AaGlobals *g, unsigned mask)
+{
+	unsigned r = AaFrame_Random(g) & 0xFu;
+	int offset = (int) (r & mask);
+
+	return (int8_t) (r < 8 ? offset : -offset);
+}
+
+// The head of sub_02019490. The offsets are for the host to add to the
+// layers' remembered positions: background and the layer over it (x + dx,
+// y + dy); the next layer (x + dy, y + dx: sic); the text layer x - dx,
+// y + dy, except x + dx while picture 0x1E is shown.
+void AaFrame_Shake(AaGlobals *g)
+{
+	unsigned mask;
+
+	if (!(g->flags1 & AA_GF1_SHAKING)) {
+		g->shake_dx = 0;
+		g->shake_dy = 0;
+		return;
+	}
+	mask = (g->shake_size == 0) ? 1 : (g->shake_size == 2) ? 7 : 3;
+	g->shake_dx = ShakeOffset(g, mask);     // x first, then y
+	g->shake_dy = ShakeOffset(g, mask);
+	if (g->scene->picture == 0x42)
+		g->shake_dx = 0;
+	if (g->shake_frames != 0 && --g->shake_frames == 0) {
+		g->flags1 &= ~AA_GF1_SHAKING;
+		g->shake_dx = 0;
+		g->shake_dy = 0;
+		AaPort_ShakeEnd();
+	}
+}
+
+// What sub_02017ADC leaves in the blend registers when a fade in ends, and
+// in the counter when a fade out does.
+#define BLEND_CONTROL_IDLE 0x1D42u
+#define BLEND_ALPHA_IDLE   0x071Fu
+#define COUNTER_FADED_OUT  0xFFFFu
+
+// One step of a fade in (kinds 1, 3) or out (2, 4). The end tests are
+// equalities on the 5-bit value, as in the original: the white flash (kind
+// 3, step 8, from 0) runs 24, 16, 8, 0 and depends on it.
+static void FadeStep(AaGlobals *g, int out)
+{
+	AaDisplay *d = g->display;
+
+	g->fade_counter++;
+	if (g->fade_counter >= g->fade_period) {
+		g->fade_counter = 0;
+		d->brightness = (uint16_t) (out ? d->brightness + g->fade_step
+		                                : d->brightness - g->fade_step);
+	}
+	d->brightness &= 0x1F;
+	if (out) {
+		if (d->brightness == 0x10 || g->fade_step == 0) {
+			d->brightness = 0x10;
+			g->fade_kind = 0;
+			g->fade_counter = COUNTER_FADED_OUT;
+		}
+	} else if (d->brightness == 0 || g->fade_step == 0) {
+		d->brightness = 0;
+		d->blend_control = BLEND_CONTROL_IDLE;
+		d->blend_alpha = BLEND_ALPHA_IDLE;
+		g->fade_kind = 0;
+	}
+}
+
+// sub_02017ADC's switch. The routine also clears, and under one condition
+// forces, a display window around the switch; what that condition means has
+// not been traced, so that part is not ported.
+void AaFrame_Fade(AaGlobals *g)
+{
+	AaDisplay *d = g->display;
+
+	switch (g->fade_kind) {
+	case 1: case 2:                         // from and to black
+		d->blend_control = (uint16_t) (g->fade_layers | 0xC0);
+		FadeStep(g, g->fade_kind == 2);
+		break;
+	case 3: case 4:                         // from and to white
+		d->blend_control = (uint16_t) (g->fade_layers | 0xA0);
+		FadeStep(g, g->fade_kind == 4);
+		break;
+	case 5:                                 // one step towards white
+		d->blend_control = (uint16_t) (g->fade_layers | 0xA0);
+		d->brightness = (uint16_t) ((d->brightness + g->fade_step) & 0x1F);
+		g->fade_kind = 0;
+		g->fade_counter = COUNTER_FADED_OUT;
+		break;
+	default:
+		break;
+	}
+}

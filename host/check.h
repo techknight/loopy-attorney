@@ -26,5 +26,7 @@ void test_text(void);
 void test_vm(void);
 // host/sound_test.c
 void test_sound(void);
+// host/frame_test.c
+void test_frame(void);
 
 #endif
