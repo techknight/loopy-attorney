@@ -57,9 +57,12 @@ static uint8_t *Load(const char *path, long *size)
 
 int Walk(const char *resident_path, const char *section_path, unsigned first_message)
 {
-	// An animation blob of zeroes is a valid one-frame animation wherever a
-	// slot's offset lands in it. The walker never steps animations.
-	static const uint8_t no_animations[0x10000];
+	// The walker has no animation data, and the pass steps every object, so
+	// the stand-in blob has to be a valid animation wherever a slot's offset
+	// lands in it: a frame record of layout 0 that loops, repeated. (Zeroes
+	// would not do: every record would be over at once and the walk would
+	// step off the end of the blob.)
+	static uint8_t no_animations[0x10000];
 	static AaTouch touch;
 	static AaSound sound;
 	static AaRecord record;
@@ -105,8 +108,15 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	g.lives = 5;
 	g.section = 1;
 	g.state = 3;                            // stand-in: the talk state, where waits take input
+	g.byte37 = 1;                           // stand-in: the object pass is switched on
 	g.script_on = 1;
 	touch.state[0] = 3;                     // stand-in: so a choice's request is accepted
+	for (op = 0; op < sizeof no_animations; op += 4) {
+		no_animations[op] = 0;          // the layout, and
+		no_animations[op + 1] = 0;
+		no_animations[op + 2] = AA_FRAME_LOOP;
+		no_animations[op + 3] = 0;      // no cues
+	}
 	port_pair_animations = no_animations;
 	memset(skipped, 0, sizeof skipped);
 	memset(skipped_subs, 0, sizeof skipped_subs);
@@ -145,9 +155,12 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		AaFrame_Window(&ctx, &g);
 		AaFrame_IconWindow(&ctx, &g);
 		AaFrame_Shake(&g);
-		if (slide.running && (objects[AA_OBJECT_CHARACTER].flags & AA_OF_LIVE))
-			AaAnim_Slide(&objects[AA_OBJECT_CHARACTER], &g);
-		AaFrame_SlideStep(&ctx, &g);
+		AaFrame_SlideStep(&ctx, &g);    // the tail of the frame's update
+		AaAnim_Pass(&g, scene.picture); // then the objects, as the loop does
+		if (g.pass_trap) {
+			why = "the object pass met a room object, which is not ported";
+			break;
+		}
 
 		// Stand-ins for the game state and the touch screen's machine:
 		scene.picture_changed = 0;      // the picture is "loaded" at once
@@ -164,9 +177,18 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			AaVm_GoTo(&ctx, &g, ctx.next_message);
 			++resumed;
 		}
-		if (g.state == 8) {             // the court record's pop-up is dismissed at once
-			g.state = (uint8_t) g.return_state;
-			g.sub_state = (uint8_t) (g.return_state >> 8);
+		// Stand-in for the game states the port has none of yet. Whatever
+		// the script hands the screen over to -- the court record, a
+		// testimony, an investigation, the pop-up -- the walker hands it
+		// straight back, in the talk state, with the script running: those
+		// states are what would otherwise decide where the script goes, and
+		// a coverage walk has to keep going.
+		if (g.state != 3 || g.sub_state != 1) {
+			g.state = 3;
+			g.sub_state = 1;
+			g.state_b2 = 0;
+			g.state_b3 = 0;
+			g.script_on = 1;
 		}
 		if (touch.request == 8) {       // a confirmed choice: the first outcome, at once
 			touch.request = 0;
@@ -234,6 +256,11 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	else if (ctx.trap_op)
 		printf(" (opcode %02X)", ctx.trap_op - 1);
 	printf("\n");
+	printf("walk: token %02X, flags %08lX, halt %u, run state %u, mode %02X; "
+	       "game state %u.%u, fade %u, script %s, request %u, busy %d\n",
+	       ctx.token, (unsigned long) ctx.flags, ctx.halt, ctx.run_state, ctx.mode,
+	       g.state, g.sub_state, g.fade_kind, g.script_on ? "on" : "off",
+	       touch.request, AaTouch_Busy(&touch));
 	free(resident);
 	free(current);
 	return 0;

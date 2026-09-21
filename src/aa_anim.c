@@ -18,6 +18,11 @@
 #define OF_BLENDED      AA_OF_FADING
 #define OF_KEPT_8       AA_OF_KEPT
 #define OF_DRAWN        0x20000000u
+// What sub_020215E8 puts back in the blend registers when a blend ends.
+#define BLEND_IDLE_CONTROL 0x3942u
+#define BLEND_IDLE_ALPHA   0x071Fu
+// The scene's "no background" (opcode 4D and the drift both test it).
+#define AA_NO_PICTURE      0x0FFFu
 // What sub_0202315C gives a found or fresh object.
 #define OF_FRESH        (AA_OF_PLAYING | AA_OF_NEW_FRAME | OF_DRAWN | AA_OF_LIVE | OF_PALETTE)
 
@@ -113,6 +118,153 @@ void AaAnim_Show(AaObject *obj, int shown)
 		obj->flags |= AA_OF_KEPT;
 		AaPort_ObjectShown(obj, 0);     // its sprites disabled
 	}
+}
+
+// sub_020215E8: a frame of the blend opcode 31 started. It shares the screen
+// fade's counter, period and level bytes, and a screen fade running abandons
+// it where it stands.
+void AaAnim_FadeStep(AaObject *obj, AaGlobals *g)
+{
+	AaDisplay *d = g->display;
+
+	if (g->fade_kind != 0) {
+		obj->flags &= ~AA_OF_FADING;
+		return;
+	}
+	g->fade_counter++;
+	if (g->fade_counter >= g->fade_period) {
+		g->fade_counter = 0;
+		if (!(obj->flags & AA_OF_FADE_OUT)) {
+			g->fade_step--;
+			if (g->fade_step == 0) {
+				d->blend_control = BLEND_IDLE_CONTROL;
+				d->blend_alpha = BLEND_IDLE_ALPHA;
+				obj->flags &= ~AA_OF_FADING;
+				return;
+			}
+		} else {
+			g->fade_step++;
+			if (g->fade_step == 0x10) {
+				d->blend_control = BLEND_IDLE_CONTROL;
+				d->blend_alpha = BLEND_IDLE_ALPHA;
+				obj->flags &= ~AA_OF_FADING;
+				if (obj->flags & AA_OF_FADE_HIDE)
+					AaAnim_Show(obj, 0);
+				else
+					AaAnim_Remove(obj);
+				return;
+			}
+		}
+	}
+	d->blend_alpha = (uint16_t) ((0x10 - g->fade_step) | g->fade_step << 8);
+}
+
+// The per-ID routine of IDs 1-4 and 0xA-0xC (sub_0202C098): a jitter of a
+// pixel or two either side of where the object started, and a wander of up to
+// three lines, for 0x1E frames. **Two draws of the game's random number
+// generator every frame**, which is why the pass keeps the original's order.
+static void Jitter(AaObject *obj, AaGlobals *g)
+{
+	int swing = (int) (AaFrame_Random(g) & 3u) + 1;
+	unsigned wander = AaFrame_Random(g) & 7u;
+
+	if (obj->jitter == 0)
+		obj->aux = obj->x;
+	obj->jitter++;
+	if (obj->jitter > 0x1E) {
+		obj->jitter = 0x28;             // parked: it never moves again
+		return;
+	}
+	obj->x = (int16_t) ((obj->jitter & 1) ? obj->aux + swing : obj->aux - swing);
+	obj->y = (int16_t) (obj->y + (int) wander - 3);
+	if (obj->y >= 0x67)
+		obj->y = 0x66;
+	else if (obj->y < 0x52)
+		obj->y = 0x52;
+}
+
+// The per-ID routine of IDs 5-9 (sub_0202BF7C): a slow drift, one pixel every
+// twenty phase units, the phase going up or down by the ID and the picture.
+static void Drift(AaObject *obj, AaGlobals *g)
+{
+	int step;
+
+	if (g->scene->picture == AA_NO_PICTURE) {
+		AaAnim_Show(obj, 0);
+		return;
+	}
+	AaAnim_Show(obj, 1);
+	step = (obj->id == 5) ? 3 : (obj->id == 6) ? -5 : 1;
+	if (g->scene->picture != 0x4A)
+		step = -step;
+	obj->aux = (int16_t) (obj->aux + step);
+	obj->x = (int16_t) (obj->x + obj->aux / 20);
+	if (obj->aux > 0x14)
+		obj->aux = (int16_t) (obj->aux - 0x14);
+	else if (obj->aux < -0x14)
+		obj->aux = (int16_t) (obj->aux + 0x14);
+}
+
+// sub_02020B1C. The original walks a list kept in order of the objects' `prio`,
+// highest first and oldest first among equals (sub_020226C8 inserts that way);
+// the port keeps the pool as an array and sorts the live ones the same way, so
+// that the random numbers the jitter draws come out in the original's order.
+void AaAnim_Pass(AaGlobals *g, unsigned picture)
+{
+	AaObject *list[AA_OBJECTS];
+	unsigned n = 0, i, j;
+
+	if (!(g->byte37 & 1))
+		return;
+	for (i = 0; i < AA_OBJECTS; ++i)
+		if (g->objects[i].flags & AA_OF_LIVE)
+			list[n++] = &g->objects[i];
+	for (i = 1; i < n; ++i) {               // by prio down, then by age up
+		AaObject *hold = list[i];
+
+		for (j = i; j > 0 && (list[j - 1]->prio < hold->prio ||
+		                      (list[j - 1]->prio == hold->prio &&
+		                       list[j - 1]->order > hold->order)); --j)
+			list[j] = list[j - 1];
+		list[j] = hold;
+	}
+	for (i = 0; i < n; ++i) {
+		AaObject *obj = list[i];
+		unsigned id = obj->id;
+
+		if (obj->flags & AA_OF_SECOND)
+			continue;
+		if (id >= 0x0D && id <= 0x13) {
+			// A room's object. No animation record of cases 1-4 has an
+			// ID in this range, and the branch makes an object through a
+			// call whose arguments the decompiler lost, so it traps.
+			g->pass_trap = 1;
+			continue;
+		}
+		if (id >= 0x90 && id <= 0xB7) {
+			if (picture != obj->picture)
+				AaAnim_Remove(obj);
+			continue;                       // the original goes on to the next
+		}
+		// 0x3C to 0xB7 in the original, and the range above has gone on
+		// already: the character, 0xFF, is never removed here.
+		if (id >= 0x3C && id < 0xB8 && g->scene->picture != obj->picture)
+			AaAnim_Remove(obj);
+		if ((obj->flags & AA_OF_FADING) && (id < 0x14 || id > 0x3B))
+			AaAnim_FadeStep(obj, g);
+		if (g->slide->running != 0 && id == 0xFF)
+			AaAnim_Slide(obj, g);
+		if (((obj->flags & AA_OF_PLAYING) == 0 || AaAnim_Step(obj, g) != 0) &&
+		    id >= 1 && id <= 0x0C) {
+			if (id <= 4 || id >= 0x0A)
+				Jitter(obj, g);
+			else
+				Drift(obj, g);
+		}
+	}
+	if (g->slide->running != 0 && !(g->character->flags & AA_OF_LIVE))
+		AaAnim_Slide(g->character, g);
+	g->byte37 &= (uint8_t) ~4u;
 }
 
 // sub_02022590.
@@ -264,6 +416,10 @@ AaObject *AaAnim_Object(AaGlobals *g, unsigned id, uint32_t flags)
 	obj->slot = rec->slot;
 	obj->x = (int16_t) x;
 	obj->y = rec->y;
+	obj->prio = rec->prio;
+	obj->picture = g->scene->picture;
+	obj->room = g->byte68;
+	obj->order = g->obj_order++;
 	if (!Load(obj)) {
 		AaAnim_Remove(obj);
 		return 0;
@@ -288,6 +444,7 @@ void AaAnim_CharacterAt(AaObject *obj, AaGlobals *g, unsigned character, unsigne
                         int x, int y)
 {
 	unsigned who = character & 0xFF;
+	int was_live = (obj->flags & AA_OF_LIVE) != 0;
 	uint32_t kept;
 
 	if (who == 0) {
@@ -310,6 +467,11 @@ void AaAnim_CharacterAt(AaObject *obj, AaGlobals *g, unsigned character, unsigne
 	if (character & 0x2000)
 		obj->flags |= AA_OF_MIRRORED;
 	obj->id = 0xFF;
+	obj->prio = 1;                          // the character's descriptor byte, 0x31
+	obj->picture = g->scene->picture;
+	obj->room = g->byte68;
+	if (!was_live)                          // it keeps its place once it has one
+		obj->order = g->obj_order++;
 	obj->slot = (uint16_t) slot;
 	obj->character = (uint16_t) character;
 	obj->x = (int16_t) x;

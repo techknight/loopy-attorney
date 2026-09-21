@@ -17,6 +17,7 @@
 
 // Object flags (the word at +0x00).
 #define AA_OF_MIRRORED   0x00000001u
+#define AA_OF_SECOND     0x00008000u    // the touch screen's; the pass leaves it alone
 #define AA_OF_FADE_OUT   0x00000004u    // the fade (AA_OF_FADING) runs outward
 #define AA_OF_HELD       0x00000010u    // made not playing (sub_02021BA8)
 #define AA_OF_PAUSED     0x00000100u    // the step does nothing
@@ -53,6 +54,12 @@ typedef struct AaObject {
 	int16_t timer;                  // +0x38
 	const AaFrameRecord *record;    // +0x48
 	const uint8_t *layout;          // +0x44
+	uint16_t picture;               // +0x3C  the background it was made over
+	uint16_t room;                  // +0x3E  and the room (globals + 0x68)
+	uint8_t prio;                   // +0x36  the draw list's key, highest first
+	uint16_t order;                 // the port's: where it sits among equal keys
+	uint8_t jitter;                 // +0x3B  the per-ID routine of IDs 1-4, 0xA-0xC
+	int16_t aux;                    // +0x42  that routine's saved x; the drift's phase
 } AaObject;
 
 // The step's return values, the original's.
@@ -95,6 +102,11 @@ void AaAnim_Fade(AaGlobals *g, unsigned how, unsigned period);
 // sub_02022CF4: show or hide a live object without removing it. Hidden, it
 // keeps its graphics (the flag that says so) and its sprites are disabled.
 void AaAnim_Show(AaObject *obj, int shown);
+// sub_020215E8: a frame of an object's blend, the one opcode 31 starts.
+void AaAnim_FadeStep(AaObject *obj, AaGlobals *g);
+// sub_02020B1C: everything the frame does to the objects, in the original's
+// order. `picture` is the one the caller is moving to.
+void AaAnim_Pass(AaGlobals *g, unsigned picture);
 // sub_02022590: a frame's second cue. 1: a 30-frame shake; 2: the white flash.
 void AaAnim_Cue(AaGlobals *g, unsigned cue);
 

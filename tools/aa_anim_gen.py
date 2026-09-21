@@ -65,14 +65,15 @@ def main(argv):
         '\tuint16_t slot;',
         '\tint16_t x, y;',
         '\tuint32_t flags;',
+        '\tuint8_t prio;',
         '} AaAnimRecord;',
         '',
         '// By animation ID.',
         f'static const AaAnimRecord aa_anim_record[{len(recs)}] = {{',
     ]
     for i in range(0, len(recs), 4):
-        lines.append('\t' + ' '.join(f'{{{s}, {x}, {y}, 0x{f:08X}u}},'
-                                      for s, x, y, f in recs[i:i + 4]))
+        lines.append('\t' + ' '.join(f'{{{s}, {x}, {y}, 0x{f:08X}u, {p}}},'
+                                      for s, x, y, f, p in recs[i:i + 4]))
     lines += ['};', '', '#endif', '']
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:

@@ -1312,8 +1312,93 @@ static void test_slide(void)
 	CHECK(frames == 0x1F && slide.counter == 0x1F && the_character.x == 0x80);
 }
 
+// The frame's object pass (sub_02020B1C).
+static void test_object_pass(void)
+{
+	static uint8_t anims[0x2000];
+	AaCtx ctx;
+	AaGlobals g;
+	AaObject *a, *b;
+	unsigned i, draws;
+	uint16_t rng;
+
+	for (i = 0; i < sizeof anims; i += 4) {         // a frame that loops
+		anims[i + 2] = AA_FRAME_LOOP;
+		anims[i + 3] = 0;
+	}
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	port_pair_animations = anims;
+	g.byte37 = 1;
+
+	// Nothing happens while the gate is clear.
+	g.byte37 = 0;
+	CHECK(AaAnim_Object(&g, 0x45, 0) != 0);
+	objects[AA_OBJECTS - 1].picture = 0x99;
+	scene.picture = 0x11;
+	AaAnim_Pass(&g, 0x11);
+	CHECK(AaAnim_Find(&g, 0x45) != 0);
+	g.byte37 = 1;
+
+	// An object whose background has gone is removed; one of the high IDs is
+	// judged against the picture the caller is moving to instead.
+	AaAnim_Pass(&g, 0x11);
+	CHECK(AaAnim_Find(&g, 0x45) == 0);
+	CHECK(AaAnim_Object(&g, 0x95, 0) != 0);         // 0x95 is in 0x90-0xB7
+	AaAnim_Find(&g, 0x95)->picture = 0x11;
+	scene.picture = 0x22;
+	AaAnim_Pass(&g, 0x11);                          // the caller's picture agrees
+	CHECK(AaAnim_Find(&g, 0x95) != 0);
+	AaAnim_Pass(&g, 0x22);                          // now it does not
+	CHECK(AaAnim_Find(&g, 0x95) == 0);
+
+	// The list's order: highest priority first, oldest first among equals.
+	// The jitter draws two random numbers an object, so the order shows in
+	// the generator's state.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	port_pair_animations = anims;
+	g.byte37 = 1;
+	g.rng = AA_RNG_SEED;
+	a = AaAnim_Object(&g, 0x01, 0);                 // both are jitter IDs
+	b = AaAnim_Object(&g, 0x02, 0);
+	CHECK(a && b && a->order < b->order);
+	a->picture = b->picture = scene.picture;
+	rng = g.rng;
+	AaAnim_Pass(&g, scene.picture);
+	CHECK(g.rng != rng);                            // four draws happened
+	CHECK(a->jitter == 1 && b->jitter == 1);
+	CHECK(a->aux == 0x80 && b->aux == 0x80);        // each saved its x
+
+	// The jitter parks itself after 0x1E frames.
+	for (i = 0; i < 0x40; ++i)
+		AaAnim_Pass(&g, scene.picture);
+	CHECK(a->jitter == 0x28 && b->jitter == 0x28);
+
+	// A room object is not ported and says so.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	port_pair_animations = anims;
+	g.byte37 = 1;
+	a = AaAnim_Object(&g, 0x45, 0);
+	CHECK(a != 0);
+	a->id = 0x0E;                                   // 0x0D-0x13: a room's
+	AaAnim_Pass(&g, scene.picture);
+	CHECK(g.pass_trap == 1);
+
+	// The character is never removed by the picture test, whatever it is.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	port_pair_animations = anims;
+	g.byte37 = 1;
+	AaAnim_Character(&the_character, &g, 0x0102, 7);
+	CHECK((the_character.flags & AA_OF_LIVE) && the_character.prio == 1);
+	scene.picture = 0x33;
+	the_character.picture = 0x44;
+	for (draws = 0; draws < 4; ++draws)
+		AaAnim_Pass(&g, 0x55);
+	CHECK(the_character.flags & AA_OF_LIVE);
+}
+
 void test_vm(void)
 {
+	test_object_pass();
 	test_slide();
 	test_icon_window();
 	test_scroll_and_blend();

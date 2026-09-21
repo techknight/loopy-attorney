@@ -216,6 +216,10 @@ typedef struct AaGlobals {
 	uint16_t palfx_counter;         // +0x58
 	uint8_t palfx_period;           // +0x5A
 	uint8_t palfx_level;            // +0x5B
+	uint8_t byte37;                 // +0x37  bit 0 gates the object pass, bit 2 asks it to tidy
+	uint8_t byte68;                 // +0x68  the room objects are made in; not yet traced
+	uint16_t obj_order;             // the port's: the next object's place in the draw list
+	uint8_t pass_trap;              // the port's: the pass met a branch that is not ported
 	uint8_t section;                // +0x69
 	int8_t lives;                   // +0x6B  the penalty count left
 	// The penalty's display (opcode 2B): what it counted down from, and two
