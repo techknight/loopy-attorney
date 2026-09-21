@@ -55,6 +55,13 @@ ARM9 = {
         'POOL_ADVANCE': 0x02024870,
         'POOL_VOICE': 0x0202AB90,
         'POOL_SCAN_ARGS': 0x020249A8,
+        # The eight investigation sections' Talk tables, in section order
+        # (1, 3, 5, 7, 9, 11, 13, 15).  sec01_a and its siblings copy one
+        # into the BSS the Talk screen reads; each is 0x14-byte records
+        # ending in a 0xFF first byte.  JP: found by content, +564 like the
+        # other tables, one match each.
+        'TALK_TABLES': (0x020AC884, 0x020ACDB4, 0x020AD410, 0x020ADFDC,
+                        0x020AE700, 0x020AEEE4, 0x020AF7E8, 0x020AFE0C),
     },
     'AGYJ': {
         'PICTURE_TABLE': 0x020A7CB4,
@@ -76,6 +83,8 @@ ARM9 = {
         'POOL_ADVANCE': 0x02024874,
         'POOL_VOICE': 0x0202AB94,
         'POOL_SCAN_ARGS': 0x020249AC,
+        'TALK_TABLES': (0x020ACAB8, 0x020ACFE8, 0x020AD644, 0x020AE210,
+                        0x020AE934, 0x020AF118, 0x020AFA1C, 0x020B0040),
     },
 }
 
@@ -103,10 +112,14 @@ def main(argv):
     print(f'{"table":18s}' + ''.join(f'{c:>14s}' for c in codes) + '   moved')
     for k in keys:
         row = [ARM9[c].get(k) for c in codes]
-        moved = ('' if None in row
-                 else f'{row[1] - row[0]:+d}')
+        # a few entries are a tuple of addresses; show the first and count
+        first = [v[0] if isinstance(v, tuple) else v for v in row]
+        moved = ('' if None in first
+                 else f'{first[1] - first[0]:+d}')
+        if any(isinstance(v, tuple) for v in row):
+            moved += f'   ({len(row[0])} addresses, the first shown)'
         print(f'{k:18s}'
-              + ''.join(f'{v:#014x}' if v else f'{"-":>14s}' for v in row)
+              + ''.join(f'{v:#014x}' if v else f'{"-":>14s}' for v in first)
               + f'   {moved}')
     return 0
 

@@ -262,30 +262,69 @@ def container(blob, at=0):
 # the opposite way round to its test (sub_0205548C at 0x020564xx,
 # sub_020569FC at 0x020579xx).
 #
-# WHICH of them cases 1-4 reach is not traced: each screen takes its list
-# from a table the game fills at run time (the topics from 0x020CE608, the
-# places from globals+0x10C), and neither is in the ARM9 image.  So this
-# counts ALL of them.  It is an upper bound, and the notes say so.
-TALK_LABELS = (0x02726F58, 0x8B4, 188)          # base, stride, count
-MOVE_LABELS = (0x026B1778, 0x8B4, 28)
-MOVE_THUMBS = (0x02804FCC, 0x4214, 29)
+# Which of them cases 1-4 reach is countable, from two places:
+#
+#   topics: each investigation section installs its own Talk table with
+#           sec01_a and its siblings (facts: TALK_TABLES), 0x14-byte records
+#           ending in a 0xFF first byte, and bytes 4..7 of a record are the
+#           four topic numbers.  Opcode 37 only flips a record's flag at
+#           byte 3, so it can enable a topic but never name a new one.
+#   places: opcode 33 is `33 part, a, b, c, d` (sub_020296DC), and its four
+#           bytes are exactly what the Move screen shows.
+TALK_LABELS = (0x02726F58, 0x8B4)               # base, stride (English)
+MOVE_LABELS = (0x026B1778, 0x8B4)
+MOVE_THUMBS = (0x02804FCC, 0x4214)
 MOVE_FIXED = (0x0287CC10, 0x0287EC44, 0x02880C78)       # thumb1d, e, f
+TALK_RECORD = 0x14
+TALK_END = 0xFF                 # a record whose first byte is this ends it
+# A place's thumbnail is not always its own: sub_020569FC swaps in another
+# once the story has moved on (place 0 -> 6, place 3 -> 0x1B, place 0x11 ->
+# 0x1C), and shifts the index down by one above 0x15.  Cases 1-4 never
+# reach 0x15, so only the three alternates are added.
+MOVE_ALTERNATES = (6, 0x1B, 0x1C)
 
 
-def _array_blobs(data, base, stride, count):
-    """-> the distinct pixel blocks and palettes of a container array."""
+def talk_topics(rom):
+    """-> the topic numbers the eight investigation sections offer."""
+    arm9, base = rom.arm9(), rom.arm9_base
+    out = set()
+    for table in facts(rom)['TALK_TABLES']:
+        i = table - base
+        while arm9[i] != TALK_END:
+            out.update(t for t in arm9[i + 4:i + 8] if t != 0xFF)
+            i += TALK_RECORD
+    return out
+
+
+def move_places(script, sections):
+    """-> the place numbers opcode 33 offers over those script sections."""
+    out = set()
+    for s in sections:
+        msgs, _ = script.section(s)
+        for i in msgs:
+            for _off, op, a in aa_script.decode(msgs[i])[0]:
+                if op == 0x33:
+                    out.update(v & 0xFF for v in a[1:5] if (v & 0xFF) != 0xFF)
+    return out
+
+
+def _entries(data, where, numbers):
+    """-> the distinct pixel blocks and palettes of some array entries."""
+    base, stride = where
     pixels, palettes = {}, {}
-    for i in range(count):
-        _k, _w, _h, _b, px, pal = container(data, base + i * stride)
+    for n in sorted(numbers):
+        _k, _w, _h, _b, px, pal = container(data, base + n * stride)
         pixels.setdefault(px, None)
         palettes.setdefault(pal, None)
     return list(pixels) + list(palettes)
 
 
-def investigation_blobs(data):
-    """-> ([Talk blobs], [Move blobs]) -- every entry, an upper bound."""
-    talk = _array_blobs(data, *TALK_LABELS)
-    move = _array_blobs(data, *MOVE_LABELS) + _array_blobs(data, *MOVE_THUMBS)
+def investigation_blobs(rom, data, script, sections):
+    """-> ([Talk blobs], [Move blobs]) for those script sections."""
+    talk = _entries(data, TALK_LABELS, talk_topics(rom))
+    places = move_places(script, sections)
+    move = _entries(data, MOVE_LABELS, places)
+    move += _entries(data, MOVE_THUMBS, places | set(MOVE_ALTERNATES))
     for a in MOVE_FIXED:
         _k, _w, _h, _b, px, pal = container(data, a)
         move += [px, pal]
@@ -309,7 +348,7 @@ def classes(rom, first=CASES_1_TO_4[0], last=CASES_1_TO_4[1]):
                           - named_pairs)
     its, its_ds = item_blobs(rom, data, items)
     buttons, buttons_ds = choice_blobs(rom, data)
-    talk, move = investigation_blobs(data)
+    talk, move = investigation_blobs(rom, data, script, sections)
     text = [script.raw(s) for s in sections]
     text_ds = sum(len(script.arc.entry(2 * s + script.language))
                   for s in sections)
@@ -320,10 +359,11 @@ def classes(rom, first=CASES_1_TO_4[0], last=CASES_1_TO_4[1]):
              sum(len(b) for b in code_prs)),
             ('court-record graphics', its, its_ds),
             ('choice buttons', buttons, buttons_ds),
-            ('talk topics (upper bound)', talk,
-             TALK_LABELS[1] * TALK_LABELS[2]),
-            ('move screen (upper bound)', move,
-             MOVE_LABELS[1] * MOVE_LABELS[2] + MOVE_THUMBS[1] * MOVE_THUMBS[2]
+            ('talk topics', talk,
+             TALK_LABELS[1] * len(talk_topics(rom))),
+            ('move screen', move,
+             (MOVE_LABELS[1] + MOVE_THUMBS[1]) * len(move_places(script, sections))
+             + MOVE_THUMBS[1] * len(MOVE_ALTERNATES)
              + 0x2034 * len(MOVE_FIXED)),
             ('script sections', text, text_ds)]
 
