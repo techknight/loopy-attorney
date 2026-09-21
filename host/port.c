@@ -139,6 +139,25 @@ void AaPort_Layer2Clear(void)
 	port_trace.layer2_clears++;
 }
 
+void AaPort_Overlay(unsigned which)
+{
+	port_trace.overlays++;
+	port_trace.overlay = which;
+}
+
+void AaPort_BannerArt(int english)
+{
+	port_trace.banner_arts++;
+	port_trace.banner_english = english;
+}
+
+void AaPort_BannerReady(unsigned a, unsigned b)
+{
+	(void) a;
+	(void) b;
+	port_trace.banner_readys++;
+}
+
 void AaPort_PictureNow(unsigned picture)
 {
 	port_trace.pictures_now++;

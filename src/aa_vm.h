@@ -24,7 +24,12 @@
 #define AA_CF_HALTED       0x00000008u  // set by the halt opcodes on their first frame
 #define AA_CF_CHOSEN       0x00000020u  // a choice has been resolved (the touch screen sets it)
 #define AA_CF_BIT4         0x00000010u  // set by opcode 21; meaning not yet read
-#define AA_CF_BITS79       0x00000280u  // set by opcode 3E; likewise
+// Opcode 3E arms the pair 3E / 3F with both of these; 3F clears bit 9 once
+// it has played its effect, and bit 8 when the key it waits for comes.
+#define AA_CF_ARMED        0x00000080u  // opcode 3F has not started yet
+#define AA_CF_WAIT_KEY     0x00000100u
+#define AA_CF_EFFECT_DUE   0x00000200u
+#define AA_CF_BITS79       0x00000280u  // opcode 3E sets both of the two above
 #define AA_CF_BIT10        0x00000400u  // cleared by opcode 40; likewise
 #define AA_CF_BIT12        0x00001000u  // cleared when a slide ends; likewise
 #define AA_CF_SKIP_OK      0x00000800u  // fast-forward allowed: the message was read before
@@ -39,6 +44,7 @@
 #define AA_KEY_B 0x0002u
 #define AA_KEY_UP   0x0040u
 #define AA_KEY_DOWN 0x0080u
+#define AA_KEY_X    0x0400u
 
 typedef struct AaPad {
 	uint16_t held;
@@ -98,6 +104,7 @@ typedef struct AaCtx {
 	uint8_t icon_level;             // +0x399 the box's size, 0..8
 	uint8_t icon_tick;              // +0x39A
 	uint8_t icon_phase;             // +0x39B 1 shown, 2 gone, 3/5 growing, 4/6 shrinking
+	uint16_t word39c;               // +0x39C  set by opcode 44; not yet traced
 
 	// The port's own, not the original's: set when a run meets something
 	// that is not ported yet, so a walker can report it and stop.
@@ -311,6 +318,7 @@ typedef struct AaTouch {
 	uint8_t busy_byte;              // +0xE32
 	uint32_t busy_word;             // +0xE34
 	uint8_t state[AA_TOUCH_DEPTH];  // byte 0 of each 0xBC-byte state record
+	uint8_t byteea0;                // +0xEA0 set by opcode 3F; not yet traced
 	uint8_t byteea4;                // +0xEA4 cleared when a section ends (opcode 16); not yet traced
 	uint8_t skipped;                // +0xEA7 set by the wait opcode when it advances under fast-forward
 	uint8_t byte6ec;                // +0x6EC cleared by sub-command 71; not yet traced
@@ -337,6 +345,7 @@ int AaTouch_Request(AaTouch *t, unsigned request, int lives);
 
 #define AA_GF1_SHAKING   0x00000001u    // +0x90 bit 0 (opcode 27)
 #define AA_GF1_BIT4      0x00000010u    // +0x90 bit 4 (opcode 26); meaning not yet read
+#define AA_GF1_BIT10     0x00000400u    // +0x90 bit 10 (opcode 43); meaning not yet read
 #define AA_GF1_BIT11     0x00000800u    // +0x90 bit 11 (sub-command 3A); meaning not yet read
 #define AA_GF1_BITS89    0x00000300u    // +0x90 bits 8 and 9 (opcode 21); likewise
 
@@ -429,6 +438,16 @@ void AaPort_NameTag(unsigned speaker, int right);
 // next draw.
 struct AaObject;
 void AaPort_ObjectShown(struct AaObject *obj, int shown);
+// Opcode 46: one of two fixed overlays (by bit 0 of its argument) put into
+// the background: a field of tile 0x42 with a 32 x 24 block of the overlay's
+// own cells over it, and the overlay's palette.
+void AaPort_Overlay(unsigned which);
+// Opcode 44: the testimony banner's graphics, the English pair or, in
+// Japanese, the single block, and its palette.
+void AaPort_BannerArt(int english);
+// sub_0204EBC4(globals + 0xB, the touch state record's byte 4), which
+// opcode 44 ends with. What it does is not traced.
+void AaPort_BannerReady(unsigned a, unsigned b);
 // Sub-command 66: a background loaded and put up at once, rather than asked
 // for as opcodes 1B and 4D do (sub_0201EC30), and then shown (sub_0201E164,
 // which passes the word on to the display routine).

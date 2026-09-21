@@ -28,6 +28,8 @@ typedef struct PortTrace {
 	unsigned controls, control_which, control_arts, control_art;
 	unsigned pictures_now, picture_now, picture_shows, picture_show;
 	unsigned picture_blocks;
+	unsigned overlays, overlay, banner_arts, banner_readys;
+	int banner_english;
 	int control_x, control_y, control_on;
 	unsigned layer2_clears, slide_graphics;
 	unsigned objects_shown; int object_shown;

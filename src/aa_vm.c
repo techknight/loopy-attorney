@@ -835,6 +835,16 @@ static int Op24(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 1;
 }
 
+// 20, 0x02029EF8: name the message opcode 0D will go to, and nothing else.
+static int Op20(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) g;
+	(void) pad;
+	ctx->next_message = ARG(1);
+	ctx->pc += 2;
+	return 0;
+}
+
 // 21, 0x02029E9C: over to the court record (game state 7), keeping the state
 // to come back to.
 static int Op21(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
@@ -1237,6 +1247,50 @@ static int Op3D(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 3F, 0x02028A70: the other half of 3E. Armed, it asks the touch screen for
+// one of two things by the part and the byte 3E left, and plays its effect
+// once; after that it waits for X. Like 34 it never steps the pointer (the
+// listing writes only the flags word and the touch byte), so the screen is
+// what moves the script on; where the original would return "go on" and then
+// spin on this token, the port says so.
+static int Op3F(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	struct AaTouch *touch = g->touch;
+
+	if (ctx->flags & AA_CF_ARMED) {
+		if (g->ui_byte8 == 0) {
+			ctx->flags &= ~AA_CF_ARMED;
+			ctx->flags |= AA_CF_WAIT_KEY | AA_CF_HALTED;
+			if (g->section == 0x14 && (g->ui_byte9 == 8 || g->ui_byte9 == 9)) {
+				AaTouch_Request(touch, 0x30, g->lives);
+				touch->byteea0 = 1;
+			} else {
+				AaTouch_Request(touch, 0x1D, g->lives);
+			}
+		}
+		if (ctx->flags & AA_CF_EFFECT_DUE) {
+			AaSound_Effect(0x31);
+			ctx->flags &= ~AA_CF_EFFECT_DUE;
+		}
+		return 1;
+	}
+	if (!(ctx->flags & AA_CF_WAIT_KEY))
+		return 1;
+	if (AaTouch_Busy(touch))
+		return 1;
+	if (pad->pressed & AA_KEY_X) {
+		ctx->flags &= ~AA_CF_WAIT_KEY;
+		AaTouch_Request(touch, 0x1E, g->lives);
+		if (touch->byteea0 == 1) {
+			ctx->trap_op = (uint16_t) (0x3F + 1);
+			return 1;
+		}
+	} else if (!(ctx->flags & AA_CF_HALTED)) {
+		ctx->trap_op = (uint16_t) (0x3F + 1);
+	}
+	return 1;
+}
+
 // 40, 0x0202BF38: the sprite of ID 0x1F hidden.
 static int Op40(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -1295,6 +1349,75 @@ static int Op41(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	g->sub_state = 1;
 	g->state_b2 = 0;
 	g->state_b3 = 0;
+	return 0;
+}
+
+// 43, 0x0202BDE4: a flag of the globals, and with it the five sprites the
+// testimony's screen uses (the same ones opcode 29 hides).
+static int Op43(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	unsigned slot;
+
+	(void) pad;
+	g->ui2_word4 = 0x100;
+	if (ARG(1) == 0) {
+		g->flags1 &= ~AA_GF1_BIT10;
+		for (slot = 36; slot <= 40; ++slot)
+			AaPort_HideSprite(slot);
+	} else {
+		g->flags1 |= AA_GF1_BIT10;
+	}
+	ctx->pc += 2;
+	return 0;
+}
+
+// 44, 0x0202BC78: the testimony banner. Its graphics go up, the game state
+// to come back to is kept, and game state 9 takes over; arg1 zero is the
+// pair of blocks, anything else the single one, which in English is already
+// loaded. The banner's own sprite is entry 64, the one after it hidden.
+static int Op44(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	ctx->word39c = 0x280;
+	g->return_state = (uint32_t) (g->state | g->sub_state << 8 |
+	                              g->state_b2 << 16 | g->state_b3 << 24);
+	if (ARG(1) == 0) {
+		AaPort_BannerArt(0);
+		g->state_b3 = 1;
+	} else {
+		AaPort_BannerArt(1);            // English: nothing to load
+		g->state_b3 = 0;
+	}
+	g->state = 9;
+	g->sub_state = 0;
+	g->state_b2 = 0;
+	AaPort_SpriteOam(64, 0x03EF, 0xC1EF, 0x507C);
+	AaPort_HideSprite(65);
+	AaPort_BannerReady(g->state_b3, g->touch->state[g->touch->depth < AA_TOUCH_DEPTH
+	                                                ? g->touch->depth : 0]);
+	ctx->pc += 2;
+	return 0;
+}
+
+// 46, 0x0202BA70: one of two fixed overlays over the background. A shake is
+// ended first, and the low nibble and bit 4 of arg1 leave two bytes of the
+// scene behind them.
+static int Op46(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaScene *scene = g->scene;
+	unsigned a = ARG(1);
+
+	(void) pad;
+	AaFrame_ShakeStop(g);
+	scene->scroll_dx = (int8_t) (((a & 0xF) == 1) ? 0xF2 : 0x0E);
+	if (a & 0x10) {
+		scene->scroll_dx = 0;
+		scene->flags15 &= (uint8_t) ~2u;
+	} else {
+		scene->flags15 |= 2;
+	}
+	AaPort_Overlay((a & 0xF) == 1 ? 1 : 0);
+	ctx->pc += 2;
 	return 0;
 }
 
@@ -1602,7 +1725,8 @@ static const Handler handlers[0x80] = {
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x13] = Op13, [0x14] = Op14,
 	[0x1A] = Op1A, [0x16] = Op16, [0x1F] = Op1F, [0x21] = Op21, [0x24] = Op24,
 	[0x28] = Op28, [0x29] = Op29, [0x2B] = Op2B, [0x3E] = Op3E,
-	[0x34] = Op34, [0x38] = Op38, [0x39] = Op39, [0x3A] = Op3A, [0x3B] = Op3B,
+	[0x20] = Op20, [0x34] = Op34, [0x38] = Op38, [0x39] = Op39,
+	[0x3F] = Op3F, [0x43] = Op43, [0x44] = Op44, [0x46] = Op46, [0x3A] = Op3A, [0x3B] = Op3B,
 	[0x3C] = Op3C, [0x3D] = Op3D, [0x40] = Op40, [0x4B] = Op4B,
 	[0x4A] = Op4A, [0x4E] = Op4E, [0x7A] = Op7A,
 	[0x41] = Op41, [0x47] = Op47, [0x48] = Op48, [0x4D] = Op4D, [0x6F] = Op6F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
