@@ -244,8 +244,9 @@ def choice_blobs(rom, data):
 # encodes a texture's size as log2(size / 8) in three bits each, which is
 # why every picture in the tail is a power of two from 8 to 1024, and its
 # format in three more.  So the whole tail is textures, and the DS release
-# draws them with the 3D hardware (35 of the 37 routines that touch the
-# geometry ports are in the main code -- notes: gfx_formats.md).  That also
+# draws them with the 3D hardware -- specifically its *touch screen*: no
+# part of the scene's path reaches a geometry routine, and ten of the 29
+# touch states reach sixteen of them (notes: gfx_formats.md).  That also
 # explains the palette alignments sub_02042CBC applies: 0x20 for sixteen
 # colours, 0x200 for 256, 0x40 for A3I5's 32.
 #
