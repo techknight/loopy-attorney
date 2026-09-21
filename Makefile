@@ -103,6 +103,14 @@ BLITALL ?= 0
 ifeq ($(BLITALL),1)
 CFLAGS += -DLP_BLIT_ALL
 endif
+# BENCH=inflate: the decoder's timing ROM (platform/lp_bench.c). It unpacks
+# one real picture, taken from the user's ROM into src/aa_gen/aa_bench.h by
+# tools/aa_bench_gen.py, shows it, and times the unpacking. For the console:
+# the emulator charges nothing for memory access.
+BENCH ?=
+ifeq ($(BENCH),inflate)
+CFLAGS += -DLP_BENCH_INFLATE
+endif
 # SCENE= boots straight into a scene instead of the title; FROM= is a
 # scene-specific starting point. Scenes are added as they are ported.
 SCENE ?=
@@ -116,7 +124,7 @@ endif
 # a sentinel every object depends on; its mtime bumps only when the set
 # changes. (Pattern from LoopyDOOM.)
 .DEFAULT_GOAL := all
-FLAGSIG := TRACE=$(TRACE) PROFILE=$(PROFILE) DIRTYTEST=$(DIRTYTEST) PAGETEST=$(PAGETEST) BLITALL=$(BLITALL) OPTIMIZE=$(OPTIMIZE) SCENE=$(SCENE) FROM=$(FROM) EXTRA=$(CFLAGS_EXTRA)
+FLAGSIG := BENCH=$(BENCH) TRACE=$(TRACE) PROFILE=$(PROFILE) DIRTYTEST=$(DIRTYTEST) PAGETEST=$(PAGETEST) BLITALL=$(BLITALL) OPTIMIZE=$(OPTIMIZE) SCENE=$(SCENE) FROM=$(FROM) EXTRA=$(CFLAGS_EXTRA)
 .PHONY: force
 force:
 $(OBJDIR)/.flags: force
@@ -140,8 +148,15 @@ LIBS = -lc
 # ROM is not in this repository and never may be, so those files are
 # generated, never committed -- tools/aa_rom.py verifies the image by SHA-1
 # before anything reads it (set ATTORNEY_ROM_DIR to the directory holding
-# it; default ../resources). Nothing is generated yet.
+# it; default ../resources). The game proper generates nothing yet; the
+# timing ROM takes one picture.
 GEN_HEADERS =
+ifeq ($(BENCH),inflate)
+GEN_HEADERS += src/aa_gen/aa_bench.h
+endif
+
+src/aa_gen/aa_bench.h: tools/aa_bench_gen.py tools/aa_rom.py tools/aa_arc.py tools/aa_codec.py tools/aa_gfx.py tools/aa_census.py $(OBJDIR)/.flags
+	python3 tools/aa_bench_gen.py
 
 .PHONY: all clean distclean rom dump gen
 

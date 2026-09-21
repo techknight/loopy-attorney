@@ -204,52 +204,161 @@ AA_RAMFUNC static int Decode(bits_t *b, const huff_t *h)
 	return -1;
 }
 
+// The canonical walk, for a code too long for the look-up table: the code's
+// length in the high half and its symbol in the low, or -1.
+AA_RAMFUNC static int Walk(uint32_t bits, const huff_t *h)
+{
+	unsigned len, code = 0, first = 0, index = 0;
+
+	for (len = 1; len <= MAXBITS; ++len) {
+		unsigned count = h->count[len];
+
+		code |= bits & 1;
+		bits >>= 1;
+		if (code < first + count)
+			return (int) ((len << 16) | h->symbol[index + (code - first)]);
+		index += count;
+		first = (first + count) << 1;
+		code <<= 1;
+	}
+	return -1;
+}
+
 // A block of Huffman-coded data, to its end-of-block symbol.
+//
+// This is where the time goes, one trip round the loop per symbol. The bit
+// state is kept in locals for the length of the block -- through the struct
+// every step would be a memory access, and on the console those are what
+// cost -- and both table look-ups are inline. At least 15 bits (the longest
+// code, and more than the 13 extra bits a distance can carry) are on hand
+// before each of the four reads; two bytes are taken at a time while two
+// remain.
+#define FILL() do {                                                       \
+		if (nbits < MAXBITS) {                                    \
+			if (in_end - in >= 2) {                           \
+				bits |= ((uint32_t) in[0] |               \
+				         ((uint32_t) in[1] << 8)) << nbits; \
+				in += 2;                                  \
+				nbits += 16;                              \
+			} else {                                          \
+				do {                                      \
+					if (in != in_end)                 \
+						bits |= (uint32_t) *in++ << nbits; \
+					else                              \
+						++pad;                    \
+					nbits += 8;                       \
+				} while (nbits < MAXBITS);                \
+			}                                                 \
+		}                                                         \
+	} while (0)
+
 AA_RAMFUNC static int Codes(bits_t *b, uint8_t *dst, unsigned cap, unsigned *pout)
 {
-	unsigned out = *pout;
+	const uint8_t *in = b->in;
+	const uint8_t *in_end = b->in_end;
+	uint32_t bits = b->bits;
+	unsigned nbits = b->nbits;
+	unsigned pad = b->pad;
+	uint8_t *to = dst + *pout;
+	uint8_t *const end = dst + cap;
+	const uint16_t *const lfast = lencode.fast;
+	const uint16_t *const dfast = distcode.fast;
+	int err = 0;
 
 	for (;;) {
-		int sym = Decode(b, &lencode);
+		unsigned e, sym, len, dist;
 
-		if (sym < 0)
-			return AA_INFLATE_ERR_DATA;
-		if (sym < 256) {
-			if (out == cap)
-				return AA_INFLATE_ERR_OUTPUT;
-			dst[out++] = (uint8_t) sym;
-		} else if (sym == 256) {
-			break;
+		FILL();
+		e = lfast[bits & ((1u << FASTL) - 1)];
+		if (e) {
+			len = e >> 12;
+			sym = e & 0x0FFF;
 		} else {
-			unsigned len, dist;
-			int dsym;
+			int r = Walk(bits, &lencode);
 
-			sym -= 257;
-			if (sym >= 29)
-				return AA_INFLATE_ERR_DATA;
-			len = len_base[sym] + Take(b, len_extra[sym]);
-			dsym = Decode(b, &distcode);
-			if (dsym < 0 || dsym >= MAXDCODES)
-				return AA_INFLATE_ERR_DATA;
-			dist = dist_base[dsym] + Take(b, dist_extra[dsym]);
-			if (dist > out)
-				return AA_INFLATE_ERR_DATA;
-			if (len > cap - out)
-				return AA_INFLATE_ERR_OUTPUT;
-			// Byte by byte: a match may overlap what it writes (a run
-			// is distance 1).
-			{
-				const uint8_t *from = dst + out - dist;
-				uint8_t *to = dst + out;
-
-				out += len;
-				while (len--)
-					*to++ = *from++;
+			if (r < 0) {
+				err = AA_INFLATE_ERR_DATA;
+				break;
 			}
+			len = (unsigned) r >> 16;
+			sym = (unsigned) r & 0xFFFF;
+		}
+		bits >>= len;
+		nbits -= len;
+
+		if (sym < 256) {
+			if (to == end) {
+				err = AA_INFLATE_ERR_OUTPUT;
+				break;
+			}
+			*to++ = (uint8_t) sym;
+			continue;
+		}
+		if (sym == 256)
+			break;
+
+		sym -= 257;
+		if (sym >= 29) {
+			err = AA_INFLATE_ERR_DATA;
+			break;
+		}
+		FILL();
+		len = len_base[sym] + (bits & ((1u << len_extra[sym]) - 1));
+		bits >>= len_extra[sym];
+		nbits -= len_extra[sym];
+
+		FILL();
+		e = dfast[bits & ((1u << FASTD) - 1)];
+		if (e) {
+			dist = e >> 12;
+			sym = e & 0x0FFF;
+		} else {
+			int r = Walk(bits, &distcode);
+
+			if (r < 0) {
+				err = AA_INFLATE_ERR_DATA;
+				break;
+			}
+			dist = (unsigned) r >> 16;
+			sym = (unsigned) r & 0xFFFF;
+		}
+		bits >>= dist;
+		nbits -= dist;
+		if (sym >= MAXDCODES) {
+			err = AA_INFLATE_ERR_DATA;
+			break;
+		}
+		FILL();
+		dist = dist_base[sym] + (bits & ((1u << dist_extra[sym]) - 1));
+		bits >>= dist_extra[sym];
+		nbits -= dist_extra[sym];
+
+		if (dist > (unsigned) (to - dst)) {
+			err = AA_INFLATE_ERR_DATA;
+			break;
+		}
+		if (len > (unsigned) (end - to)) {
+			err = AA_INFLATE_ERR_OUTPUT;
+			break;
+		}
+		// Byte by byte: a match may overlap what it writes (a run is
+		// distance 1).
+		{
+			const uint8_t *from = to - dist;
+
+			do
+				*to++ = *from++;
+			while (--len);
 		}
 	}
-	*pout = out;
-	return 0;
+
+	b->in = in;
+	b->in_end = in_end;
+	b->bits = bits;
+	b->nbits = nbits;
+	b->pad = pad;
+	*pout = (unsigned) (to - dst);
+	return err;
 }
 
 static int Stored(bits_t *b, uint8_t *dst, unsigned cap, unsigned *pout)

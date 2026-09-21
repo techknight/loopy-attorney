@@ -36,8 +36,11 @@ SECTIONS {
   .text ALIGN(4) : SUBALIGN(4)
   {
     *(.text.startup)
-    *(.text)
-    *(.text.*)
+    /* libgcc's shift helpers go to work RAM instead (see .data below). */
+    *(EXCLUDE_FILE(*libgcc.a:_ashiftlt.o *libgcc.a:_lshiftrt.o
+                   *libgcc.a:_ashiftrt.o *libgcc.a:_ashiftrt_n.o) .text)
+    *(EXCLUDE_FILE(*libgcc.a:_ashiftlt.o *libgcc.a:_lshiftrt.o
+                   *libgcc.a:_ashiftrt.o *libgcc.a:_ashiftrt_n.o) .text.*)
 
     /*
     This and the following `. = ALIGN(4)` expressions are intended to
@@ -81,6 +84,17 @@ SECTIONS {
 
     KEEP(*(.ramtext))
     KEEP(*(.ramfunc))
+
+    /*
+    The SH-1 shifts by 1, 2, 8 or 16 places and nothing else, so every
+    shift by a variable amount is a call to one of these libgcc routines.
+    Left in the cartridge, each call pays the cartridge's slow instruction
+    fetches; the decoder's inner loop makes several per symbol.
+    */
+    *libgcc.a:_ashiftlt.o(.text .text.*)
+    *libgcc.a:_lshiftrt.o(.text .text.*)
+    *libgcc.a:_ashiftrt.o(.text .text.*)
+    *libgcc.a:_ashiftrt_n.o(.text .text.*)
 
     . = ALIGN(4);
   } >RAM AT> ROM

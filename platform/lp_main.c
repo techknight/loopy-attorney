@@ -28,6 +28,9 @@
 
 void LP_SoundInit(void);
 int LP_SoundUp(void);
+#ifdef LP_BENCH_INFLATE
+void LP_BenchInflate(void);
+#endif
 
 // Palette: 0 black; 1..15 a grey ramp; 16.. solid colours.
 #define C_DARK   16
@@ -85,6 +88,10 @@ int main(void)
 	LP_SoundInit();
 	LP_ClockInit();
 	LP_TRACE(3);
+
+#ifdef LP_BENCH_INFLATE
+	LP_BenchInflate();          // does not return
+#endif
 
 	for (i = 1; i < 16; ++i)
 		LP_PalSet(i, RGB555(i * 2, i * 2, i * 2));
