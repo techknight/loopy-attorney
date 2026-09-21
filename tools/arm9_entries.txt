@@ -115,3 +115,46 @@
 0205ACF0 op_69
 0205AE08 op_68
 0205AE30 op_65
+
+# The per-frame update (sub_02019490) calls one routine per game state, the byte
+# at 0x020CEB08 + 8, through the 15-entry table at 0x020b3b2c. States 3, 5 and
+# 6 are bare dispatchers on the sub-state byte (+9), reached only through the
+# table, so the analysis never finds them unseeded.
+0201A5E4 state_00
+0201A394 state_01
+02036410 state_02
+0202FA4C state_03
+020363BC state_04
+0202EEDC state_05
+0202E9EC state_06
+02031AB4 state_07
+02031A70 state_08
+0202D218 state_09
+02027C58 state_10
+02026E2C state_11
+02026D90 state_12
+02025F30 state_13
+02027E6C state_14
+# sub-states of state3
+0202F690 state3_sub0
+0202F578 state3_sub1
+0202F128 state3_sub2
+# sub-states of state5
+0202EE3C state5_sub0
+0202ED68 state5_sub1
+0202ED48 state5_sub2
+0202EF04 state5_sub3
+# sub-states of state6
+0202E910 state6_sub0
+0202E4FC state6_sub1
+0202E4F8 state6_sub2
+0202EA14 state6_sub3
+0202E348 state6_sub4
+0202E110 state6_sub5
+# sub-states of tbl_020B4564
+0202C318 tbl_020B4564_sub0
+0202C1B8 tbl_020B4564_sub1
+0202C910 tbl_020B4564_sub2
+0202C780 tbl_020B4564_sub3
+0202C5FC tbl_020B4564_sub4
+0202C49C tbl_020B4564_sub5

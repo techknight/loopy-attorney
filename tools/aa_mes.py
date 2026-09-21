@@ -27,7 +27,13 @@ module's business.
     script.section(1)               # -> [bytes, ...], the English messages
 
     python3 tools/aa_mes.py --info
+    python3 tools/aa_mes.py --dump SECTION ...
+
+--dump writes each named section, unpacked and exactly as the game holds it
+in memory, to build/sections/NN.bin for the host harness to run.  That is
+the game's script: build/ is never committed.
 """
+import os
 import struct
 import sys
 
@@ -118,12 +124,28 @@ def info(script):
     return '\n'.join(lines)
 
 
+def dump(script, sections):
+    here = os.path.dirname(os.path.abspath(__file__))
+    out = os.path.join(os.path.dirname(here), 'build', 'sections')
+    os.makedirs(out, exist_ok=True)
+    for s in sections:
+        raw = script.raw(s)
+        path = os.path.join(out, f'{s:02d}.bin')
+        with open(path, 'wb') as fh:
+            fh.write(raw)
+        print(f'{path}: {len(raw)} bytes')
+
+
 def main(argv):
-    if argv != ['--info']:
-        print('usage: aa_mes.py --info', file=sys.stderr)
+    if argv != ['--info'] and not (len(argv) >= 2 and argv[0] == '--dump'):
+        print('usage: aa_mes.py --info | --dump SECTION ...', file=sys.stderr)
         return 2
     try:
-        print(info(Script(Rom.open().file('/mes_all.bin'))))
+        script = Script(Rom.open().file('/mes_all.bin'))
+        if argv[0] == '--dump':
+            dump(script, [int(a, 0) for a in argv[1:]])
+        else:
+            print(info(script))
     except (RomError, ArcError, MesError, aa_codec.CodecError) as e:
         print(f'aa_mes: {e}', file=sys.stderr)
         return 1
