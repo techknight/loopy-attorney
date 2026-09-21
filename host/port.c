@@ -122,6 +122,13 @@ void AaPort_GavelLoad(void)
 	port_trace.gavel_loads++;
 }
 
+void AaPort_TextPlace(unsigned margin, unsigned y)
+{
+	port_trace.text_places++;
+	port_trace.text_margin = margin;
+	port_trace.text_y = y;
+}
+
 void AaPort_IconLoad(unsigned item, unsigned style)
 {
 	port_trace.icon_loads++;

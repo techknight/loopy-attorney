@@ -285,6 +285,7 @@ static void Banner(AaCtx *ctx, AaGlobals *g)
 	}
 	d->text_scroll_y = ctx->mode_words[STEP];
 	ctx->text_y = (uint16_t) (TEXT_Y - ctx->mode_words[STEP]);
+	AaPort_TextPlace((unsigned) ctx->margin, ctx->text_y);    // sub_020244D0
 	banner = BannerId(ctx) ? AaAnim_Find(g, BannerId(ctx)) : 0;
 	if (banner)
 		banner->y = (int16_t) (0x78 - ctx->mode_words[STEP]);

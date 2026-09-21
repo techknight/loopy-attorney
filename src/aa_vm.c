@@ -572,6 +572,27 @@ static void PopUp(AaGlobals *g, unsigned item)
 	g->state_b3 = 0;
 }
 
+// 16, 0x0202A774: the section is over. The script is switched off, the window
+// hidden, game state 3 sub-state 2 (the section's ending) takes over, and the
+// section number goes up -- 0x1C to 0x1F, not 0x1D.
+static int Op16(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	ctx->pc += 1;
+	g->script_on = 0;
+	ctx->window_shown = 0;
+	if (g->touch->byteea4 == 1)
+		g->touch->byteea4 = 0;
+	g->ui_bytea = 0;
+	g->ui_byteb = 0;
+	g->state = 3;
+	g->sub_state = 2;
+	g->state_b2 = 0;
+	g->state_b3 = 0;
+	g->section = (g->section == 0x1C) ? 0x1F : (uint8_t) (g->section + 1);
+	return 0;
+}
+
 // 17, 0x0202A694: add an item to the court record, unless it is there or the
 // list is full. Ends the frame's run either way.
 static int Op17(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
@@ -875,6 +896,94 @@ static int Op31(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 32, 0x02029784: byte 0 of topic record arg1 = arg2.
+static int Op32(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	if (ARG(1) < AA_TOPIC_RECORDS)          // the port's guard
+		g->topic[ARG(1)][0] = (uint8_t) ARG(2);
+	ctx->pc += 3;
+	return 0;
+}
+
+// 33, 0x020296DC: bytes 4 to 7 of topic record arg1 = arg2 to arg5.
+static int Op33(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	unsigned i;
+
+	(void) pad;
+	if (ARG(1) < AA_TOPIC_RECORDS)
+		for (i = 0; i < 4; ++i)
+			g->topic[ARG(1)][4 + i] = (uint8_t) ARG(2 + i);
+	ctx->pc += 6;
+	return 0;
+}
+
+// 37, 0x0202942C: byte 3 of spot record arg1 = arg2. The eight records the
+// original resets at every message start are these same ones (text.md).
+static int Op37(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	if (ARG(1) < AA_SPOT_RECORDS)
+		g->scene->spot[ARG(1)][3] = (uint8_t) ARG(2);
+	ctx->pc += 3;
+	return 0;
+}
+
+// 41, 0x0202BECC: over to the investigation (game state 4, sub-state 1).
+static int Op41(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	struct AaTouch *touch = g->touch;
+
+	(void) pad;
+	AaTouch_Request(touch, 0x20, g->lives);
+	if (touch->depth < AA_TOUCH_DEPTH && touch->state[touch->depth] == 10) {
+		g->fade2_layers = 0x1F;         // sub_02017AA8(2, 1, 1, 0x1F)
+		g->fade2_kind = 2;
+		g->fade2_period = 1;
+		g->fade2_step = 1;
+		g->fade2_counter = 0;
+	}
+	ctx->pc += 1;
+	g->state = 4;
+	g->sub_state = 1;
+	g->state_b2 = 0;
+	g->state_b3 = 0;
+	return 0;
+}
+
+// 48, 0x0202B950: where the text is drawn. arg1 0xFFFF puts it back to the
+// per-language default (English: 9, 0x86) and shows the text layer; any other
+// pair is a place of its own, with the layer off.
+static int Op48(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaDisplay *d = g->display;
+
+	(void) pad;
+	if (ARG(1) == 0xFFFF) {
+		d->flags |= AA_DF_TEXT_LAYER;
+		ctx->margin = 9;
+		ctx->text_y = 0x86;
+	} else {
+		d->flags &= ~AA_DF_TEXT_LAYER;
+		ctx->margin = (int16_t) ARG(1);
+		ctx->text_y = ARG(2);
+	}
+	AaPort_TextPlace((unsigned) ctx->margin, ctx->text_y);
+	ctx->pc += 3;
+	return 0;
+}
+
+// 4C, 0x0202B7E8: wait while the background is scrolling (opcode 1D).
+static int Op4C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	if (g->scene->scrolling)
+		return 1;
+	ctx->pc += 1;
+	return 0;
+}
+
 // 35, 0x02029544: branch on a flag of group 0. arg1: flag << 8, bit 0 the
 // sense wanted, bit 7 far.
 static int Op35(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
@@ -1016,8 +1125,10 @@ static const Handler handlers[0x80] = {
 	[0x0E] = Op0E, [0x1B] = Op1B, [0x1C] = Op1C, [0x1D] = Op1D, [0x1E] = Op1E, [0x27] = Op27,
 	[0x08] = Op08, [0x09] = Op09, [0x15] = Op15, [0x45] = Op15, [0x79] = Op15,
 	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
-	[0x0D] = Op0D, [0x0F] = Op0F, [0x13] = Op13, [0x14] = Op14, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
-	[0x2A] = Op2A, [0x2C] = Op2C, [0x2E] = Op2E, [0x2F] = Op2F, [0x30] = Op30, [0x31] = Op31, [0x35] = Op35, [0x36] = Op36,
+	[0x0D] = Op0D, [0x0F] = Op0F, [0x13] = Op13, [0x14] = Op14,
+	[0x16] = Op16, [0x41] = Op41, [0x48] = Op48, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
+	[0x2A] = Op2A, [0x2C] = Op2C, [0x2E] = Op2E, [0x2F] = Op2F, [0x30] = Op30, [0x31] = Op31, [0x32] = Op32,
+	[0x33] = Op33, [0x37] = Op37, [0x4C] = Op4C, [0x35] = Op35, [0x36] = Op36,
 	[0x42] = Op42, [0x5D] = Op5D, [0x69] = Op69, [0x6B] = Op6B, [0x74] = Op74,
 	[0x78] = Op36,
 };

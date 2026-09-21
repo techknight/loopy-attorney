@@ -106,6 +106,7 @@ typedef struct AaCtx {
 // The game's global state (0x020CEB08), as far as the interpreter uses it.
 // Everything a script can change lives in this one block.
 #define AA_FLAG_GROUPS 4
+#define AA_TOPIC_RECORDS 21
 
 struct AaTouch;
 struct AaSound;
@@ -122,6 +123,12 @@ typedef struct AaDisplay {
 
 // The scene block (0x020CE060): what the script asks to be on screen. The
 // scene code polls it, as in the original; no handler loads a picture.
+// The investigation's spots, as many as the largest section needs (section
+// 11 copies 0x1E0 bytes in; section 1, 0x118). What the fields mean is the
+// per-section code's (M6); the script only pokes byte 3 of a record.
+#define AA_SPOT_RECORDS 24
+#define AA_SPOT_SIZE    0x14
+
 typedef struct AaScene {
 	uint8_t flags;                  // +0x00
 	uint16_t picture;               // +0x0C  the background's picture ID
@@ -130,6 +137,7 @@ typedef struct AaScene {
 	uint8_t scrolling;              // +0x16  opcode 1D: the picture is a wide one
 	int8_t scroll_dx, scroll_dy;    // +0x24, +0x25  its speed; the scene code scrolls
 	uint16_t flags22;               // +0x22  bits 0x10, 0x20: the picture is wide to the left, to the right
+	uint8_t spot[AA_SPOT_RECORDS][AA_SPOT_SIZE];    // +0x5A8 (opcode 37)
 } AaScene;
 
 // The court record (the block at DAT_0203077C): two lists of item numbers,
@@ -199,6 +207,9 @@ typedef struct AaGlobals {
 	uint16_t anim_talk;             // +0x6C  the character's animations, set by opcode 1E
 	uint16_t anim_idle;             // +0x6E
 	uint8_t bank_flag;              // +0x2A  non-zero: message numbers are offset by 0x100 when marked
+	// The section's topics, likewise the largest section's worth (0xA8
+	// bytes); opcodes 32 and 33 write bytes 0 and 4-7 of a record.
+	uint8_t topic[AA_TOPIC_RECORDS][8];             // +0x108
 
 	// The port's own: the two script sections in memory, laid out as the
 	// game holds them (u32 count, u32 offsets from the section's start at
@@ -222,7 +233,8 @@ typedef struct AaGlobals {
 	// 0x020CDF24 that opcode 1E keeps: a character is on screen.
 	struct AaObject *character;
 	uint8_t character_shown;
-	uint8_t ui_byte6, ui_bytec, ui_byted, ui_bytee;    // +6, +0xC, +0xD, +0xE of the same block; not yet traced
+	// +6, +0xA, +0xB, +0xC, +0xD, +0xE of the same block; not yet traced
+	uint8_t ui_byte6, ui_bytea, ui_byteb, ui_bytec, ui_byted, ui_bytee;
 	uint8_t tag_side;               // +0x239 the name tag's side, as the speaker opcode last drew it
 	uint8_t byte244;                // +0x244 set by the window opcode's mode 3; not yet traced
 } AaGlobals;
@@ -238,6 +250,7 @@ typedef struct AaTouch {
 	uint8_t busy_byte;              // +0xE32
 	uint32_t busy_word;             // +0xE34
 	uint8_t state[AA_TOUCH_DEPTH];  // byte 0 of each 0xBC-byte state record
+	uint8_t byteea4;                // +0xEA4 cleared when a section ends (opcode 16); not yet traced
 	uint8_t skipped;                // +0xEA7 set by the wait opcode when it advances under fast-forward
 	uint8_t byte6ec;                // +0x6EC cleared by sub-command 71; not yet traced
 } AaTouch;
@@ -339,6 +352,9 @@ void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line, unsigned colour
 // (Sound goes through aa_sound.h.)
 // sub_0202424C: clear the text canvas.
 void AaPort_TextClear(void);
+// sub_020243F0: the text's 24 sprites (3 rows of 8, 32 px apart) placed at
+// (margin, y), which is where the glyphs are drawn from.
+void AaPort_TextPlace(unsigned margin, unsigned y);
 // sub_0201ABB0: show speaker `speaker`'s name tag, on the right if `right`;
 // speaker 0 removes it (sub_0201AB50).
 void AaPort_NameTag(unsigned speaker, int right);

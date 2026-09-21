@@ -4,8 +4,13 @@
 //
 // aahost walk: run a script section through the interpreter, frame by frame
 // in the original's order, pressing A to get through the text, and report
-// how far it got. It is a coverage tool: it says which opcode the port
+// how far it got. It is a coverage tool: it says which opcodes the port
 // cannot run yet, not how long anything takes.
+//
+// An opcode with no handler traps. The walker notes it, steps over it as
+// though it had done nothing, and goes on, so that one run lists everything
+// the section still needs. Anything the skipped opcode would have done is
+// simply missing from the run, so a walk is not a test of behaviour.
 //
 // Where the rest of the game is not ported yet the walker stands in for it,
 // in the simplest way that lets the script go on; each stand-in says so
@@ -18,12 +23,14 @@
 #include "aa_anim.h"
 #include "aa_sound.h"
 #include "aa_vm.h"
+#include "aa_ops_gen.h"
 
 #include "port.h"
 #include "walk.h"
 
 #define MAX_FRAMES   2000000u
-#define QUIET_FRAMES 3000u              // no progress for this long: stuck
+#define QUIET_FRAMES 3000u              // the pointer has not moved for this long: stuck
+#define STALE_FRAMES 60000u             // no message not seen before: nothing left to cover
 
 static uint8_t *Load(const char *path, long *size)
 {
@@ -66,7 +73,10 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	long rsize, csize;
 	uint8_t *resident = Load(resident_path, &rsize);
 	uint8_t *current = Load(section_path, &csize);
-	unsigned frame, last_progress = 0, messages = 0, choices = 0, resumed = 0;
+	unsigned frame, last_progress = 0, last_new = 0;
+	unsigned messages = 0, choices = 0, resumed = 0;
+	unsigned skipped[0x80], skipped_subs[0x100];
+	unsigned op;
 	const uint16_t *last_pc = 0;
 	const char *why = "frame limit";
 
@@ -96,6 +106,8 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	g.script_on = 1;
 	touch.state[0] = 3;                     // stand-in: so a choice's request is accepted
 	port_pair_animations = no_animations;
+	memset(skipped, 0, sizeof skipped);
+	memset(skipped_subs, 0, sizeof skipped_subs);
 	Port_Reset();
 
 	ctx.message = 0xFFFF;
@@ -108,9 +120,25 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 
 		if (g.script_on)
 			AaVm_Run(&ctx, &g, &pad);
-		if (ctx.trap_op) {
-			why = "an opcode that is not ported";
+		if (ctx.trap_op == AA_TRAP_MODE && ctx.mode == 0x62) {
+			// A sub-command with no handler: as with an opcode, note it
+			// and let the script go on as though it had finished at once.
+			skipped_subs[ctx.mode_arg]++;
+			if ((ctx.mode_hi & 0x0F) == 1)
+				ctx.pc += 3;
+			ctx.mode_hi = (uint8_t) (ctx.mode_hi & 0xF0);
+			ctx.mode = 0x63;
+			ctx.trap_op = 0;
+		}
+		if (ctx.trap_op == AA_TRAP_MODE) {
+			why = "a state function that is not ported";
 			break;
+		}
+		if (ctx.trap_op) {            // step over it and go on
+			op = ctx.trap_op - 1u;
+			skipped[op & 0x7Fu]++;
+			ctx.pc += aa_op_words[op & 0x7Fu];
+			ctx.trap_op = 0;
 		}
 		AaFrame_Window(&ctx, &g);
 		AaFrame_IconWindow(&ctx, &g);
@@ -152,6 +180,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			if (!(seen[bit >> 3] & (1u << (bit & 7)))) {
 				seen[bit >> 3] |= (uint8_t) (1u << (bit & 7));
 				++messages;
+				last_new = frame;
 			}
 		}
 		if (ctx.pc != last_pc) {
@@ -163,12 +192,35 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			                                 : "no progress";
 			break;
 		}
+		if (frame - last_new > STALE_FRAMES) {
+			why = "no message not seen before: as far as a walk reaches";
+			break;
+		}
 	}
 
 	printf("walk: %u frames, %u messages of %u visited, %u choices taken, "
 	       "%u halts resumed, %u glyphs typed, %u effects\n",
 	       frame, messages, ctx.message_count, choices, resumed,
 	       port_trace.glyphs, port_trace.effects);
+	{
+		unsigned total = 0;
+
+		printf("walk: opcodes with no handler, skipped:");
+		for (op = 0; op < 0x80; ++op)
+			if (skipped[op]) {
+				printf(" %02X:%u", op, skipped[op]);
+				total += skipped[op];
+			}
+		printf(total ? "\n" : " none\n");
+		printf("walk: sub-commands of 69 with no handler, skipped:");
+		total = 0;
+		for (op = 0; op < 0x100; ++op)
+			if (skipped_subs[op]) {
+				printf(" %02X:%u", op, skipped_subs[op]);
+				total += skipped_subs[op];
+			}
+		printf(total ? "\n" : " none\n");
+	}
 	printf("walk: stopped in message 0x%X at token +%ld: %s",
 	       ctx.message, (long) (ctx.pc - ctx.msg), why);
 	if (ctx.trap_op == AA_TRAP_MODE)
