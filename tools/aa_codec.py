@@ -142,6 +142,14 @@ def decode(block):
     return decode_used(block)[0]
 
 
+def decode_as_game(block):
+    """What the game's own unpacker (sub_020076B8) makes of a block: it is
+    an LZ10 decoder that takes the size from the header and never looks at
+    the type byte.  /mes_all.bin relies on that: half its entries open with
+    0x33, not 0x10, and are LZ10 all the same."""
+    return _lz(block, False)[0]
+
+
 # -- encoders, for the self-test ---------------------------------------------
 
 def _head(kind, size):
