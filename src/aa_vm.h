@@ -103,11 +103,40 @@ typedef struct AaCtx {
 struct AaTouch;
 struct AaSound;
 
+// The court record (the block at DAT_0203077C): two lists of item numbers,
+// 0xFF marking an empty slot, kept without gaps.
+#define AA_RECORD_SLOTS 32
+#define AA_RECORD_EMPTY 0xFFu
+
+typedef struct AaRecord {
+	uint8_t evidence_count;                 // +0x10
+	uint8_t profile_count;                  // +0x11
+	uint8_t evidence[AA_RECORD_SLOTS];      // +0x18
+	uint8_t profile[AA_RECORD_SLOTS];       // +0x38
+} AaRecord;
+
+// An item as the script names it: bit 15 the profiles list, bit 14 "show
+// it", the number below.
+#define AA_ITEM_PROFILE 0x8000u
+#define AA_ITEM_SHOW    0x4000u
+#define AA_ITEM_NUMBER  0x3FFFu
+
+void AaRecord_Clear(AaRecord *r);
+// sub_02030730: the item's index in its list, or -1.
+int AaRecord_Find(const AaRecord *r, int profiles, unsigned item);
+// sub_020306F4: the first empty slot of a list, or -1.
+int AaRecord_FreeSlot(const AaRecord *r, int profiles);
+// sub_0203060C: close the gaps in both lists and recount them.
+void AaRecord_Compact(AaRecord *r);
+
 typedef struct AaGlobals {
 	uint32_t frames;                // +0x00  a frame counter (the advance arrow's bob reads it)
 	uint8_t state;                  // +0x08  game state: the per-frame routine's index
 	uint8_t sub_state;              // +0x09
+	uint8_t state_b2, state_b3;     // +0x0A, +0x0B: with the two above, one 32-bit word to the original
 	uint32_t return_state;          // +0x0C  the state word a handler saved before changing it
+	uint8_t popup_step;             // +0x3E  the "added to the court record" pop-up (game state 8)
+	uint8_t popup_item;             // +0x3F
 	uint8_t script_on;              // +0x24  zero: sub_0202513C does not run the script
 	uint8_t second_ctx;             // +0x25  which context go-to acts on; 1 also lets the wait take input
 	uint16_t rng;                   // +0x3C  sub_0201A1C0's state
@@ -139,6 +168,8 @@ typedef struct AaGlobals {
 	struct AaTouch *touch;
 	// Likewise the sound block (DAT_0202586C).
 	struct AaSound *sound;
+	// And the court record (DAT_0203077C).
+	AaRecord *record;
 } AaGlobals;
 
 // The touch screen's state machine (the block at DAT_0203BE4C), as far as

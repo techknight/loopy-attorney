@@ -495,6 +495,86 @@ static int Op15(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 1;
 }
 
+// The hand-over 17 and 19 make when the item is to be shown: game state 8
+// (the pop-up), remembering the state word to come back to.
+static void PopUp(AaGlobals *g, unsigned item)
+{
+	g->popup_step = 0;
+	g->popup_item = (uint8_t) item;
+	g->return_state = (uint32_t) g->state | (uint32_t) g->sub_state << 8 |
+	                  (uint32_t) g->state_b2 << 16 | (uint32_t) g->state_b3 << 24;
+	g->state = 8;
+	g->sub_state = 0;
+	g->state_b2 = 0;
+	g->state_b3 = 0;
+}
+
+// 17, 0x0202A694: add an item to the court record, unless it is there or the
+// list is full. Ends the frame's run either way.
+static int Op17(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaRecord *r = g->record;
+	uint16_t a = ARG(1);
+	unsigned item = a & AA_ITEM_NUMBER;
+	int profiles = (a & AA_ITEM_PROFILE) != 0;
+	int slot;
+
+	(void) pad;
+	if (AaRecord_Find(r, profiles, item) < 0 && (slot = AaRecord_FreeSlot(r, profiles)) >= 0) {
+		if (profiles) {
+			r->profile[slot] = (uint8_t) item;
+			r->profile_count++;
+		} else {
+			r->evidence[slot] = (uint8_t) item;
+			r->evidence_count++;
+		}
+		if (a & AA_ITEM_SHOW)
+			PopUp(g, (uint8_t) item);
+	}
+	ctx->pc += 2;
+	return 1;
+}
+
+// 18, 0x0202A5F0: remove an item; bit 14 plays effect 0x0F whether or not
+// it was there.
+static int Op18(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaRecord *r = g->record;
+	uint16_t a = ARG(1);
+	int profiles = (a & AA_ITEM_PROFILE) != 0;
+	int at = AaRecord_Find(r, profiles, a & AA_ITEM_NUMBER);
+
+	(void) pad;
+	if (at >= 0) {
+		(profiles ? r->profile : r->evidence)[at] = AA_RECORD_EMPTY;
+		AaRecord_Compact(r);
+	}
+	if (a & AA_ITEM_SHOW)
+		AaSound_Effect(0x0F);
+	ctx->pc += 2;
+	return 0;
+}
+
+// 19, 0x0202A530: replace item arg1 by item arg2 in its slot, if it is there.
+static int Op19(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaRecord *r = g->record;
+	uint16_t a = ARG(1);
+	int profiles = (a & AA_ITEM_PROFILE) != 0;
+	int at = AaRecord_Find(r, profiles, a & AA_ITEM_NUMBER);
+
+	(void) pad;
+	if (at >= 0) {
+		uint8_t item = (uint8_t) (ARG(2) & AA_ITEM_NUMBER);
+
+		(profiles ? r->profile : r->evidence)[at] = item;
+		if (ARG(2) & AA_ITEM_SHOW)
+			PopUp(g, item);
+	}
+	ctx->pc += 3;
+	return 0;
+}
+
 // 22: stop the music (arg2 == 0) or fade it out over arg2 frames. arg1 is
 // stepped over unread.
 static int Op22(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
@@ -641,6 +721,7 @@ static int Op6B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 static const Handler handlers[0x80] = {
 	[0x00] = Op00, [0x01] = Op01, [0x02] = Op02, [0x03] = Op03, [0x07] = Op02,
 	[0x05] = Op05, [0x06] = Op06, [0x22] = Op22, [0x23] = Op23,
+	[0x17] = Op17, [0x18] = Op18, [0x19] = Op19,
 	[0x08] = Op08, [0x09] = Op09, [0x15] = Op15, [0x45] = Op15, [0x79] = Op15,
 	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,

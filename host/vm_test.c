@@ -20,6 +20,7 @@ static const AaPad idle = { 0, 0 };
 
 static AaTouch touch;
 static AaSound sound;
+static AaRecord record;
 
 static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 {
@@ -31,6 +32,8 @@ static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 	sound.state = AA_MUS_STOP_PENDING;      // nothing playing
 	sound.track = AA_NO_TRACK;
 	g->sound = &sound;
+	AaRecord_Clear(&record);
+	g->record = &record;
 	ctx->pc = ctx->msg = tokens;
 	ctx->message = 0x81;
 	ctx->margin = 9;
@@ -599,8 +602,63 @@ static void test_sound_opcodes(void)
 	CHECK(sound.state == AA_MUS_STOP_PENDING && sound.status == 0);
 }
 
+static void test_record(void)
+{
+	// evidence 5 (shown), profile 9, evidence 5 again, evidence 6; then
+	// replace 5 by 7 (shown); remove profile 9 with its effect; remove
+	// evidence 0x20, which is not there.
+	static const uint16_t s[] = {
+		0x17, 0x4005, 0x17, 0x8009, 0x17, 0x0005, 0x17, 0x0006,
+		0x19, 0x0005, 0x4007, 0x18, 0xC009, 0x18, 0x0020, 0x7F,
+	};
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned frames;
+
+	Start(&ctx, &g, s);
+	g.state = 3;
+	g.sub_state = 1;
+	AaVm_Run(&ctx, &g, &idle);
+	// 17 ends the frame's run, and asked for the pop-up: game state 8, with
+	// the state word to come back to.
+	CHECK(ctx.pc == s + 2 && record.evidence_count == 1 && record.evidence[0] == 5);
+	CHECK(g.state == 8 && g.sub_state == 0 && g.return_state == 0x0103 && g.popup_item == 5);
+	for (frames = 1; !ctx.trap_op && frames < 20; ++frames)
+		AaVm_Run(&ctx, &g, &idle);
+	CHECK(frames == 5);                     // one frame for each of the four 17s
+	CHECK(record.profile_count == 0);       // 9 was removed again...
+	CHECK(record.evidence_count == 2 && record.evidence[0] == 7 && record.evidence[1] == 6);
+	CHECK(g.popup_item == 7 && record.evidence[2] == AA_RECORD_EMPTY);
+	CHECK(port_trace.effects == 1 && port_trace.effect[0] == 0x0F);
+
+	// Removing from the middle closes the gap and keeps the order.
+	AaRecord_Clear(&record);
+	record.evidence[0] = 1; record.evidence[1] = 2; record.evidence[2] = 3;
+	record.evidence_count = 3;
+	CHECK(AaRecord_Find(&record, 0, 2) == 1 && AaRecord_Find(&record, 1, 2) == -1);
+	record.evidence[1] = AA_RECORD_EMPTY;
+	CHECK(AaRecord_FreeSlot(&record, 0) == 1);
+	AaRecord_Compact(&record);
+	CHECK(record.evidence_count == 2 && record.evidence[0] == 1 && record.evidence[1] == 3);
+	CHECK(AaRecord_FreeSlot(&record, 0) == 2 && AaRecord_FreeSlot(&record, 1) == 0);
+
+	// A full list takes no more, silently, as the original.
+	{
+		static const uint16_t full[] = { 0x17, 0x0030, 0x7F };
+		unsigned i;
+
+		Start(&ctx, &g, full);
+		for (i = 0; i < AA_RECORD_SLOTS; ++i)
+			record.evidence[i] = (uint8_t) i;
+		record.evidence_count = AA_RECORD_SLOTS;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(record.evidence_count == AA_RECORD_SLOTS && AaRecord_Find(&record, 0, 0x30) == -1);
+	}
+}
+
 void test_vm(void)
 {
+	test_record();
 	test_sound_opcodes();
 	test_choice();
 	test_halt();
