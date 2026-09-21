@@ -196,10 +196,86 @@ def glyphs(script, sections):
     return used
 
 
+# What each glyph draws.  The font is ordered 0-9, A-Z, a-z and then
+# punctuation, so the three runs are arithmetic; the rest were read off the
+# text they spell (docs/text.md), and the few still unknown print as [XX] so
+# that nothing is quietly wrong.
+GLYPH_SPACE = 0xFF
+PUNCTUATION = {
+    0x3E: '!', 0x3F: '?', 0xE1: '.', 0xE5: '(', 0xE6: ')', 0xEC: '<',
+    0xED: ':', 0xEF: ',', 0xF1: '/', 0xF2: '*', 0xF3: "'", 0xF5: '>',
+    0xF7: '%', 0xFC: '&', 0x102: '"', 0x103: '"', 0x104: '$', 0x105: '#',
+    0x100: '-',         # the stammers: "I-I've gotta..."
+    0x101: '"',
+    0x10A: 'e',        # an e-acute; the port has no accent to give it
+    0x10C: ';',
+}
+
+
+def glyph_text(glyph):
+    """-> the character glyph `glyph` draws, or None when it is unknown."""
+    if glyph <= 9:
+        return chr(ord('0') + glyph)
+    if 0x0A <= glyph <= 0x23:
+        return chr(ord('A') + glyph - 0x0A)
+    if 0x24 <= glyph <= 0x3D:
+        return chr(ord('a') + glyph - 0x24)
+    if glyph == GLYPH_SPACE:
+        return ' '
+    return PUNCTUATION.get(glyph)
+
+
+def message_text(msg):
+    """-> the message as text, with every opcode shown in braces."""
+    n = len(msg) // 2
+    out = []
+    i = 0
+    while i < n:
+        t = msg[2 * i] | (msg[2 * i + 1] << 8)
+        if t >= 0x80:
+            c = glyph_text(t - 0x80)
+            out.append(c if c is not None else f'[{t - 0x80:02X}]')
+            i += 1
+            continue
+        size = WORDS[t]
+        if i + size > n:
+            out.append('{overrun}')
+            break
+        args = ' '.join(f'{msg[2 * k] | (msg[2 * k + 1] << 8):04X}'
+                        for k in range(i + 1, i + size))
+        if t == 0x01:
+            out.append('\n')
+        elif t in (0x02, 0x07, 0x2D):
+            out.append('{wait}')
+        else:
+            out.append('{%02X%s}' % (t, ' ' + args if args else ''))
+        i += size
+    return ''.join(out)
+
+
+def text(script, section, only=None):
+    msgs, _ = script.section(section)
+    for i in sorted(msgs):
+        if only is not None and i != only:
+            continue
+        print(f'--- section {section} message {i + 0x80:#x}')
+        for line in message_text(msgs[i]).split('\\n'):
+            print('  ' + line)
+    return 0
+
+
 def main(argv):
+    if argv[:1] == ['--text'] and len(argv) in (2, 3):
+        try:
+            script = Script(Rom.open().file('/mes_all.bin'))
+        except RomError as e:
+            print(f'aa_script: {e}', file=sys.stderr)
+            return 1
+        return text(script, int(argv[1], 0),
+                    int(argv[2], 0) - 0x80 if len(argv) == 3 else None)
     if argv not in (['--check'], ['--census'], ['--glyphs']):
-        print('usage: aa_script.py --check | --census | --glyphs',
-              file=sys.stderr)
+        print('usage: aa_script.py --check | --census | --glyphs'
+              ' | --text SECTION [MESSAGE]', file=sys.stderr)
         return 2
     try:
         script = Script(Rom.open().file('/mes_all.bin'))
