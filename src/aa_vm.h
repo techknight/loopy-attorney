@@ -24,6 +24,7 @@
 #define AA_CF_HALTED       0x00000008u  // set by the halt opcodes on their first frame
 #define AA_CF_CHOSEN       0x00000020u  // a choice has been resolved (the touch screen sets it)
 #define AA_CF_BIT4         0x00000010u  // set by opcode 21; meaning not yet read
+#define AA_CF_BITS79       0x00000280u  // set by opcode 3E; likewise
 #define AA_CF_SKIP_OK      0x00000800u  // fast-forward allowed: the message was read before
 #define AA_CF_SKIPPING     0x00002000u  // fast-forward is being held
 #define AA_CF_ADVANCE_2    0x00004000u  // the same as AA_CF_ADVANCE, set elsewhere (not yet read)
@@ -119,6 +120,8 @@ typedef struct AaDisplay {
 	uint16_t blend_alpha;           // +0x4A
 	uint16_t brightness;            // +0x4C  the hardware treats anything above 16 as 16
 	uint16_t text_scroll_y;         // +0x0E  the text layer's: 0 in place, 0x1AF put away (81 lines down)
+	uint16_t layer2_x, layer2_y;    // +0x10, +0x12  the layer the gavel and opcode 1F use
+	uint16_t layer1_x, layer1_y;    // +0x14, +0x16
 	uint32_t flags;                 // +0x50  bit 0x200: the text layer is shown
 } AaDisplay;
 
@@ -202,6 +205,11 @@ typedef struct AaGlobals {
 	uint8_t palfx_level;            // +0x5B
 	uint8_t section;                // +0x69
 	int8_t lives;                   // +0x6B  the penalty count left
+	// The penalty's display (opcode 2B): what it counted down from, and two
+	// bytes the drawing reads. Not yet traced.
+	uint8_t penalty_show;           // +0x64
+	uint8_t penalty_step;           // +0x65
+	int8_t penalty_from;            // +0x66
 	uint32_t flags0[8];             // +0x70  flag group 0: 256 bits
 	uint32_t flags1;                // +0x90  flag group 1; handlers also set bits here directly
 	uint32_t flags2[12];            // +0x94  flag group 2
@@ -237,7 +245,8 @@ typedef struct AaGlobals {
 	struct AaObject *character;
 	uint8_t character_shown;
 	// +6, +0xA, +0xB, +0xC, +0xD, +0xE of the same block; not yet traced
-	uint8_t ui_byte6, ui_bytea, ui_byteb, ui_bytec, ui_byted, ui_bytee;
+	uint8_t ui_byte6, ui_byte8, ui_byte9, ui_bytea, ui_byteb;
+	uint8_t ui_bytec, ui_byted, ui_bytee;
 	// Bytes 0, 2, 3 and the word at 4 of the block at 0x020CDEC4, which
 	// opcode 29 sets up before handing over; not yet traced.
 	uint8_t ui2_byte0, ui2_byte2, ui2_byte3;
@@ -270,6 +279,7 @@ int AaTouch_Request(AaTouch *t, unsigned request, int lives);
 
 #define AA_DF_TEXT_LAYER 0x00000200u
 #define AA_DF_WINDOW     0x00002000u    // the window; its four registers are not kept
+#define AA_DF_LAYER_1    0x00000800u    // the layer below that one; opcode 1F turns it on
 #define AA_DF_LAYER_2    0x00000400u    // the next layer up: the gavel's picture (sub_0205D5C0)
 
 #define AA_SF_BIT2 0x04u                // scene +0x00 bit 2: set with the gavel's layer; not yet traced
@@ -369,6 +379,9 @@ void AaPort_NameTag(unsigned speaker, int right);
 // Entry `slot` of the main screen's OAM shadow (0x020D0154, eight bytes an
 // entry) disabled: its first attribute word set to 0x200.
 void AaPort_HideSprite(unsigned slot);
+// Opcode 1F: the map of the layer the gavel also uses (0x020D5580) cleared,
+// 21 rows of 0x80 bytes.
+void AaPort_Layer2Clear(void);
 // Opcode 27, first of overlapping shakes: remember the layers' positions.
 void AaPort_ShakeBegin(void);
 // The shake is over: put the layers back where they were.

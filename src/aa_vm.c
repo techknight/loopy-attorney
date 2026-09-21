@@ -17,6 +17,7 @@
 #include "aa_anim.h"
 #include "aa_text_gen.h"
 #include "aa_picture_gen.h"
+#include "aa_over_gen.h"
 
 typedef int (*Handler)(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 
@@ -771,6 +772,42 @@ static int Op1E(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 1F, 0x02029F24: put the screen back to bare text. The layer the gavel uses
+// goes off and the one below it on, that layer's map is cleared, a shake is
+// ended, and the background stops scrolling.
+static int Op1F(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaDisplay *d = g->display;
+
+	(void) pad;
+	ctx->pc += 1;
+	d->flags &= ~AA_DF_LAYER_2;
+	d->flags |= AA_DF_LAYER_1;
+	AaPort_Layer2Clear();
+	AaFrame_ShakeStop(g);                   // sub_020193A8
+	g->scene->scroll_dx = 0;
+	g->scene->flags15 &= (uint8_t) ~6u;
+	d->layer1_y = 8;
+	d->layer1_x = 8;
+	d->layer2_y = 0;
+	d->layer2_x = 8;
+	return 0;
+}
+
+// 24, 0x02029DC4: over to game state 2, and out of the script.
+static int Op24(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	ctx->pc += 1;
+	g->script_on = 0;
+	ctx->window_shown = 0;
+	g->state = 2;
+	g->sub_state = 0;
+	g->state_b2 = 0;
+	g->state_b3 = 0;
+	return 1;
+}
+
 // 21, 0x02029E9C: over to the court record (game state 7), keeping the state
 // to come back to.
 static int Op21(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
@@ -915,6 +952,22 @@ static int Op2A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 2B, 0x020299B4: a penalty. The last of them sends the next message to the
+// section's game-over one.
+static int Op2B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	ctx->pc += 1;
+	g->penalty_from = g->lives;
+	g->lives--;
+	g->penalty_show = 1;
+	g->penalty_step = 3;
+	AaSound_Effect(0x4C);
+	if (g->lives < 1 && g->section < AA_GAME_OVER_MESSAGES)
+		ctx->next_message = aa_game_over_message[g->section];
+	return 0;
+}
+
 // 2C, 0x0202991C: name the next message and clear the text.
 static int Op2C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -1014,6 +1067,17 @@ static int Op37(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 3E, 0x02028C08: two bytes of the interface block, and two context flags.
+static int Op3E(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	g->ui_byte8 = 0;
+	g->ui_byte9 = (uint8_t) ARG(1);
+	ctx->flags |= AA_CF_BITS79;
+	ctx->pc += 2;
+	return 0;
+}
+
 // 41, 0x0202BECC: over to the investigation (game state 4, sub-state 1).
 static int Op41(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -1094,6 +1158,34 @@ static int Op48(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 4A, 0x0202B8A4: wait until the game state's sub-state is 6 (arg1 zero) or 8.
+static int Op4A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	if (g->sub_state != (ARG(1) == 0 ? 6 : 8))
+		return 1;
+	ctx->pc += 2;
+	return 0;
+}
+
+// 4E, 0x0202B6CC: wait arg1 frames, the character idle at both ends. The
+// count lives in the high byte of the per-opcode counter.
+static int Op4E(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	if ((ctx->scratch & 0xFF) == 0) {
+		AaAnim_Set(g->character, g->anim_idle, 0);
+		ctx->scratch |= ARG(1);
+	} else {
+		ctx->scratch--;
+	}
+	if ((ctx->scratch & 0xFF) != 0)
+		return 1;
+	AaAnim_Set(g->character, g->anim_idle, 0);
+	ctx->pc += 2;
+	return 0;
+}
+
 // 4C, 0x0202B7E8: wait while the background is scrolling (opcode 1D).
 static int Op4C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -1145,6 +1237,19 @@ static int Op42(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	else
 		ctx->flags2 &= ~AA_CF2_NO_BLIPS;
 	ctx->pc += 2;
+	return 0;
+}
+
+// 7A, 0x0205A774: the far jump 36 makes, but only once the penalties are
+// spent; otherwise the label is stepped over.
+static int Op7A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	if (g->lives >= 1) {
+		ctx->pc += 2;
+		return 0;
+	}
+	FarJump(ctx, g, ARG(1));
 	return 0;
 }
 
@@ -1246,7 +1351,9 @@ static const Handler handlers[0x80] = {
 	[0x08] = Op08, [0x09] = Op09, [0x15] = Op15, [0x45] = Op15, [0x79] = Op15,
 	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x13] = Op13, [0x14] = Op14,
-	[0x16] = Op16, [0x21] = Op21, [0x28] = Op28, [0x29] = Op29,
+	[0x16] = Op16, [0x1F] = Op1F, [0x21] = Op21, [0x24] = Op24,
+	[0x28] = Op28, [0x29] = Op29, [0x2B] = Op2B, [0x3E] = Op3E,
+	[0x4A] = Op4A, [0x4E] = Op4E, [0x7A] = Op7A,
 	[0x41] = Op41, [0x47] = Op47, [0x48] = Op48, [0x4D] = Op4D, [0x6F] = Op6F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
 	[0x2A] = Op2A, [0x2C] = Op2C, [0x2E] = Op2E, [0x2F] = Op2F, [0x30] = Op30, [0x31] = Op31, [0x32] = Op32,
 	[0x33] = Op33, [0x37] = Op37, [0x4C] = Op4C, [0x35] = Op35, [0x36] = Op36,
