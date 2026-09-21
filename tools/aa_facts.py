@@ -8,13 +8,27 @@ Two DS images carry this game's English data: the USA release (`AGYE`) and
 the Japanese one (`AGYJ`, which has both languages in it).  Their *data* is
 the same -- 14 of the 15 files are byte-identical, and cases 1-4's English
 script matches to the byte (notes: rom.md) -- but their **ARM9 addresses
-are not**, and not by one constant either:
+are not**, and not by one constant either.  The JP image inserts bytes in
+two places, so an address moves by how many insertions it sits after:
 
-    the main code           +4
-    the DS-added block and
-      most of the tables    +564
-    the font widths and
-      the opcode table      +544
+    below 0x0204CDE8         +4
+    0x0204DA1C upward,
+      and most of the tables  +564
+    the font widths, the
+      opcode table and the
+      choice tables           +544
+
+The first boundary is **not** the DS-added block, which was the earlier
+reading here and is wrong: the 560 bytes go in around 0x0204CE00, inside
+the touch screen's own handlers, more than 100 KB below 0x02068000.  The
+touch-state table at 0x020B48E0 is what caught it -- ten of its 29 entries
+are main-code routines that move +564.  The change itself falls inside a
+routine whose calls move with it, so it cannot be pinned closer than the
+3 KB between those two addresses without disassembling; every address this
+module holds is well clear of it.
+
+(The +544 group sits after only one of the two insertions, 20 bytes short
+of +564.)
 
 So every tool asks here instead of holding an address of its own:
 
@@ -26,10 +40,11 @@ images; they stay where they are used.
 
 How the JP column was derived, so it can be checked again: each table was
 found by searching the JP ARM9 for the USA table's bytes (unique in every
-case); the four literal pools are inside routines that move +4; and the
-opcode table, whose entries are all addresses, was found by building what
-it must contain (+4 below the DS-added block at 0x0205A000, +564 inside it)
-and searching for that -- one match, which is a check on the split as much
+case); the four literal pools are inside routines that move +4
+(all four are below 0x0204CDE8, so the boundary above does not touch
+them); and the opcode table, whose entries are all addresses, was found by
+building what it must contain (+4 below 0x0205A000, +564 above) and
+searching for that -- one match, which is a check on the split as much
 as on the address.  `tools/aa_rom.py --compare` reports the first of those.
 """
 
