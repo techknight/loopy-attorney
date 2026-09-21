@@ -106,3 +106,13 @@ const uint8_t *AaPort_PairAnimations(unsigned pair)
 	(void) pair;
 	return port_pair_animations;
 }
+
+void AaPort_WindowClear(void)
+{
+	port_trace.window_clears++;
+}
+
+void AaPort_WindowShow(void)
+{
+	port_trace.window_shows++;
+}

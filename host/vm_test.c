@@ -751,8 +751,75 @@ static void test_character_opcode(void)
 	CHECK(ctx.trap_op == 0x7F + 1);
 }
 
+static void test_window(void)
+{
+	static const uint16_t s[] = { 0x1C, 2, 0x03, 1, 0x1C, 1, 0x1C, 0, 0x1C, 8, 0x7F };
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned frames;
+
+	// Mode 2: the window slides in. The script is switched off meanwhile
+	// (the top-level loop does not run it), the halt byte says why, and the
+	// character leaves in game state 3.
+	Start(&ctx, &g, s);
+	g.state = 3;
+	g.script_on = 1;
+	g.character_shown = 1;
+	character.flags = AA_OF_LIVE;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(g.script_on == 0 && ctx.halt == AA_HALT_SLIDE_IN && ctx.window_shown == 0);
+	CHECK(display.text_scroll_y == AA_WINDOW_AWAY && (display.flags & AA_DF_TEXT_LAYER));
+	CHECK(!(character.flags & AA_OF_LIVE) && g.character_shown == 0 && g.ui_bytec == 3);
+	// 1C returned 0, but the loop stops at the halt byte: the next opcode
+	// has not run.
+	CHECK(ctx.pc == s + 2 && ctx.colour == 0);
+
+	// 21 frames, four lines a frame, then the script is on again.
+	for (frames = 0; ctx.halt != 0 && frames < 100; ++frames)
+		AaFrame_Window(&ctx, &g);
+	CHECK(frames == 21 && display.text_scroll_y == 0);
+	CHECK(g.script_on == 1 && ctx.window_shown == 1);
+
+	// On it goes: colour; mode 1 clears and hides; mode 0 shows at once.
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.colour == 1 && port_trace.window_clears == 1 && port_trace.window_shows == 1);
+	CHECK(ctx.window_shown == 0 || ctx.halt != 0);  // mode 8 came last, below
+	// Mode 8 slid in again and ended the run, stepping over itself first.
+	CHECK(ctx.halt == AA_HALT_SLIDE_IN && ctx.pc == s + 10 && g.script_on == 0);
+
+	// A slide out: from in place to put away in 21 frames, the layer off.
+	Start(&ctx, &g, s);
+	display.flags = AA_DF_TEXT_LAYER;
+	ctx.halt = AA_HALT_SLIDE_OUT;
+	for (frames = 0; ctx.halt == AA_HALT_SLIDE_OUT && frames < 100; ++frames)
+		AaFrame_Window(&ctx, &g);
+	CHECK(frames == 21 && display.text_scroll_y == AA_WINDOW_AWAY);
+	CHECK(ctx.halt == AA_HALT_PUT_AWAY && !(display.flags & AA_DF_TEXT_LAYER));
+
+	// Mode 3 puts the window away at once; in game state 4, sub-state 8, it
+	// also leaves two bytes for the investigation's interface.
+	{
+		static const uint16_t t[] = { 0x1C, 3, 0x7F };
+
+		Start(&ctx, &g, t);
+		g.state = 4;
+		g.sub_state = 8;
+		g.script_on = 1;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(ctx.halt == AA_HALT_PUT_AWAY && g.script_on == 0 && g.byte244 == 1);
+		CHECK(g.ui_bytec == 4 && g.ui_byted == 0xE0 && ctx.pc == t + 2);
+	}
+
+	// No slide in progress: the slide's frame does nothing.
+	Start(&ctx, &g, s);
+	display.text_scroll_y = 7;
+	AaFrame_Window(&ctx, &g);
+	CHECK(display.text_scroll_y == 7);
+}
+
 void test_vm(void)
 {
+	test_window();
 	test_character_opcode();
 	test_scene_requests();
 	test_record();

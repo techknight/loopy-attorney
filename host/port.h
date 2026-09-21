@@ -26,6 +26,7 @@ typedef struct PortTrace {
 	unsigned pause_calls; int paused;
 	unsigned music_stops, effect_stops, effect_stopped;
 	unsigned name_tags, tag_speaker; int tag_right;
+	unsigned window_clears, window_shows;
 	unsigned shake_begins;
 	unsigned shake_ends;
 	unsigned arrows;

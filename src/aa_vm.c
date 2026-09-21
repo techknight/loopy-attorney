@@ -452,11 +452,12 @@ static int Op0E(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	uint16_t a = ARG(1);
 
-	(void) g;
 	(void) pad;
 	ctx->speaker = (uint8_t) ((a >> 8) & 0x7F);
-	if (ctx->window_shown == 1)
+	if (ctx->window_shown == 1) {
 		AaPort_NameTag(ctx->speaker, (a & 0xFF) != 0);
+		g->tag_side = (uint8_t) (a & 0xFF);     // sub_0201ABB0 keeps its arguments
+	}
 	ctx->voice = (ctx->speaker < AA_TEXT_VOICES) ? aa_text_voice[ctx->speaker] : 0;
 	if (ctx->voice == 2)
 		ctx->blip_hold = 0;
@@ -608,6 +609,62 @@ static int Op1B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	scene->picture_changed = 1;
 	ctx->pc += 2;
 	return 1;
+}
+
+// 1C, 0x0202A148: the text window.
+static int Op1C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaDisplay *d = g->display;
+	uint16_t mode = ARG(1);
+
+	(void) pad;
+	ctx->pc += 1;
+	switch (mode) {
+	case 0:                                 // show it at once
+		ctx->window_shown = 1;
+		AaPort_NameTag(ctx->speaker, g->tag_side != 0);    // the byte as it is, bit 7 and all
+		d->flags |= AA_DF_TEXT_LAYER;
+		d->text_scroll_y = 0;
+		AaPort_WindowShow();
+		break;
+	case 1:                                 // clear it, and call it hidden
+		ctx->window_shown = 0;
+		// fall through
+	case 4:                                 // clear it
+		AaPort_WindowClear();
+		d->text_scroll_y = 0;
+		break;
+	case 2:                                 // slide in, the character leaving in game state 3
+	case 3:                                 // put away, likewise
+		if (g->state == 3) {
+			AaAnim_Remove(g->character);
+			g->character_shown = 0;
+		}
+		if (mode == 3)
+			g->byte244 = 1;
+		AaFrame_WindowStart(ctx, g, mode == 2 ? 3 : 4);
+		if (mode == 3 && g->state == 4) {
+			g->ui_bytee = 0;
+			if (g->sub_state == 8) {
+				g->ui_bytec = 4;
+				g->ui_byted = 0xE0;
+			}
+		}
+		break;
+	case 8:
+		AaFrame_WindowStart(ctx, g, 5);
+		ctx->pc += 1;
+		return 1;
+	case 0x10:
+		AaFrame_WindowStart(ctx, g, 6);
+		ctx->pc += 1;
+		return 1;
+	default:
+		break;
+	}
+	ctx->pc += 1;
+	g->ui_byte6 = 0;
+	return 0;
 }
 
 // 1E, 0x02029FD8: the character. args: the character word (0 removes it),
@@ -791,7 +848,7 @@ static const Handler handlers[0x80] = {
 	[0x00] = Op00, [0x01] = Op01, [0x02] = Op02, [0x03] = Op03, [0x07] = Op02,
 	[0x05] = Op05, [0x06] = Op06, [0x22] = Op22, [0x23] = Op23,
 	[0x17] = Op17, [0x18] = Op18, [0x19] = Op19,
-	[0x0E] = Op0E, [0x1B] = Op1B, [0x1E] = Op1E, [0x27] = Op27,
+	[0x0E] = Op0E, [0x1B] = Op1B, [0x1C] = Op1C, [0x1E] = Op1E, [0x27] = Op27,
 	[0x08] = Op08, [0x09] = Op09, [0x15] = Op15, [0x45] = Op15, [0x79] = Op15,
 	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,

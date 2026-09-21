@@ -118,3 +118,47 @@ void AaFrame_Fade(AaGlobals *g)
 		break;
 	}
 }
+
+// sub_0201C4B0. The "put away" kinds have a second branch in the original
+// that tests the window-shown byte just after zeroing it: it never runs.
+void AaFrame_WindowStart(AaCtx *ctx, AaGlobals *g, unsigned kind)
+{
+	AaDisplay *d = g->display;
+
+	g->script_on = 0;
+	ctx->window_shown = 0;
+	if (kind == 3 || kind == 5) {
+		ctx->halt = AA_HALT_SLIDE_IN;
+		d->flags |= AA_DF_TEXT_LAYER;
+		d->text_scroll_y = AA_WINDOW_AWAY;
+		AaPort_NameTag(0, 0);
+		g->ui_bytec = 3;
+	} else if (kind == 4 || kind == 6) {
+		d->text_scroll_y = AA_WINDOW_AWAY;
+		d->flags &= ~AA_DF_TEXT_LAYER;
+		ctx->halt = AA_HALT_PUT_AWAY;
+	}
+}
+
+// sub_0201C5EC: four lines a frame, in the hardware's nine bits.
+void AaFrame_Window(AaCtx *ctx, AaGlobals *g)
+{
+	AaDisplay *d = g->display;
+
+	if (ctx->halt == AA_HALT_SLIDE_IN || ctx->halt == 5) {
+		d->text_scroll_y = (uint16_t) ((d->text_scroll_y + 4) & 0x1FF);
+		if (d->text_scroll_y >= AA_WINDOW_AWAY)
+			return;
+		g->script_on = 1;
+		ctx->window_shown = 1;
+		d->text_scroll_y = 0;
+		ctx->halt = 0;
+	} else if (ctx->halt == AA_HALT_SLIDE_OUT || ctx->halt == 6) {
+		d->text_scroll_y = (uint16_t) ((d->text_scroll_y - 4) & 0x1FF);
+		if (d->text_scroll_y > AA_WINDOW_AWAY)
+			return;
+		d->text_scroll_y = AA_WINDOW_AWAY;
+		d->flags &= ~AA_DF_TEXT_LAYER;
+		ctx->halt = AA_HALT_PUT_AWAY;
+	}
+}

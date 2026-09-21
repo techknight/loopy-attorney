@@ -109,6 +109,8 @@ typedef struct AaDisplay {
 	uint16_t blend_control;         // +0x48
 	uint16_t blend_alpha;           // +0x4A
 	uint16_t brightness;            // +0x4C  the hardware treats anything above 16 as 16
+	uint16_t text_scroll_y;         // +0x0E  the text layer's: 0 in place, 0x1AF put away (81 lines down)
+	uint32_t flags;                 // +0x50  bit 0x200: the text layer is shown
 } AaDisplay;
 
 // The scene block (0x020CE060): what the script asks to be on screen. The
@@ -197,6 +199,9 @@ typedef struct AaGlobals {
 	// 0x020CDF24 that opcode 1E keeps: a character is on screen.
 	struct AaObject *character;
 	uint8_t character_shown;
+	uint8_t ui_byte6, ui_bytec, ui_byted, ui_bytee;    // +6, +0xC, +0xD, +0xE of the same block; not yet traced
+	uint8_t tag_side;               // +0x239 the name tag's side, as the speaker opcode last drew it
+	uint8_t byte244;                // +0x244 set by the window opcode's mode 3; not yet traced
 } AaGlobals;
 
 // The touch screen's state machine (the block at DAT_0203BE4C), as far as
@@ -219,6 +224,14 @@ int AaTouch_Busy(const AaTouch *t);
 // Returns the original's value: 1 when accepted.
 int AaTouch_Request(AaTouch *t, unsigned request, int lives);
 
+#define AA_DF_TEXT_LAYER 0x00000200u
+
+// The halt byte (+0x64 of the context) while the text window slides.
+#define AA_HALT_PUT_AWAY  1
+#define AA_HALT_SLIDE_IN  3
+#define AA_HALT_SLIDE_OUT 4
+#define AA_WINDOW_AWAY    0x1AFu
+
 #define AA_GF1_SHAKING   0x00000001u    // +0x90 bit 0 (opcode 27)
 #define AA_GF1_BIT4      0x00000010u    // +0x90 bit 4 (opcode 26); meaning not yet read
 
@@ -237,6 +250,11 @@ unsigned AaFrame_Random(AaGlobals *g);
 void AaFrame_Shake(AaGlobals *g);
 // sub_02017ADC's fade: call once a frame, after the script and game state.
 void AaFrame_Fade(AaGlobals *g);
+// sub_0201C4B0: start the text window's slide in (kinds 3, 5) or put it
+// away (4, 6). The script is switched off until a slide in arrives.
+void AaFrame_WindowStart(AaCtx *ctx, AaGlobals *g, unsigned kind);
+// sub_0201C5EC: the slide's frame; call once a frame before the game state.
+void AaFrame_Window(AaCtx *ctx, AaGlobals *g);
 
 // aa_vm.c ------------------------------------------------------------------
 
@@ -285,6 +303,10 @@ void AaPort_NameTag(unsigned speaker, int right);
 void AaPort_ShakeBegin(void);
 // The shake is over: put the layers back where they were.
 void AaPort_ShakeEnd(void);
+// The window's 0x140 map words cleared (opcode 1C, modes 1 and 4).
+void AaPort_WindowClear(void);
+// The window shown at once (mode 0): its palette loaded.
+void AaPort_WindowShow(void);
 // sub_02023A08(ctx, 0): show the advance arrow this frame; x includes the bob.
 void AaPort_Arrow(unsigned x, unsigned y);
 
