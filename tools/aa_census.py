@@ -185,6 +185,8 @@ CASES_1_TO_4 = (0, 16)          # script sections (notes: script_vm.md)
 # CHOICE_RECORDS (200 x 6: part, message, and a byte) and CHOICE_BUTTONS
 # (200 x 3 x u16, the English numbers) are per image, in tools/aa_facts.py.
 CHOICE_ARCHIVE = 0x025CF5E4     # /data.bin, English (Japanese: 0x0263BF4C)
+CHOICE_TILES = 0x14             # where the tiles start inside an entry
+CHOICE_TILE_BYTES = 0x1000      # 256 x 32 at 4 bits; the rest is palettes
 CHOICE_COUNT = 200
 NO_BUTTON = 0xFFFF
 CASES_1_TO_4_PARTS = 0x10       # the part byte, globals + 0x69
@@ -203,13 +205,18 @@ def choice_blobs(rom, data):
         for b in struct.unpack_from('<3H', arm9, at['CHOICE_BUTTONS'] - base + 6 * i):
             if b != NO_BUTTON and b < entries:
                 want.add(b)
-    out, ds = [], 0
+    # What the port stores is not what the DS stores. Every button carries
+    # the same palette and a header the port has no use for, so it keeps the
+    # distinct tile blocks and one palette: the same pixels, fewer bytes.
+    tiles, palette, ds = {}, None, 0
     for b in sorted(want):
         off, size = struct.unpack_from('<2I', data, CHOICE_ARCHIVE + 4 + 8 * b)
-        out.append(aa_codec.decode(data[CHOICE_ARCHIVE + off:
-                                        CHOICE_ARCHIVE + off + size]))
+        u = aa_codec.decode(data[CHOICE_ARCHIVE + off:CHOICE_ARCHIVE + off + size])
         ds += size
-    return out, ds
+        tiles.setdefault(u[CHOICE_TILES:CHOICE_TILES + CHOICE_TILE_BYTES], None)
+        if palette is None:
+            palette = u[CHOICE_TILES + CHOICE_TILE_BYTES:]
+    return list(tiles) + ([palette] if palette else []), ds
 
 
 def classes(rom, first=CASES_1_TO_4[0], last=CASES_1_TO_4[1]):
