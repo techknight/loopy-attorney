@@ -17,7 +17,13 @@ and what it cannot yet, as reserves stated here in the open:
   audio       note data for the music cases 1-4 play, and the instrument and
               gesture maps (no samples: the Loopy's synth plays notes only)
   interface   the fixed interface pieces the general code reads by constant
-              offset (measured once at 116,451 bytes; rounded up)
+              offset.  Set at 131,072 from an early measurement, and since
+              accounted for almost exactly: 100,837 for the reads that go
+              through the two copy routines, and 29,963 for the containers
+              the touch-screen module names in the 732 KB gap at
+              0x0251CA68 (the investigation's command plates, the
+              episode-select titles).  130,800 of 131,072 -- so this
+              reserve has no slack left in it.
 
 A reserve is replaced by a measurement as soon as the thing exists.  The
 ROM the build produces is checked too, when there is one.
