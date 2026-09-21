@@ -53,6 +53,10 @@ void AaScreen_Sprites(const AaScreen *rec);
 void AaScreen_Step(AaGlobals *g, AaScreen *rec);
 void AaScreen_Hide(void);
 
+// sub_02030A3C: put an item's art up -- its icon, and its larger picture,
+// which is compressed. Both come from aa_gen/aa_item_gen.h.
+void AaScreen_ItemArt(unsigned item);
+
 // What the state asks of its host ------------------------------------------
 
 // sub_02025C24's four copies: 0x400, 0x2CC, 0x4C and 0x4C bytes of the

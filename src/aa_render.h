@@ -38,6 +38,16 @@ void AaPort_Transfer(uint32_t source, unsigned dest, unsigned len,
 void AaPort_TransferRam(const void *src, unsigned dest, unsigned len,
                         unsigned slot);
 
+// A /data.bin block that is **compressed**, unpacked on the way in. The
+// original does it in two steps -- copy the packed block out, hand it to
+// sub_020076B8 with a buffer, upload the result -- and the buffer is the
+// host's business, not the game's. An item's picture is the one caller:
+// 107 of them, each unpacking to exactly 0x1000 (tools/aa_item_gen.py
+// checks every one).
+void AaPort_TransferPacked(uint32_t source, unsigned packed_len,
+                           unsigned dest, unsigned unpacked_len,
+                           unsigned slot);
+
 // The tilemap surface. Three buffers in the original -- 0x020D5580,
 // 0x020D5680, 0x020D6580 -- and three states want them: the court record
 // (7), the "added to the court record" pop-up (8) and state 2. They share

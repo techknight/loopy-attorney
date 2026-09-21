@@ -236,6 +236,8 @@ typedef struct AaGlobals {
 	uint8_t byte23a;                // +0x23A read where a character is placed; not yet traced
 	uint8_t script_on;              // +0x24  zero: sub_0202513C does not run the script
 	uint8_t second_ctx;             // +0x25  which context go-to acts on; 1 also lets the wait take input
+	int16_t music_level;            // +0x3A  **signed**; game state 8 ducks
+	                                //   the music to (music_level >> 1)
 	uint16_t rng;                   // +0x3C  sub_0201A1C0's state
 	uint16_t fade_layers;           // +0x44  sub_02017E54's arguments, and its counter
 	uint16_t fade_kind;             // +0x46  non-zero while a screen fade runs

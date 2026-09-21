@@ -360,3 +360,15 @@ void AaPort_DisplayPreset(unsigned n)
 	port_trace.display_presets++;
 	port_trace.display_preset = n;
 }
+
+void AaPort_TransferPacked(uint32_t source, unsigned packed_len,
+                           unsigned dest, unsigned unpacked_len,
+                           unsigned slot)
+{
+	(void) dest;
+	(void) slot;
+	port_trace.packed_transfers++;
+	port_trace.packed_source = source;
+	port_trace.packed_len = packed_len;
+	port_trace.packed_unpacked = unpacked_len;
+}

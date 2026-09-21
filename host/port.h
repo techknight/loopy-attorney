@@ -43,6 +43,8 @@ typedef struct PortTrace {
 	unsigned fades, fade_kind, fade_layers;
 	unsigned scene_sprites, scene_sprite; int scene_sprite_on;
 	unsigned display_presets, display_preset;
+	unsigned packed_transfers, packed_len, packed_unpacked;
+	uint32_t packed_source;
 	int banner_english;
 	int control_x, control_y, control_on;
 	unsigned layer2_clears, slide_graphics;

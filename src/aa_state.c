@@ -13,6 +13,7 @@
 #include "aa_state.h"
 #include "aa_anim.h"
 #include "aa_render.h"
+#include "aa_gen/aa_item_gen.h"
 #include "aa_sound.h"
 
 // The penalty bar: the five marks at OAM entries 36 to 40 (the ones opcodes
@@ -409,6 +410,71 @@ static void Popup8Down(AaGlobals *g)
 	}
 }
 
+// sub_02030A3C(item): the item's art. Two pieces, both indexed out of the
+// record table at 0x020AB048 by tools/aa_item_gen.py:
+//
+//   the icon     0x820 bytes -- 0x20 of palette to 0x20 in slot 0x0E,
+//                then 0x800 of tiles to 0x1800 in slot 0x0F;
+//   the picture  compressed, unpacking to exactly 0x1000, which the
+//                generator checks for all 107 items.
+#define ITEM_PAL_TO     0x20
+#define ITEM_TILES_TO   0x1800
+#define ITEM_PIC_TO     0x2000
+#define ITEM_PIC_LEN    0x1000
+#define ITEM_LAST_PAL   0x01AB13B4u
+
+void AaScreen_ItemArt(unsigned item)
+{
+	const AaItemArt *art;
+
+	if (item >= AA_ITEMS)
+		return;                 // the original indexes without checking
+	art = &aa_item_art[item];
+	AaPort_Transfer(art->icon, ITEM_PAL_TO, 0x20, 0x0E);
+	AaPort_Transfer(art->icon + 0x20, ITEM_TILES_TO, 0x800, 0x0F);
+	AaPort_TransferPacked(art->picture, art->packed_len, ITEM_PIC_TO,
+	                      ITEM_PIC_LEN, 0x0F);
+	AaPort_Transfer(ITEM_LAST_PAL, 0x40, 0x20, 0x0E);
+}
+
+// state8_sub0 (0x020310FC): the pop-up goes up.
+#define POPUP_ART_1     0x01A817D4u     /* sub_02030D60's three */
+#define POPUP_ART_2     0x01A817F4u
+#define POPUP_ART_3     0x01A807B4u
+#define POPUP_REQUEST   0x18
+#define POPUP_EFFECT    0x0F
+#define POPUP_DUCK_FRAMES 4
+
+static void Popup8Up(AaGlobals *g)
+{
+	AaPort_TilemapClear(0);         // 0x800 halfwords at 0x020D5580
+	AaPort_DisplayPreset(3);
+
+	g->scene->flags |= SCENE_POPUP_BIT;
+	g->display->flags |= DISPLAY_POPUP_BIT;
+	g->display->layer2_y = 0;
+	g->display->layer2_x = 8;
+
+	// sub_02030D60: the pop-up's own art, three transfers.
+	AaPort_Transfer(POPUP_ART_1, 0x20, 0x20, 0x11);
+	AaPort_Transfer(POPUP_ART_2, 0x1000, 0x460, 0x14);
+	AaPort_Transfer(POPUP_ART_3, 0x40, 0x20, 0x0E);
+
+	AaScreen_ItemArt(g->popup_item);
+
+	// Duck the music. The original passes globals.s16[0x3A] >> 1, and
+	// AaSound_MusicRamp halves again -- that second halving is
+	// sub_020253D4's own, so both belong.
+	AaSound_MusicRamp(g->sound, (unsigned) (g->music_level >> 1),
+	                  POPUP_DUCK_FRAMES);
+	AaSound_Effect(POPUP_EFFECT);
+
+	g->lives = 3;                   // globals + 0xB, before the request
+	AaTouch_Request(g->touch, POPUP_REQUEST, g->lives);
+	g->sub_state = 3;
+	g->state_b2 = 0;
+}
+
 // state8_sub3 (0x02030E70): the pop-up waits for the court record's list.
 // It advances on the screen, not on a timer: all three bytes of the touch
 // machine's record at the current depth have to read 0x0B, 0 and 1.
@@ -433,6 +499,9 @@ static void Popup8Wait(AaGlobals *g)
 static void State8(AaCtx *ctx, AaGlobals *g)
 {
 	switch (g->sub_state) {
+	case 0:
+		Popup8Up(g);
+		break;
 	case 1:
 		Popup8Wait2(ctx, g);
 		break;
