@@ -40,6 +40,12 @@ typedef struct AaScreen {
 	uint8_t item[AA_RECORD_SLOTS];  // +0x18 the item numbers (+0x14 points here)
 } AaScreen;
 
+// sub_0201AE50 / sub_0201B04C, through the table at 0x020B3B8C: one frame
+// of the court record's and the pop-up's slide. It is **not** a sprite
+// move -- the sprites ride along on the x offset -- it is a tilemap
+// scrolled a row at a time (notes/docs/frame.md, game state 8).
+void AaScreen_Slide(AaScreen *rec);
+
 // What the state asks of its host ------------------------------------------
 
 // sub_02025C24's four copies: 0x400, 0x2CC, 0x4C and 0x4C bytes of the

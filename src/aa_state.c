@@ -188,6 +188,57 @@ static void State12(AaGlobals *g)
 	}
 }
 
+// One frame of the slide, from sub_0201AE50 (488 bytes) and its larger
+// twin sub_0201B04C (780), which are the same shape:
+//
+//     rec->pos += rec->step;
+//     rec->x   -= rec->step;   rec->x &= 0x1FF;
+//
+// and then, while the position is eight pixels or more from home, it
+// takes eight off, steps the ring index, and shifts a **twelve-row
+// window** of tilemap. The larger twin carries a second offset and pulls
+// fresh rows from two tables in the ARM9; the smaller recycles what the
+// buffers already hold.
+//
+// The ring is 0x21 rows and wraps both ways: up past 0x20 to 0, and down
+// below 0 to 0x20. Reaching the end of the travel in either direction
+// parks the position and copies it into `step`, which is how the original
+// stops.
+#define SLIDE_STEP      8               // pixels a shift is worth
+#define SLIDE_RING      0x20            // the highest row index
+#define SLIDE_X_MASK    0x1FF
+
+void AaScreen_Slide(AaScreen *rec)
+{
+	rec->pos = (int8_t) (rec->pos + rec->step);
+	rec->x = (uint16_t) ((rec->x - (uint16_t) (int16_t) rec->step)
+	                     & SLIDE_X_MASK);
+
+	while (rec->pos >= SLIDE_STEP) {
+		rec->pos = (int8_t) (rec->pos - SLIDE_STEP);
+		rec->ring = (int8_t) (rec->ring + 1);
+		if (rec->ring > SLIDE_RING) {
+			rec->ring = 0;
+		} else if (rec->ring == SLIDE_RING) {
+			rec->pos = 0;           // the end of the travel
+			rec->step = rec->pos;
+		}
+		AaPort_TilemapScroll(0, 1);   // one eight-pixel shift
+	}
+
+	while (rec->pos <= -SLIDE_STEP) {
+		rec->pos = (int8_t) (rec->pos + SLIDE_STEP);
+		rec->ring = (int8_t) (rec->ring - 1);
+		if (rec->ring < 0) {
+			rec->ring = SLIDE_RING;
+		} else if (rec->ring == 0) {
+			rec->pos = 0;
+			rec->step = rec->pos;
+		}
+		AaPort_TilemapScroll(0, -1);
+	}
+}
+
 // state7_sub0 (0x02031A2C): the court record's screen opens. The original
 // sets rec + 0x14 to rec + 0x18; here the items are the array itself, so
 // there is no pointer to keep.

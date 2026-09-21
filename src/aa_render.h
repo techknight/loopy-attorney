@@ -47,9 +47,10 @@ void AaPort_TransferRam(const void *src, unsigned dest, unsigned len,
 // Loopy better. Either answers these three, and the choice is a
 // performance question for the console rather than a correctness one.
 void AaPort_TilemapClear(unsigned buffer);
-// Eight pixels' worth at a time, which is what the slide does: a
-// twelve-row window, rows of 0x44 and 0x42 bytes, a row index wrapping
-// over 0x21. Negative scrolls the other way.
+// `rows` counts **eight-pixel shifts**, not tilemap rows: +1 is one
+// shift, -1 one the other way. Each shift moves a twelve-row window,
+// in rows of 0x44 and 0x42 bytes, with a row index wrapping over 0x21 --
+// all of which is the host's business, not the caller's.
 void AaPort_TilemapScroll(unsigned buffer, int rows);
 // A fresh row from the ARM9's own tables (0x020A6D38, 0x020A7068).
 void AaPort_TilemapRow(unsigned buffer, unsigned row, uint32_t source);
