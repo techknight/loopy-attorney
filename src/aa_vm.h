@@ -101,6 +101,7 @@ typedef struct AaCtx {
 #define AA_FLAG_GROUPS 4
 
 struct AaTouch;
+struct AaSound;
 
 typedef struct AaGlobals {
 	uint32_t frames;                // +0x00  a frame counter (the advance arrow's bob reads it)
@@ -136,6 +137,8 @@ typedef struct AaGlobals {
 	// The port's own: the touch screen's machine, a block of its own in the
 	// original (DAT_0203BE4C), reached from here so handlers need one pointer.
 	struct AaTouch *touch;
+	// Likewise the sound block (DAT_0202586C).
+	struct AaSound *sound;
 } AaGlobals;
 
 // The touch screen's state machine (the block at DAT_0203BE4C), as far as
@@ -202,8 +205,7 @@ unsigned AaText_Delay(const AaCtx *ctx);
 // sub_020245B8: draw glyph at (pen_x, line) in colour 0..3.
 void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line, unsigned colour,
                   unsigned centre_mode);
-// sub_020258F4: play a sound effect by the game's number.
-void AaPort_Effect(unsigned id);
+// (Sound goes through aa_sound.h.)
 // sub_0202424C: clear the text canvas.
 void AaPort_TextClear(void);
 // sub_02023A08(ctx, 0): show the advance arrow this frame; x includes the bob.

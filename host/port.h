@@ -22,6 +22,11 @@ typedef struct PortTrace {
 	unsigned text_clears;
 	unsigned animations;
 	unsigned last_animation;
+	// Music: the last of each call, and how many.
+	unsigned music_starts, music_number;
+	unsigned volume_calls, volume_target, volume_frames;
+	unsigned pause_calls; int paused;
+	unsigned music_stops, effect_stops, effect_stopped;
 	unsigned arrows;
 	unsigned arrow_x, arrow_y;
 } PortTrace;

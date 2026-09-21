@@ -24,5 +24,7 @@ extern int failures;
 void test_text(void);
 // host/vm_test.c
 void test_vm(void);
+// host/sound_test.c
+void test_sound(void);
 
 #endif

@@ -13,6 +13,7 @@
 // so that nothing is ever skipped silently.
 
 #include "aa_vm.h"
+#include "aa_sound.h"
 
 typedef int (*Handler)(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 
@@ -295,7 +296,7 @@ static int Op02(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		return 1;
 	ctx->flags &= ~(AA_CF_SKIPPING | AA_CF_ADVANCE_2 | AA_CF_ADVANCE | AA_CF_IN_WAIT |
 	                AA_CF_HALTED);
-	AaPort_Effect(0x2F);
+	AaSound_Effect(0x2F);
 	if (ctx->token == 0x0A) {
 		AaVm_GoTo(ctx, g, ARG(1));
 		return 1;
@@ -328,6 +329,28 @@ static int Op03(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 05, music: sub_020254E4(fade frames = arg2, track = arg1).
+static int Op05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	AaSound_Music(g->sound, ARG(2), ARG(1));
+	ctx->pc += 3;
+	return 0;
+}
+
+// 06, 0x0202AF4C: play effect arg1 (arg2 bit 0 set) or stop it.
+static int Op06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) g;
+	(void) pad;
+	if (ARG(2) & 1)
+		AaSound_Effect(ARG(1));
+	else
+		AaSound_EffectStop(ARG(1));
+	ctx->pc += 3;
+	return 0;
+}
+
 // 08 and 09, 0x0202ADD4 and 0x0202AC84: a choice of two or three. The
 // handler moves the cursor and confirms; the touch screen's choice state
 // takes the outcome (AaVm_ChoiceResolve).
@@ -354,17 +377,17 @@ static int Choice(AaCtx *ctx, AaGlobals *g, const AaPad *pad, unsigned options)
 	      (touch->depth != 0 && touch->state[touch->depth - 1] == 0x10)))
 		return 1;
 	if (pad->pressed & AA_KEY_UP) {
-		AaPort_Effect(0x2A);
+		AaSound_Effect(0x2A);
 		ctx->selection--;
 		if (ctx->selection > options - 1)
 			ctx->selection = (uint8_t) (options - 1);
 	} else if (pad->pressed & AA_KEY_DOWN) {
-		AaPort_Effect(0x2A);
+		AaSound_Effect(0x2A);
 		ctx->selection++;
 		if (ctx->selection > options - 1)
 			ctx->selection = 0;
 	} else if (pad->pressed & AA_KEY_A) {
-		AaPort_Effect(0x2B);
+		AaSound_Effect(0x2B);
 		AaTouch_Request(touch, 8, g->lives);
 		return 0;                       // run again at once: now the machine is busy
 	}
@@ -470,6 +493,31 @@ static int Op15(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		ctx->flags |= AA_CF_HALTED;
 	}
 	return 1;
+}
+
+// 22: stop the music (arg2 == 0) or fade it out over arg2 frames. arg1 is
+// stepped over unread.
+static int Op22(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	if (ARG(2) == 0)
+		AaSound_MusicStop(g->sound);
+	else
+		AaSound_MusicFadeOut(g->sound, ARG(2));
+	ctx->pc += 3;
+	return 0;
+}
+
+// 23, 0x02029DF4: pause the music (arg2 == 0) or resume it. arg1 unread.
+static int Op23(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	if (ARG(2) == 0)
+		AaSound_MusicPause(g->sound);
+	else
+		AaSound_MusicResume(g->sound);
+	ctx->pc += 3;
+	return 0;
 }
 
 // 26, 0x02029D54.
@@ -592,6 +640,7 @@ static int Op6B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 // The table at 0x020B3F98; a slot left empty here is an opcode not ported yet.
 static const Handler handlers[0x80] = {
 	[0x00] = Op00, [0x01] = Op01, [0x02] = Op02, [0x03] = Op03, [0x07] = Op02,
+	[0x05] = Op05, [0x06] = Op06, [0x22] = Op22, [0x23] = Op23,
 	[0x08] = Op08, [0x09] = Op09, [0x15] = Op15, [0x45] = Op15, [0x79] = Op15,
 	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,

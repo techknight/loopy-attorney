@@ -9,6 +9,7 @@
 // only"). The tables come from the user's ROM (tools/aa_text_gen.py).
 
 #include "aa_vm.h"
+#include "aa_sound.h"
 #include "aa_text_gen.h"
 
 // The effects sub_020249E8 plays for the three blip voices.
@@ -117,7 +118,7 @@ int AaText_Glyph(AaCtx *ctx, const AaGlobals *g, const AaPad *pad)
 		if (play) {
 			ctx->blip_hold = 2;
 			if (!(ctx->flags2 & AA_CF2_NO_BLIPS))
-				AaPort_Effect(ctx->voice == 2 ? EFFECT_BLIP_TYPE :
+				AaSound_Effect(ctx->voice == 2 ? EFFECT_BLIP_TYPE :
 				              ctx->voice == 1 ? EFFECT_BLIP_HIGH : EFFECT_BLIP_LOW);
 		}
 	}

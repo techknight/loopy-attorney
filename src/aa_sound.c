@@ -1,0 +1,146 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The game's sound commands; see aa_sound.h. Each function is the routine
+// named above it, branch for branch.
+
+#include "aa_sound.h"
+
+// sub_02025874.
+static void Start(AaSound *s, unsigned track)
+{
+	AaPort_MusicStart(track);
+	s->status = 1;
+	s->status_track = (uint8_t) track;
+	s->track = (uint16_t) track;
+	s->volume = 0x7F;
+	s->state = AA_MUS_PLAYING;
+}
+
+// The un-fade both branches of sub_020254E4 share.
+static void Unfade(AaSound *s, unsigned fade)
+{
+	AaPort_MusicVolume(0, 0);
+	AaPort_MusicVolume(0x7F, fade);
+	s->state = AA_MUS_PLAYING;
+}
+
+// sub_020254E4.
+void AaSound_Music(AaSound *s, unsigned fade, unsigned track)
+{
+	if (s->track == track && (s->state & AA_MUS_STOP_PENDING)) {
+		if (s->state & AA_MUS_PAUSED) {
+			s->state &= (uint8_t) ~(AA_MUS_STOP_PENDING | AA_MUS_FADING);
+			AaPort_MusicStart(track);
+			AaPort_MusicVolume(0, 0);
+			AaPort_MusicPause(1);
+		}
+		return;
+	}
+	if (track == AA_NO_TRACK) {
+		if (s->state & AA_MUS_STOP_PENDING) {
+			if (!(s->state & AA_MUS_PAUSED))
+				return;
+			s->state &= (uint8_t) ~AA_MUS_STOP_PENDING;
+			if (s->state & AA_MUS_FADING)
+				AaSound_MusicResume(s);
+			return;
+		}
+		if (s->state & AA_MUS_FADING) {
+			Unfade(s, fade);
+			return;
+		}
+		AaSound_MusicResume(s);
+	} else {
+		if (s->track == track && (s->state & AA_MUS_PLAYING)) {
+			if (s->state & AA_MUS_FADING)
+				Unfade(s, fade);
+			return;
+		}
+		Start(s, track);
+		AaPort_MusicVolume(0x7F, fade);
+	}
+	s->status = 3;
+	s->status_fade = (uint16_t) fade;
+	if (fade != 0) {
+		AaSound_MusicResume(s);
+		AaPort_MusicVolume(0, 0);
+		AaPort_MusicVolume(0x7F, fade);
+	}
+}
+
+// sub_02025788.
+void AaSound_MusicStop(AaSound *s)
+{
+	if (s->state & AA_MUS_STOP_PENDING)
+		return;
+	AaPort_MusicPause(1);
+	AaPort_MusicStop();
+	s->status = 0;
+	s->state = AA_MUS_STOP_PENDING;
+	s->track = AA_NO_TRACK;
+}
+
+// sub_020256B8.
+void AaSound_MusicFadeOut(AaSound *s, unsigned frames)
+{
+	if (!(s->state & AA_MUS_PLAYING))
+		return;
+	AaPort_MusicVolume(0, frames);
+	s->status = 4;
+	s->status_fade = (uint16_t) frames;
+	s->state = AA_MUS_PLAYING | AA_MUS_FADING;
+}
+
+// sub_020257E8.
+void AaSound_MusicPause(AaSound *s)
+{
+	if (!(s->state & AA_MUS_PLAYING)) {
+		s->state |= AA_MUS_STOP_PENDING;
+		return;
+	}
+	AaPort_MusicPause(1);
+	s->state &= (uint8_t) ~AA_MUS_PLAYING;
+	s->state |= AA_MUS_PAUSED;
+	if (s->state & AA_MUS_FADING) {
+		s->state |= AA_MUS_STOP_PENDING;
+		AaPort_MusicVolume(0, 0);
+	}
+}
+
+// sub_02025714.
+void AaSound_MusicResume(AaSound *s)
+{
+	if (!(s->state & AA_MUS_PAUSED))
+		return;
+	if (s->state & AA_MUS_STOP_PENDING) {
+		s->state &= (uint8_t) ~AA_MUS_STOP_PENDING;
+		return;
+	}
+	AaPort_MusicPause(0);
+	s->status = 1;
+	s->state &= (uint8_t) ~AA_MUS_PAUSED;
+	s->state |= AA_MUS_PLAYING;
+}
+
+// sub_020258F4, the English branch: six effects are the voice clips'
+// sequences instead.
+void AaSound_Effect(unsigned id)
+{
+	switch (id) {
+	case 0x37: id = 405; break;
+	case 0x38: id = 403; break;
+	case 0x39: id = 402; break;
+	case 0x41: id = 404; break;
+	case 0x47: id = 401; break;
+	case 0x51: id = 400; break;
+	default: break;
+	}
+	AaPort_EffectStart(id);
+}
+
+void AaSound_EffectStop(unsigned id)
+{
+	AaPort_EffectStop(id);
+}

@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "aa_vm.h"
+#include "aa_sound.h"
 #include "aa_text_gen.h"
 
 #include "check.h"
@@ -18,6 +19,7 @@
 static const AaPad idle = { 0, 0 };
 
 static AaTouch touch;
+static AaSound sound;
 
 static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 {
@@ -25,6 +27,10 @@ static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 	memset(g, 0, sizeof *g);
 	memset(&touch, 0, sizeof touch);
 	g->touch = &touch;
+	memset(&sound, 0, sizeof sound);
+	sound.state = AA_MUS_STOP_PENDING;      // nothing playing
+	sound.track = AA_NO_TRACK;
+	g->sound = &sound;
 	ctx->pc = ctx->msg = tokens;
 	ctx->message = 0x81;
 	ctx->margin = 9;
@@ -565,8 +571,37 @@ static void test_halt(void)
 	CHECK(ctx.pc == u && (ctx.flags & AA_CF_HALTED) && port_trace.animations == 0);
 }
 
+static void test_sound_opcodes(void)
+{
+	// music 7 over 60 frames; effect 0x51 (a voice clip in English); stop
+	// effect 9; fade out over 40; pause; resume; stop.
+	static const uint16_t s[] = {
+		0x05, 7, 60, 0x06, 0x51, 1, 0x06, 9, 0, 0x22, 0, 40, 0x7F,
+	};
+	static const uint16_t u[] = { 0x23, 0, 0, 0x23, 0, 1, 0x22, 0, 0, 0x7F };
+	AaCtx ctx;
+	AaGlobals g;
+
+	Start(&ctx, &g, s);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.trap_op == 0x7F + 1);
+	CHECK(port_trace.music_starts == 1 && port_trace.music_number == 7);
+	CHECK(port_trace.effect[0] == 400);             // 0x51's English sequence
+	CHECK(port_trace.effect_stops == 1 && port_trace.effect_stopped == 9);
+	CHECK(port_trace.volume_target == 0 && port_trace.volume_frames == 40);
+	CHECK(sound.state == (AA_MUS_PLAYING | AA_MUS_FADING) && sound.status == 4);
+
+	Start(&ctx, &g, u);
+	AaSound_Music(&sound, 0, 3);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(port_trace.pause_calls == 3);             // on, off, and the stop's on
+	CHECK(port_trace.music_stops == 1 && sound.track == AA_NO_TRACK);
+	CHECK(sound.state == AA_MUS_STOP_PENDING && sound.status == 0);
+}
+
 void test_vm(void)
 {
+	test_sound_opcodes();
 	test_choice();
 	test_halt();
 	test_wait();

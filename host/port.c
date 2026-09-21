@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "aa_vm.h"
+#include "aa_sound.h"
 #include "port.h"
 
 PortTrace port_trace;
@@ -31,7 +32,7 @@ void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line, unsigned colour
 	port_trace.glyphs++;
 }
 
-void AaPort_Effect(unsigned id)
+void AaPort_EffectStart(unsigned id)
 {
 	if (port_trace.effects < PORT_TRACE_MAX)
 		port_trace.effect[port_trace.effects] = id;
@@ -54,4 +55,34 @@ void AaPort_Arrow(unsigned x, unsigned y)
 	port_trace.arrows++;
 	port_trace.arrow_x = x;
 	port_trace.arrow_y = y;
+}
+
+void AaPort_MusicStart(unsigned number)
+{
+	port_trace.music_starts++;
+	port_trace.music_number = number;
+}
+
+void AaPort_MusicVolume(unsigned target, unsigned frames)
+{
+	port_trace.volume_calls++;
+	port_trace.volume_target = target;
+	port_trace.volume_frames = frames;
+}
+
+void AaPort_MusicPause(int on)
+{
+	port_trace.pause_calls++;
+	port_trace.paused = on;
+}
+
+void AaPort_MusicStop(void)
+{
+	port_trace.music_stops++;
+}
+
+void AaPort_EffectStop(unsigned number)
+{
+	port_trace.effect_stops++;
+	port_trace.effect_stopped = number;
 }
