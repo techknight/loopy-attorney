@@ -1485,8 +1485,52 @@ static void test_script_sprites(void)
 	CHECK(ctx.trap_op == 0x39 + 1 && ctx.pc == odd);
 }
 
+// Opcode 65 (the touch screen's controls) and sub-command 66 (a background
+// put up at once).
+static void test_controls_and_66(void)
+{
+	static const uint16_t t[] = { 0x65, 0, 1, 0x65, 1, 1, 0x65, 2, 1, 0x65, 0, 0, 0x7F };
+	static const uint16_t u[] = { 0x6B, 3, 0, 0, 0x69, 0x0062, 0x0266, 0x7F };
+	static const uint16_t v[] = { 0x6B, 1, 0, 0, 0x69, 0x0062, 0x0266, 0x7F };
+	AaCtx ctx;
+	AaGlobals g;
+
+	Start(&ctx, &g, t);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.trap_op == 0x7F + 1 && ctx.pc == t + 12);
+	CHECK(port_trace.controls == 4 && port_trace.control_arts == 3);
+	CHECK(port_trace.control_which == 0 && port_trace.control_on == 0);
+	CHECK(g.byte240 == 0x00);               // the last pair, a nibble each
+
+	{
+		static const uint16_t third[] = { 0x65, 2, 1, 0x7F };
+
+		Start(&ctx, &g, third);
+		AaVm_Run(&ctx, &g, &idle);
+	}
+	CHECK(g.byte240 == 0x21 && port_trace.control_which == 2);
+	CHECK(port_trace.control_x == 0x30 && port_trace.control_y == 0x90);
+	CHECK(port_trace.control_art == 1 && port_trace.control_on == 1);
+
+	// Sub-command 66 with 3: picture 0x0C loaded and shown at once.
+	Start(&ctx, &g, u);
+	ctx.mode = 0x63;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(port_trace.pictures_now == 1 && port_trace.picture_now == 0x0C);
+	CHECK(port_trace.picture_shows == 1 && port_trace.picture_show == 0x800C);
+	CHECK(ctx.mode == 0x63 && ctx.pc == u + 7);
+
+	// With 1 it pastes the fixed block instead of loading anything.
+	Start(&ctx, &g, v);
+	ctx.mode = 0x63;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(port_trace.picture_blocks == 1 && port_trace.pictures_now == 0);
+	CHECK(port_trace.picture_show == 0x8000);
+}
+
 void test_vm(void)
 {
+	test_controls_and_66();
 	test_script_sprites();
 	test_object_pass();
 	test_slide();

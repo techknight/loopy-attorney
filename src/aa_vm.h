@@ -223,6 +223,7 @@ typedef struct AaGlobals {
 	uint8_t shake_size;             // +0x22  0, 1, 2: offsets up to 1, 3, 7 pixels
 	uint32_t flags23c;              // +0x23C bit 0: the answer banner is up
 	uint16_t word2e;                // +0x2E  set by opcode 6F; not yet traced
+	uint8_t byte240;                // +0x240 opcode 65's two arguments, a nibble each
 	uint8_t byte23a;                // +0x23A read where a character is placed; not yet traced
 	uint8_t script_on;              // +0x24  zero: sub_0202513C does not run the script
 	uint8_t second_ctx;             // +0x25  which context go-to acts on; 1 also lets the wait take input
@@ -428,6 +429,21 @@ void AaPort_NameTag(unsigned speaker, int right);
 // next draw.
 struct AaObject;
 void AaPort_ObjectShown(struct AaObject *obj, int shown);
+// Sub-command 66: a background loaded and put up at once, rather than asked
+// for as opcodes 1B and 4D do (sub_0201EC30), and then shown (sub_0201E164,
+// which passes the word on to the display routine).
+void AaPort_PictureNow(unsigned picture);
+void AaPort_PictureShow(unsigned word);
+// Its first form pastes a fixed block of 2 x 2 tiles at cell (5, 18)
+// instead: /data.bin 0x01F49D80, 0xBF bytes packed (sub_0205D9BC).
+void AaPort_PictureBlock(void);
+// The three controls the touch screen shows, each four sprites with art of
+// its own (sub_0202CD98, sub_0202CBDC, sub_0202CAA4): put at (x, y), or
+// taken away. The character's slide moves them too. On one screen they are
+// the status strip's, and what it shows for each is decided at M5.
+void AaPort_Control(unsigned which, int x, int y, int on);
+// Its art loaded first (sub_0202CEE4 for control 0, sub_0202CD08 for 1).
+void AaPort_ControlArt(unsigned which);
 // Opcode 39: `size` bytes from /data.bin `offset` put at `dest` in sprite
 // VRAM, and the sprites' palette loaded with them.
 void AaPort_SpriteArt(uint32_t offset, unsigned size, uint32_t dest);

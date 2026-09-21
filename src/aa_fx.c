@@ -9,7 +9,6 @@
 // Transcribed from the USA ROM's ARM9.
 //
 // Only the sub-commands cases 1-4 use are here; any other sets the trap.
-// 66 (pictures loaded at once) waits for the background module.
 
 #include "aa_vm.h"
 #include "aa_anim.h"
@@ -371,6 +370,19 @@ void AaFx_Run(AaCtx *ctx, AaGlobals *g)
 		break;
 	case 0x74:
 		g->byte23a = (uint8_t) ctx->word8a;
+		Idle(ctx);
+		break;
+	case 0x66:                              // a background at once, by +0x8A
+		if (ctx->word8a == 1) {
+			AaPort_PictureBlock();
+			AaPort_PictureShow(0x8000);
+		} else if (ctx->word8a == 3) {
+			AaPort_PictureNow(0x0C);
+			AaPort_PictureShow(0x800C);
+		} else if (ctx->word8a == 5) {
+			AaPort_PictureNow(0x48);
+			AaPort_PictureShow(0x48);
+		}
 		Idle(ctx);
 		break;
 	default:

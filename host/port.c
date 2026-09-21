@@ -139,6 +139,38 @@ void AaPort_Layer2Clear(void)
 	port_trace.layer2_clears++;
 }
 
+void AaPort_PictureNow(unsigned picture)
+{
+	port_trace.pictures_now++;
+	port_trace.picture_now = picture;
+}
+
+void AaPort_PictureShow(unsigned word)
+{
+	port_trace.picture_shows++;
+	port_trace.picture_show = word;
+}
+
+void AaPort_PictureBlock(void)
+{
+	port_trace.picture_blocks++;
+}
+
+void AaPort_Control(unsigned which, int x, int y, int on)
+{
+	port_trace.controls++;
+	port_trace.control_which = which;
+	port_trace.control_x = x;
+	port_trace.control_y = y;
+	port_trace.control_on = on;
+}
+
+void AaPort_ControlArt(unsigned which)
+{
+	port_trace.control_arts++;
+	port_trace.control_art = which;
+}
+
 void AaPort_SpriteArt(uint32_t offset, unsigned size, uint32_t dest)
 {
 	port_trace.sprite_arts++;

@@ -1496,6 +1496,37 @@ static int Op69(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// 65, 0x0205AE30: show or hide one of the touch screen's three controls.
+// arg1 picks it, arg2 says whether it is up, and both are kept, a nibble
+// each, where the rest of the game can read them.
+static int Op65(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	unsigned which = ARG(1), on = ARG(2);
+
+	(void) pad;
+	g->byte240 = (uint8_t) (((which & 0xF) << 4) | (on & 0xF));
+	if (which == 0) {
+		if (on == 1) {
+			AaPort_ControlArt(0);
+			AaPort_Control(0, 0x20, 0x90, 1);
+		} else {
+			AaPort_Control(0, 0x20, 0x90, 0);
+		}
+	} else if (which == 1 || which == 2) {
+		if (on == 1) {
+			AaPort_ControlArt(1);
+			if (which == 1)
+				AaPort_Control(1, 0, 0x90, 1);
+			else
+				AaPort_Control(2, 0x30, 0x90, 1);
+		} else {
+			AaPort_Control(1, 0, 0, 0);     // both do the same here
+		}
+	}
+	ctx->pc += 3;
+	return 0;
+}
+
 // 6B, 0x0205AC4C.
 static int Op6B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -1557,7 +1588,7 @@ static const Handler handlers[0x80] = {
 	[0x41] = Op41, [0x47] = Op47, [0x48] = Op48, [0x4D] = Op4D, [0x6F] = Op6F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
 	[0x2A] = Op2A, [0x2C] = Op2C, [0x2E] = Op2E, [0x2F] = Op2F, [0x30] = Op30, [0x31] = Op31, [0x32] = Op32,
 	[0x33] = Op33, [0x37] = Op37, [0x4C] = Op4C, [0x35] = Op35, [0x36] = Op36,
-	[0x42] = Op42, [0x5D] = Op5D, [0x69] = Op69, [0x6B] = Op6B, [0x74] = Op74,
+	[0x42] = Op42, [0x5D] = Op5D, [0x65] = Op65, [0x69] = Op69, [0x6B] = Op6B, [0x74] = Op74,
 	[0x78] = Op36,
 };
 
