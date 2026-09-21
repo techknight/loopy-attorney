@@ -18,6 +18,7 @@ it is not the known one.
     python3 tools/aa_rom.py --info
     python3 tools/aa_rom.py --list
     python3 tools/aa_rom.py --extract build/nds [PATH ...]
+    python3 tools/aa_rom.py --compare OTHER.nds
 
 --extract with no paths writes the program segments only (arm9.bin,
 arm9_itcm.bin, arm9_dtcm.bin, arm7.bin, for the disassembler); with paths,
@@ -275,7 +276,100 @@ def extract(rom, outdir, paths):
         print(f'{len(blob):10d}  {os.path.join(outdir, name)}')
 
 
+
+# Tables the tools read from the ARM9 by address, for --compare. Each is
+# (name, address in the USA ARM9, bytes); a second image is only usable
+# once every one of them has been found in it.
+COMPARE_TABLES = (
+    ('picture table', 0x020A7A80, 243 * 16),
+    ('picture variants', 0x020A6B68, 58 * 16),
+    ('slot table', 0x020A8D4C, 704 * 4),
+    ('animation records', 0x020A984C, 184 * 0x18),
+    ('animation variants', 0x020A8AC4, 27 * 0x18),
+    ('court-record items', 0x020AB048, 64 * 0x18),
+    ('sprite shapes', 0x020A89B0, 16 * 4),
+    ('font widths', 0x020B3D08, 0x110),
+    ('game-over messages', 0x020AAB0C, 32 * 2),
+    ('script sprite art', 0x020AAB9C, 32 * 0x10),
+    ('slide profiles', 0x020AAFD8, 3 * 0x20),
+    # Tables of addresses -- the opcode handlers (0x020B3F98), the game
+    # states (0x020B3B2C), the touch states (0x020B48E0), the per-run state
+    # functions (0x020B3C1C) -- are deliberately not here: every entry in
+    # them is an address, so their bytes differ in any other build and they
+    # have to be found by finding their routines instead.
+)
+
+
+def compare(other_path):
+    """Print how a second image differs from the one this port is built
+    from: which files, which script sections, and where the ARM9's tables
+    moved to. Deciding whether to accept it is a judgement, not a test, so
+    this reports and does not pass or fail."""
+    with open(other_path, 'rb') as fh:
+        data = fh.read()
+    other = Rom(other_path, hashlib.sha1(data).hexdigest(), data)
+    mine = Rom.open()
+    for r, tag in ((mine, 'built from'), (other, 'compared   ')):
+        print(f'{tag}: {r.title} {r.code} sha1 {r.sha1}')
+        print(f'             {len(r.data)} bytes, arm9 {r.arm9_size}, '
+              f'{len(r.files)} files')
+
+    a, b = set(mine.files), set(other.files)
+    if a - b or b - a:
+        print(f'file names only in one: {sorted(a - b)} / {sorted(b - a)}')
+    same = differ = 0
+    for name in sorted(a & b):
+        if mine.file(name) == other.file(name):
+            same += 1
+        else:
+            differ += 1
+            print(f'  {name} differs: {len(mine.file(name))} vs '
+                  f'{len(other.file(name))} bytes')
+    print(f'{same} files byte-identical, {differ} different')
+
+    try:
+        from aa_mes import Script
+        mm, oo = Script(mine.file('/mes_all.bin')), Script(other.file('/mes_all.bin'))
+        bad = [s for s in range(min(mm.sections, oo.sections))
+               if mm.section(s) != oo.section(s)]
+        print(f'script: {mm.sections} sections each; '
+              f'{len(bad)} differ in their English half'
+              + (f' ({", ".join(str(s) for s in bad)})' if bad else ''))
+        cases = [s for s in bad if s <= 16]
+        print('  cases 1-4 (sections 0-16): '
+              + ('identical' if not cases else f'DIFFER in {cases}'))
+    except RomError as e:
+        print(f'script: {e}')
+
+    mine9, other9 = mine.arm9(), other.arm9()
+    print(f'ARM9: {len(mine9)} vs {len(other9)} bytes '
+          f'({len(other9) - len(mine9):+d})')
+    for name, addr, size in COMPARE_TABLES:
+        want = mine9[addr - mine.arm9_base:addr - mine.arm9_base + size]
+        hits = []
+        start = 0
+        while True:
+            i = other9.find(want, start)
+            if i < 0:
+                break
+            hits.append(i + other.arm9_base)
+            start = i + 1
+        if not hits:
+            print(f'  {name:22s} {addr:#010x} -> not found')
+        else:
+            where = ' '.join(f'{h:#010x}' for h in hits[:3])
+            print(f'  {name:22s} {addr:#010x} -> {where} '
+                  f'({hits[0] - addr:+d})'
+                  + ('' if len(hits) == 1 else f' [{len(hits)} matches]'))
+    return 0
+
 def main(argv):
+    if argv[:1] == ['--compare'] and len(argv) == 2:
+        try:
+            return compare(argv[1])
+        except (RomError, OSError) as e:
+            print(f'aa_rom: {e}', file=sys.stderr)
+            return 1
     if not argv or argv[0] not in ('--info', '--list', '--extract'):
         print(__doc__.strip().split('\n\n')[2], file=sys.stderr)
         return 2
