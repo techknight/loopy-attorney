@@ -31,7 +31,8 @@ typedef struct PortTrace {
 	unsigned shake_ends;
 	unsigned arrows;
 	unsigned arrow_x, arrow_y;
-	unsigned gavel_loads, box_clears;
+	unsigned gavel_loads, box_clears, gavel_clears;
+	unsigned dims, dim_level, dim_what;
 	unsigned second_pictures, second_picture;
 } PortTrace;
 

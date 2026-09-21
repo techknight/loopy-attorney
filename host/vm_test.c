@@ -11,6 +11,7 @@
 #include "aa_sound.h"
 #include "aa_anim.h"
 #include "aa_text_gen.h"
+#include "aa_anim_gen.h"
 
 #include "check.h"
 #include "port.h"
@@ -25,7 +26,8 @@ static AaSound sound;
 static AaRecord record;
 static AaScene scene;
 static AaDisplay display;
-static AaObject character;
+static AaObject objects[AA_OBJECTS];
+#define the_character objects[AA_OBJECT_CHARACTER]
 
 static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 {
@@ -43,9 +45,10 @@ static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 	g->scene = &scene;
 	memset(&display, 0, sizeof display);
 	g->display = &display;
-	memset(&character, 0, sizeof character);
-	character.slot = 0xFFFF;
-	g->character = &character;
+	memset(objects, 0, sizeof objects);
+	the_character.slot = 0xFFFF;
+	g->objects = objects;
+	g->character = &the_character;
 	port_pair_animations = 0;               // no animation data: only the slot asked for is looked at
 	ctx->pc = ctx->msg = tokens;
 	ctx->message = 0x81;
@@ -288,7 +291,7 @@ static void test_messages(void)
 	t[0] = 0x2C; t[1] = 0x82; t[2] = 0x0D;
 	AaVm_Run(&ctx, &g, &idle);
 	CHECK(ctx.message == 0x82 && ctx.pc == t + 17 && ctx.trap_op == 0x7F + 1);
-	CHECK(character.slot == 0x44);
+	CHECK(the_character.slot == 0x44);
 
 	BuildSection();
 	StartSection(&ctx, &g);
@@ -427,7 +430,7 @@ static void test_wait(void)
 	ctx.speed = 1;
 	AaVm_Run(&ctx, &g, &idle);              // the glyph
 	AaVm_Run(&ctx, &g, &idle);              // the wait's first frame
-	CHECK(ctx.pc == s + 1 && character.slot == 0x11);
+	CHECK(ctx.pc == s + 1 && the_character.slot == 0x11);
 	CHECK(ctx.flags & AA_CF_IN_WAIT);
 	// It waits for ever, showing the arrow every frame, bobbing 0..3 pixels
 	// to the right on an 18-frame cycle from x = 243 at the text's y + 36.
@@ -442,7 +445,7 @@ static void test_wait(void)
 	CHECK(ctx.pc == s + 1 && port_trace.arrows == 40);
 	// A: the advance effect, the talking animation, a clean text state.
 	AaVm_Run(&ctx, &g, &press_a);
-	CHECK(ctx.pc == s + 2 && character.slot == 0x22);
+	CHECK(ctx.pc == s + 2 && the_character.slot == 0x22);
 	CHECK(port_trace.effect[port_trace.effects - 1] == 0x2F);
 	CHECK(ctx.column == 0 && ctx.pen_x == 0 && !(ctx.flags & AA_CF_IN_WAIT));
 	CHECK(port_trace.text_clears == 1);
@@ -459,7 +462,7 @@ static void test_wait(void)
 	g.state = 3;
 	touch.request = 7;
 	AaVm_Run(&ctx, &g, &press_a);
-	CHECK(ctx.pc == s + 1 && character.slot == 0xFFFF && !(ctx.flags & AA_CF_IN_WAIT));
+	CHECK(ctx.pc == s + 1 && the_character.slot == 0xFFFF && !(ctx.flags & AA_CF_IN_WAIT));
 
 	// Fast-forward: the wait still lasts until its counter reaches 8.
 	Start(&ctx, &g, s + 1);
@@ -580,11 +583,11 @@ static void test_halt(void)
 	AaVm_Run(&ctx, &g, &idle);
 	AaVm_Run(&ctx, &g, &idle);
 	CHECK(ctx.pc == s && (ctx.flags & AA_CF_HALTED) && !(ctx.flags & AA_CF_SKIPPING));
-	CHECK(character.slot == 0x33);
+	CHECK(the_character.slot == 0x33);
 
 	Start(&ctx, &g, u);                     // 45: the same without the animation
 	AaVm_Run(&ctx, &g, &idle);
-	CHECK(ctx.pc == u && (ctx.flags & AA_CF_HALTED) && character.slot == 0xFFFF);
+	CHECK(ctx.pc == u && (ctx.flags & AA_CF_HALTED) && the_character.slot == 0xFFFF);
 }
 
 static void test_sound_opcodes(void)
@@ -737,17 +740,17 @@ static void test_character_opcode(void)
 	// The character appears talking, mirrored by bit 13 of its word; the
 	// wait's first frame then puts it in its idle animation.
 	CHECK(g.anim_talk == talk && g.anim_idle == idle_slot && g.character_shown == 1);
-	CHECK((character.flags & AA_OF_LIVE) && (character.flags & AA_OF_MIRRORED));
-	CHECK(character.character == 0x2002 && character.slot == idle_slot && ctx.pc == s + 4);
+	CHECK((the_character.flags & AA_OF_LIVE) && (the_character.flags & AA_OF_MIRRORED));
+	CHECK(the_character.character == 0x2002 && the_character.slot == idle_slot && ctx.pc == s + 4);
 	{
 		static const AaPad press_a = { 0, AA_KEY_A };
 
 		AaVm_Run(&ctx, &g, &idle_pad);
 		AaVm_Run(&ctx, &g, &press_a);   // advance: talking again
-		CHECK(character.slot == talk);
+		CHECK(the_character.slot == talk);
 	}
 	AaVm_Run(&ctx, &g, &idle_pad);          // character word 0 removes it
-	CHECK(!(character.flags & AA_OF_LIVE) && g.character_shown == 0);
+	CHECK(!(the_character.flags & AA_OF_LIVE) && g.character_shown == 0);
 	CHECK(ctx.trap_op == 0x7F + 1);
 }
 
@@ -765,11 +768,11 @@ static void test_window(void)
 	g.state = 3;
 	g.script_on = 1;
 	g.character_shown = 1;
-	character.flags = AA_OF_LIVE;
+	the_character.flags = AA_OF_LIVE;
 	AaVm_Run(&ctx, &g, &idle);
 	CHECK(g.script_on == 0 && ctx.halt == AA_HALT_SLIDE_IN && ctx.window_shown == 0);
 	CHECK(display.text_scroll_y == AA_WINDOW_AWAY && (display.flags & AA_DF_TEXT_LAYER));
-	CHECK(!(character.flags & AA_OF_LIVE) && g.character_shown == 0 && g.ui_bytec == 3);
+	CHECK(!(the_character.flags & AA_OF_LIVE) && g.character_shown == 0 && g.ui_bytec == 3);
 	// 1C returned 0, but the loop stops at the halt byte: the next opcode
 	// has not run.
 	CHECK(ctx.pc == s + 2 && ctx.colour == 0);
@@ -954,6 +957,76 @@ static void test_fx(void)
 		CHECK(ctx.trap_op == 0x74 + 1 && ctx.pc == v);
 	}
 
+	// The answer banner: the text rises 24 lines in 24 frames with the banner
+	// under it, the scene darkening to level 0x12; then the arrows; the script
+	// goes on on the 26th frame. The go-to that follows takes it all down.
+	{
+		static const uint8_t no_animations[0x10000];
+		static const uint16_t t[] = { 0x6B, 0, 1, 0, 0x69, 0x0062, 0x0165, 0x7F };
+		AaObject *banner;
+
+		Start(&ctx, &g, t);
+		port_pair_animations = no_animations;
+		g.resident = (const uint8_t *) "\1\0\0\0\x08\0\0\0\0\0\0\0\0\0\0\0";
+		g.flags1 = AA_GF1_SHAKING;
+		the_character.flags = AA_OF_LIVE;
+		the_character.id = 0xFF;
+		g.anim_idle = 7;
+		scene.picture = 4;
+		display.flags = AA_DF_WINDOW;
+		AaVm_Run(&ctx, &g, &idle);
+		banner = AaAnim_Find(&g, 0x45);
+		CHECK(banner && banner->y == 0x78 && (g.flags23c & 1) && !(g.flags1 & AA_GF1_SHAKING));
+		CHECK(!(display.flags & AA_DF_WINDOW) && (the_character.flags & AA_OF_PAUSED));
+		CHECK(the_character.slot == 7 && port_trace.dim_level == 0);
+		CHECK(port_trace.dim_what == (AA_DIM_PICTURE | AA_DIM_CHARACTER | AA_DIM_EXTRA));
+		for (frames = 1; ctx.pc == t + 4 && frames < 100; ++frames) {
+			AaVm_Run(&ctx, &g, &idle);
+			if (frames == 10)
+				CHECK(ctx.text_y == 0x86 - 10 && display.text_scroll_y == 10 &&
+				      banner->y == 0x78 - 10 && port_trace.dim_level == 10);
+		}
+		CHECK(frames == 26 && ctx.text_y == 0x86 - 0x18 && banner->y == 0x78 - 0x18);
+		CHECK(port_trace.dim_level == 0x12 && AaAnim_Find(&g, 0x46) != 0);
+		CHECK(ctx.mode_words[7] == 0xFFFC && ctx.mode == 0x63 && (ctx.mode_hi & 0x0F) == 0);
+
+		ctx.trap_op = 0;
+		AaVm_GoTo(&ctx, &g, 0);
+		CHECK(ctx.trap_op == 0 && ctx.mode_words[7] == 0 && !(g.flags23c & 1));
+		CHECK(AaAnim_Find(&g, 0x45) == 0 && AaAnim_Find(&g, 0x46) == 0);
+		CHECK(ctx.text_y == 0x86 && display.text_scroll_y == 0 && (display.flags & AA_DF_WINDOW));
+		CHECK(!(the_character.flags & AA_OF_PAUSED));
+		CHECK(g.palfx_kind == 4 && g.palfx_level == 1 && g.palfx_period == 1 && g.palfx_mode == 3);
+	}
+
+	// After the gavel: its picture's weight runs down over 24 frames, then a
+	// fade to black at the period and step given (4 and 1: 64 frames), and the
+	// hammer and block are gone.
+	{
+		static const uint8_t no_animations[0x10000];
+		static const uint16_t t[] = { 0x6B, 4, 1, 0, 0x69, 0x0062, 0x010F, 0x7F };
+
+		Start(&ctx, &g, t);
+		port_pair_animations = no_animations;
+		CHECK(AaAnim_Object(&g, 0x95, 0) && AaAnim_Object(&g, 0x96, 0));
+		display.flags = AA_DF_LAYER_2;
+		scene.flags = AA_SF_BIT2;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(display.blend_alpha == 0x0F18 && g.fade_period == 4 && g.fade_step == 1);
+		for (frames = 1; (display.flags & AA_DF_LAYER_2) && frames < 100; ++frames) {
+			AaVm_Run(&ctx, &g, &idle);
+			if (frames == 12)
+				CHECK(display.blend_alpha == 0x0F18 - 12);
+		}
+		CHECK(frames == 26 && display.blend_alpha == 0x071F && port_trace.gavel_clears == 1);
+		CHECK(!(scene.flags & AA_SF_BIT2) && AaAnim_Find(&g, 0x95) != 0);
+		for (frames = 0; ctx.pc == t + 4 && frames < 200; ++frames)
+			AaVm_Run(&ctx, &g, &idle);
+		CHECK(frames == 64 && display.brightness == 0x10 && g.fade_counter == 0xFFFF);
+		CHECK(display.blend_control == 0xDF);
+		CHECK(AaAnim_Find(&g, 0x95) == 0 && AaAnim_Find(&g, 0x96) == 0);
+	}
+
 	// A sub-command that is not ported stops the walk.
 	{
 		static const uint16_t t[] = { 0x69, 0x0062, 0x0134, 0x7F };
@@ -965,8 +1038,68 @@ static void test_fx(void)
 	}
 }
 
+// Opcode 2F and the objects made by animation ID.
+static void test_objects(void)
+{
+	// A blob of zeroes is a one-frame animation wherever a slot's offset
+	// lands in it.
+	static const uint8_t no_animations[0x10000];
+	static const uint16_t s[] = { 0x2F, 0x45, 1, 0x2F, 0x45, 1, 0x2F, 0x45, 0, 0x7F };
+	static const uint8_t shifted[] = { 0x0D, 0x1B, 0x27, 0x43, 0x51 };
+	static const uint8_t in_place[] = { 0x0C, 0x1C, 0x26, 0x44, 0x45, 0x50 };
+	AaCtx ctx;
+	AaGlobals g;
+	AaObject *obj;
+	unsigned i;
+
+	// Made in the pool's last object, from its record; made again in place
+	// (the timer then starts at -1); removed.
+	Start(&ctx, &g, s);
+	port_pair_animations = no_animations;
+	obj = AaAnim_Object(&g, 0x45, 0);
+	CHECK(obj == &objects[AA_OBJECTS - 1] && AaAnim_Find(&g, 0x45) == obj);
+	CHECK(obj->slot == aa_anim_record[0x45].slot && obj->x == aa_anim_record[0x45].x);
+	CHECK(obj->y == aa_anim_record[0x45].y && obj->timer == 0);
+	CHECK((obj->flags & aa_anim_record[0x45].flags) == aa_anim_record[0x45].flags);
+	CHECK(AaAnim_Object(&g, 0x45, 0) == obj && obj->timer == -1);
+	AaAnim_Remove(obj);
+	CHECK(AaAnim_Find(&g, 0x45) == 0 && obj->flags == 0);
+	AaAnim_Remove(0);                       // nothing to remove: nothing happens
+
+	// The character's object is never given out: 31 fit.
+	for (i = 0; i < AA_OBJECTS - 1; ++i)
+		CHECK(AaAnim_Object(&g, 0x60 + i, 0) != 0);
+	CHECK(AaAnim_Object(&g, 0x30, 0) == 0);
+	CHECK(!(the_character.flags & AA_OF_LIVE) && (objects[0].flags & AA_OF_LIVE));
+
+	// With the picture scrolled to its far side, a screen to the left, but
+	// for the IDs the original lists.
+	Start(&ctx, &g, s);
+	port_pair_animations = no_animations;
+	scene.flags22 = 0x10;
+	for (i = 0; i < sizeof shifted; ++i) {
+		obj = AaAnim_Object(&g, shifted[i], 0);
+		CHECK(obj && obj->x == aa_anim_record[shifted[i]].x - 0x100);
+	}
+	for (i = 0; i < sizeof in_place; ++i) {
+		obj = AaAnim_Object(&g, in_place[i], 0);
+		CHECK(obj && obj->x == aa_anim_record[in_place[i]].x);
+	}
+
+	// The opcode: make, make again, remove.
+	Start(&ctx, &g, s);
+	port_pair_animations = no_animations;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == s + 9 && ctx.trap_op == 0x7F + 1 && AaAnim_Find(&g, 0x45) == 0);
+	ctx.trap_op = 0;
+	ctx.pc = s + 6;                         // removing what is not there
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == s + 9);
+}
+
 void test_vm(void)
 {
+	test_objects();
 	test_fx();
 	test_window();
 	test_character_opcode();

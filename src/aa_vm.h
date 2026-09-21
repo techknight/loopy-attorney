@@ -162,6 +162,7 @@ typedef struct AaGlobals {
 	int8_t shake_dx, shake_dy;      // +0x12, +0x13  this frame's offsets
 	uint16_t shake_frames;          // +0x20  opcode 27; counted down by the frame's update
 	uint8_t shake_size;             // +0x22  0, 1, 2: offsets up to 1, 3, 7 pixels
+	uint32_t flags23c;              // +0x23C bit 0: the answer banner is up
 	uint8_t byte23a;                // +0x23A read where a character is placed; not yet traced
 	uint8_t script_on;              // +0x24  zero: sub_0202513C does not run the script
 	uint8_t second_ctx;             // +0x25  which context go-to acts on; 1 also lets the wait take input
@@ -176,6 +177,11 @@ typedef struct AaGlobals {
 	uint16_t fade2_counter;         // +0x50
 	uint8_t fade2_period;           // +0x52
 	uint8_t fade2_step;             // +0x53
+	uint16_t palfx_kind;            // +0x54  the palette effect (sub_02016E5C starts one;
+	uint16_t palfx_mode;            // +0x56  its frame, sub_02016F04, is not ported)
+	uint16_t palfx_counter;         // +0x58
+	uint8_t palfx_period;           // +0x5A
+	uint8_t palfx_level;            // +0x5B
 	uint8_t section;                // +0x69
 	int8_t lives;                   // +0x6B  the penalty count left
 	uint32_t flags0[8];             // +0x70  flag group 0: 256 bits
@@ -203,7 +209,9 @@ typedef struct AaGlobals {
 	AaRecord *record;
 	AaScene *scene;
 	AaDisplay *display;
-	// The character's object (0x020D2CA8), and the byte at +5 of the block at
+	// The pool of 32 objects (0x020D2C54; aa_anim.h).
+	struct AaObject *objects;
+	// The character's object (0x020D2CA8: the pool's second), and the byte at +5 of the block at
 	// 0x020CDF24 that opcode 1E keeps: a character is on screen.
 	struct AaObject *character;
 	uint8_t character_shown;
@@ -234,6 +242,7 @@ int AaTouch_Busy(const AaTouch *t);
 int AaTouch_Request(AaTouch *t, unsigned request, int lives);
 
 #define AA_DF_TEXT_LAYER 0x00000200u
+#define AA_DF_WINDOW     0x00002000u    // the window; its four registers are not kept
 #define AA_DF_LAYER_2    0x00000400u    // the next layer up: the gavel's picture (sub_0205D5C0)
 
 #define AA_SF_BIT2 0x04u                // scene +0x00 bit 2: set with the gavel's layer; not yet traced
@@ -294,6 +303,9 @@ void AaVm_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // sub_0205AF68: a frame of the sub-command opcode 69 named (mode 0x62 of the
 // per-run state function).
 void AaFx_Run(AaCtx *ctx, AaGlobals *g);
+// The go-to's tail (sub_02024FA4): with 0xFFFC in +0x82, the answer banner
+// is taken down (sub-command 65 with 0xFF).
+void AaFx_GoTo(AaCtx *ctx, AaGlobals *g);
 
 // aa_text.c ----------------------------------------------------------------
 
@@ -336,6 +348,18 @@ void AaPort_GavelLoad(void);
 // Sub-command 43: 0x140 words from +0x40 of the map the text window is in
 // (0x020D1C54) cleared: rows 2 to 11.
 void AaPort_BoxClear(void);
+// Sub-command 65, each frame the banner rises: darken palettes to `level`
+// (0..0x12; sub_0201C088 kind 3: each 5-bit channel c becomes
+// c * (0x1F - level) >> 5, level 0 leaving it alone). `what`: the picture's
+// (sub_0201BD98), the character's (sub_0201BCD0), the 16 colours at object
+// palette 0x80 (sub_0201BC30 with pictures 3-5, sub_0201BB4C with none).
+#define AA_DIM_PICTURE   1u
+#define AA_DIM_CHARACTER 2u
+#define AA_DIM_EXTRA     4u
+void AaPort_Dim(unsigned level, unsigned what);
+// Sub-commands 0F and 12: the gavel's layer emptied (map zeroed, scroll 8, 0;
+// display control 3).
+void AaPort_GavelClear(void);
 // Sub-command 71: the second screen's background becomes picture `picture`
 // (sub_0201EC30 and sub_0201E164 on the block at 0x020CE0AC).
 void AaPort_SecondPicture(unsigned picture);

@@ -9,8 +9,10 @@
 // Transcribed from the USA ROM's ARM9.
 //
 // Only the sub-commands cases 1-4 use are here; any other sets the trap.
+// 66 (pictures loaded at once) waits for the background module.
 
 #include "aa_vm.h"
+#include "aa_anim.h"
 #include "aa_sound.h"
 
 // The eight words at +0x74, as sub_0205AF68 uses them.
@@ -143,10 +145,185 @@ static void GavelThrice(AaCtx *ctx, AaGlobals *g)
 	}
 }
 
+// 0F, after the gavel: its picture's weight runs down for 24 frames, then the
+// screen fades to black by the screen fade's own period, step and counter
+// (opcode 6B's first two arguments), and the hammer and block go.
+static void GavelAway(AaCtx *ctx, AaGlobals *g)
+{
+	AaDisplay *d = g->display;
+
+	switch (ctx->mode_words[STEP]) {
+	case 0:
+		d->blend_alpha = GAVEL_BLEND_ALPHA;
+		ctx->mode_words[COUNT] = 0;
+		ctx->mode_words[STEP] = 1;
+		g->fade_period = (uint8_t) ctx->word8a;
+		g->fade_step = (uint8_t) ctx->word8c;
+		ctx->word8a = 1;
+		break;
+	case 1:
+		ctx->mode_words[COUNT]++;
+		if (ctx->mode_words[COUNT] <= ctx->word8a * 0x18u) {
+			d->blend_alpha = (uint16_t) (GAVEL_BLEND_ALPHA -
+			                             ctx->mode_words[COUNT] / ctx->word8a);
+			break;
+		}
+		d->flags &= ~AA_DF_LAYER_2;
+		g->scene->flags &= (uint8_t) ~AA_SF_BIT2;
+		AaPort_GavelClear();
+		d->blend_alpha = 0x071F;
+		d->blend_control = (uint16_t) ((d->blend_control & ~4u) | 0x400u);
+		ctx->mode_words[STEP] = 2;
+		break;
+	case 2:
+		d->blend_control = 0xDF;
+		g->fade_counter++;
+		if (g->fade_counter >= g->fade_period) {
+			g->fade_counter = 0;
+			d->brightness = (uint16_t) (d->brightness + g->fade_step);
+		}
+		d->brightness &= 0x1F;
+		if (d->brightness != 0x10 && g->fade_step != 0)
+			break;
+		d->brightness = 0x10;
+		g->fade_counter = 0xFFFF;
+		AaAnim_Remove(AaAnim_Find(g, 0x95));
+		AaAnim_Remove(AaAnim_Find(g, 0x96));
+		ctx->mode_hi &= 0xF0;
+		Finish(ctx, 0);
+		break;
+	default:
+		break;
+	}
+}
+
+// The answer banner's objects, by animation ID.
+#define BANNER_ANSWER   0x45u           // "Select your answer"
+#define BANNER_AREA     0x44u           // "Select area via Touch Screen"
+#define BANNER_ARROWS   0x46u           // the arrows pointing down at the touch screen
+#define TEXT_Y          0x86u           // the text's y in English (0x94 in Japanese)
+
+// Opcode 6B's second argument names the banner; 5 is by language (English).
+static unsigned BannerId(const AaCtx *ctx)
+{
+	static const uint8_t id[6] = { BANNER_ANSWER, BANNER_ANSWER, 0x47, 0x4E, 0x4F, BANNER_AREA };
+
+	return ctx->word8c < 6 ? id[ctx->word8c] : 0;
+}
+
+// 65 with 0xFF: the banner is taken down. No script asks; the go-to does.
+static void BannerDown(AaCtx *ctx, AaGlobals *g)
+{
+	static const uint8_t ids[6] = { 0x44, 0x45, 0x46, 0x47, 0x4E, 0x4F };
+	AaDisplay *d = g->display;
+	unsigned i;
+
+	if (g->scene->picture != 0xFFF && ctx->word8c != 4) {
+		g->palfx_kind = 4;              // sub_02016E5C(4, 1, 1, 3): the palettes back,
+		g->palfx_period = 1;            // one level in one frame
+		g->palfx_level = 1;
+		g->palfx_mode = 3;
+		g->palfx_counter = 0;
+	}
+	g->character->flags &= ~AA_OF_PAUSED;   // sub_020229C4(0xFF)
+	ctx->text_y = TEXT_Y;
+	d->text_scroll_y = 0;
+	for (i = 0; i < sizeof ids; ++i)
+		AaAnim_Remove(AaAnim_Find(g, ids[i]));
+	d->flags |= AA_DF_WINDOW;
+	g->flags23c &= ~1u;
+	Idle(ctx);
+}
+
+// 65: the answer banner. The text window and its text rise 24 lines in 24
+// frames with the banner under them while the scene darkens; then the arrows.
+static void Banner(AaCtx *ctx, AaGlobals *g)
+{
+	AaDisplay *d = g->display;
+	AaObject *banner;
+	unsigned what = 0, level;
+
+	if (ctx->word8a != 0) {
+		if (ctx->word8a == 0xFF)
+			BannerDown(ctx, g);
+		return;
+	}
+	switch (ctx->word8e) {
+	case 0:
+		g->flags23c |= 1;
+		if (g->flags1 & AA_GF1_SHAKING) {       // ended where it stands
+			g->flags1 &= ~AA_GF1_SHAKING;
+			AaPort_ShakeEnd();
+			g->shake_dx = 0;
+			g->shake_dy = 0;
+		}
+		d->flags &= ~AA_DF_WINDOW;
+		if (g->character->flags & (AA_OF_LIVE | 0x01000000u)) {   // sub_02022A30(0xFF):
+			AaAnim_Set(g->character, g->anim_idle, 1);         // idle, and held still
+			g->character->flags |= AA_OF_PAUSED;
+		}
+		ctx->mode_words[STEP] = 0;
+		if (BannerId(ctx))
+			AaAnim_Object(g, BannerId(ctx), 0);
+		ctx->word8e++;
+		break;
+	case 1:
+		if (++ctx->mode_words[STEP] > 0x17) {
+			ctx->mode_words[STEP] = 0x18;
+			AaAnim_Object(g, BANNER_ARROWS, 0);
+			ctx->word8e++;
+		}
+		break;
+	case 2:
+		ctx->mode_words[STEP] = 0;
+		ctx->mode_words[COUNT] = 0;
+		ctx->mode_hi &= 0xF0;
+		Finish(ctx, 0xFFFC);
+		return;
+	default:
+		break;
+	}
+	d->text_scroll_y = ctx->mode_words[STEP];
+	ctx->text_y = (uint16_t) (TEXT_Y - ctx->mode_words[STEP]);
+	banner = BannerId(ctx) ? AaAnim_Find(g, BannerId(ctx)) : 0;
+	if (banner)
+		banner->y = (int16_t) (0x78 - ctx->mode_words[STEP]);
+	level = ctx->mode_words[STEP] > 0x12 ? 0x12 : ctx->mode_words[STEP];
+	ctx->mode_words[COUNT] = (uint16_t) level;
+	if (g->scene->picture != 0xFFF && ctx->word8c != 4)
+		what |= AA_DIM_PICTURE;
+	if (g->character->flags & (AA_OF_LIVE | 0x01000000u))
+		what |= AA_DIM_CHARACTER;
+	if (g->scene->picture >= 3 && g->scene->picture <= 5)
+		what |= AA_DIM_EXTRA;
+	else if (g->scene->picture == 0xFFF && g->state != 4 &&
+	         (g->character->flags & 0x30000000u) == 0x30000000u &&
+	         (g->character->character & 0xFF) != 0)
+		what |= AA_DIM_EXTRA;
+	AaPort_Dim(level, what);
+}
+
+// sub_02024FA4's tail.
+void AaFx_GoTo(AaCtx *ctx, AaGlobals *g)
+{
+	if (ctx->mode_words[WORD_82] != 0xFFFC)
+		return;
+	ctx->mode_arg = 0x65;
+	ctx->word8a = 0xFF;
+	AaFx_Run(ctx, g);
+	ctx->mode_words[WORD_82] = 0;
+}
+
 // sub_0205AF68.
 void AaFx_Run(AaCtx *ctx, AaGlobals *g)
 {
 	switch (ctx->mode_arg) {
+	case 0x0F:
+		GavelAway(ctx, g);
+		break;
+	case 0x65:
+		Banner(ctx, g);
+		break;
 	case 0x11:
 		Gavel(ctx, g);
 		break;

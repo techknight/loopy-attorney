@@ -122,6 +122,18 @@ void AaPort_GavelLoad(void)
 	port_trace.gavel_loads++;
 }
 
+void AaPort_Dim(unsigned level, unsigned what)
+{
+	port_trace.dims++;
+	port_trace.dim_level = level;
+	port_trace.dim_what = what;
+}
+
+void AaPort_GavelClear(void)
+{
+	port_trace.gavel_clears++;
+}
+
 void AaPort_BoxClear(void)
 {
 	port_trace.box_clears++;

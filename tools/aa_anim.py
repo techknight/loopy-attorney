@@ -74,6 +74,24 @@ def slots(rom):
             for i in range(aa_census.SLOT_COUNT)]
 
 
+def records(rom):
+    """-> [(slot, x, y, flags)] by animation ID: the objects' records
+    (sub_020221AC, sub_02022038), the English variant where a record names
+    one.  x and y are signed; flags are OR-ed into the new object's."""
+    arm9, base = rom.arm9(), rom.arm9_base
+    out = []
+    for i in range(aa_census.ANIM_COUNT):
+        at = aa_census.ANIM_TABLE + 0x18 * i - base
+        variant = struct.unpack_from('<H', arm9, at + 0x14)[0]
+        if variant != 0xFFFF:
+            at = aa_census.ANIM_VARIANTS + 0x18 * variant - base
+        slot, = struct.unpack_from('<H', arm9, at)
+        x, y = struct.unpack_from('<2h', arm9, at + 8)
+        flags, = struct.unpack_from('<I', arm9, at + 0x10)
+        out.append((slot, x, y, flags))
+    return out
+
+
 def frames(blob, header):
     """-> ([(layout offset, duration, flags, effect, cue)], how it ends)."""
     out = []

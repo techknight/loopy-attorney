@@ -58,7 +58,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	static AaRecord record;
 	static AaScene scene;
 	static AaDisplay display;
-	static AaObject character;
+	static AaObject objects[AA_OBJECTS];
 	static uint8_t seen[0x200 / 8];
 	AaCtx ctx;
 	AaGlobals g;
@@ -85,7 +85,8 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	g.record = &record;
 	g.scene = &scene;
 	g.display = &display;
-	g.character = &character;
+	g.objects = objects;
+	g.character = &objects[AA_OBJECT_CHARACTER];
 	g.resident = resident;
 	g.current = current;
 	g.rng = AA_RNG_SEED;

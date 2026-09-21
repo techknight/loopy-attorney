@@ -50,7 +50,9 @@ static int Load(AaObject *obj)
 // sub_02021440, as far as the object itself goes.
 void AaAnim_Remove(AaObject *obj)
 {
-	obj->flags &= ~(AA_OF_LIVE | AA_OF_PLAYING | AA_OF_NEW_FRAME | OF_DRAWN);
+	if (!obj || !(obj->flags & AA_OF_LIVE))
+		return;
+	obj->flags = 0;
 	obj->anim = 0;
 	obj->record = 0;
 	obj->layout = 0;
@@ -130,6 +132,87 @@ void AaAnim_Set(AaObject *obj, unsigned slot, int force)
 	}
 	obj->flags |= AA_OF_PLAYING | AA_OF_NEW_FRAME;
 	obj->timer = -1;
+}
+
+// sub_0202327C: from the pool's last object down.
+AaObject *AaAnim_Find(AaGlobals *g, unsigned id)
+{
+	int i;
+
+	for (i = AA_OBJECTS - 1; i >= 0; --i) {
+		AaObject *obj = &g->objects[i];
+
+		if (obj->id == id && (obj->flags & AA_OF_LIVE))
+			return obj;
+	}
+	return 0;
+}
+
+// sub_0202315C: the object of this ID made afresh, or the last free one
+// that is not the character's.
+static AaObject *Allocate(AaGlobals *g, unsigned id)
+{
+	static const AaObject blank;
+	AaObject *obj = AaAnim_Find(g, id);
+	int i;
+
+	if (obj) {
+		uint32_t kept = (obj->flags & OF_KEPT_8) ? OF_KEPT_8 : (obj->flags & OF_BLENDED);
+
+		AaAnim_Remove(obj);
+		*obj = blank;
+		obj->flags = kept | OF_FRESH;
+		obj->timer = -1;
+		if (kept & OF_KEPT_8)
+			obj->flags &= ~OF_DRAWN;
+		obj->id = (uint16_t) id;
+		return obj;
+	}
+	for (i = AA_OBJECTS - 1; i >= 0; --i) {
+		obj = &g->objects[i];
+		if (!(obj->flags & AA_OF_LIVE) && i != AA_OBJECT_CHARACTER) {
+			*obj = blank;
+			obj->flags = OF_FRESH;
+			obj->id = (uint16_t) id;
+			return obj;
+		}
+	}
+	return 0;
+}
+
+// sub_020221AC, sub_02022038 and sub_02021BA8's part, as for the character.
+// While the picture is scrolled to its far side (scene flag 0x10) an object
+// is placed a screen to the left, unless its ID is below 0x0D or among
+// 0x1C-0x26 and 0x44-0x50 (the ARM9's compare tree at 0x020221FC).
+AaObject *AaAnim_Object(AaGlobals *g, unsigned id, uint32_t flags)
+{
+	const AaAnimRecord *rec;
+	AaObject *obj;
+	int x;
+
+	if (id >= AA_ANIM_RECORDS)             // the port's guard
+		return 0;
+	rec = &aa_anim_record[id];
+	x = rec->x;
+	if ((g->scene->flags22 & 0x10) && id >= 0x0D &&
+	    !(id >= 0x1C && id <= 0x26) && !(id >= 0x44 && id <= 0x50))
+		x -= 0x100;
+	obj = Allocate(g, id);
+	if (!obj)
+		return 0;
+	flags |= rec->flags;
+	obj->flags |= flags;
+	if (flags & AA_OF_HELD)
+		obj->flags &= ~AA_OF_PLAYING;
+	obj->slot = rec->slot;
+	obj->x = (int16_t) x;
+	obj->y = rec->y;
+	if (!Load(obj)) {
+		AaAnim_Remove(obj);
+		return 0;
+	}
+	Cues(obj, g);                           // the first frame's
+	return obj;
 }
 
 // sub_0202252C, sub_02022338 and the part of sub_02021BA8 that is not the

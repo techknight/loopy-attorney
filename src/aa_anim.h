@@ -17,6 +17,7 @@
 
 // Object flags (the word at +0x00).
 #define AA_OF_MIRRORED   0x00000001u
+#define AA_OF_HELD       0x00000010u    // made not playing (sub_02021BA8)
 #define AA_OF_PAUSED     0x00000100u    // the step does nothing
 #define AA_OF_LIVE       0x10000000u
 #define AA_OF_NEW_FRAME  0x40000000u    // the layout changed: redraw
@@ -60,8 +61,19 @@ typedef struct AaObject {
 int AaAnim_Step(AaObject *obj, AaGlobals *g);
 // sub_02022AD0 (sub_02022CB8 with force 0): play another slot.
 void AaAnim_Set(AaObject *obj, unsigned slot, int force);
-// sub_02021440: remove.
+// sub_02021440: remove. Nothing happens to no object, or to one not live.
 void AaAnim_Remove(AaObject *obj);
+
+// The pool (0x020D2C54): 32 objects, the second of them the character's.
+#define AA_OBJECTS          32
+#define AA_OBJECT_CHARACTER 1
+
+// sub_0202327C: the live object with this ID, or 0.
+AaObject *AaAnim_Find(AaGlobals *g, unsigned id);
+// sub_020221AC: make the object animation ID names, from its record: slot,
+// position, flags (`flags` OR-ed in). One of the same ID is replaced. 0 when
+// the pool is full.
+AaObject *AaAnim_Object(AaGlobals *g, unsigned id, uint32_t flags);
 // sub_0202252C: the script's character (opcode 1E). Word 0 removes it.
 void AaAnim_Character(AaObject *obj, AaGlobals *g, unsigned character, unsigned slot);
 // sub_02022590: a frame's second cue. 1: a 30-frame shake; 2: the white flash.

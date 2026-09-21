@@ -157,8 +157,7 @@ void AaVm_GoTo(AaCtx *ctx, AaGlobals *g, unsigned message)
 		ctx->flags |= AA_CF_SKIP_OK;
 	else
 		ctx->flags &= ~AA_CF_SKIP_OK;
-	if (ctx->mode_words[7] == 0xFFFC)       // +0x82: hands over to sub_0205AF68
-		ctx->trap_op = AA_TRAP_MODE;
+	AaFx_GoTo(ctx, g);
 }
 
 // The far jump shared by 35, 36 and 78: through entry `label` of the current
@@ -778,6 +777,19 @@ static int Op2E(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 1;
 }
 
+// 2F, 0x0202983C: make the object animation ID arg1 names, or with arg2 zero
+// remove it.
+static int Op2F(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) pad;
+	if (ARG(2) == 0)
+		AaAnim_Remove(AaAnim_Find(g, ARG(1)));
+	else
+		AaAnim_Object(g, ARG(1), 0);
+	ctx->pc += 3;
+	return 0;
+}
+
 // 30, 0x02029800: blip voice.
 static int Op30(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -932,7 +944,7 @@ static const Handler handlers[0x80] = {
 	[0x08] = Op08, [0x09] = Op09, [0x15] = Op15, [0x45] = Op15, [0x79] = Op15,
 	[0x0A] = Op02, [0x0B] = Op0B, [0x0C] = Op0C, [0x2D] = Op02,
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
-	[0x2A] = Op2A, [0x2C] = Op2C, [0x2E] = Op2E, [0x30] = Op30, [0x35] = Op35, [0x36] = Op36,
+	[0x2A] = Op2A, [0x2C] = Op2C, [0x2E] = Op2E, [0x2F] = Op2F, [0x30] = Op30, [0x35] = Op35, [0x36] = Op36,
 	[0x42] = Op42, [0x5D] = Op5D, [0x69] = Op69, [0x6B] = Op6B, [0x74] = Op74,
 	[0x78] = Op36,
 };
