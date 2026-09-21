@@ -14,6 +14,7 @@
 #include "aa_anim_gen.h"
 #include "aa_picture_gen.h"
 #include "aa_slide_gen.h"
+#include "aa_sprite_gen.h"
 
 #include "check.h"
 #include "port.h"
@@ -45,6 +46,7 @@ static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 	AaRecord_Clear(&record);
 	g->record = &record;
 	memset(&scene, 0, sizeof scene);
+	AaScene_Clear(&scene);
 	g->scene = &scene;
 	memset(&slide, 0, sizeof slide);
 	g->slide = &slide;
@@ -1396,8 +1398,96 @@ static void test_object_pass(void)
 	CHECK(the_character.flags & AA_OF_LIVE);
 }
 
+// The script's own sprites: opcodes 39, 3A, 3B, 3C, 3D, 40 and 4B.
+static void test_script_sprites(void)
+{
+	static const uint16_t up[]   = { 0x39, 0x0101, 0x7F };
+	static const uint16_t down[] = { 0x39, 0x0100, 0x7F };
+	static const uint16_t place[] = { 0x3A, 1, 0x1234, 0x5678, 0x7F };
+	static const uint16_t busy[] = { 0x3B, 0x0122, 0x3344, 0x3D, 0x0100, 0x7F };
+	static const uint16_t flip[] = { 0x4B, 1, 3, 0x7F };
+	static const uint16_t odd[]  = { 0x39, 0x1F01, 0x7F };
+	AaCtx ctx;
+	AaGlobals g;
+
+	// Up: a free record is taken, the art is fetched to the VRAM cursor,
+	// which then moves on, and the OAM entry is 0x29 above the record's.
+	Start(&ctx, &g, up);
+	ctx.vram = 0x1000;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == up + 2 && scene.sprite[0].id == 1);
+	CHECK(port_trace.sprite_arts == 1 && port_trace.sprite_art_dest == 0x1000);
+	CHECK(port_trace.sprite_art_offset == aa_sprite_art[1].offset);
+	CHECK(port_trace.sprite_art_size == aa_sprite_art[1].size);
+	CHECK(scene.sprite[0].oam == 0x29 && port_trace.sprite_oam_slot == 0x29);
+	CHECK(scene.sprite[0].attr0 == aa_sprite_art[1].attr0);
+	CHECK(scene.sprite[0].attr2 == ((0x1000 >> 7) + 0x6800));
+	CHECK(ctx.vram == 0x1000 + ((aa_sprite_art[1].size + 0x7F) & ~0x7Fu));
+
+	// Its place: nine bits of x, a byte of y, the rest of the words kept.
+	Start(&ctx, &g, place);
+	scene.sprite[0].id = 1;
+	scene.sprite[0].attr0 = 0xAA00;
+	scene.sprite[0].attr1 = 0xC000;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(scene.sprite[0].attr1 == (0xC000 | 0x034));
+	CHECK(scene.sprite[0].attr0 == (0xAA00 | 0x78) && ctx.pc == place + 4);
+
+	// 4B is the flip pair, bits 12 and 13.
+	Start(&ctx, &g, flip);
+	scene.sprite[0].id = 1;
+	scene.sprite[0].attr1 = 0xC123;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(scene.sprite[0].attr1 == 0xF123 && scene.sprite[0].byte2 == 0);
+
+	// 3B marks it busy and 3D waits while it is.
+	Start(&ctx, &g, busy);
+	scene.sprite[0].id = 1;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == busy + 3 && (scene.sprite[0].flags & AA_SPF_BUSY));
+	CHECK(scene.sprite[0].byte4 == 0x22 && scene.sprite[0].byte3 == 0x33);
+	CHECK(scene.sprite[0].byte6 == 0x44 && scene.sprite[0].byte7 == 0);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == busy + 3);              // still waiting
+	scene.sprite[0].flags &= (uint8_t) ~AA_SPF_BUSY;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.pc == busy + 5);
+
+	// Down only hides it; up again puts its words back without fetching art.
+	Start(&ctx, &g, down);
+	scene.sprite[0].id = 1;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK((scene.sprite[0].flags & AA_SPF_HIDDEN) && port_trace.sprite_arts == 0);
+	Start(&ctx, &g, up);
+	scene.sprite[0].id = 1;
+	scene.sprite[0].flags = AA_SPF_HIDDEN;
+	scene.sprite[0].oam = 0x2A;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(port_trace.sprite_arts == 0 && port_trace.sprite_oam_slot == 0x2A);
+	CHECK(!(scene.sprite[0].flags & AA_SPF_HIDDEN));
+
+	// 40 hides the OAM entry of ID 0x1F, if it is there at all.
+	{
+		static const uint16_t t[] = { 0x40, 0x7F };
+
+		Start(&ctx, &g, t);
+		scene.sprite[2].id = 0x1F;
+		scene.sprite[2].oam = 0x2B;
+		ctx.flags = AA_CF_BIT10;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(port_trace.sprites_hidden == 1 && port_trace.sprite_hidden == 0x2B);
+		CHECK(!(ctx.flags & AA_CF_BIT10) && ctx.pc == t + 1);
+	}
+
+	// Putting ID 0x1F up is the one path that is not ported.
+	Start(&ctx, &g, odd);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(ctx.trap_op == 0x39 + 1 && ctx.pc == odd);
+}
+
 void test_vm(void)
 {
+	test_script_sprites();
 	test_object_pass();
 	test_slide();
 	test_icon_window();

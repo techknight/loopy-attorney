@@ -344,7 +344,7 @@ void AaFx_Run(AaCtx *ctx, AaGlobals *g)
 		break;
 	case 0x43:                              // undoes opcodes 13 / 14: rows 2-11 of the
 		AaPort_BoxClear();              // window's map cleared, the icon's sprite
-		AaPort_HideSprite(19);          // hidden, and the script runs again
+		AaPort_HideSprite(51);          // hidden, and the script runs again
 		ctx->run_state = 0;
 		ctx->icon_phase = 2;
 		ctx->icon_level = 0;

@@ -139,6 +139,23 @@ void AaPort_Layer2Clear(void)
 	port_trace.layer2_clears++;
 }
 
+void AaPort_SpriteArt(uint32_t offset, unsigned size, uint32_t dest)
+{
+	port_trace.sprite_arts++;
+	port_trace.sprite_art_offset = offset;
+	port_trace.sprite_art_size = size;
+	port_trace.sprite_art_dest = dest;
+}
+
+void AaPort_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2)
+{
+	port_trace.sprite_oams++;
+	port_trace.sprite_oam_slot = slot;
+	port_trace.sprite_oam_attr[0] = attr0;
+	port_trace.sprite_oam_attr[1] = attr1;
+	port_trace.sprite_oam_attr[2] = attr2;
+}
+
 void AaPort_HideSprite(unsigned slot)
 {
 	port_trace.sprites_hidden++;

@@ -22,6 +22,9 @@ typedef struct PortTrace {
 	unsigned text_clears;
 	unsigned text_places, text_margin, text_y;
 	unsigned sprites_hidden, sprite_hidden;
+	unsigned sprite_arts, sprite_art_size;
+	uint32_t sprite_art_offset, sprite_art_dest;
+	unsigned sprite_oams, sprite_oam_slot, sprite_oam_attr[3];
 	unsigned layer2_clears, slide_graphics;
 	unsigned objects_shown; int object_shown;
 	// Music: the last of each call, and how many.

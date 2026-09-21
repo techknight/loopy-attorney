@@ -25,6 +25,7 @@
 #define AA_CF_CHOSEN       0x00000020u  // a choice has been resolved (the touch screen sets it)
 #define AA_CF_BIT4         0x00000010u  // set by opcode 21; meaning not yet read
 #define AA_CF_BITS79       0x00000280u  // set by opcode 3E; likewise
+#define AA_CF_BIT10        0x00000400u  // cleared by opcode 40; likewise
 #define AA_CF_BIT12        0x00001000u  // cleared when a slide ends; likewise
 #define AA_CF_SKIP_OK      0x00000800u  // fast-forward allowed: the message was read before
 #define AA_CF_SKIPPING     0x00002000u  // fast-forward is being held
@@ -90,6 +91,7 @@ typedef struct AaCtx {
 	uint16_t word8a, word8c, word8e;// +0x8A..  opcode 6B's arguments: the sub-command's parameters
 	uint32_t flags2;                // +0x390 bit 2: no blips
 	uint8_t icon_item;              // +0x394 the court-record item the icon window shows
+	uint32_t vram;                  // +0x68  where the next sprite's tiles go
 	uint8_t run_state;              // +0x395 the script runs only when this is 0 or 4
 	uint8_t icon_style;             // +0x396 0: the window grows from the left; 1: the right
 	uint8_t icon_direct;            // +0x398 opcode 76 names the icon itself; not ported
@@ -131,6 +133,25 @@ typedef struct AaDisplay {
 // The investigation's spots, as many as the largest section needs (section
 // 11 copies 0x1E0 bytes in; section 1, 0x118). What the fields mean is the
 // per-section code's (M6); the script only pokes byte 3 of a record.
+// The script's own sprites: eight records of 0x14 bytes at scene + 0x98,
+// searched by ID (sub_0202899C). Opcode 39 puts one up, the rest move it.
+#define AA_SCRIPT_SPRITES 8
+#define AA_SPRITE_FREE    0xFFu
+#define AA_SPF_BUSY       0x02u         // opcode 3B sets it, 3D waits on it
+#define AA_SPF_HIDDEN     0x04u
+
+typedef struct AaSprite {
+	uint8_t id;                     // +0x00
+	uint8_t byte1;                  // +0x01  opcode 3C
+	uint8_t byte2;                  // +0x02  zeroed by 3C and 4B
+	uint8_t byte3, byte4;           // +0x03, +0x04  opcode 3B
+	uint8_t flags;                  // +0x05
+	uint8_t byte6, byte7;           // +0x06, +0x07  opcode 3B
+	uint16_t attr0, attr1, attr2;   // +0x08, +0x0A, +0x0C  its OAM words, kept here
+	uint16_t oam;                   // +0x0E  which OAM entry it uses
+	uint32_t tiles;                 // +0x10  where its tiles were put
+} AaSprite;
+
 #define AA_SPOT_RECORDS 24
 #define AA_SPOT_SIZE    0x14
 
@@ -144,6 +165,7 @@ typedef struct AaScene {
 	int8_t scroll_dx, scroll_dy;    // +0x24, +0x25  its speed; the scene code scrolls
 	uint16_t flags22;               // +0x22  bits 0x10, 0x20: the picture is wide to the left, to the right
 	uint8_t spot[AA_SPOT_RECORDS][AA_SPOT_SIZE];    // +0x5A8 (opcode 37)
+	AaSprite sprite[AA_SCRIPT_SPRITES];             // +0x98
 } AaScene;
 
 // The character's slide on or off (the block at 0x020CDECC), which opcode 1A
@@ -177,6 +199,10 @@ typedef struct AaRecord {
 #define AA_ITEM_NUMBER  0x3FFFu
 
 void AaRecord_Clear(AaRecord *r);
+// The script sprites marked free, as opcode 39 expects to find them
+// (it allocates by asking sub_0202899C for ID 0xFF). Where the original
+// does this is not traced yet, so the port does it where a scene starts.
+void AaScene_Clear(AaScene *scene);
 // sub_02030730: the item's index in its list, or -1.
 int AaRecord_Find(const AaRecord *r, int profiles, unsigned item);
 // sub_020306F4: the first empty slot of a list, or -1.
@@ -402,8 +428,14 @@ void AaPort_NameTag(unsigned speaker, int right);
 // next draw.
 struct AaObject;
 void AaPort_ObjectShown(struct AaObject *obj, int shown);
-// Entry `slot` of the main screen's OAM shadow (0x020D0154, eight bytes an
-// entry) disabled: its first attribute word set to 0x200.
+// Opcode 39: `size` bytes from /data.bin `offset` put at `dest` in sprite
+// VRAM, and the sprites' palette loaded with them.
+void AaPort_SpriteArt(uint32_t offset, unsigned size, uint32_t dest);
+// The three OAM words of entry `slot` set (opcode 39 and 3C).
+void AaPort_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2);
+// Entry `slot` of the main screen's OAM shadow (0x020D0054, eight bytes an
+// entry; sub_02021440, sub_020232C0 and sub_02022CF4 all index it that way)
+// disabled: its first attribute word set to 0x200.
 void AaPort_HideSprite(unsigned slot);
 // Opcode 1A: the 62 KB resource at /data.bin 0x021F2F00 unpacked and given
 // to the slide (sub_02017F44), which is what it draws through.

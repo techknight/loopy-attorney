@@ -18,6 +18,7 @@
 #include "aa_text_gen.h"
 #include "aa_picture_gen.h"
 #include "aa_over_gen.h"
+#include "aa_sprite_gen.h"
 
 typedef int (*Handler)(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 
@@ -898,7 +899,7 @@ static int Op29(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			d->flags &= ~AA_DF_TEXT_LAYER;
 		AaTouch_Request(g->touch, 0x0A, g->lives);
 		if (ARG(1) == 2)
-			for (slot = 4; slot <= 8; ++slot)
+			for (slot = 36; slot <= 40; ++slot)
 				AaPort_HideSprite(slot);
 		break;
 	case 4:
@@ -1099,6 +1100,168 @@ static int Op38(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	(void) pad;
 	AaAnim_Show(g->character, ARG(1) != 0);
 	ctx->pc += 2;
+	return 0;
+}
+
+void AaScene_Clear(AaScene *scene)
+{
+	unsigned i;
+
+	for (i = 0; i < AA_SCRIPT_SPRITES; ++i)
+		scene->sprite[i].id = AA_SPRITE_FREE;
+}
+
+// sub_0202899C: the record of this ID, or 0 when there is none. (The original
+// returns an index and its callers then write at index 0xFF, past the eight
+// records; the port hands back nothing instead.)
+static AaSprite *Sprite(AaGlobals *g, unsigned id)
+{
+	unsigned i;
+
+	for (i = 0; i < AA_SCRIPT_SPRITES; ++i)
+		if (g->scene->sprite[i].id == id)
+			return &g->scene->sprite[i];
+	return 0;
+}
+
+// 39, 0x020290FC: put the sprite of ID arg1 >> 8 on screen, or, with bit 0 of
+// arg1 clear, take it off. A sprite that has been up before keeps its record
+// and only needs its OAM words put back.
+static int Op39(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	unsigned id = ARG(1) >> 8;
+	AaSprite *sp = Sprite(g, id);
+	unsigned i, tiles;
+
+	unsigned mode = ARG(1) & 1;
+
+	(void) pad;
+	if (!mode) {
+		if (sp)
+			sp->flags |= AA_SPF_HIDDEN;
+		ctx->pc += 2;
+		return 0;
+	}
+	if (id >= AA_SPRITE_IDS || id == 0x1F) {
+		// ID 0x1F takes a path of its own, placing the sprite from the
+		// interface block and indexing two tables by the VRAM cursor in a
+		// way this reading cannot account for: not ported.
+		ctx->trap_op = (uint16_t) (0x39 + 1);
+		return 1;
+	}
+	ctx->pc += 2;
+	if (sp) {                               // already there: its words back
+		AaPort_SpriteOam(sp->oam, sp->attr0, sp->attr1, sp->attr2);
+		sp->flags &= (uint8_t) ~AA_SPF_HIDDEN;
+		return 0;
+	}
+	for (i = 0; i < AA_SCRIPT_SPRITES; ++i)
+		if (g->scene->sprite[i].id == AA_SPRITE_FREE)
+			break;
+	if (i == AA_SCRIPT_SPRITES)             // the original would write past them
+		return 0;
+	sp = &g->scene->sprite[i];
+	sp->id = (uint8_t) id;
+	sp->tiles = ctx->vram;
+	AaPort_SpriteArt(aa_sprite_art[id].offset, aa_sprite_art[id].size, ctx->vram);
+	sp->oam = (uint16_t) (i + 0x29);
+	sp->attr0 = aa_sprite_art[id].attr0;
+	sp->attr1 = aa_sprite_art[id].attr1;
+	sp->attr2 = (uint16_t) ((ctx->vram >> 7) + 0x6800);
+	AaPort_SpriteOam(sp->oam, sp->attr0, sp->attr1, sp->attr2);
+	tiles = aa_sprite_art[id].size >> 7;
+	if (aa_sprite_art[id].size & 0x7F)
+		tiles++;
+	ctx->vram += tiles * 0x80;
+	return 0;
+}
+
+// 3A, 0x02028E30: where the sprite sits -- nine bits of x in its second OAM
+// word, a byte of y in its first.
+static int Op3A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaSprite *sp = Sprite(g, ARG(1));
+
+	(void) pad;
+	if (sp) {
+		sp->attr1 = (uint16_t) ((sp->attr1 & 0xFE00u) | (ARG(2) & 0x1FFu));
+		sp->attr0 = (uint16_t) ((sp->attr0 & 0xFF00u) | (ARG(3) & 0xFFu));
+	}
+	ctx->pc += 4;
+	return 0;
+}
+
+// 3B, 0x02028D60: four bytes of the record, and the flag 3D waits on.
+static int Op3B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaSprite *sp = Sprite(g, ARG(1) >> 8);
+
+	(void) pad;
+	if (sp) {
+		sp->byte4 = (uint8_t) ARG(1);
+		sp->byte3 = (uint8_t) (ARG(2) >> 8);
+		sp->byte6 = (uint8_t) ARG(2);
+		sp->flags |= AA_SPF_BUSY;
+		sp->byte7 = 0;
+	}
+	ctx->pc += 3;
+	return 0;
+}
+
+// 3C, 0x02028CC4: a byte of the record, and, with bit 0 of arg1 clear, the
+// sprite's x put into the OAM entry it is using.
+static int Op3C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaSprite *sp = Sprite(g, ARG(1) >> 8);
+
+	(void) pad;
+	if (sp) {
+		sp->byte1 = (uint8_t) ARG(1);
+		if (!(ARG(1) & 1))
+			AaPort_SpriteOam(sp->oam, sp->attr0, sp->attr1, sp->attr2);
+		sp->byte2 = 0;
+	}
+	ctx->pc += 2;
+	return 0;
+}
+
+// 3D, 0x02028C50: wait while the sprite of ID arg1 >> 8 is busy.
+static int Op3D(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaSprite *sp = Sprite(g, ARG(1) >> 8);
+
+	(void) pad;
+	if (sp && (sp->flags & AA_SPF_BUSY))
+		return 1;
+	ctx->pc += 2;
+	return 0;
+}
+
+// 40, 0x0202BF38: the sprite of ID 0x1F hidden.
+static int Op40(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaSprite *sp = Sprite(g, 0x1F);
+
+	(void) pad;
+	ctx->flags &= ~AA_CF_BIT10;
+	if (sp)
+		AaPort_HideSprite(sp->oam);
+	ctx->pc += 1;
+	return 0;
+}
+
+// 4B, 0x0202B810: the sprite's flip bits, bits 12 and 13 of its second OAM
+// word.
+static int Op4B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaSprite *sp = Sprite(g, ARG(1));
+
+	(void) pad;
+	if (sp) {
+		sp->attr1 = (uint16_t) ((sp->attr1 & 0xCFFFu) + ((ARG(2) & 3u) << 12));
+		sp->byte2 = 0;
+	}
+	ctx->pc += 3;
 	return 0;
 }
 
@@ -1388,7 +1551,9 @@ static const Handler handlers[0x80] = {
 	[0x0D] = Op0D, [0x0F] = Op0F, [0x13] = Op13, [0x14] = Op14,
 	[0x1A] = Op1A, [0x16] = Op16, [0x1F] = Op1F, [0x21] = Op21, [0x24] = Op24,
 	[0x28] = Op28, [0x29] = Op29, [0x2B] = Op2B, [0x3E] = Op3E,
-	[0x38] = Op38, [0x4A] = Op4A, [0x4E] = Op4E, [0x7A] = Op7A,
+	[0x38] = Op38, [0x39] = Op39, [0x3A] = Op3A, [0x3B] = Op3B,
+	[0x3C] = Op3C, [0x3D] = Op3D, [0x40] = Op40, [0x4B] = Op4B,
+	[0x4A] = Op4A, [0x4E] = Op4E, [0x7A] = Op7A,
 	[0x41] = Op41, [0x47] = Op47, [0x48] = Op48, [0x4D] = Op4D, [0x6F] = Op6F, [0x10] = Op10, [0x12] = Op12, [0x26] = Op26,
 	[0x2A] = Op2A, [0x2C] = Op2C, [0x2E] = Op2E, [0x2F] = Op2F, [0x30] = Op30, [0x31] = Op31, [0x32] = Op32,
 	[0x33] = Op33, [0x37] = Op37, [0x4C] = Op4C, [0x35] = Op35, [0x36] = Op36,
