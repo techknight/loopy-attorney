@@ -40,6 +40,15 @@ REPO = os.path.dirname(HERE)
 
 CARTRIDGE = 4 * 1024 * 1024
 
+# How far two deflate implementations disagree on this same census, which
+# is the precision the figures below actually have.  Measured 2026-09-21:
+# WSL's python3 (zlib 1.3) totals 4,414,165 and Windows' (zlib-ng 1.3.1)
+# totals 4,413,103, from the same code, the same ROM and the same run.
+# That is bigger than the margin decision D10 turns on -- 401 over one way
+# against 661 inside the other -- so the sign of a margin this small is a
+# fact about the compressor, not about the assets.
+ZLIB_SPREAD = 1062
+
 # Reductions that have been measured but NOT taken: asset reductions are
 # the user's to sign off (decision D10), so nothing here is subtracted
 # from the total.  They are printed under it so the decision can be seen
@@ -99,6 +108,8 @@ def main(argv):
         print(f'  {name:30s}{size:10d}')
     print(f'  {"total":30s}{total:10d}  ({100.0 * total / CARTRIDGE:.1f}% of '
           f'{CARTRIDGE}; {CARTRIDGE - total:+d} to spare)')
+    print(f'  {"":30s}{"":10s}  packed by zlib '
+          f'{zlib.ZLIB_RUNTIME_VERSION}')
     over = total > CARTRIDGE
 
     if over:
@@ -117,6 +128,16 @@ def main(argv):
             print(f'    lever is an estimate -- the instrument and gesture '
                   f'maps are not measured')
             print(f'    yet (M7), and they come out of the same 57,453.')
+        if abs(left) < ZLIB_SPREAD:
+            print(f'\n    {abs(left)} is smaller than the difference '
+                  f'between two deflates. The same')
+            print(f'    census totals 4,414,165 under WSL (zlib 1.3) and '
+                  f'4,413,103 under Windows')
+            print(f'    (zlib-ng 1.3.1): {ZLIB_SPREAD} bytes apart, 401 over '
+                  f'against 661 inside,')
+            print(f'    from nothing but the compressor. At this margin only '
+                  f"the build's own")
+            print(f'    packer settles it.')
 
     built = os.path.join(REPO, 'LoopyAttorney.bin')
     if os.path.exists(built):
