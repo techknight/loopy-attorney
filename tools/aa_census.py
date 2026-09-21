@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+# Loopy Attorney
+# Copyright (C) 2026 Derek Quenneville
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The size census: what the scripts of a set of cases reference, and how
+big it is under candidate packings.
+
+    python3 tools/aa_census.py            # cases 1-4 (script sections 0-16)
+    python3 tools/aa_census.py FIRST LAST # another range of sections
+
+The asset set comes from the scripts (tools/aa_script.py): pictures from
+opcodes 1B and 55, characters' sprite pairs from opcode 1E's slot numbers,
+objects' pairs from opcode 2F's animation IDs.  English variants are used
+where the game would use them.  Assets the scripts do not name (interface
+pieces, court-record items, anything scene code creates) are not in it.
+
+Each class is sized as the DS stores it, raw, under the cartridge's baseline
+LZSS (tools/aa_lz.py; decodes in a few dozen SH-1 instructions), and under
+two standard-library codecs that stand in for stronger ones: deflate (an
+LZ77 + Huffman decoder is practical on the SH-1 for assets unpacked at a
+scene change) and LZMA (a bound on what general-purpose packing can do; too
+heavy for the console).  Structure-aware packing -- cropping, deltas
+between frames, tile dictionaries -- is measured separately.
+"""
+import lzma
+import struct
+import sys
+import zlib
+
+import aa_codec
+import aa_gfx
+import aa_lz
+import aa_script
+from aa_arc import Archive
+from aa_mes import Script
+from aa_rom import Rom, RomError
+
+# Addresses in the USA ROM's ARM9 (notes: gfx_formats.md).
+VARIANT_TABLE = 0x020A6B68      # pictures: (offset, size) per English variant
+SLOT_TABLE = 0x020A8D4C         # 704 x (u16 pair, u16 header offset)
+SLOT_COUNT = 704
+ANIM_TABLE = 0x020A984C         # 184 x 0x18-byte records, by animation ID
+ANIM_COUNT = 184
+ANIM_VARIANTS = 0x020A8AC4      # 27 x 0x18-byte English variant records
+ANIM_VARIANT_COUNT = 27
+PAIR_ARCHIVE = 0x02202220       # /data.bin: 281 pairs of raw blobs
+
+
+def referenced(script, sections):
+    """-> (picture IDs, character slots, object animation IDs)."""
+    pictures, slots, objects = set(), set(), set()
+    for s in sections:
+        msgs, _ = script.section(s)
+        for i in msgs:
+            for _off, op, a in aa_script.decode(msgs[i])[0]:
+                if op in (0x1B, 0x55):
+                    pictures.add(a[0] & 0x7FFF)
+                elif op == 0x1E:
+                    slots.update(a[1:3])
+                elif op == 0x2F and a[1]:
+                    objects.add(a[0])
+    return pictures, slots, objects
+
+
+def picture_blobs(rom, data, ids):
+    """-> [raw picture bytes (palette + pixels)], DS-packed total."""
+    arm9, base = rom.arm9(), rom.arm9_base
+    recs = aa_gfx.picture_records(rom)
+    out, packed = [], 0
+    for i in sorted(ids):
+        if i >= len(recs) or not recs[i][0]:
+            continue
+        off, size, _flags, variant = recs[i]
+        if variant != aa_gfx.NO_VARIANT:
+            off, size = struct.unpack_from(
+                '<2I', arm9, VARIANT_TABLE + 8 * variant - base)
+        try:
+            arc = Archive(data, off)
+        except Exception:
+            continue                    # the two records in the other format
+        packed += size
+        out.append(arc.entry(0) + b''.join(
+            aa_codec.decode(arc.entry(k)) for k in range(1, len(arc))))
+    return out, packed
+
+
+def pair_blobs(rom, data, slots, objects):
+    arm9, base = rom.arm9(), rom.arm9_base
+    slot = [struct.unpack_from('<2H', arm9, SLOT_TABLE + 4 * i - base)
+            for i in range(SLOT_COUNT)]
+    pairs = {slot[s][0] for s in slots if s < SLOT_COUNT}
+    for i in objects:
+        if i >= ANIM_COUNT:
+            continue
+        rec = struct.unpack_from('<6I', arm9, ANIM_TABLE + 0x18 * i - base)
+        if rec[5] != 0xFFFF and rec[5] < ANIM_VARIANT_COUNT:
+            rec = struct.unpack_from('<6I', arm9,
+                                     ANIM_VARIANTS + 0x18 * rec[5] - base)
+        pairs.add(slot[rec[0] & 0xFFFF][0])
+    arc = Archive(data, PAIR_ARCHIVE)
+    return [arc.entry(2 * p) + arc.entry(2 * p + 1)
+            for p in sorted(pairs) if 2 * p + 1 < len(arc)]
+
+
+def sizes(blobs):
+    raw = sum(len(b) for b in blobs)
+    lzss = sum(len(aa_lz.compress(b)) for b in blobs)
+    defl = sum(len(zlib.compress(b, 9)) for b in blobs)
+    xz = sum(len(lzma.compress(b, format=lzma.FORMAT_RAW, filters=[
+        {'id': lzma.FILTER_LZMA2, 'preset': 9 | lzma.PRESET_EXTREME}]))
+        for b in blobs)
+    return raw, lzss, defl, xz
+
+
+def main(argv):
+    first, last = (int(argv[0]), int(argv[1])) if len(argv) == 2 else (0, 16)
+    try:
+        rom = Rom.open()
+    except RomError as e:
+        print(f'aa_census: {e}', file=sys.stderr)
+        return 1
+    data = rom.file('/data.bin')
+    script = Script(rom.file('/mes_all.bin'))
+    pictures, slots, objects = referenced(script, range(first, last + 1))
+    pics, pics_ds = picture_blobs(rom, data, pictures)
+    prs = pair_blobs(rom, data, slots, objects)
+    text = [script.raw(s) for s in range(first, last + 1)]
+    text_ds = sum(len(script.arc.entry(2 * s + script.language))
+                  for s in range(first, last + 1))
+
+    print(f'script sections {first}-{last}; sizes in bytes, each asset packed '
+          f'on its own')
+    print(f'{"":26s}{"count":>6s}{"as on DS":>11s}{"raw":>11s}{"LZSS":>11s}'
+          f'{"deflate":>11s}{"LZMA":>11s}')
+    total = [0, 0, 0, 0, 0]
+    for name, blobs, ds in (('pictures', pics, pics_ds),
+                            ('sprite pairs', prs, sum(len(b) for b in prs)),
+                            ('script sections', text, text_ds)):
+        row = (ds,) + sizes(blobs)
+        total = [t + r for t, r in zip(total, row)]
+        print(f'{name:26s}{len(blobs):6d}' + ''.join(f'{v:11d}' for v in row))
+    print(f'{"total":26s}{"":6s}' + ''.join(f'{v:11d}' for v in total))
+    print(f'{"of a 4,194,304-byte ROM":26s}{"":6s}'
+          + ''.join(f'{100.0 * v / 4194304:10.1f}%' for v in total))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
