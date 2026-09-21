@@ -80,18 +80,25 @@ GENERAL_PICTURES = (0x01, 0x0C, 0x43, 0x48, 0x6F, 0x70, 0x74, 0xDA, 0xDB, 0xF1)
 # missing.
 GENERAL_OBJECTS = (0x01, 0x02, 0x04, 0x0B, 0x0C, 0x15, 0x18, 0x19, 0x3E, 0x44,
                    0x45, 0x46, 0x47, 0x4E, 0x4F)
-# And the ones no call site shows as a constant.  sub_02022F18, reached
-# from sub_02022338 -- the character path opcode 1E uses, so cases 1-4
-# reach it -- takes an existing object's record and maps a field of it
-# through a switch onto these IDs, then creates that object.  They can
-# therefore never appear as a constant argument the way the list above was
-# gathered, and the census missed them until 2026-09-21.
+# A character's companion object -- NOT counted, and the reason is worth
+# keeping because it was briefly counted by mistake.
 #
-# An upper bound: the mapping is gated on the record's byte at +0x12 being
-# 0x2E, which may not happen for every character.  Three sprite pairs
-# behind eleven IDs, so they are variants of one thing.
-DERIVED_OBJECTS = (0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24,
-                   0x25, 0x26)
+# sub_02022F18, reached from sub_02022338 (the character path opcode 1E
+# uses), takes the character's record and maps a field through a switch
+# onto the IDs below, then creates that object; sub_02023044 is the query
+# form and sub_02022EC8 the same for another character.  Because the IDs
+# are computed, they never appear as a constant argument, so the list
+# above could not have found them -- which made them look like weight the
+# census had missed.
+#
+# They are not.  Each is gated on the character's byte at +0x12: 0x2E for
+# sub_02022F18, 0x32 for sub_02022EC8.  Those two characters are **the
+# only ones with a second object and neither is in cases 1-4** (the
+# finding behind src/aa_anim.c, commit e2bf2f4), so nothing in this port
+# ever creates one.  Three sprite pairs -- 203, 204, 205, 8,783 packed --
+# hang off them and stay out of the total.
+COMPANION_OBJECTS = (0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24,
+                     0x25, 0x26)
 
 
 def referenced(script, sections):
@@ -381,8 +388,8 @@ def classes(rom, first=CASES_1_TO_4[0], last=CASES_1_TO_4[1]):
         rom, data, set(GENERAL_PICTURES) - pictures)
     named_pairs = pair_numbers(rom, slots, objects)
     prs = pair_blobs(data, named_pairs)
-    code_prs = pair_blobs(data, pair_numbers(
-        rom, (), GENERAL_OBJECTS + DERIVED_OBJECTS) - named_pairs)
+    code_prs = pair_blobs(data, pair_numbers(rom, (), GENERAL_OBJECTS)
+                          - named_pairs)
     its, its_ds = item_blobs(rom, data, items)
     buttons, buttons_ds = choice_blobs(rom, data)
     talk, move = investigation_blobs(rom, data, script, sections)

@@ -10,7 +10,7 @@ arm7 AGYE          1  e3731108f8ef238271c79be744698dbdbb8e88c7
 pictures                 97  5464bd69523e51a2670088f4e8f6871ae51941e7
 pictures from code        7  d67343594049651113f395f2334fb43cffa59860
 sprite pairs            128  978f3a88d99ab79996cb4d2c7da1b75436d10b29
-sprite pairs from code    9  517dc4b297da27c6a1be18b60d8c4a30f8258bca
+sprite pairs from code    6  c1ccaa9da19cf84ec64f7defe74a4d3efef4afe8
 court-record graphics   243  1f98976418d6114eb5576f1fe071bb26844515a5
 choice buttons          285  55ac5c20a2213fae69a89acf20f0e4730ec4ff4a
 talk topics             105  6f506820cacc41ceea69f8a8b85acaad7c853270
