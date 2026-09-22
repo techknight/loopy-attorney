@@ -198,11 +198,19 @@ typedef struct AaSlide {
 
 #define AA_RECORD_SLOTS 32
 #define AA_RECORD_EMPTY 0xFFu
-// **The record's panel**: the animation ID game state 7's sub-state 7
-// creates (sub_02022328(4)). Slot 0x214, pair 164, twelve pieces over
-// the whole 256 x 192. The port's backend needs the number too, to draw
-// it and nothing else while the record has the view.
-#define AA_RECORD_PANEL 0x04u
+// **"Take That!"** -- the exclamation the game throws up when evidence
+// is presented. Animation ID 4, slot 0x214, pair 164, twelve pieces over
+// the whole 256 x 192. Game state 7's sub-state 7 creates it.
+//
+// **It was called the court record's panel here, and it is not.** The
+// mistake is worth the line: sub-state 7 creates a full-screen object
+// while the record is on screen, and "full screen, made by the record's
+// state" read as a backdrop. Rendering it (`aa_anim.py --sheet 0x214`)
+// shows red letters on a white star. What the state is really doing is
+// **presenting** the selected item -- which is what B on the record's
+// list screen asks for, and why the same case removes the answer banner
+// and plays an effect.
+#define AA_ANIM_TAKE_THAT 0x04u
 
 // The lists and the screen that shows them are **one** block, not two
 // that resemble each other. sub_02031AE8 seeds the lists at 0x020CDF88,

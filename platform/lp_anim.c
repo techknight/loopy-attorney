@@ -89,6 +89,13 @@ static unsigned cached_n, arena_used;
 static uint8_t tilebuf[2048];
 
 static unsigned pieces_drawn, palette_clashes, hidden_pieces;
+// **How many objects the draw considered and how many it drew**, this
+// frame. The difference is the ones that went without a palette bank.
+// Counts rather than a lamp, because "the panel is not on screen" has
+// two very different causes -- it never reached the list, or it reached
+// it and lost the bank -- and a lamp cannot tell them apart. The court
+// record's panel is what wanted this (notes\docs\frame.md).
+static unsigned list_count, drawn_count;
 static int last_error;
 
 // The rectangle the dialogue box covers solidly this frame, if any: a
@@ -209,6 +216,8 @@ unsigned LP_AnimArenaUsed(void) { return arena_used; }
 unsigned LP_AnimArenaSize(void) { return ARENA_BYTES; }
 unsigned LP_AnimPiecesDrawn(void) { return pieces_drawn; }
 unsigned LP_AnimPiecesHidden(void) { return hidden_pieces; }
+unsigned LP_AnimListCount(void) { return list_count; }
+unsigned LP_AnimDrawnCount(void) { return drawn_count; }
 
 // The last bank kept back for a screen of its own (D13, lp_choice.c).
 // An object that then gets none is counted as a clash exactly as one that
@@ -627,6 +636,8 @@ void LP_AnimDraw(AaGlobals *g)
 	pieces_drawn = 0;
 	palette_clashes = 0;
 	hidden_pieces = 0;
+	list_count = 0;
+	drawn_count = 0;
 	solid_on = LP_WindowSolid(g->display, &solid_top, &solid_bottom,
 	                          &solid_left, &solid_right);
 	for (i = 0; i < AA_OBJECTS; ++i) {
@@ -676,6 +687,8 @@ void LP_AnimDraw(AaGlobals *g)
 				only = i;
 				drawing++;
 			}
+		list_count = n;
+		drawn_count = drawing;
 
 		// **The save-under path**, and the only one it is safe on: one
 		// object drawn, and it the character. With more than one the

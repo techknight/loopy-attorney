@@ -352,6 +352,38 @@ int main(void)
 		FbBox(54, AA_STRIP_Y + 21, 8, 8,
 		      LP_Layer2Loaded() ? C_FRAME
 		                       : (LP_Layer2Loads() ? C_HELD : C_DARK));
+		// **Objects considered, and objects drawn**: six pixels each,
+		// the dim bar behind the bright one. A bright bar shorter than
+		// the dim one is an object that went without a palette bank.
+		//
+		// This is here because "the court record's panel is not on
+		// screen" has two causes that look identical in a photograph
+		// -- it never reached the draw list, or it reached it and lost
+		// the bank to the scene's own objects -- and three rounds of
+		// changing code and re-capturing could not tell them apart.
+		// Two numbers can.
+		FbBox(120, AA_STRIP_Y + 21, (int) LP_AnimListCount() * 6, 3,
+		      C_DARK);
+		FbBox(120, AA_STRIP_Y + 25, (int) LP_AnimDrawnCount() * 6, 3,
+		      C_HELD);
+		// **The pair cache**, on the row above the lamps: how full the
+		// arena is, out of 100 pixels, and a mark at the right when
+		// the last load **failed**.
+		//
+		// This is the candidate the host cannot test. `Load()` asks
+		// the pack for the pair and takes the object straight back out
+		// again if it does not come -- and on the host the blob is a
+		// stand-in that always does, so a test there says the record's
+		// panel is drawable whatever the cartridge would have done.
+		// The arena is 64 KB and a courtroom's cast is not small.
+		FbBox(6, AA_STRIP_Y + 18, 100, 1, C_DARK);
+		FbBox(6, AA_STRIP_Y + 18,
+		      LP_AnimArenaSize()
+		          ? (int) (LP_AnimArenaUsed() * 100u / LP_AnimArenaSize())
+		          : 0,
+		      1, C_HELD);
+		FbBox(112, AA_STRIP_Y + 17, 4, 3,
+		      LP_AnimLastError() ? C_FRAME : C_DARK);
 		// And a ruler for what a frame costs: a pixel a millisecond
 		// from x = 70, with a tick at 16 -- one 60 Hz field -- so a bar
 		// reaching past it says the port has missed one. The dim bar

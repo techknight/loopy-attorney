@@ -721,16 +721,19 @@ static void test_record(void)
 	AaState_Run(&ctx, &g, &idle);
 	CHECK(port_trace.item_arts == 2);
 
-	// **Sub-state 7 makes the panel**, which is the thing this state had
-	// been drawing on a black fill for want of. It is not an interface
-	// transfer: it is animation object 4 (slot 0x214, pair 164, twelve
-	// pieces over the whole 256 x 192), created by `sub_02022328(4)` in
-	// case 0 of the switch on globals + 0x0A. The one site in the ARM9
-	// that asks for this sub-state -- 0x02047508, the record's list
-	// screen answering B -- sets that byte to 0 in the same breath.
+	// **Sub-state 7 is the record presenting an item.** Case 0 of its
+	// switch on globals + 0x0A creates animation object 4 -- **"Take
+	// That!"**, red letters on a white star, twelve pieces over the
+	// whole 256 x 192 (slot 0x214, pair 164) -- fires an effect and
+	// takes the answer banner and its arrows down. The one site in the
+	// ARM9 that asks for this sub-state, `0x02047508`, is the record's
+	// list screen answering **B**, and it sets that byte to 0 in the
+	// same breath.
 	//
-	// The banner and its arrows come down with it, so opening the record
-	// in the middle of a choice clears them.
+	// It was read as the record's *panel* for a while, on the strength
+	// of the piece extents: full screen, made by the record's own state,
+	// while the record is up. Extents do not say what a picture is.
+	// `aa_anim.py --sheet 0x214` does, and took one command.
 	// An object cannot be made without an animation blob to read: the
 	// host's AaPort_PairAnimations hands back whatever this is set to,
 	// and a null one makes Load() fail and the object go straight back.
@@ -748,8 +751,22 @@ static void test_record(void)
 	g.sub_state = 7;
 	AaState_Run(&ctx, &g, &idle);
 	CHECK(!g.state_trap);
-	CHECK(AaAnim_Find(&g, 0x04) != 0);      // the panel is in the list
+	CHECK(AaAnim_Find(&g, 0x04) != 0);      // "Take That!" is in the pool
 	CHECK(AaAnim_Find(&g, 0x45) == 0 && AaAnim_Find(&g, 0x46) == 0);
+
+	// **And it is drawable**, which is a different question: the port
+	// puts an object in its draw list only when LIVE and DRAWN are both
+	// set, SECOND is not, and it has a layout. Being in the pool is not
+	// enough.
+	{
+		AaObject *o = AaAnim_Find(&g, AA_ANIM_TAKE_THAT);
+
+		CHECK(o != 0);
+		CHECK((o->flags & AA_OF_LIVE) != 0);
+		CHECK((o->flags & AA_OF_DRAWN) != 0);
+		CHECK((o->flags & AA_OF_SECOND) == 0);
+		CHECK(o->layout != 0);
+	}
 
 	// Cases 1-3 are not transcribed, so they trap rather than guess --
 	// and this is what fails if one of them is ever filled in without

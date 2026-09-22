@@ -47,6 +47,13 @@ unsigned LP_AnimArenaSize(void);
 unsigned LP_AnimPiecesDrawn(void);
 // Pieces skipped because the dialogue box covers them solidly.
 unsigned LP_AnimPiecesHidden(void);
+// **Objects considered and objects drawn**, this frame. The difference
+// is the ones that went without a palette bank. Two numbers rather than
+// a lamp, because an object that is missing from the screen either never
+// reached the list or reached it and lost the bank, and those want
+// different fixes -- the court record's panel is the one that asked.
+unsigned LP_AnimListCount(void);
+unsigned LP_AnimDrawnCount(void);
 // Frames that cost nothing because nothing about the character changed,
 // frames whose ground was kept, and frames too big to keep.
 unsigned LP_AnimKept(void);

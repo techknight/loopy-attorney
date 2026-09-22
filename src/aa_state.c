@@ -592,7 +592,7 @@ static void Screen7Load(AaGlobals *g)
 }
 
 // state7_sub7 (0x020311C0), **which was written off as a stub here and
-// is the routine that draws the record's panel**.
+// is the record presenting an item**.
 //
 // Only `[4]`, `[5]` and `[8]` of the table are four-byte stubs. `[7]` is
 // a real routine, `f(globals, record)` like its siblings, switching four
@@ -604,23 +604,30 @@ static void Screen7Load(AaGlobals *g)
 //     if (sub_0202327C(0x45)) sub_02021440(...);
 //     if (sub_0202327C(0x46)) sub_02021440(...);
 //
-// **Animation 4 is the panel**: slot 0x214, pair 164, one frame of
-// twelve pieces spanning x -128..128 and y -96..96 at object (128, 96),
-// which is the whole 256 x 192. It is a sprite pair rather than an
-// interface transfer, which is why looking for it among the constant
-// transfer blocks found nothing -- and the port's pack already carries
-// pair 164.
+// **Animation 4 is "Take That!"** -- red letters on a white star, twelve
+// pieces over the whole 256 x 192 (slot 0x214, pair 164, which the pack
+// already carries). Rendering it is what settled that
+// (`aa_anim.py --sheet 0x214`).
 //
-// The two removals are the **answer banner and its arrows**: opening the
-// record while a choice is up takes them down.
+// **It was read here as the court record's panel, and it is not.** The
+// reasoning that went wrong is worth keeping: a full-screen object,
+// created by the record's own state, while the record is on screen, read
+// as the backdrop the record had been drawing on black for want of. The
+// piece extents said "full screen"; they do not say what the picture is,
+// and the one cheap check -- draw it -- came last instead of first.
+//
+// So this sub-state is the record **presenting** the item the cursor is
+// on, which is what B on its list screen asks for (`0x02047508`), and
+// which is why the same case fires an effect and takes the answer banner
+// down. The panel is still unfound.
 //
 // Cases 1-3 of the switch are not transcribed: they are the other ways
 // the screen is entered, and nothing the port drives reaches them yet.
-#define RECORD_EFFECT   0x37u
+#define PRESENT_EFFECT  0x37u
 #define BANNER_ANSWER   0x45u
 #define BANNER_ARROWS   0x46u
 
-static void Screen7Panel(AaGlobals *g)
+static void Screen7Present(AaGlobals *g)
 {
 	AaObject *obj;
 
@@ -630,8 +637,8 @@ static void Screen7Panel(AaGlobals *g)
 		g->state_trap = 1;
 		return;
 	}
-	AaAnim_Object(g, AA_RECORD_PANEL, 0);
-	AaSound_Effect(RECORD_EFFECT);
+	AaAnim_Object(g, AA_ANIM_TAKE_THAT, 0);
+	AaSound_Effect(PRESENT_EFFECT);
 	obj = AaAnim_Find(g, BANNER_ANSWER);
 	if (obj)
 		AaAnim_Remove(obj);
@@ -656,7 +663,7 @@ static void State7(AaGlobals *g)
 		Screen7Load(g);
 		break;
 	case 7:
-		Screen7Panel(g);
+		Screen7Present(g);
 		break;
 	default:
 		g->state_trap = 1;
