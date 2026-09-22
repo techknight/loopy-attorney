@@ -32,14 +32,34 @@ typedef struct AaListCursor {
 	uint8_t profile_row, profile_col;       // +3, +5
 	uint8_t profile_last_row;               // +4
 	uint8_t profiles;               // +8 -- the tab
+	// +9, found 2026-09-22 with the decode below: **the row a turn is
+	// heading to**, written while the page slides and read when it
+	// lands. The struct went without it for as long as nothing in the
+	// port turned a page.
+	uint8_t target_row;
 } AaListCursor;
 
 // What phase 0 writes to r8 + 0xB8 when the column runs off an end
 // (0x02091D54). Anything below AA_LIST_PAGE_BACK is a plain column.
+//
+// **These four are a bitfield, which is why they look arbitrary.**
+// `0x02094FF4` is the consumer and it tests one bit each -- so
+// `AA_LIST_PAGE_BACK` is bit `0x10` **plus the column 7** to land on,
+// and `AA_LIST_WRAP_END` is bit `0x80` plus the same. Running off the
+// left end puts you on the last column of the page before, which is
+// what the low bits were carrying all along (found 2026-09-22;
+// `notes\docs\input.md`).
 #define AA_LIST_PAGE_BACK  0x17u        // there is a page before this one
 #define AA_LIST_WRAP_END   0x87u        // ...and this is the first, so wrap
 #define AA_LIST_PAGE_ON    0x20u        // there is a page after this one
 #define AA_LIST_WRAP_START 0x40u        // ...and this is the last, so wrap
+
+// The four bits the consumer tests, and the column the low bits carry.
+#define AA_LIST_TURN_BACK  0x10u
+#define AA_LIST_TURN_ON    0x20u
+#define AA_LIST_TURN_START 0x40u
+#define AA_LIST_TURN_END   0x80u
+#define AA_LIST_TURN_COL   0x0Fu
 
 // `column + row * 8`, for whichever list the tab names.
 unsigned AaList_Selected(const AaListCursor *c);
@@ -56,5 +76,19 @@ unsigned AaList_Step(const AaScreen *rec, const AaListCursor *c, int dir);
 // ends. `dir` is the scroll direction the turn was started with.
 unsigned AaList_AfterTurn(const AaScreen *rec, const AaListCursor *c,
                           int dir);
+
+// **The row a turn is heading to**, from the code AaList_Step answered.
+// `0x02094FF4`, one bit at a time and in this order:
+//
+//     0x10 -> the row before this one
+//     0x20 -> the row after it
+//     0x40 -> the first row
+//     0x80 -> the last row (the cursor's own `last_row`)
+//
+// and the tab at `+8` picks which of the two cursors it reads, the
+// profile half repeating the whole decode through `+3` and `+4`. A code
+// with none of the four bits is a plain column and the row does not
+// move, so this answers the row unchanged.
+unsigned AaList_TurnRow(const AaListCursor *c, unsigned code);
 
 #endif

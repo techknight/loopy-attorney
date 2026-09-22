@@ -190,6 +190,38 @@ static void test_list(void)
 	c.col = 0;
 	CHECK(AaList_AfterTurn(&record, &c, 1) == 0);
 	CHECK(AaList_OnPage(&record, &c) == 0);
+
+	// **0x02094FF4: the consumer, which shows the four codes are a
+	// bitfield.** Each of the four bits moves the row its own way, and
+	// the low bits of AA_LIST_PAGE_BACK and AA_LIST_WRAP_END are the
+	// column to land on rather than part of the code.
+	record.evidence_count = 20;
+	c.last_row = 2;
+	c.row = 1;
+	CHECK(AaList_TurnRow(&c, AA_LIST_PAGE_BACK) == 0);
+	CHECK(AaList_TurnRow(&c, AA_LIST_PAGE_ON) == 2);
+	CHECK(AaList_TurnRow(&c, AA_LIST_WRAP_START) == 0);
+	CHECK(AaList_TurnRow(&c, AA_LIST_WRAP_END) == 2);      // last_row
+	// The low bits really are a column and not part of the test: 0x17
+	// and 0x87 differ from 0x10 and 0x80 by them alone.
+	CHECK((AA_LIST_PAGE_BACK & AA_LIST_TURN_COL) == 7);
+	CHECK((AA_LIST_WRAP_END & AA_LIST_TURN_COL) == 7);
+	CHECK(AaList_TurnRow(&c, AA_LIST_TURN_BACK) == 0);
+	CHECK(AaList_TurnRow(&c, AA_LIST_TURN_END) == 2);
+	// A plain column leaves the row alone.
+	CHECK(AaList_TurnRow(&c, 5) == 1);
+	// **The order of the tests is the original's**, and a code with two
+	// bits proves it: back wins over on, and on over start.
+	CHECK(AaList_TurnRow(&c, AA_LIST_TURN_BACK | AA_LIST_TURN_ON) == 0);
+	CHECK(AaList_TurnRow(&c, AA_LIST_TURN_ON | AA_LIST_TURN_START) == 2);
+	// And the tab picks which cursor it reads, the profile half being
+	// the same decode through +3 and +4.
+	c.profiles = 1;
+	c.profile_row = 0;
+	c.profile_last_row = 5;
+	CHECK(AaList_TurnRow(&c, AA_LIST_PAGE_ON) == 1);
+	CHECK(AaList_TurnRow(&c, AA_LIST_WRAP_END) == 5);
+	c.profiles = 0;
 }
 
 static void test_talk(void)

@@ -102,3 +102,32 @@ unsigned AaList_AfterTurn(const AaScreen *rec, const AaListCursor *c,
 		return sel == 0 ? n - 1 : sel - 1;
 	return sel == n - 1 ? 0u : sel + 1;
 }
+
+// 0x02094FF4: the consumer of the code AaList_Step answers, and what
+// showed the four constants to be a bitfield rather than four magic
+// numbers. One bit at a time, in the original's own order, and the tab
+// picks which cursor -- the profile half is the same decode through
+// `+3` and `+4`, written out twice there and once here.
+//
+// The original writes the answer to the cursor's `+9`; this answers it,
+// and the caller stores it, because a routine that both decides and
+// writes is harder to falsify than one that only decides.
+unsigned AaList_TurnRow(const AaListCursor *c, unsigned code)
+{
+	unsigned row = Row(c);
+
+	// **No guard on row 0, because the original has none**: it is a
+	// plain `sub`. It cannot underflow in practice -- AaList_Step only
+	// answers AA_LIST_PAGE_BACK when the row is not 0, and answers
+	// AA_LIST_WRAP_END when it is -- so the guard would be unreachable
+	// code standing where a transcription should be.
+	if (code & AA_LIST_TURN_BACK)
+		return row - 1u;
+	if (code & AA_LIST_TURN_ON)
+		return row + 1u;
+	if (code & AA_LIST_TURN_START)
+		return 0u;
+	if (code & AA_LIST_TURN_END)
+		return LastRow(c);
+	return row;                     // a plain column: the row stays
+}
