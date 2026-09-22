@@ -180,15 +180,34 @@ void LP_TextClearLine(unsigned line)
 // Composite the canvas into the frame. Index 0 is transparent, so the
 // background shows through exactly where the font leaves holes -- which
 // is what the DS gets from drawing the canvas on its own layer.
+// The text layer's scroll, in screen rows, which the window's slide moves
+// (platform/lp_window.c works it out from the display record). On the DS
+// the box and the text are **one layer** and one scroll register carries
+// both; here they are two writers, so the offset has to be handed over --
+// without it the text sits above the box mid-slide, which
+// `screenshots\m4-advance_4.png` caught.
+static int canvas_dy;
+
+void LP_TextScroll(int dy)
+{
+	canvas_dy = dy;
+}
+
 void LP_TextBlit(void)
 {
 	unsigned row;
+	int top = (int) canvas_y + canvas_dy;
 
-	if (canvas_y >= (unsigned) AA_VIEW_H)
+	if (top >= AA_VIEW_H)
 		return;
 
 	for (row = 0; row < CANVAS_H; ++row) {
-		unsigned y = canvas_y + row;
+		int yy = top + (int) row;
+		unsigned y;
+
+		if (yy < 0)
+			continue;
+		y = (unsigned) yy;
 		const uint8_t *src = &canvas[row * CANVAS_W];
 		uint8_t *dst;
 		unsigned x;
@@ -206,7 +225,7 @@ void LP_TextBlit(void)
 				dst[x] = p;
 		}
 	}
-	LP_FbTouch((int) canvas_x, (int) canvas_y, CANVAS_W, CANVAS_H);
+	LP_FbTouch((int) canvas_x, top, CANVAS_W, CANVAS_H);
 }
 
 // Where a glyph's pen lands next. The advance table is the original's

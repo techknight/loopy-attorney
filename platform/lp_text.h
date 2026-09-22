@@ -40,6 +40,10 @@ void LP_TextClearLine(unsigned line);
 // LP_FbClear() and LP_VideoPresent(), like any other writer.
 void LP_TextBlit(void);
 
+// The text layer's scroll, in screen rows: the window's slide moves the
+// box and the text together on the DS, because there they are one layer.
+void LP_TextScroll(int dy);
+
 // The original's pen advance for a glyph (docs\text.md).
 unsigned LP_TextAdvance(unsigned glyph);
 

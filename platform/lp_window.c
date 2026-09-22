@@ -23,10 +23,11 @@
 //
 // **The slide** (opcode `1C` modes 2 and 3) scrolls the layer rather than
 // moving anything: the display record's `text_scroll_y` runs from `0x1AF`
-// to 0 in 21 frames, four lines at a time, and the box rises with it.
-// That is honoured here. The **text canvas does not move with it yet** --
-// on the DS both are on the same layer and one scroll register carries
-// them; here the canvas has a placement of its own (platform/lp_text.c).
+// to 0 in 21 frames, four lines at a time, and the box rises with it. On
+// the DS the box and the text are one layer and one register carries
+// both, so this hands the same offset to the text canvas
+// (`LP_TextScroll`). Without that the text sat above the box whenever the
+// layer was scrolled at all -- `screenshots\m4-advance_4.png`.
 //
 
 #include <stdint.h>
@@ -34,6 +35,7 @@
 
 #include "aa_vm.h"
 
+#include "lp_text.h"
 #include "lp_video.h"
 #include "lp_window.h"
 
@@ -193,18 +195,37 @@ int LP_WindowSolid(const AaDisplay *d, int *top, int *bottom, int *left,
 	return 1;
 }
 
+// The layer's scroll as a screen offset. The register is nine bits and
+// the slide runs it 0x1AF..0x1FF and then home, so anything at or above
+// 0x100 is the layer pushed *down* by 0x200 - scroll, and anything below
+// is it pulled up.
+static int ScrollDy(const AaDisplay *d)
+{
+	unsigned s = d ? d->text_scroll_y : 0u;
+
+	if (!s)
+		return 0;
+	return (s >= 0x100u) ? (int) (0x200u - s) : -(int) s;
+}
+
 void LP_WindowDraw(const AaDisplay *d)
 {
-	int dy = 0;
+	int dy = ScrollDy(d);
 	unsigned r, c;
 	int top;
 
-	if (!shown)
+	// The text goes with the box whether or not the box is up: on the DS
+	// they are one layer with one scroll register.
+	LP_TextScroll(dy);
+	// **And the layer's own flag decides whether the box is there at
+	// all.** Opcode `48` moves the text somewhere of its own and clears
+	// `AA_DF_TEXT_LAYER` in the same breath (src/aa_vm.c) -- a line
+	// captioned on the scene, with no box behind it, which is how the
+	// game shows a thought. Reading only opcode `1C`'s "shown" left the
+	// box up under one of those: `screenshots\m4-scroll_4.png`, the
+	// text above a box that should not have been there.
+	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER))
 		return;
-	// The layer's scroll, in the original's terms: 0 is home and 0x1AF is
-	// 81 lines down (the slide comes up four a frame from there).
-	if (d && d->text_scroll_y)
-		dy = (int) (0x200u - d->text_scroll_y);
 	top = AA_WINDOW_ROW0 * 8 + dy;
 	if (top >= LP_FB_H)
 		return;
