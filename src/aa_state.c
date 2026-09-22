@@ -591,6 +591,56 @@ static void Screen7Load(AaGlobals *g)
 	g->sub_state = SCREEN7_AFTER_LOAD;
 }
 
+// state7_sub7 (0x020311C0), **which was written off as a stub here and
+// is the routine that draws the record's panel**.
+//
+// Only `[4]`, `[5]` and `[8]` of the table are four-byte stubs. `[7]` is
+// a real routine, `f(globals, record)` like its siblings, switching four
+// ways on globals + 0x0A. Case 0:
+//
+//     sub_02022328(4);        // create animation object 4
+//     sub_020258F4(0x37);     // an effect
+//     *(uint8_t *) 0x020CDEC5 = 6;
+//     if (sub_0202327C(0x45)) sub_02021440(...);
+//     if (sub_0202327C(0x46)) sub_02021440(...);
+//
+// **Animation 4 is the panel**: slot 0x214, pair 164, one frame of
+// twelve pieces spanning x -128..128 and y -96..96 at object (128, 96),
+// which is the whole 256 x 192. It is a sprite pair rather than an
+// interface transfer, which is why looking for it among the constant
+// transfer blocks found nothing -- and the port's pack already carries
+// pair 164.
+//
+// The two removals are the **answer banner and its arrows**: opening the
+// record while a choice is up takes them down.
+//
+// Cases 1-3 of the switch are not transcribed: they are the other ways
+// the screen is entered, and nothing the port drives reaches them yet.
+#define RECORD_PANEL    0x04u           // the animation ID, sub_02022328(4)
+#define RECORD_EFFECT   0x37u
+#define BANNER_ANSWER   0x45u
+#define BANNER_ARROWS   0x46u
+
+static void Screen7Panel(AaGlobals *g)
+{
+	AaObject *obj;
+
+	// The switch is on globals + 0x0A, which is `state_b2`: the third
+	// byte of the same packed word as the state and its sub-state.
+	if (g->state_b2 != 0) {         // cases 1-3, not transcribed
+		g->state_trap = 1;
+		return;
+	}
+	AaAnim_Object(g, RECORD_PANEL, 0);
+	AaSound_Effect(RECORD_EFFECT);
+	obj = AaAnim_Find(g, BANNER_ANSWER);
+	if (obj)
+		AaAnim_Remove(obj);
+	obj = AaAnim_Find(g, BANNER_ARROWS);
+	if (obj)
+		AaAnim_Remove(obj);
+}
+
 // state_07 (0x02031AB4): through the table at 0x020B4764. Sub-states 4 and
 // 5 are `bx lr` in the original -- deliberately empty, so they return
 // rather than trap.
@@ -605,6 +655,9 @@ static void State7(AaGlobals *g)
 		break;
 	case 6:
 		Screen7Load(g);
+		break;
+	case 7:
+		Screen7Panel(g);
 		break;
 	default:
 		g->state_trap = 1;
