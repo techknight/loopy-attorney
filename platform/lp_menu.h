@@ -19,6 +19,15 @@
 int LP_MenuOpen(int talk, const uint8_t *numbers, unsigned count);
 void LP_MenuClose(void);
 
+// **The Move screen's thumbnail for one place**, which takes a third
+// reserved bank because its sixteen colours are its own (each was
+// quantised on its own pixels -- decision D10). Talk has none, and this
+// answers 0 there. 0 too when the pack does not carry that place.
+//
+// Where it is drawn is a **stand-in**: the labels' rectangles are the
+// ROM's own, the thumbnail's have not been read yet.
+int LP_MenuThumb(unsigned place);
+
 // Draw them, with `selected` in the menu's **gold** palette. The
 // positions are the original's own, from src\aa_slots.h, chosen by how
 // many entries there are.

@@ -46,7 +46,16 @@
 #define LABEL_H 32u
 #define BYTES   (LABEL_W * LABEL_H / 2u)        // 0x800, 4 bits a pixel
 
+// The Move screen's thumbnail: 128 x 128 at four bits (decision D10),
+// with **a palette of its own** -- each was quantised on its own pixels,
+// so it cannot share the labels'.
+#define THUMB_W 128u
+#define THUMB_H 128u
+#define THUMB_BYTES (THUMB_W * THUMB_H / 2u)    // 0x2000
+
 static uint8_t art[AA_SLOTS_MAX][BYTES];
+static uint8_t thumb[THUMB_BYTES];
+static int thumb_place = -1;
 static unsigned loaded;
 static int is_talk;
 static int last_result;
@@ -104,6 +113,7 @@ void LP_MenuClose(void)
 	if (!loaded)
 		return;
 	loaded = 0;
+	thumb_place = -1;
 	LP_AnimReserveBanks(0);
 	if (drew) {
 		LP_FbTouch(0, 0, AA_VIEW_W, AA_VIEW_H);
@@ -111,24 +121,47 @@ void LP_MenuClose(void)
 	}
 }
 
-// One label into the frame: 4bpp, low nibble the left pixel, index 0
-// transparent -- the same form platform/lp_choice.c draws an answer
-// from, and platform/lp_layer2.c the gavel. `on` picks the second
-// reserved bank, which is the original's own mark for the selection.
-static void Blit(const uint8_t *block, int x0, int y0, int on)
+// **The Move screen's thumbnail**, and it takes the third reserved bank
+// because its sixteen colours are its own.
+//
+// D11 gave the cast four banks; a Move screen spends three of them --
+// the labels plain, the labels selected, and this -- which leaves one,
+// and the investigation's menus have no character up.
+int LP_MenuThumb(unsigned place)
+{
+	const uint16_t *pal = 0;
+	unsigned base, i;
+
+	if (!loaded || is_talk)
+		return 0;
+	last_result = AaPack_Thumb(place, thumb, sizeof thumb, &pal);
+	if (last_result < 0 || !pal)
+		return 0;
+	LP_AnimReserveBanks(3);
+	Palette();                      // the two label banks again, moved
+	base = LP_AnimReservedBase() + 2u * LP_PAL_BANK_SIZE;
+	for (i = 0; i < 16u; ++i)
+		LP_PalSetFaded(base + i, pal[i]);
+	thumb_place = (int) place;
+	return 1;
+}
+
+// A 4bpp block of any width into the frame, which the labels and the
+// thumbnail share. Index 0 is transparent either way.
+static void BlitAt(const uint8_t *block, unsigned bw, unsigned bh,
+                   int x0, int y0, unsigned base)
 {
 	uint8_t *fb = LP_Fb();
-	unsigned base = LP_AnimReservedBase() + (on ? LP_PAL_BANK_SIZE : 0u);
 	unsigned y;
 
-	for (y = 0; y < LABEL_H; ++y) {
-		const uint8_t *src = &block[y * (LABEL_W / 2u)];
+	for (y = 0; y < bh; ++y) {
+		const uint8_t *src = &block[y * (bw / 2u)];
 		int yy = y0 + (int) y;
 		unsigned x;
 
 		if (yy < 0 || yy >= AA_VIEW_H)
 			continue;
-		for (x = 0; x < LABEL_W; x += 2u) {
+		for (x = 0; x < bw; x += 2u) {
 			int xx = x0 + (int) x;
 			uint8_t b = *src++;
 
@@ -154,6 +187,21 @@ void LP_MenuDraw(unsigned selected)
 	// every overlay in this port follows.
 	if (drew)
 		LP_FbTouch(0, 0, AA_VIEW_W, AA_VIEW_H);
+	// The thumbnail first, so a label overlapping it wins -- which is
+	// the order the DS's layers have it in, the labels being sprites
+	// over the picture.
+	//
+	// **Where it goes is a stand-in and says so.** The labels' own x
+	// and y are the ROM's (src\aa_slots.c); the thumbnail's have not
+	// been read yet, and 128 wide beside a label at 110 leaves exactly
+	// the screen's left-hand 110 for it, centred in the 192. That is an
+	// inference from the two numbers either side of it, not a reading,
+	// and notes\todo.md carries it as one.
+	if (thumb_place >= 0)
+		BlitAt(thumb, THUMB_W, THUMB_H,
+		       (AA_SLOT_MOVE_X + AA_SLOT_X_BIAS - (int) THUMB_W) / 2,
+		       (AA_VIEW_H - (int) THUMB_H) / 2,
+		       LP_AnimReservedBase() + 2u * LP_PAL_BANK_SIZE);
 	for (i = 0; i < loaded; ++i) {
 		int16_t x, y, w, h;
 
@@ -164,7 +212,9 @@ void LP_MenuDraw(unsigned selected)
 		if (!AaSlots_Rect(is_talk ? AA_SLOT_TALK_X : AA_SLOT_MOVE_X,
 		                  loaded, i, &x, &y, &w, &h))
 			continue;
-		Blit(art[i], x, y, i == selected);
+		BlitAt(art[i], LABEL_W, LABEL_H, x, y,
+		       LP_AnimReservedBase()
+		       + (i == selected ? LP_PAL_BANK_SIZE : 0u));
 	}
 	LP_FbTouch(0, 0, AA_VIEW_W, AA_VIEW_H);
 	drew = 1;

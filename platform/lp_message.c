@@ -37,6 +37,7 @@
 #include "aa_script_data.h"
 #include "aa_gen/aa_script_gen.h"
 #include "aa_ops_gen.h"
+#include "aa_pack.h"
 
 #include "lp_anim.h"
 #include "lp_clock.h"
@@ -458,7 +459,11 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 					break;
 				numbers[n++] = (uint8_t) v;
 			}
-			LP_MenuOpen(LP_MESSAGE_MENU == 1, numbers, n);
+			if (LP_MenuOpen(LP_MESSAGE_MENU == 1, numbers, n)
+			    && LP_MESSAGE_MENU == 2 && n)
+				LP_MenuThumb(numbers[LP_MESSAGE_MENU_PICK < n
+				                     ? LP_MESSAGE_MENU_PICK
+				                     : 0]);
 		}
 		LP_MenuDraw(LP_MESSAGE_MENU_PICK);
 	}
