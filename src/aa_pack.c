@@ -240,6 +240,27 @@ int AaPack_RecordPanel(uint8_t *dst, unsigned cap)
 	                  AA_PACK_RECORD_PANEL_PACKED, dst, cap);
 }
 
+// -- the record's two marks (sub_0202E910) ------------------------------
+
+unsigned AaPack_RecordMarks(void) { return AA_PACK_RECORD_MARKS; }
+unsigned AaPack_RecordMarkSide(void) { return AA_PACK_RECORD_MARK_SIDE; }
+unsigned AaPack_RecordMarksRaw(void) { return AA_PACK_RECORD_MARK_RAW; }
+
+int AaPack_RecordMark(uint8_t *dst, unsigned cap)
+{
+	if (cap < AA_PACK_RECORD_MARK_RAW)
+		return AA_INFLATE_ERR_OUTPUT;
+	return aa_inflate(&aa_pack[AA_PACK_RECORD_MARK_AT],
+	                  AA_PACK_RECORD_MARK_PACKED, dst, cap);
+}
+
+unsigned AaPack_RecordMarkOffset(unsigned which)
+{
+	unsigned piece = which == 0 ? AA_PACK_MARK_BANG : AA_PACK_MARK_QUERY;
+
+	return piece * AA_PACK_RECORD_MARK_SIDE * AA_PACK_RECORD_MARK_SIDE / 2u;
+}
+
 // -- the verdict's word (game state 9) ----------------------------------
 
 unsigned AaPack_VerdictPalettes(void) { return AA_PACK_VERDICT_PALS; }

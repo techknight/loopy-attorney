@@ -238,6 +238,10 @@ typedef struct AaSlide {
 // The verdict's confetti: 31 pieces from OAM entry 57.
 #define AA_CONFETTI_COUNT 31
 
+// AaScreen.flags0c, from state7_sub3 and sub_02030C68.
+#define AA_SCREEN_MARKS   0x04u         // draw the "!" and "?"
+#define AA_SCREEN_SLIDING 0x02u
+
 #define AA_RECORD_SLOTS 32
 #define AA_RECORD_EMPTY 0xFFu
 // **"Take That!"** -- the exclamation the game throws up when evidence
@@ -272,7 +276,15 @@ typedef struct AaScreen {
 	uint8_t counter;                // +0x08 game state 6's entry steps it
 	uint8_t byte9;                  // +0x09 and clears this
 	uint8_t flag;                   // +0x0B
-	uint8_t page;                   // +0x0C cleared on entry
+	// +0x0C is a flag byte of the record's own, not a page number:
+	// state7_sub3 sets bit 2 and clears bit 1 when the slide stops, and
+	// sub_02030C68 draws the "!" and "?" marks only while bit 2 is set.
+	// state7_sub0 clears the whole byte.
+	uint8_t flags0c;                // +0x0C cleared on entry
+	// +0x0F is **the sub-state state7_sub3 goes to** once the slide has
+	// stopped. The screens that own the list write it; nothing in game
+	// state 7 does, which is the same division as the cursor at +0x0D.
+	uint8_t next_state;             // +0x0F
 	uint8_t selected;               // +0x0D the item the cursor is on
 	uint8_t shown;                  // +0x0E a copy of the count taken on entry
 	uint8_t evidence_count;         // +0x10 how many evidence items
@@ -696,6 +708,13 @@ void AaPort_Dim(unsigned level, unsigned what);
 // up. The name and the detail carry the item's text as art; the game has
 // no text table for them.
 void AaPort_ItemArt(unsigned item);
+
+// sub_02030C68: the two marks at either end of the court record, 0 the
+// left and 1 the right. The original writes OAM 34 and 35 with tiles
+// 124 and 125 -- a blue "!" and a blue "?" -- at (0, 48) and (224, 48);
+// the port draws them from the pack like the rest of this screen, so
+// what crosses here is where they go and whether they are wanted.
+void AaPort_ScreenMark(unsigned which, int shown, int x, int y);
 // The item icon window (sub_02030290). `item` is a court-record item number:
 // its 0x820-byte record (a 16-colour palette and a 64x64 icon) goes to a
 // hidden 64x64 sprite at (16, 16) with style 0, (176, 16) with style 1

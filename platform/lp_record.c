@@ -178,6 +178,44 @@ static void Blit(const uint8_t *block, unsigned w, unsigned h,
 	}
 }
 
+// **The record's two marks** (sub_02030C68, through AaPort_ScreenMark).
+//
+// The original writes OAM 34 and 35 and lets the hardware draw them; the
+// port composites, so the core says where they go and whether they are
+// wanted, and this holds that until the frame is drawn. All four
+// sprites arrive in one picture -- the two the record uses and the two
+// white triangles beside them -- because that is how sub_0202E910
+// uploads them.
+// The shape is spelled out here the way the blocks' is, and checked
+// against the pack at run time rather than trusted: four 16x16 sprites
+// and sixteen colours is 544 bytes.
+#define MARK_SIDE   16u
+#define MARK_PIXELS (MARK_SIDE * MARK_SIDE)
+#define MARK_COUNT  4u
+#define MARK_BYTES  (MARK_COUNT * MARK_PIXELS / 2 + 32)
+#define MARK_BANK   4u                  // after the three blocks and the panel
+
+static uint8_t marks[MARK_BYTES];
+static int marks_have;
+static int mark_shown[2];
+static int mark_x[2], mark_y[2];
+
+void AaPort_ScreenMark(unsigned which, int shown, int x, int y)
+{
+	if (which >= 2u)
+		return;
+	mark_shown[which] = shown;
+	mark_x[which] = x;
+	mark_y[which] = y;
+	if (shown && !marks_have
+	    && AaPack_RecordMarksRaw() == MARK_BYTES
+	    && AaPack_RecordMarkSide() == MARK_SIDE
+	    && AaPack_RecordMark(marks, MARK_BYTES) >= 0) {
+		marks_have = 1;
+		Palette(marks, MARK_COUNT * MARK_PIXELS, MARK_BANK);
+	}
+}
+
 // The screen, once a frame while game state 7 has it. `rec->x` is the
 // slide the original rides the panel in on.
 void LP_RecordDraw(const AaScreen *rec)
@@ -236,6 +274,22 @@ void LP_RecordDraw(const AaScreen *rec)
 		Blit(blocks[which], w, h, bx, by, which);
 		if ((unsigned) by + h > bottom)
 			bottom = (unsigned) by + h;
+	}
+	// The two marks last, over everything, the way the original's OAM
+	// 34 and 35 sit above the item's blocks. They do not take `rec->x`:
+	// sub_02030C68 writes their x as a constant, 0 and 0xE0, so they
+	// stay put while the panel slides.
+	if (marks_have) {
+		unsigned m;
+
+		for (m = 0; m < 2u; ++m) {
+			if (!mark_shown[m])
+				continue;
+			Blit(&marks[AaPack_RecordMarkOffset(m)], MARK_SIDE,
+			     MARK_SIDE, mark_x[m], mark_y[m], MARK_BANK);
+			if ((unsigned) mark_y[m] + MARK_SIDE > bottom)
+				bottom = (unsigned) mark_y[m] + MARK_SIDE;
+		}
 	}
 	LP_FbTouch(0, ICON_Y, LP_FB_W, (int) bottom - ICON_Y);
 }

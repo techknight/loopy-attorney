@@ -601,7 +601,7 @@ static void Screen7Enter(AaGlobals *g)
 {
 	AaScreen *rec = g->screen;
 
-	rec->page = 0;
+	rec->flags0c = 0;
 	rec->selected = 0;
 	rec->flag12 = 0;
 	rec->shown = rec->evidence_count;
@@ -1327,17 +1327,154 @@ static void Screen7Present(AaGlobals *g)
 		AaAnim_Remove(obj);
 }
 
-// state_07 (0x02031AB4): through the table at 0x020B4764. Sub-states 4 and
-// 5 are `bx lr` in the original -- deliberately empty, so they return
-// rather than trap.
-static void State7(AaGlobals *g)
+// state7_sub1 (0x02031978): the record is up and waiting.
+//
+//     if (sub_0203BE18()) return;                 // the touch screen is busy
+//     if (pressed & A) {
+//             if (!sub_02036BA4(0, 0, 0x100, 0xC0)) {
+//                     globals[9] = 8;
+//                     sub_0203BE50(0x1A);
+//                     return;
+//             }
+//     }
+//     if (globals[0x0B] != 1) return;
+//     if ((uint8_t) globals[0x0C] == 4) return;
+//     sub_0202D16C(globals, 0x020CDEC4, 1);       // the penalty panel
+//
+// Two of those lines are worth spelling out.
+//
+// **`globals[0x0C] == 4` is the state the record interrupted**, read as
+// a byte -- the low byte of the packed word every handler saves there
+// -- and 4 is the investigation. So the penalty bar is a trial thing:
+// open the record while examining a room and no bar is drawn. That is
+// also the tenth independent sighting of what `return_state` holds, and
+// the first that reads it as a *state number* rather than restoring it
+// whole.
+//
+// **The A branch has no counterpart here.** `sub_02036BA4(0, 0, 0x100,
+// 0xC0)` asks whether the stylus is on the record's own screen, and the
+// port has neither a stylus nor a second screen: the record is in the
+// view and the pad drives it (DIFFERENCES.md, D6). Sub-state 8 is a
+// `bx lr` in the original, so what A really does is hand over to the
+// touch screen's own code -- the list, the cursor and the tabs -- which
+// is M6's work and not ported. Until it is, A is not offered.
+//
+// What **is** offered is the exit, which D6 settles: **B leaves the
+// screen**, and leaving it is sub-state 2 exactly as the original's own
+// screen reaches it.
+#define SCREEN7_LEAVE  2
+#define SCREEN7_STATE_INVESTIGATION 4
+
+static void Screen7Wait(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	if (AaTouch_Busy(g->touch))
+		return;
+	if (pad->pressed & AA_KEY_B) {          // the port's, per D6
+		g->sub_state = SCREEN7_LEAVE;
+		return;
+	}
+	if (g->state_b3 != 1)
+		return;
+	if ((g->return_state & 0xFFu) == SCREEN7_STATE_INVESTIGATION)
+		return;
+	PenaltyPanel(ctx, g, 1);
+}
+
+// state7_sub2 (0x02031500), four instructions:
+//
+//     globals[8] = globals[0x0C];
+//
+// -- the packed state the record interrupted, put back whole. Not the
+// state number alone: the sub-state, b2 and b3 go back with it, which is
+// why the screen returns to the exact frame it took over.
+static void Screen7Leave(AaGlobals *g)
+{
+	g->state = (uint8_t) (g->return_state & 0xFFu);
+	g->sub_state = (uint8_t) ((g->return_state >> 8) & 0xFFu);
+	g->state_b2 = (uint8_t) ((g->return_state >> 16) & 0xFFu);
+	g->state_b3 = (uint8_t) ((g->return_state >> 24) & 0xFFu);
+}
+
+// state7_sub3 (0x02031440): the slide, and the marks.
+//
+//     if (globals[0x0B] == 2 && (int8_t) rec[2] > 8)
+//             <a scroll register at 0x020D01F4 + 2>
+//     sub_0201AD88(rec);              // AaScreen_Step
+//     sub_02030C68(rec);              // the "!" and "?"
+//     if ((int8_t) rec[1] == 0) {
+//             rec[0x0C] |= 4;
+//             rec[0x0C] &= ~2;
+//             globals[9] = rec[0x0F];
+//     }
+//
+// The scroll register is the original's own hardware and has no
+// counterpart: `rec->ring` is the tilemap row the port composites from,
+// not a register to nudge. The rest is exact.
+//
+// `rec->step` reaching nought is the slide having stopped, and that is
+// when the marks are turned on and the screen hands to whatever
+// `rec->next_state` names.
+static void Screen7Slide(AaGlobals *g)
+{
+	AaScreen *rec = g->screen;
+
+	AaScreen_Step(g, rec);
+	AaScreen_Marks(g, rec);
+	if (rec->step == 0) {
+		rec->flags0c = (uint8_t) ((rec->flags0c | AA_SCREEN_MARKS)
+		                          & ~AA_SCREEN_SLIDING);
+		g->sub_state = rec->next_state;
+	}
+}
+
+// sub_02030C68: the two marks at either end of the record, OAM 34 and
+// 35. Their art is tiles 124 and 125 -- a blue "!" and a blue "?", which
+// is what they are, rendered before being named (notes\docs\frame.md) --
+// and they are drawn only while the record holds more than one item.
+//
+//     if (rec[0x0C] & 4) {
+//             oam[34] = (rec[0x0E] > 1) ? y 0x30 : hidden;  x 0x00
+//             oam[35] = (rec[0x0E] > 1) ? y 0x30 : hidden;  x 0xE0
+//     } else
+//             both hidden;
+//
+// The port draws them from the pack (AA_PACK_MARK_BANG / _QUERY) rather
+// than from OAM, like the rest of this screen.
+#define SCREEN_MARK_Y     0x30
+#define SCREEN_MARK_LEFT  0x00
+#define SCREEN_MARK_RIGHT 0xE0
+
+void AaScreen_Marks(AaGlobals *g, const AaScreen *rec)
+{
+	int show = (rec->flags0c & AA_SCREEN_MARKS) && rec->shown > 1;
+
+	(void) g;
+	AaPort_ScreenMark(0, show, SCREEN_MARK_LEFT, SCREEN_MARK_Y);
+	AaPort_ScreenMark(1, show, SCREEN_MARK_RIGHT, SCREEN_MARK_Y);
+}
+
+// state_07 (0x02031AB4): through the table at 0x020B4764. Sub-states 4, 5
+// and 8 are `bx lr` in the original -- deliberately empty, so they return
+// rather than trap. Eight is where sub-state 1 sends A, and it waits
+// there for the screen's own code.
+static void State7(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	switch (g->sub_state) {
 	case 0:
 		Screen7Enter(g);
 		break;
+	case 1:
+		Screen7Wait(ctx, g, pad);
+		break;
+	case 2:
+		Screen7Leave(g);
+		break;
+	case 3:
+		Screen7Slide(g);
+		break;
 	case 4:
 	case 5:
+	case 8:
 		break;
 	case 6:
 		Screen7Load(g);
@@ -1641,7 +1778,7 @@ void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		State6(ctx, g, pad);
 		break;
 	case 7:
-		State7(g);
+		State7(ctx, g, pad);
 		break;
 	case 8:
 		State8(ctx, g);

@@ -102,6 +102,118 @@ static void test_flags(void)
 	CHECK(g.flags1 == 1);
 }
 
+static void test_record_screen(void)
+{
+	// Game state 7's [1], [2] and [3] -- the screen waiting, leaving and
+	// sliding. Everything here is the original's except the key: D6
+	// settles that **B leaves the record**, because the DS's own exit is
+	// its touch screen's Back plate and the port has no touch screen.
+	AaCtx ctx;
+	AaGlobals g;
+	AaPad pad;
+
+	memset(&pad, 0, sizeof pad);
+
+	// [2] puts back the **whole** packed word, not the state alone: the
+	// sub-state, b2 and b3 come back with it, which is why the screen
+	// returns to the frame it took over rather than the top of it.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	g.state = 7;
+	g.sub_state = 2;
+	g.return_state = 0x02030403u;           // state 3, sub 4, b2 3, b3 2
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state == 3 && g.sub_state == 4);
+	CHECK(g.state_b2 == 3 && g.state_b3 == 2);
+	CHECK(!g.state_trap);
+
+	// [1]: B leaves, and leaving is sub-state 2.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	g.state = 7;
+	g.sub_state = 1;
+	pad.pressed = AA_KEY_B;
+	AaState_Run(&ctx, &g, &pad);
+	CHECK(g.sub_state == 2 && !g.state_trap);
+
+	// ...but not while the touch screen is busy, which is the first
+	// thing the original tests.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	g.state = 7;
+	g.sub_state = 1;
+	CHECK(AaTouch_Request(g.touch, 0x18, g.lives) >= 0);
+	CHECK(AaTouch_Busy(g.touch));
+	AaState_Run(&ctx, &g, &pad);
+	CHECK(g.sub_state == 1);
+
+	// [1]'s penalty panel: drawn while b3 is 1, and **not** when the
+	// state the record interrupted is 4, the investigation. The bar is a
+	// trial thing, and this is the test that says so.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	g.state = 7;
+	g.sub_state = 1;
+	g.state_b3 = 1;
+	g.flags1 |= AA_GF1_BIT10;               // opcode 43 turned the bar on
+	g.ui2_word4 = 0xB8;
+	g.return_state = 3;                     // the trial
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.ui2_word4 == 0xB4);             // it moved: the panel ran
+	g.sub_state = 1;
+	g.return_state = 4;                     // the investigation
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.ui2_word4 == 0xB4);             // it did not
+
+	// [3]: the slide runs, and when it stops the marks come on, the
+	// sliding bit goes off and the screen hands to rec->next_state.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	g.state = 7;
+	g.sub_state = 3;
+	record.shown = 2;                       // more than one item: marks wanted
+	record.flags0c = AA_SCREEN_SLIDING;
+	record.next_state = 6;
+	record.slide = 0;                       // not moving
+	record.step = -4;                       // ...but not yet arrived
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 3);                // still sliding
+	CHECK(!(record.flags0c & AA_SCREEN_MARKS));
+	CHECK(port_trace.marks == 2 && !port_trace.mark_shown[0]);
+	record.step = 0;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(record.flags0c & AA_SCREEN_MARKS);
+	CHECK(!(record.flags0c & AA_SCREEN_SLIDING));
+	CHECK(g.sub_state == 6);
+
+	// The marks are where sub_02030C68 puts them, and they are drawn
+	// only while the record holds more than one item.
+	record.flags0c = AA_SCREEN_MARKS;
+	port_trace.marks = 0;
+	AaScreen_Marks(&g, &record);
+	CHECK(port_trace.marks == 2);
+	CHECK(port_trace.mark_shown[0] && port_trace.mark_shown[1]);
+	CHECK(port_trace.mark_x[0] == 0x00 && port_trace.mark_x[1] == 0xE0);
+	CHECK(port_trace.mark_y[0] == 0x30 && port_trace.mark_y[1] == 0x30);
+	record.shown = 1;
+	AaScreen_Marks(&g, &record);
+	CHECK(!port_trace.mark_shown[0] && !port_trace.mark_shown[1]);
+
+	// Sub-states 4, 5 and 8 are `bx lr` in the original: they return,
+	// they do not trap. Eight is where the original's A sends the screen
+	// to wait for its own code, which is M6's.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	g.state = 7;
+	g.sub_state = 4;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 4 && !g.state_trap);
+	g.sub_state = 5;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 5 && !g.state_trap);
+	g.sub_state = 8;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 8 && !g.state_trap);
+	g.sub_state = 9;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state_trap);
+	g.state_trap = 0;
+}
+
 static void test_rooms(void)
 {
 	// Opcodes 32 and 33 edit the investigation's map: the scene of a
@@ -2291,6 +2403,7 @@ void test_vm(void)
 	test_messages();
 	test_jumps();
 	test_flags();
+	test_record_screen();
 	test_rooms();
 	test_opcodes();
 	test_delay();

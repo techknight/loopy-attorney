@@ -303,6 +303,16 @@ void AaPort_ItemArt(unsigned item)
 	port_trace.item_art = item;
 }
 
+void AaPort_ScreenMark(unsigned which, int shown, int x, int y)
+{
+	port_trace.marks++;
+	if (which < 2) {
+		port_trace.mark_shown[which] = (unsigned) shown;
+		port_trace.mark_x[which] = (unsigned) x;
+		port_trace.mark_y[which] = (unsigned) y;
+	}
+}
+
 void AaPort_IconLoad(unsigned item, unsigned style)
 {
 	port_trace.icon_loads++;

@@ -116,6 +116,25 @@ unsigned AaPack_RecordPanelHeight(void);
 int AaPack_RecordPanelX(void);
 int AaPack_RecordPanel(uint8_t *dst, unsigned cap);
 
+// -- the record's two marks (sub_0202E910) ------------------------------
+//
+// Four 16x16 sprites in one flat 4bpp picture, their shared palette 3
+// after the pixels. AA_PACK_MARK_BANG and _QUERY are the two the record
+// puts at either end of itself; _LEFT and _RIGHT are the white triangles
+// uploaded beside them, which have no caller yet.
+//
+// Index 0 is transparent, as everywhere else here.
+
+unsigned AaPack_RecordMarks(void);
+unsigned AaPack_RecordMarkSide(void);
+unsigned AaPack_RecordMarksRaw(void);
+// All four at once, because they are one picture.
+int AaPack_RecordMark(uint8_t *dst, unsigned cap);
+// Where a mark starts inside that picture. 0 is the left-hand one and 1
+// the right; which piece each is stays in src/aa_pack.c with the rest of
+// the generated names.
+unsigned AaPack_RecordMarkOffset(unsigned which);
+
 // -- the verdict's word (game state 9) ----------------------------------
 //
 // "Guilty" is six letters and "NotGuilty" nine, and the nine share the

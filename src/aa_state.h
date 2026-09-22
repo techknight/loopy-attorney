@@ -41,6 +41,9 @@ void AaScreen_Slide(AaScreen *rec);
 void AaScreen_Sprites(const AaScreen *rec);
 // sub_0201AD88: one frame of the screen, gated on the fade.
 void AaScreen_Step(AaGlobals *g, AaScreen *rec);
+// sub_02030C68: the record's two marks, drawn while flags0c bit 2 is set
+// and the record holds more than one item.
+void AaScreen_Marks(AaGlobals *g, const AaScreen *rec);
 void AaScreen_Hide(void);
 
 // sub_02030A3C: put an item's art up -- its icon, and its larger picture,
