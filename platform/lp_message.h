@@ -27,6 +27,13 @@ unsigned LP_MessageState(void);
 unsigned LP_MessageLine(void);
 unsigned LP_MessagePen(void);
 
+// What the status strip reads to decide which controls the game
+// is offering this frame (platform/lp_strip.c).
+struct AaCtx;
+struct AaGlobals;
+const struct AaCtx *LP_MessageCtx(void);
+const struct AaGlobals *LP_MessageGlobals(void);
+
 // 0, or an AA_INFLATE_ERR_* if a section would not open or a chunk of it
 // would not unpack.
 int LP_MessageUnpackError(void);

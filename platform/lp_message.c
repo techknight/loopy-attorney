@@ -155,6 +155,11 @@ unsigned LP_MessageFlags(void) { return ctx.flags; }
 unsigned LP_MessageState(void) { return (unsigned) g.state * 16u + g.sub_state; }
 unsigned LP_MessageLine(void) { return ctx.line; }
 unsigned LP_MessagePen(void) { return ctx.pen_x; }
+// The strip reads the game's own state to decide what it offers
+// (platform/lp_strip.c), so it needs these two -- const, because
+// an instrument that could write them would stop being one.
+const AaCtx *LP_MessageCtx(void) { return &ctx; }
+const AaGlobals *LP_MessageGlobals(void) { return &g; }
 
 void LP_MessageInit(void)
 {

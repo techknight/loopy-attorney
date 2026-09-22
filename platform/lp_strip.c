@@ -1,0 +1,225 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// **The status strip**: lines 192-223, which the DS does not have and the
+// Loopy's 256x224 display does (src/aa_screen.h).
+//
+// The rule it is built to, from the workspace CLAUDE.md, is narrow: it
+// shows **only what the DS touch screen's functions expose in the current
+// mode**, and each element cites the routine that decides it. It is not a
+// place to put whatever seems useful -- if the original would not offer a
+// control here, neither does this.
+//
+// Decision D12 (notes\decisions-needed.md, answered by the user
+// 2026-09-22): **labelled pad buttons on one row with the penalty bar at
+// the right-hand end.** The game teaches its controls through the touch
+// screen, and a port with no touch screen has to teach them somehow.
+//
+// ## What decides each label
+//
+// Every one is the original's own test, transcribed, not a guess about
+// when a button "should" work:
+//
+//   A       the script is waiting for the player: AA_CF_IN_WAIT, which
+//           the wait opcode sets (src/aa_vm.c, Op02).
+//   R       the court record. state3_sub1's test exactly: not busy, in a
+//           wait, AA_GF1_BIT4 clear, and the background not scrolling
+//           unless the scene says otherwise (sub_0202F9BC).
+//   START   the menu, on the same shape of test with AA_GF1_BIT11
+//           (sub_0202FA04).
+//
+// A control the game is not offering **is not drawn at all**, rather than
+// drawn greyed: the strip is meant to answer "what can I do now", and a
+// row of dead labels answers it worse than a short row.
+//
+// ## The penalty bar
+//
+// `globals.flags1` bit 10 turns it on (opcode 43) and `globals.lives` is
+// how many are left, both already in the core. Five marks, the spent ones
+// hollow -- the same five the DS draws as OAM entries 36-40, in the place
+// the port has for them.
+//
+// ## Why it draws its own glyphs
+//
+// The game's text canvas belongs to the dialogue. Borrowing it for the
+// strip would put an instrument on the surface it watches, which this
+// project has paid for four times (notes\docs\render.md). So this blits
+// the font straight into the strip's own rows, out of the same
+// `aa_font_bits` the canvas uses -- the game's font, drawn by the port,
+// on a surface the game never touches.
+//
+
+#include <stdint.h>
+#include <string.h>
+
+#include "aa_vm.h"
+#include "aa_screen.h"
+#include "aa_font_gen.h"
+
+#include "lp_strip.h"
+#include "lp_text.h"
+#include "lp_video.h"
+
+// The row the labels sit on, and the one the marks do. The font is 16
+// pixels tall and the strip is 32, so this is the top half and the
+// bottom.
+#define LABEL_Y   (AA_STRIP_Y + 1)
+#define MARK_Y    (AA_STRIP_Y + 20)
+#define LABEL_X   4
+
+// The penalty marks, at the right-hand end as D12 has them.
+#define MARK_W    8
+#define MARK_H    8
+#define MARK_GAP  4
+#define MARKS     5
+#define MARK_X    (AA_STRIP_W - (MARKS * (MARK_W + MARK_GAP)) - 4)
+
+// The strip's own ink. These are the four entries of the text layer's
+// bank that the window and the name tags left free (platform/lp_main.c
+// has the arithmetic), so the strip costs the palette nothing -- the same
+// property the dialogue box has.
+#define C_LABEL   10            // a label's letters
+#define C_KEY     8             // the key's own name, brighter
+#define C_MARK    10            // a penalty mark still held
+#define C_SPENT   7             // and one spent
+
+static unsigned draws;
+unsigned LP_StripDraws(void) { return draws; }
+
+// One glyph of the game's font, straight into the framebuffer. One bit a
+// pixel, 16 rows of two bytes, most significant bit leftmost -- the shape
+// tools/aa_font_gen.py proved over all 273 glyphs.
+static void Glyph(unsigned glyph, int x, int y, uint8_t ink)
+{
+	const uint8_t *bits;
+	uint8_t *fb = LP_Fb();
+	unsigned row;
+
+	if (glyph >= AA_FONT_GLYPHS - 1u)
+		return;
+	bits = aa_font_bits[glyph];
+	for (row = 0; row < 16u; ++row) {
+		unsigned word = (unsigned) (bits[row * 2] << 8) | bits[row * 2 + 1];
+		int yy = y + (int) row;
+		unsigned col;
+
+		if (yy < 0 || yy >= LP_FB_H)
+			continue;
+		for (col = 0; col < 16u; ++col) {
+			int xx = x + (int) col;
+
+			if (xx < 0 || xx >= LP_FB_W)
+				continue;
+			if (word & (0x8000u >> col))
+				fb[yy * LP_FB_W + xx] = ink;
+		}
+	}
+}
+
+// The script's glyph numbering, not ASCII: 0..9 the digits, 0x0A..0x23
+// 'A'..'Z', 0x24..0x3D 'a'..'z' (tools/aa_script.py).
+static unsigned GlyphOf(char c)
+{
+	if (c >= '0' && c <= '9')
+		return (unsigned) (c - '0');
+	if (c >= 'A' && c <= 'Z')
+		return 0x0Au + (unsigned) (c - 'A');
+	if (c >= 'a' && c <= 'z')
+		return 0x24u + (unsigned) (c - 'a');
+	return 0xFFu;                   // the space
+}
+
+// A word at `x`, in the original's own proportional advances, -> the x
+// just past it.
+static int Word(const char *s, int x, int y, uint8_t ink)
+{
+	for (; *s; ++s) {
+		unsigned g = GlyphOf(*s);
+
+		if (g != 0xFFu)
+			Glyph(g, x, y, ink);
+		x += (int) LP_TextAdvance(g);
+	}
+	return x;
+}
+
+// One control: its key, a thin gap, its name, and a wider gap before the
+// next. The font is proportional and its advances are tight -- without
+// the first gap the key runs into the name and "A Next" reads "ANext",
+// which is what the first capture showed.
+#define KEY_GAP   5
+#define LABEL_GAP 14
+
+static int Label(const char *key, const char *name, int x)
+{
+	x = Word(key, x, LABEL_Y, C_KEY);
+	x = Word(name, x + KEY_GAP, LABEL_Y, C_LABEL);
+	return x + LABEL_GAP;
+}
+
+// state3_sub1's own test for whether a key is offered (sub_0202FA04 and
+// sub_0202F9BC), transcribed rather than approximated.
+static int KeyOffered(const AaCtx *ctx, const AaGlobals *g, uint32_t off_flag)
+{
+	if (AaTouch_Busy(g->touch))
+		return 0;
+	if (!(ctx->flags & (AA_CF_IN_WAIT | AA_CF_FIXED_SPEED)))
+		return 0;
+	if (g->flags1 & off_flag)
+		return 0;
+	if (g->scene->scrolling && !(g->scene->flags15 & 2))
+		return 0;
+	return 1;
+}
+
+void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
+{
+	int x = LABEL_X;
+	unsigned i;
+
+	draws++;
+	if (!ctx || !g)
+		return;
+
+	// A: the script is waiting for the player. The other two are only
+	// ever offered while it is, so this is the first test either way.
+	if (ctx->flags & AA_CF_IN_WAIT)
+		x = Label("A", "Next", x);
+	if (KeyOffered(ctx, g, AA_GF1_BIT4))
+		x = Label("R", "Record", x);
+	if (KeyOffered(ctx, g, AA_GF1_BIT11))
+		x = Label("S", "Menu", x);
+
+	// The penalty bar, while opcode 43 has it on: five marks, the spent
+	// ones dimmed. `lives` counts the ones left.
+	if (!(g->flags1 & AA_GF1_BIT10))
+		return;
+	for (i = 0; i < MARKS; ++i) {
+		uint8_t *fb = LP_Fb();
+		int mx = MARK_X + (int) i * (MARK_W + MARK_GAP);
+		uint8_t ink = (i < g->lives) ? C_MARK : C_SPENT;
+		int row;
+
+		for (row = 0; row < MARK_H; ++row) {
+			int yy = MARK_Y + row;
+			int col;
+
+			if (yy < 0 || yy >= LP_FB_H)
+				continue;
+			for (col = 0; col < MARK_W; ++col) {
+				int xx = mx + col;
+				// Held marks are solid, spent ones hollow, so
+				// the two are told apart without colour --
+				// which matters on a CRT and in a photograph.
+				int edge = (row == 0 || row == MARK_H - 1 ||
+				            col == 0 || col == MARK_W - 1);
+
+				if (xx < 0 || xx >= LP_FB_W)
+					continue;
+				if (i < g->lives || edge)
+					fb[yy * LP_FB_W + xx] = ink;
+			}
+		}
+	}
+}

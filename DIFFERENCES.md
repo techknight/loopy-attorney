@@ -29,6 +29,19 @@ entries are added as each part of the game is ported, and the ones marked
   expose in the current mode (button hints, the court record tab, the
   penalty state), and nothing else. (Decided 2026-09-20. The alternative,
   centring the view with blank borders, left the spare lines unused.)
+
+  **What it shows, settled with the user September 2026:** the pad
+  buttons the game is offering *at that moment*, labelled in the game's
+  own font -- `A Next`, `R Record`, `S Menu` -- with the penalty bar at
+  the right-hand end. Which labels appear is decided by the original's
+  own tests, so the strip never offers a control the DS would not: the
+  wait opcode's flag for A, and game state 3's own two tests for the
+  other two. A control that is not on offer is not drawn at all rather
+  than drawn greyed.
+
+  Why labels at all: the DS teaches its controls by showing them on the
+  touch screen, and a port without one has to teach them somehow. (No
+  switch.)
 - **The screen shake is vertical.** Opcode 27 shudders the screen by up to
   1, 3 or 7 pixels in both axes, a fresh offset every frame. The Loopy's
   bitmap layer has a display shift register for rows, so the vertical half

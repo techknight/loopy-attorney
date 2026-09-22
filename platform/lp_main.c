@@ -33,6 +33,7 @@
 #include "lp_anim.h"
 #include "lp_fade.h"
 #include "lp_layer2.h"
+#include "lp_strip.h"
 #include "lp_scene.h"
 #include "lp_window.h"
 #include "aa_vm.h"
@@ -317,44 +318,50 @@ int main(void)
 		// picture now, and a white border over it is test-card
 		// furniture.
 		FbBox(AA_STRIP_X, AA_STRIP_Y, AA_STRIP_W, AA_STRIP_H, C_STRIP);
+		// **The strip itself**, which is the game's interface and not
+		// an instrument: the controls the original is offering this
+		// frame, and the penalty bar (platform/lp_strip.c, decision
+		// D12). Everything below it on this strip is a bring-up
+		// readout and lives in the rows the labels do not use.
+		LP_StripDraw(LP_MessageCtx(), LP_MessageGlobals());
 		// Four lamps in the **strip**, not in the view: an instrument
 		// that shares a surface with what it watches will lie, and this
 		// project has the scars to prove it. Left to right: the window
 		// is shown; it has been drawn at least once; something was
 		// drawn of a character; an object went without a palette bank.
-		FbBox(6, AA_STRIP_Y + 8, 10, 10,
+		FbBox(6, AA_STRIP_Y + 21, 8, 8,
 		      LP_WindowShown() ? C_HELD : C_DARK);
-		FbBox(20, AA_STRIP_Y + 8, 10, 10,
+		FbBox(18, AA_STRIP_Y + 21, 8, 8,
 		      LP_WindowDraws() ? C_HELD : C_DARK);
-		FbBox(34, AA_STRIP_Y + 8, 10, 10,
+		FbBox(30, AA_STRIP_Y + 21, 8, 8,
 		      LP_AnimPiecesDrawn() ? C_HELD : C_DARK);
-		FbBox(48, AA_STRIP_Y + 8, 10, 10,
+		FbBox(42, AA_STRIP_Y + 21, 8, 8,
 		      LP_AnimPaletteClashes() ? C_FRAME : C_DARK);
 		// A fifth: a layer-2 picture -- the gavel's burst or an
 		// overlay -- has been loaded at least once, and bright while
 		// one is actually on the screen. Without it "the flash did
 		// not happen" and "the run never got that far" look the
 		// same, which cost a capture to find out.
-		FbBox(62, AA_STRIP_Y + 8, 10, 10,
+		FbBox(54, AA_STRIP_Y + 21, 8, 8,
 		      LP_Layer2Loaded() ? C_FRAME
 		                       : (LP_Layer2Loads() ? C_HELD : C_DARK));
 		// And a ruler for what a frame costs: a pixel a millisecond
 		// from x = 70, with a tick at 16 -- one 60 Hz field -- so a bar
 		// reaching past it says the port has missed one. The dim bar
 		// behind is the worst ordinary frame since boot.
-		FbBox(70, AA_STRIP_Y + 10, (int) LP_MessageStepPeak(), 6, C_DARK);
-		FbBox(70, AA_STRIP_Y + 12, (int) LP_MessageStepMS(), 3, C_HELD);
-		FbBox(70 + 16, AA_STRIP_Y + 8, 1, 10, C_FRAME);
+		FbBox(70, AA_STRIP_Y + 21, (int) LP_MessageStepPeak(), 8, C_DARK);
+		FbBox(70, AA_STRIP_Y + 23, (int) LP_MessageStepMS(), 4, C_HELD);
+		FbBox(70 + 16, AA_STRIP_Y + 21, 1, 8, C_FRAME);
 		// The fade, told by difference rather than by eye: the level
 		// on the palette, the backgrounds loaded, and the resyncs.
 		// The short bar on the right is the **banner's dim** (0..0x12),
 		// which shares the palette machine with the fade and would
 		// otherwise be indistinguishable from it by eye.
-		FbBox(180, AA_STRIP_Y + 8, (int) LP_FadeLevel() * 2, 4, C_HELD);
-		FbBox(220, AA_STRIP_Y + 8, (int) LP_FadeDimLevel() * 2, 4,
+		FbBox(96, AA_STRIP_Y + 21, (int) LP_FadeLevel() * 2, 3, C_HELD);
+		FbBox(96, AA_STRIP_Y + 25, (int) LP_FadeDimLevel() * 2, 3,
 		      C_FRAME);
-		FbBox(180, AA_STRIP_Y + 14, (int) LP_SceneLoads() * 4, 4, C_FRAME);
-		FbBox(180, AA_STRIP_Y + 20, (int) (LP_FadeResyncs() & 31u), 3,
+		FbBox(140, AA_STRIP_Y + 21, (int) LP_SceneLoads() * 4, 3, C_FRAME);
+		FbBox(140, AA_STRIP_Y + 25, (int) (LP_FadeResyncs() & 31u), 3,
 		      C_DARK);
 		// **What the game asked for that this backend could not do**,
 		// which is what platform/lp_port.c's counters were built for
@@ -367,7 +374,7 @@ int main(void)
 			unsigned c = LP_PortTrapCount(i);
 			int h = c ? 2 + (int) (c > 8) + (int) (c > 64) : 1;
 
-			FbBox(6 + (int) i * 5, AA_STRIP_Y + 26 - h, 4, h,
+			FbBox(184 + (int) i * 5, AA_STRIP_Y + 30 - h, 4, h,
 			      c ? C_FRAME : C_DARK);
 		}
 		LP_TextBlit();
