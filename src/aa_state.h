@@ -74,4 +74,17 @@ void AaPort_PenaltyFrame(unsigned frame);
 // from a sine of 0x200 (sub_0201A28C, sub_0201A2B4).
 void AaPort_PenaltySpin(void);
 
+// **The verdict's word** (game state 9). Called once a frame for every
+// letter that has started, with its piece, where it sits and the scale
+// it is at in 8.8 -- 0x200 is double size and 0x100 its own.
+//
+// The original puts the word up through an **affine slot**; the Loopy
+// has no affine sprite unit and this port composites, so the backend
+// scales into BM0 itself. That is the faithful reading of what the DS
+// does, not a deviation: the same letters at the same sizes on the same
+// frames.
+void AaPort_VerdictLetter(unsigned piece, int x, int y, unsigned scale);
+// The word is going away: nothing of it is drawn until the next load.
+void AaPort_VerdictClear(void);
+
 #endif

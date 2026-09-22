@@ -216,6 +216,9 @@ typedef struct AaSlide {
 // case's parts and all 0x3C once past them, so 0x3C is the whole array.
 #define AA_EPISODES 0x3C
 
+// The most letters a verdict has: "NotGuilty".
+#define AA_VERDICT_LETTERS 9
+
 #define AA_RECORD_SLOTS 32
 #define AA_RECORD_EMPTY 0xFFu
 // **"Take That!"** -- the exclamation the game throws up when evidence
@@ -314,6 +317,15 @@ typedef struct AaGlobals {
 	// refuses "previous statement" when the message before the current
 	// one is this -- so it is what makes the first statement the first.
 	uint16_t testimony_first;
+	// **The verdict's word** (game state 9). `+0x0B` picks it: 0 is
+	// "Guilty" and anything else "NotGuilty". The per-letter delay and
+	// zoom step are the port's own -- the original keeps them in the
+	// block at 0x020CED54, four bytes a letter, and the port needs only
+	// these two of the four.
+	uint8_t verdict_not_guilty;     // +0x0B
+	uint8_t verdict_count;
+	uint8_t verdict_delay[AA_VERDICT_LETTERS];
+	uint8_t verdict_step[AA_VERDICT_LETTERS];
 	int16_t music_level;            // +0x3A  **signed**; game state 8 ducks
 	                                //   the music to (music_level >> 1)
 	uint16_t rng;                   // +0x3C  sub_0201A1C0's state

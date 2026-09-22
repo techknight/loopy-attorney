@@ -30,6 +30,11 @@ typedef struct PortTrace {
 	unsigned picture_blocks;
 	unsigned overlays, overlay, banner_arts, banner_readys;
 	unsigned state_saves, penalty_frames, penalty_frame, penalty_spins;
+	// Game state 9: each letter the verdict drew this frame, and the
+	// scale it drew it at -- which is the whole of what the zoom is.
+	unsigned verdict_letters, verdict_clears;
+	uint8_t verdict_piece[16];
+	uint16_t verdict_scale[16];
 	// The screen (aa_render.h): the last of each call, and how many.
 	unsigned transfers, transfer_len, transfer_slot, transfer_dest;
 	uint32_t transfer_source;

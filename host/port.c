@@ -192,6 +192,25 @@ void AaPort_PenaltyFrame(unsigned frame)
 	port_trace.penalty_frame = frame;
 }
 
+void AaPort_VerdictLetter(unsigned piece, int x, int y, unsigned scale)
+{
+	if (port_trace.verdict_letters < 16) {
+		port_trace.verdict_piece[port_trace.verdict_letters] =
+		        (uint8_t) piece;
+		port_trace.verdict_scale[port_trace.verdict_letters] =
+		        (uint16_t) scale;
+	}
+	port_trace.verdict_letters++;
+	(void) x;
+	(void) y;
+}
+
+void AaPort_VerdictClear(void)
+{
+	port_trace.verdict_clears++;
+	port_trace.verdict_letters = 0;
+}
+
 void AaPort_PenaltySpin(void)
 {
 	port_trace.penalty_spins++;

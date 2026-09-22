@@ -130,17 +130,10 @@ int AaPack_RecordPanel(uint8_t *dst, unsigned cap);
 // The palettes are the confetti's four; the letters draw in **palette
 // 0** of them, which is white.
 
-typedef struct AaVerdictLetter {
-	uint16_t delay;
-	int16_t x, y;
-	uint16_t scale0, scale1;        // 8.8, and only these move
-	uint8_t piece;
-} AaVerdictLetter;
-
-// 0 for "Guilty", non-zero for "NotGuilty" -- the byte game state 9
-// reads at globals + 0x0B. Returns the letters and how many.
-const AaVerdictLetter *AaPack_VerdictWord(int not_guilty, unsigned *count);
-unsigned AaPack_VerdictSteps(void);
+// The letters themselves, and their timings, are in
+// src/aa_gen/aa_verdict_gen.h -- the **core** reads those, the way it
+// reads the game-over messages, because they are timing and geometry
+// rather than art. What is here is only what draws.
 unsigned AaPack_VerdictPalettes(void);
 const uint16_t *AaPack_VerdictPalette(unsigned which);
 // One letter's picture. Same returns as AaPack_Picture.

@@ -2044,6 +2044,65 @@ static void test_game_state(void)
 		CHECK(g.lives == 0 && ctx.next_message != 0x123);
 	}
 
+	// **Game state 9, the verdict.** "Guilty" is six letters, each after
+	// its own delay -- ten frames apart -- and each **zooming** from
+	// 0x200 to 0x100 over five steps while its x and y stay put.
+	{
+		unsigned frames, seen;
+
+		Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+		g.state = 9;
+		g.sub_state = 0;
+		g.verdict_not_guilty = 0;
+		port_trace.verdict_clears = 0;
+		AaState_Run(&ctx, &g, &idle);
+		CHECK(g.sub_state == 1 && g.verdict_count == 6);
+		CHECK(port_trace.verdict_clears == 1);
+		// The first letter's delay is ten, so nothing is drawn until
+		// the frame it is due.
+		for (frames = 0; frames < 10; ++frames) {
+			port_trace.verdict_letters = 0;
+			AaState_Run(&ctx, &g, &idle);
+			CHECK(port_trace.verdict_letters == 0);
+		}
+		// Now it draws, and at **double size** on its first step.
+		port_trace.verdict_letters = 0;
+		AaState_Run(&ctx, &g, &idle);
+		CHECK(port_trace.verdict_letters == 1);
+		CHECK(port_trace.verdict_scale[0] == 0x200);
+		// Five steps later it is at its own size.
+		for (frames = 0; frames < 5; ++frames) {
+			port_trace.verdict_letters = 0;
+			AaState_Run(&ctx, &g, &idle);
+		}
+		CHECK(port_trace.verdict_scale[0] == 0x100);
+		// And by the time every letter has had its delay and its five
+		// steps, the word is whole and the state has gone to its hold.
+		for (frames = 0, seen = 0; g.sub_state == 1 && frames < 400;
+		     ++frames) {
+			port_trace.verdict_letters = 0;
+			AaState_Run(&ctx, &g, &idle);
+			if (port_trace.verdict_letters > seen)
+				seen = port_trace.verdict_letters;
+		}
+		CHECK(seen == 6 && g.sub_state == 2);
+		// The hold is 0x3C frames, and then "Guilty" puts back the
+		// state it interrupted.
+		g.return_state = 0x0103;
+		for (frames = 0; g.sub_state == 2 && frames < 100; ++frames)
+			AaState_Run(&ctx, &g, &idle);
+		CHECK(frames == 0x3C + 1);
+		CHECK(g.state == 3 && g.sub_state == 1);
+
+		// "NotGuilty" is nine letters and goes on to the confetti,
+		// which is not ported and says so.
+		g.state = 9;
+		g.sub_state = 0;
+		g.verdict_not_guilty = 1;
+		AaState_Run(&ctx, &g, &idle);
+		CHECK(g.verdict_count == 9);
+	}
+
 	// **The progress byte, and with it the game's own division of itself
 	// into cases** (sub_02025CE4). Reached through the scene's set-up, so
 	// the numbers here are what a scene actually writes.

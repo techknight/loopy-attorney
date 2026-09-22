@@ -15,6 +15,7 @@
 #include "aa_render.h"
 #include "aa_gen/aa_item_gen.h"
 #include "aa_sound.h"
+#include "aa_gen/aa_verdict_gen.h"
 
 // The penalty bar: the five marks at OAM entries 36 to 40 (the ones opcodes
 // 29 and 43 hide), and the ten frames the breaking one plays.
@@ -639,6 +640,137 @@ static void Screen7Load(AaGlobals *g)
 			&& list[rec->selected] != AA_RECORD_EMPTY)
 		AaPort_ItemArt(list[rec->selected]);
 	g->sub_state = SCREEN7_AFTER_LOAD;
+}
+
+// -- game state 9, the verdict ---------------------------------------------
+//
+// `state_09` (`0x0202D218`) **splits on the language byte in its first
+// four instructions**, English branching away to `0x0202D818` and the
+// Japanese falling through -- two whole bodies, and they are not even
+// the same length (three sub-states against five). This port is English
+// only (DIFFERENCES.md), so only the English body is here.
+//
+// `globals + 0x0B` picks the word: 0 is "Guilty", six letters, and
+// anything else "NotGuilty", nine. A letter arrives after its own delay
+// -- ten frames apart -- and **zooms**, its scale running 0x200 to
+// 0x100 over five steps while its x and y stay put. The tables are
+// baked (`tools/aa_pack_gen.py`), delays and all.
+//
+// Transcribed here: `[0]`, `[1]` and `[2]`. The **confetti** -- the
+// tail's 5 to 8, 31 sprites seeded with three random numbers each and
+// drifted for 240 frames -- is not, and traps: it is the one part of
+// this state that has to step the RNG in exactly the original's places
+// (`docs\frame.md`), and it wants doing deliberately.
+#define VERDICT_HOLD    0x3Cu           // frames [2] counts down at the end
+
+// Which word, and how many letters: the byte at globals + 0x0B.
+static const AaVerdictLetter *VerdictWord(const AaGlobals *g, unsigned *n)
+{
+	if (g->verdict_not_guilty) {
+		*n = (unsigned) (sizeof aa_verdict_not_guilty /
+		                 sizeof aa_verdict_not_guilty[0]);
+		return aa_verdict_not_guilty;
+	}
+	*n = (unsigned) (sizeof aa_verdict_guilty /
+	                 sizeof aa_verdict_guilty[0]);
+	return aa_verdict_guilty;
+}
+
+static void Verdict0(AaGlobals *g)
+{
+	const AaVerdictLetter *letters;
+	unsigned n, i;
+
+	letters = VerdictWord(g, &n);
+	AaPort_VerdictClear();
+	for (i = 0; i < n && i < AA_VERDICT_LETTERS; ++i) {
+		g->verdict_delay[i] = (uint8_t) letters[i].delay;
+		g->verdict_step[i] = 0;
+	}
+	g->verdict_count = (uint8_t) n;
+	g->sub_state = 1;
+	g->state_b2 = 0;
+}
+
+// `[1]`: each letter counts its delay down, then steps its zoom. When
+// every one of them has run its five steps the word is up, and `[2]`
+// holds it.
+static void Verdict1(AaGlobals *g)
+{
+	const AaVerdictLetter *letters;
+	unsigned n, i, done = 0;
+	unsigned steps = AA_VERDICT_STEPS;
+
+	letters = VerdictWord(g, &n);
+	if (n > AA_VERDICT_LETTERS)
+		n = AA_VERDICT_LETTERS;
+	for (i = 0; i < n; ++i) {
+		const AaVerdictLetter *l = &letters[i];
+		unsigned p, scale;
+
+		if (g->verdict_delay[i] != 0) {
+			g->verdict_delay[i]--;
+			continue;
+		}
+		p = g->verdict_step[i];
+		// The original's five-step interpolation, and x and y are the
+		// same at both ends in every record -- the generator refuses a
+		// table where they are not -- so only the scale moves.
+		// **Signed all the way to the end.** The delta is negative --
+		// 0x100 - 0x200 -- so casting to unsigned before the divide
+		// turns it into a very large number and the letter comes out
+		// at an absurd scale. The test catches it; this is why.
+		scale = (unsigned) ((int) l->scale0 +
+		                    ((int) l->scale1 - (int) l->scale0) *
+		                    (int) p / (int) steps);
+		AaPort_VerdictLetter(l->piece, l->x, l->y, scale);
+		if (p < steps)
+			g->verdict_step[i] = (uint8_t) (p + 1);
+		else
+			done++;
+	}
+	if (done == n) {
+		g->sub_state = 2;
+		g->state_b2 = (uint8_t) VERDICT_HOLD;
+	}
+}
+
+// `[2]`: the hold, and then either the state comes back or "NotGuilty"
+// goes on to the confetti.
+static void Verdict2(AaGlobals *g)
+{
+	if (g->state_b2 != 0) {
+		g->state_b2--;
+		return;
+	}
+	AaPort_VerdictClear();
+	if (g->verdict_not_guilty) {
+		g->sub_state = 5;       // the confetti, which is not ported
+		g->state_b2 = 0;
+		return;
+	}
+	g->state = (uint8_t) (g->return_state & 0xFFu);
+	g->sub_state = (uint8_t) ((g->return_state >> 8) & 0xFFu);
+	g->state_b2 = (uint8_t) ((g->return_state >> 16) & 0xFFu);
+	g->state_b3 = (uint8_t) ((g->return_state >> 24) & 0xFFu);
+}
+
+static void State9(AaGlobals *g)
+{
+	switch (g->sub_state) {
+	case 0:
+		Verdict0(g);
+		break;
+	case 1:
+		Verdict1(g);
+		break;
+	case 2:
+		Verdict2(g);
+		break;
+	default:
+		g->state_trap = 1;      // 5 to 8: the confetti
+		break;
+	}
 }
 
 // -- game state 6, the cross-examination -----------------------------------
@@ -1413,6 +1545,9 @@ void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		break;
 	case 8:
 		State8(ctx, g);
+		break;
+	case 9:
+		State9(g);
 		break;
 	case 12:
 		State12(g);
