@@ -36,6 +36,7 @@
 #include "aa_ops_gen.h"
 
 #include "lp_anim.h"
+#include "lp_clock.h"
 #include "lp_text.h"
 #include "lp_window.h"
 #include "lp_port.h"
@@ -65,11 +66,17 @@ static AaSlide slide;
 static AaDisplay display;
 static AaObject objects[AA_OBJECTS];
 
-// How far it got, for the report.
+// How far it got, for the report, and what a frame costs. The cost is
+// worth having on screen: the port redraws every live object every frame
+// -- LP_FbClear() puts the backdrop back under them -- and
+// notes\docs\render.md says plainly that this will not stay affordable.
+static unsigned step_ms, step_ms_max;
 static unsigned frames_run, messages_seen, traps_stepped;
 static unsigned states_wanted, choices_taken;
 static int unpack_error;
 
+unsigned LP_MessageStepMS(void) { return step_ms; }
+unsigned LP_MessageStepPeak(void) { return step_ms_max; }
 unsigned LP_MessageFrames(void) { return frames_run; }
 unsigned LP_MessageMessages(void) { return messages_seen; }
 unsigned LP_MessageTrapsStepped(void) { return traps_stepped; }
@@ -159,8 +166,11 @@ void LP_MessageInit(void)
 // than the run.
 void LP_MessageStep(unsigned held, unsigned pressed)
 {
+	uint32_t began;
+
 	if (unpack_error)
 		return;
+	began = LP_ClockMS();
 
 	// **The pad is the player's, not a mash.** host/walk.c presses A
 	// every other frame because it is a coverage walk and wants to blow
@@ -253,4 +263,9 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	LP_TextStepEnd();
 	LP_TextMark();
 	frames_run++;
+	// A background load happens inside a step and costs 156 ms; it would
+	// swamp a peak that is meant to say what an ordinary frame costs.
+	step_ms = (unsigned) (LP_ClockMS() - began);
+	if (step_ms > step_ms_max && step_ms < 100u)
+		step_ms_max = step_ms;
 }

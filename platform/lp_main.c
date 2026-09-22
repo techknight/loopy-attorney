@@ -326,6 +326,13 @@ int main(void)
 		      LP_AnimPiecesDrawn() ? C_HELD : C_DARK);
 		FbBox(48, AA_STRIP_Y + 8, 10, 10,
 		      LP_AnimPaletteClashes() ? C_FRAME : C_DARK);
+		// And a ruler for what a frame costs: a pixel a millisecond
+		// from x = 70, with a tick at 16 -- one 60 Hz field -- so a bar
+		// reaching past it says the port has missed one. The dim bar
+		// behind is the worst ordinary frame since boot.
+		FbBox(70, AA_STRIP_Y + 10, (int) LP_MessageStepPeak(), 6, C_DARK);
+		FbBox(70, AA_STRIP_Y + 12, (int) LP_MessageStepMS(), 3, C_HELD);
+		FbBox(70 + 16, AA_STRIP_Y + 8, 1, 10, C_FRAME);
 		LP_TextBlit();
 		LP_VideoPresent();
 		continue;

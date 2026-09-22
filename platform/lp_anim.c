@@ -54,6 +54,7 @@
 #include "lp_anim.h"
 #include "lp_port.h"
 #include "lp_video.h"
+#include "lp_window.h"
 
 // The palette banks the characters and objects have. **One**, for now, and
 // the reason is at the top of this file: 16 (text) + 224 (background) + 16
@@ -88,13 +89,35 @@ static unsigned cached_n, arena_used;
 // is 64x64, which is 2,048 bytes at 4bpp.
 static uint8_t tilebuf[2048];
 
-static unsigned pieces_drawn, palette_clashes;
+static unsigned pieces_drawn, palette_clashes, hidden_pieces;
 static int last_error;
+
+// The rectangle the dialogue box covers solidly this frame, if any: a
+// piece wholly inside it cannot show, and skipping one saves its
+// run-length unpacking as well as its blit.
+static int solid_on, solid_top, solid_bottom, solid_left, solid_right;
+
+// **What a frame costs, measured on LoopyMSE** (the strip's ruler in
+// SCENE=message): 24 ms, of which the blit below is 16 -- taking it out
+// altogether leaves 8. So this loop is two thirds of the port's frame.
+//
+// A **dead end, so it is not tried again**: expanding a source byte
+// through a 256-entry table into one halfword store per two pixels,
+// instead of two byte stores, came out *slower* -- 28 ms against 24. The
+// table load and the two nibble tests cost more than the store saves, and
+// the odd-x and mirrored cases still need the byte path anyway.
+//
+// What is left is not a faster loop but a loop run less often: the port
+// redraws every object every frame because LP_FbClear() puts the backdrop
+// back under it. notes\todo.md carries that, and it needs either RAM for
+// a pristine copy of the background or a way to mark rows for the VRAM
+// blit without arming a restore.
 
 unsigned LP_AnimPairsLoaded(void) { return cached_n; }
 unsigned LP_AnimArenaUsed(void) { return arena_used; }
 unsigned LP_AnimArenaSize(void) { return ARENA_BYTES; }
 unsigned LP_AnimPiecesDrawn(void) { return pieces_drawn; }
+unsigned LP_AnimPiecesHidden(void) { return hidden_pieces; }
 unsigned LP_AnimPaletteClashes(void) { return palette_clashes; }
 int LP_AnimLastError(void) { return last_error; }
 
@@ -237,6 +260,63 @@ static const uint8_t *PieceTiles(const uint8_t *base, int packed,
 	return tilebuf;
 }
 
+// One 8x8 cell wholly inside the framebuffer: eight rows of four bytes,
+// two pixels a byte, unrolled, with no clipping and nothing in it but the
+// nibble and the store. The port's hottest loop.
+static void CellFast(const uint8_t *src, uint8_t *dst, unsigned base)
+{
+	unsigned row;
+
+	for (row = 0; row < 8; ++row, src += 4, dst += LP_FB_W) {
+		unsigned v;
+
+		v = src[0];
+		if (v & 15u) dst[0] = (uint8_t) (base + (v & 15u));
+		if (v >> 4)  dst[1] = (uint8_t) (base + (v >> 4));
+		v = src[1];
+		if (v & 15u) dst[2] = (uint8_t) (base + (v & 15u));
+		if (v >> 4)  dst[3] = (uint8_t) (base + (v >> 4));
+		v = src[2];
+		if (v & 15u) dst[4] = (uint8_t) (base + (v & 15u));
+		if (v >> 4)  dst[5] = (uint8_t) (base + (v >> 4));
+		v = src[3];
+		if (v & 15u) dst[6] = (uint8_t) (base + (v & 15u));
+		if (v >> 4)  dst[7] = (uint8_t) (base + (v >> 4));
+	}
+}
+
+// The same cell when it straddles an edge, sits at an odd x, or is
+// mirrored: every pixel checked. Rare, so it may be slow.
+static void CellSlow(const uint8_t *src, int x0, int y0, unsigned base,
+                     int mirror, int flip_about)
+{
+	uint8_t *fb = LP_Fb();
+	unsigned row, b, k;
+
+	for (row = 0; row < 8; ++row) {
+		int y = y0 + (int) row;
+
+		if (y < 0 || y >= LP_FB_H)
+			continue;
+		for (b = 0; b < 4; ++b) {
+			unsigned v = src[row * 4 + b];
+
+			for (k = 0; k < 2; ++k) {
+				unsigned c = k ? (v >> 4) : (v & 15u);
+				int x = x0 + (int) (b * 2u + k);
+
+				if (!c)
+					continue;
+				if (mirror)
+					x = flip_about - x;
+				if (x < 0 || x >= LP_FB_W)
+					continue;
+				fb[y * LP_FB_W + x] = (uint8_t) (base + c);
+			}
+		}
+	}
+}
+
 // 4bpp 8x8 cells, row-major over the sprite, into the framebuffer. Colour
 // 0 is transparent, as it is on the DS's sprites.
 static void Blit(const uint8_t *tiles, unsigned w, unsigned h, int x0, int y0,
@@ -244,35 +324,21 @@ static void Blit(const uint8_t *tiles, unsigned w, unsigned h, int x0, int y0,
 {
 	uint8_t *fb = LP_Fb();
 	unsigned across = w >> 3;
-	unsigned cy, cx, row, b;
+	unsigned cy, cx;
 
 	for (cy = 0; cy < (h >> 3); ++cy) {
+		int y = y0 + (int) cy * 8;
+
 		for (cx = 0; cx < across; ++cx) {
 			const uint8_t *cell = tiles + (cy * across + cx) * 32u;
+			int x = x0 + (int) cx * 8;
 
-			for (row = 0; row < 8; ++row) {
-				int y = y0 + (int) (cy * 8u + row);
-				const uint8_t *src = cell + row * 4u;
-
-				if (y < 0 || y >= LP_FB_H)
-					continue;
-				for (b = 0; b < 4; ++b) {
-					unsigned v = src[b];
-					unsigned k;
-
-					for (k = 0; k < 2; ++k) {
-						unsigned c = k ? (v >> 4) : (v & 15u);
-						int x = (int) (cx * 8u + b * 2u + k);
-
-						if (!c)
-							continue;
-						x = mirror ? x0 + (int) w - 1 - x : x0 + x;
-						if (x < 0 || x >= LP_FB_W)
-							continue;
-						fb[y * LP_FB_W + x] = (uint8_t) (base + c);
-					}
-				}
-			}
+			if (!mirror && x >= 0 && x + 8 <= LP_FB_W
+			    && y >= 0 && y + 8 <= LP_FB_H)
+				CellFast(cell, fb + y * LP_FB_W + x, base);
+			else
+				CellSlow(cell, x, y, base, mirror,
+				         2 * x0 + (int) w - 1);
 		}
 	}
 	LP_FbTouch(x0, y0, (int) w, (int) h);
@@ -346,6 +412,19 @@ static void DrawObject(AaObject *obj, unsigned bank)
 			continue;               // one of the four that is not a size
 		if (which >= pals)
 			continue;
+		// Behind the dialogue box's flat body nothing of this piece
+		// can show, and every sprite pair in the game keeps its tiles
+		// run-length packed, so skipping one saves the unpacking too.
+		if (solid_on) {
+			int px0 = obj->x + px, py0 = obj->y + py;
+
+			if (py0 >= solid_top && py0 + (int) h <= solid_bottom
+			    && px0 >= solid_left
+			    && px0 + (int) w <= solid_right) {
+				hidden_pieces++;
+				continue;
+			}
+		}
 		// One bank an object. 112 of the game's 5,035 frames want two,
 		// and those pieces come out in the first one's colours until
 		// there are banks to spare (D11).
@@ -372,6 +451,9 @@ void LP_AnimDraw(AaGlobals *g)
 
 	pieces_drawn = 0;
 	palette_clashes = 0;
+	hidden_pieces = 0;
+	solid_on = LP_WindowSolid(g->display, &solid_top, &solid_bottom,
+	                          &solid_left, &solid_right);
 	for (i = 0; i < AA_OBJECTS; ++i) {
 		AaObject *obj = &g->objects[i];
 

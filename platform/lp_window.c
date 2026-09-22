@@ -66,6 +66,29 @@ void AaPort_BoxClear(void)
 {
 }
 
+// Which tiles are one flat colour, so a run of them is a memset rather
+// than 8 x 8 stores. The body is 30 of the 32 cells on six of the eight
+// rows, so this is most of the box. Worked out once, from the data.
+static uint8_t flat[AA_WINDOW_TILES];
+static int flat_known;
+
+static void Flat(void)
+{
+	unsigned t, i;
+
+	for (t = 0; t < AA_WINDOW_TILES; ++t) {
+		uint8_t c = aa_window_tile[t][0];
+
+		flat[t] = c;
+		for (i = 1; i < 64; ++i)
+			if (aa_window_tile[t][i] != c) {
+				flat[t] = 0;    // 0 also means "transparent"
+				break;
+			}
+	}
+	flat_known = 1;
+}
+
 // One 8x8 cell, a byte a pixel with 0 transparent.
 static void Cell(const uint8_t *px, int x, int y)
 {
@@ -88,6 +111,43 @@ static void Cell(const uint8_t *px, int x, int y)
 	}
 }
 
+// A run of `n` cells of one flat colour: eight memsets.
+static void FlatRun(uint8_t c, int x, int y, unsigned n)
+{
+	uint8_t *fb = LP_Fb();
+	unsigned row;
+	int w = (int) n * 8;
+
+	if (x < 0) { w += x; x = 0; }
+	if (x + w > LP_FB_W) w = LP_FB_W - x;
+	if (w <= 0)
+		return;
+	for (row = 0; row < 8; ++row) {
+		int yy = y + (int) row;
+
+		if (yy < 0 || yy >= LP_FB_H)
+			continue;
+		memset(fb + yy * LP_FB_W + x, c, (size_t) w);
+	}
+}
+
+// The band the box covers **solidly**, for a caller that can then skip
+// drawing what is behind it. Only the rows below the top one and above
+// the bottom one count, and only the columns between the corner tiles:
+// those are the flat body, and nothing shows through it. 0 when the box
+// is not up, or is mid-slide (then it is somewhere else entirely).
+int LP_WindowSolid(const AaDisplay *d, int *top, int *bottom, int *left,
+                   int *right)
+{
+	if (!shown || (d && d->text_scroll_y))
+		return 0;
+	*top = (AA_WINDOW_ROW0 + 1) * 8;
+	*bottom = (AA_WINDOW_ROW0 + AA_WINDOW_ROWS - 1) * 8;
+	*left = 8;
+	*right = (AA_WINDOW_COLS - 1) * 8;
+	return 1;
+}
+
 void LP_WindowDraw(const AaDisplay *d)
 {
 	int dy = 0;
@@ -104,17 +164,32 @@ void LP_WindowDraw(const AaDisplay *d)
 	if (top >= LP_FB_H)
 		return;
 
+	if (!flat_known)
+		Flat();
 	for (r = 0; r < AA_WINDOW_ROWS; ++r) {
 		int y = top + (int) r * 8;
 
 		if (y >= LP_FB_H || y + 8 <= 0)
 			continue;
-		for (c = 0; c < AA_WINDOW_COLS; ++c) {
+		for (c = 0; c < AA_WINDOW_COLS;) {
 			unsigned tile = aa_window_map[r][c];
 
-			if (!tile)
-				continue;               // cell 0 is nothing
+			if (!tile) {                    // cell 0 is nothing
+				++c;
+				continue;
+			}
+			if (flat[tile]) {
+				unsigned run = 1;
+
+				while (c + run < AA_WINDOW_COLS
+				       && aa_window_map[r][c + run] == tile)
+					++run;
+				FlatRun(flat[tile], (int) c * 8, y, run);
+				c += run;
+				continue;
+			}
 			Cell(aa_window_tile[tile], (int) c * 8, y);
+			++c;
 		}
 	}
 	LP_FbTouch(0, top, AA_WINDOW_COLS * 8, AA_WINDOW_ROWS * 8);

@@ -13,6 +13,10 @@ void LP_MessageInit(void);
 void LP_MessageStep(unsigned held, unsigned pressed);
 
 unsigned LP_MessageFrames(void);
+// What the last VM frame cost, and the worst ordinary one since boot, in
+// milliseconds (the clock ticks every 2).
+unsigned LP_MessageStepMS(void);
+unsigned LP_MessageStepPeak(void);
 unsigned LP_MessageMessages(void);
 unsigned LP_MessageTrapsStepped(void);
 unsigned LP_MessageStatesWanted(void);

@@ -28,6 +28,8 @@ unsigned LP_AnimPairsLoaded(void);
 unsigned LP_AnimArenaUsed(void);
 unsigned LP_AnimArenaSize(void);
 unsigned LP_AnimPiecesDrawn(void);
+// Pieces skipped because the dialogue box covers them solidly.
+unsigned LP_AnimPiecesHidden(void);
 unsigned LP_AnimPaletteClashes(void);
 int LP_AnimLastError(void);
 

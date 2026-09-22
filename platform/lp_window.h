@@ -18,4 +18,10 @@ void LP_WindowDraw(const struct AaDisplay *d);
 int LP_WindowShown(void);
 unsigned LP_WindowDraws(void);
 
+// The rectangle the box covers solidly, so a caller need not draw what is
+// behind it (the flat body, inside the corner and edge tiles). 0 when the
+// box is down or mid-slide.
+int LP_WindowSolid(const struct AaDisplay *d, int *top, int *bottom,
+                   int *left, int *right);
+
 #endif
