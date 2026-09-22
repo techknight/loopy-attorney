@@ -41,6 +41,7 @@
 #include "aa_render.h"
 
 #include "lp_clock.h"
+#include "lp_fade.h"
 #include "lp_port.h"
 #include "lp_scene.h"
 #include "lp_video.h"
@@ -142,4 +143,8 @@ void AaPort_Background(unsigned picture)
 	}
 	loads++;
 	LP_FbBackdrop(backdrop);
+	// The palette just changed wholesale, so it is what any fade should
+	// be fading from -- otherwise a scene arriving during a fade out
+	// would fade the picture it replaced.
+	LP_FadeResync();
 }

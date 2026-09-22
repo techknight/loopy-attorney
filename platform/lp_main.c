@@ -31,6 +31,8 @@
 #include "lp_message.h"
 #include "lp_port.h"
 #include "lp_anim.h"
+#include "lp_fade.h"
+#include "lp_scene.h"
 #include "lp_window.h"
 #include "aa_vm.h"
 #endif
@@ -334,6 +336,12 @@ int main(void)
 		FbBox(70, AA_STRIP_Y + 10, (int) LP_MessageStepPeak(), 6, C_DARK);
 		FbBox(70, AA_STRIP_Y + 12, (int) LP_MessageStepMS(), 3, C_HELD);
 		FbBox(70 + 16, AA_STRIP_Y + 8, 1, 10, C_FRAME);
+		// The fade, told by difference rather than by eye: the level
+		// on the palette, the backgrounds loaded, and the resyncs.
+		FbBox(180, AA_STRIP_Y + 8, (int) LP_FadeLevel() * 2, 4, C_HELD);
+		FbBox(180, AA_STRIP_Y + 14, (int) LP_SceneLoads() * 4, 4, C_FRAME);
+		FbBox(180, AA_STRIP_Y + 20, (int) (LP_FadeResyncs() & 31u), 3,
+		      C_DARK);
 		LP_TextBlit();
 		LP_VideoPresent();
 		continue;

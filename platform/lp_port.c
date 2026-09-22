@@ -179,10 +179,8 @@ void AaPort_TextLayer(void) { Trap(LP_TRAP_WINDOW); }
 
 void AaPort_ShakeBegin(void) { Trap(LP_TRAP_EFFECT); }
 void AaPort_ShakeEnd(void) { Trap(LP_TRAP_EFFECT); }
-void AaPort_Fade(unsigned kind, unsigned layers)
-{
-	(void) kind; (void) layers; Trap(LP_TRAP_EFFECT);
-}
+// AaPort_Fade is real, and lives in platform/lp_fade.c: the Loopy has no
+// brightness register, so the fade is done in the palette once a frame.
 void AaPort_Dim(unsigned level, unsigned what)
 {
 	(void) level; (void) what; Trap(LP_TRAP_EFFECT);

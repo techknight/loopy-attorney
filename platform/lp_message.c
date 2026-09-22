@@ -37,6 +37,7 @@
 
 #include "lp_anim.h"
 #include "lp_clock.h"
+#include "lp_fade.h"
 #include "lp_text.h"
 #include "lp_window.h"
 #include "lp_port.h"
@@ -47,6 +48,14 @@
 #endif
 #ifndef LP_MESSAGE_FIRST
 #define LP_MESSAGE_FIRST 0x80
+#endif
+#ifndef LP_MESSAGE_FADE_PERIOD
+#define LP_MESSAGE_FADE_PERIOD 1
+#endif
+// The level the scene fades in from: 0x10 is black, which is what
+// state3_sub0 does. A photograph of a fade wants it part way.
+#ifndef LP_MESSAGE_FADE_FROM
+#define LP_MESSAGE_FADE_FROM 0x10
 #endif
 
 // The VM's world. Static because the Loopy has no heap worth the name and
@@ -165,6 +174,24 @@ void LP_MessageInit(void)
 	// is exactly how it looked before this line.
 	ctx.window_shown = 1;
 	AaPort_WindowShow();
+
+	// And the scene fades in, which is how `state3_sub0` ends:
+	// `sub_02017E54(1, 1, 1, 0x1F)` -- kind 1, a step of one every frame,
+	// over all the layers -- with the screen starting black. The core
+	// steps it (AaFrame_Fade) and platform/lp_fade.c puts it on the
+	// palette, so this exercises the whole path from the first frame.
+	display.brightness = LP_MESSAGE_FADE_FROM;
+	display.blend_control = 0x1F | 0xC0;
+	// The period is the original's one frame a step, so the fade is over
+	// in sixteen -- a quarter of a second, which no capture can land in.
+	// LP_MESSAGE_FADE_PERIOD slows it for a photograph and changes
+	// nothing else.
+	g.fade_kind = 1;
+	g.fade_period = LP_MESSAGE_FADE_PERIOD;
+	g.fade_step = 1;
+	g.fade_counter = 0;
+	g.fade_layers = 0x1F;
+	AaPort_Fade(1, 0x1F);
 }
 
 // One frame of the VM. Traps are stepped over exactly as the walker steps
@@ -265,6 +292,10 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 		touch.request = 0;
 	}
 	AaFrame_Fade(&g);
+	// ...and the fade the core has just stepped, put on the palette: the
+	// Loopy has no brightness register (platform/lp_fade.c). Last, after
+	// every other palette writer this frame.
+	LP_FadeApply(&display);
 
 	LP_TextStepEnd();
 	LP_TextMark();
