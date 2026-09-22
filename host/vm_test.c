@@ -288,6 +288,49 @@ static void test_talk(void)
 		g.room_index = 9;
 		CHECK(AaTalk_Find(&g, 0) == -1);
 	}
+
+	// **The count, and the cursor's half** (D16). 0x0205558C walks the
+	// record's +4..+7, skips 0xFF, and counts the rest -- which is what
+	// the layout table is indexed by.
+	{
+		AaPointerTarget t[AA_TALK_TOPICS];
+		uint8_t *p = scene.talk[2];
+		unsigned n;
+
+		p[AA_TALK_FIRST + 0] = 10;
+		p[AA_TALK_FIRST + 1] = AA_TALK_NONE;
+		p[AA_TALK_FIRST + 2] = 12;
+		p[AA_TALK_FIRST + 3] = 13;
+		CHECK(AaTalk_Count(&g, 2) == 3);
+
+		n = AaTalk_Targets(&g, 2, t, AA_TALK_TOPICS);
+		CHECK(n == 3);
+		// Three live, so the three-deep layout -- and at **Talk's**
+		// x, which is the only thing separating it from Move.
+		CHECK(t[0].y == 0x28 && t[1].y == 0x50 && t[2].y == 0x78);
+		CHECK(t[0].x == AA_SLOT_TALK_X + AA_SLOT_X_BIAS);
+		CHECK(t[0].w == AA_SLOT_W && t[0].h == AA_SLOT_H);
+		// **A dead topic takes no row and the ones after it move
+		// up**: the ids are the record's own slots, so slot 1 is
+		// missing and 2 and 3 follow it.
+		CHECK(t[0].id == 0 && t[1].id == 2 && t[2].id == 3);
+
+		// All four live is the four-deep layout.
+		p[AA_TALK_FIRST + 1] = 11;
+		CHECK(AaTalk_Count(&g, 2) == 4);
+		CHECK(AaTalk_Targets(&g, 2, t, AA_TALK_TOPICS) == 4);
+		CHECK(t[0].y == 0x20 && t[3].y == 0x80);
+		CHECK(t[1].id == 1);
+
+		// None live answers nothing rather than a zero-count layout.
+		for (unsigned i = 0; i < AA_TALK_TOPICS; ++i)
+			p[AA_TALK_FIRST + i] = AA_TALK_NONE;
+		CHECK(AaTalk_Count(&g, 2) == 0);
+		CHECK(AaTalk_Targets(&g, 2, t, AA_TALK_TOPICS) == 0);
+
+		// And a record past the table is refused rather than read.
+		CHECK(AaTalk_Count(&g, AA_TALK_RECORDS) == 0);
+	}
 }
 
 static void test_move(void)

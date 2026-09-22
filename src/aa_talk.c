@@ -31,6 +31,8 @@
 // 0x020D2C54 + 0x66, and rather than guess, the caller passes it.
 
 #include "aa_talk.h"
+#include "aa_pointer.h"
+#include "aa_slots.h"
 
 int AaTalk_Find(const AaGlobals *g, unsigned key)
 {
@@ -61,4 +63,52 @@ int AaTalk_Find(const AaGlobals *g, unsigned key)
 	// 32 -- case 5's sections allocate more than they fill. The tidier
 	// property was not the one the port leans on.
 	return -1;
+}
+
+// -- the four topics, and the cursor's half (D16) ------------------------
+
+unsigned AaTalk_Count(const AaGlobals *g, unsigned record)
+{
+	const uint8_t *p;
+	unsigned i, n = 0;
+
+	if (record >= AA_TALK_RECORDS)
+		return 0;
+	p = g->scene->talk[record];
+	for (i = 0; i < AA_TALK_TOPICS; ++i)
+		if (p[AA_TALK_FIRST + i] != AA_TALK_NONE)
+			++n;
+	return n;
+}
+
+unsigned AaTalk_Targets(const AaGlobals *g, unsigned record,
+                        struct AaPointerTarget *out, unsigned cap)
+{
+	AaPointerTarget *t = (AaPointerTarget *) out;
+	unsigned count = AaTalk_Count(g, record);
+	const uint8_t *p;
+	unsigned i, n = 0;
+
+	if (count == 0)
+		return 0;
+	p = g->scene->talk[record];
+	// **The live ones, in the record's own order.** The layout table is
+	// indexed by how many there are, and the screen's own loop walks
+	// all four marking each live or dead at `+0x10 + i` -- so a dead
+	// topic takes no row and the ones after it move up.
+	for (i = 0; i < AA_TALK_TOPICS && n < cap; ++i) {
+		int16_t x, y, w, h;
+
+		if (p[AA_TALK_FIRST + i] == AA_TALK_NONE)
+			continue;
+		if (!AaSlots_Rect(AA_SLOT_TALK_X, count, n, &x, &y, &w, &h))
+			break;
+		t[n].x = x;
+		t[n].y = y;
+		t[n].w = w;
+		t[n].h = h;
+		t[n].id = (int16_t) i;
+		++n;
+	}
+	return n;
 }

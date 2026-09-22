@@ -18,6 +18,9 @@
 
 #include "aa_vm.h"
 
+// src\aa_pointer.h is the cursor's; only the target is needed here.
+struct AaPointerTarget;
+
 // Bytes 4..7 of a record.
 #define AA_TALK_TOPICS 4
 #define AA_TALK_NONE 0xFFu      // a record's byte 0, ending the table
@@ -40,5 +43,26 @@
 // key matches. -1 when the table runs out, which is what the original's
 // loop leaves behind.
 int AaTalk_Find(const AaGlobals *g, unsigned key);
+
+// **How many of a record's four topics are live**, which is what the
+// screen's layout is chosen by (`src\aa_slots.h`).
+//
+// `0x0205558C`: the screen walks `record + 4` for four bytes, skips any
+// that is `0xFF`, marks each slot live or dead at `+0x10 + i`, and
+// increments its count -- kept at `+3` of its own block -- for the rest.
+// So the count is the non-`0xFF` bytes among `+4`..`+7`.
+//
+// That is also the obvious guess, and it is written here **after**
+// reading the loop rather than instead of reading it: the count could
+// as easily have been the topics whose label art loaded, or all four
+// with the dead ones drawn greyed, and the six instructions are what
+// say which.
+unsigned AaTalk_Count(const AaGlobals *g, unsigned record);
+
+// The live topics' rectangles, for a cursor to snap between: the same
+// shared table Move uses, at **Talk's** x, each carrying the record
+// slot (0..3) it came from as its `id`. Answers how many were filled.
+unsigned AaTalk_Targets(const AaGlobals *g, unsigned record,
+                        struct AaPointerTarget *out, unsigned cap);
 
 #endif
