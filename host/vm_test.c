@@ -192,6 +192,22 @@ static void test_list(void)
 	CHECK(AaList_AfterTurn(&record, &c, 1) == 0);
 	CHECK(AaList_OnPage(&record, &c) == 0);
 
+	// **The grid is eight per page, four across by two down**, from the
+	// screen's own rectangle table at 0x020B12E4 and checked against
+	// the live element pool (notes\docs\input.md). The numbers have to
+	// hang together, and a row that does not fit the screen is the
+	// mistake this catches.
+	CHECK(AA_LIST_ACROSS == AA_LIST_ROW * 2);
+	CHECK(AA_LIST_ROW == 4);
+	// The row's own geometry: four 44-wide slots at 34, 82, 130, 178 --
+	// 48 apart -- ends at 222 and fits the touch screen's 256.
+	CHECK(34 + 3 * 48 + AA_LIST_SLOT_W == 222);
+	CHECK(34 + 3 * 48 + AA_LIST_SLOT_W <= 256);
+	// And a fifth would not, which is why the row is four and not eight.
+	CHECK(34 + 4 * 48 + AA_LIST_SLOT_W > 256);
+	// Two rows, 48 apart like the columns, inside the 192.
+	CHECK(62 + 48 + AA_LIST_SLOT_H <= 192);
+
 	// **0x02094FF4: the consumer, which shows the four codes are a
 	// bitfield.** Each of the four bits moves the row its own way, and
 	// the low bits of AA_LIST_PAGE_BACK and AA_LIST_WRAP_END are the

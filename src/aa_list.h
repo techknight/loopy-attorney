@@ -21,7 +21,23 @@
 #include "aa_vm.h"
 
 // The grid is eight wide and the row is the page (0x02091B74).
+//
+// **Eight per page, drawn four across by two down** -- settled
+// 2026-09-22 from the screen's own rectangle table at `0x020B12E4`,
+// eight 8-byte records in the same (x, y, w, h) form the Move and Talk
+// slots use:
+//
+//     ( 34, 62)  ( 82, 62)  (130, 62)  (178, 62)     44 x 44 each
+//     ( 34,110)  ( 82,110)  (130,110)  (178,110)
+//
+// So `AA_LIST_ACROSS` is the **page**, not a row: the row is four.
+// Checked against the live element pool in a running investigation,
+// where the first four matched to the pixel (notes\docs\input.md).
 #define AA_LIST_ACROSS 8
+// What the screen actually shows in one row, and the slot's size.
+#define AA_LIST_ROW    4
+#define AA_LIST_SLOT_W 44
+#define AA_LIST_SLOT_H 44
 
 // The cursor block at sl + 0xDF0 = 0x020D44C4, which mode 0 restores
 // from its own saved pair and sub_020837B4 reads. Two cursors and a
