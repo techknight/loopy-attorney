@@ -1360,8 +1360,17 @@ static void Screen7Present(AaGlobals *g)
 // is M6's work and not ported. Until it is, A is not offered.
 //
 // What **is** offered is the exit, which D6 settles: **B leaves the
-// screen**, and leaving it is sub-state 2 exactly as the original's own
-// screen reaches it.
+// screen**, by going to sub-state 2.
+//
+// **That path is the port's own.** state7_sub2 is the routine that puts
+// the interrupted state back, but nothing in the original reaches it:
+// all five packed writes that enter game state 7 enter at sub-state 0,
+// all four `globals[9] = 2` writes in the ARM9 are gated on
+// `globals[8] == 8` -- game state 8, the pop-up -- and the record's own
+// Back plate sets `globals[9] = 1` and pops the **touch screen stack**
+// (sub_02091B18, notes\docs\frame.md). The DS ends the screen by that
+// stack emptying; the port has no stack, so it reaches the right
+// routine by a door the original leaves shut. DIFFERENCES.md.
 #define SCREEN7_LEAVE  2
 #define SCREEN7_STATE_INVESTIGATION 4
 

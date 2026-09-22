@@ -75,6 +75,17 @@ entries are added as each part of the game is ported, and the ones marked
   DS's own `Back` plate. (Decided with the user 2026-09-22, D6, which
   governs the Move and Talk screens the same way. No switch.)
 
+  **How it leaves is the port's own.** On the DS, Back pops the touch
+  screen off a stack and sets the game's sub-state to 1; the screen ends
+  when that stack empties. `state7_sub2` -- the four instructions that
+  restore the interrupted game state -- exists, and nothing in the ROM
+  reaches it: every entry to game state 7 is at sub-state 0, and every
+  write of sub-state 2 in the ARM9 is gated on the game being in state
+  8, the pop-up. The port has no screen stack, so **B goes to sub-state
+  2**, which is the original's own routine reached by a door the
+  original leaves shut. Nothing is invented: the code that runs is the
+  original's, and only the way in is the port's.
+
 - **The choice screen is in the view, and its arrows are gone.** The DS
   puts the question text and the 256x24 "Select your answer" bar on the
   top screen -- the bar sliding up out of the bottom edge into lines
