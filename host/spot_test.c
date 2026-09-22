@@ -9,6 +9,9 @@
 
 #include "aa_spot.h"
 #include "aa_gen/aa_spot_gen.h"
+#include "aa_pointer.h"
+#include "aa_screen.h"
+#include "aa_vm.h"
 
 #include "check.h"
 
@@ -218,6 +221,60 @@ void test_spot(void)
 			CHECK(got >= 0 && (unsigned) got < count);
 			// Far outside the room finds nothing.
 			CHECK(AaSpot_At(r->section, r->room, 0, 0, 0, 0) >= -1);
+		}
+
+		// **Examine driven from the pad**, which is the other half of
+		// D16 and the second screen to run end to end:
+		//
+		//     AaPointer_Step (free) -> AaSpot_At
+		//
+		// A panning room, so the pan is exercised too: section 1
+		// room 1 is scene 0x00, 512 wide, 12 hotspots
+		// (notes\spot-report.md).
+		{
+			AaPointerState p;
+			AaElements el;
+			unsigned count = 0;
+			int wide = 0, k, found = -1;
+
+			t = AaSpot_Table(1, 1, &count);
+			CHECK(t != 0 && count > 0);
+			for (k = 0; (unsigned) k < count; ++k) {
+				int j;
+
+				for (j = 0; j < 4; ++j)
+					if (t[k].x[j] > 256)
+						wide = 1;
+			}
+			CHECK(wide == 1);       // it really is a panning room
+
+			memset(&el, 0, sizeof el);
+			AaPointer_Reset(&p, AA_POINTER_FREE);
+			AaPointer_Room(&p, 512);
+			CHECK(p.pan_rest == 0x100);
+
+			// Hold right until the room has panned all the way.
+			for (k = 0; k < 400; ++k)
+				AaPointer_Step(&p, 0, 0, AA_KEY_RIGHT, 0,
+				               AA_KEY_A, 0, 0, &el.pointer);
+			CHECK(p.pan == 0x100);
+
+			// The pointer the hotspots see is in the **room's**
+			// coordinates, so the far half is now reachable.
+			CHECK(el.pointer.x > 256);
+
+			// Sweep the panned view and find at least one of the
+			// room's hotspots, which is the whole chain working.
+			for (k = 0; k < AA_VIEW_H && found < 0; ++k) {
+				int c;
+
+				for (c = 0; c < 256; ++c) {
+					found = AaSpot_At(1, 1, p.pan, 0, c, k);
+					if (found >= 0)
+						break;
+				}
+			}
+			CHECK(found >= 0);
 		}
 	}
 }
