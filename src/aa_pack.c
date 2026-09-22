@@ -7,6 +7,8 @@
 // The generated index is included here and nowhere else (src/aa_pack.h).
 //
 
+#include <stddef.h>
+
 #include "aa_pack.h"
 #include "aa_inflate.h"
 
@@ -236,6 +238,82 @@ int AaPack_RecordPanel(uint8_t *dst, unsigned cap)
 		return AA_INFLATE_ERR_OUTPUT;
 	return aa_inflate(&aa_pack[AA_PACK_RECORD_PANEL_AT],
 	                  AA_PACK_RECORD_PANEL_PACKED, dst, cap);
+}
+
+// -- the verdict's word (game state 9) ----------------------------------
+
+// The generated letter and the one callers see are the same shape, and
+// this is what says so: if the generator's ever stops matching, the
+// build stops rather than the cast below quietly reading the wrong
+// bytes. (A negative array size is the C99 way; the port has no
+// static_assert.)
+typedef char aa_verdict_letter_layout_check[
+	(sizeof(AaPackVerdictLetter) == sizeof(AaVerdictLetter) &&
+	 offsetof(AaPackVerdictLetter, piece) ==
+	 offsetof(AaVerdictLetter, piece) &&
+	 offsetof(AaPackVerdictLetter, scale0) ==
+	 offsetof(AaVerdictLetter, scale0)) ? 1 : -1];
+
+const AaVerdictLetter *AaPack_VerdictWord(int not_guilty, unsigned *count)
+{
+	// The generated tables are the same shape as AaVerdictLetter (the
+	// check above), and the generator builds them from the ARM9's own
+	// records, so this is a choice between two arrays rather than a
+	// conversion.
+	if (not_guilty) {
+		*count = (unsigned) (sizeof aa_pack_verdict_9 /
+		                     sizeof aa_pack_verdict_9[0]);
+		return (const AaVerdictLetter *) aa_pack_verdict_9;
+	}
+	*count = (unsigned) (sizeof aa_pack_verdict_6 /
+	                     sizeof aa_pack_verdict_6[0]);
+	return (const AaVerdictLetter *) aa_pack_verdict_6;
+}
+
+unsigned AaPack_VerdictSteps(void) { return AA_PACK_VERDICT_STEPS; }
+unsigned AaPack_VerdictPalettes(void) { return AA_PACK_VERDICT_PALS; }
+
+const uint16_t *AaPack_VerdictPalette(unsigned which)
+{
+	if (which >= AA_PACK_VERDICT_PALS)
+		which = 0;
+	return aa_pack_verdict_pal[which];
+}
+
+int AaPack_VerdictPiece(unsigned piece, uint8_t *dst, unsigned cap)
+{
+	const AaPackVerdictPiece *p;
+
+	if (piece >= AA_PACK_VERDICT_PIECES)
+		return AA_INFLATE_ERR_DATA;
+	p = &aa_pack_verdict_piece[piece];
+	if (cap < p->raw)
+		return AA_INFLATE_ERR_OUTPUT;
+	return aa_inflate(&aa_pack[p->at], p->packed, dst, cap);
+}
+
+void AaPack_VerdictPieceShape(unsigned piece, unsigned *w, unsigned *h)
+{
+	const AaPackVerdictPiece *p;
+
+	if (piece >= AA_PACK_VERDICT_PIECES) {
+		*w = 0;
+		*h = 0;
+		return;
+	}
+	p = &aa_pack_verdict_piece[piece];
+	*w = p->width;
+	*h = p->height;
+}
+
+unsigned AaPack_VerdictMaxRaw(void)
+{
+	unsigned i, most = 0;
+
+	for (i = 0; i < AA_PACK_VERDICT_PIECES; ++i)
+		if (aa_pack_verdict_piece[i].raw > most)
+			most = aa_pack_verdict_piece[i].raw;
+	return most;
 }
 
 // -- the choice screen's answers (D13) ----------------------------------

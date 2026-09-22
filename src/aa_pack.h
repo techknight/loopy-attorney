@@ -116,6 +116,38 @@ unsigned AaPack_RecordPanelHeight(void);
 int AaPack_RecordPanelX(void);
 int AaPack_RecordPanel(uint8_t *dst, unsigned cap);
 
+// -- the verdict's word (game state 9) ----------------------------------
+//
+// "Guilty" is six letters and "NotGuilty" nine, and the nine share the
+// six -- nine distinct pieces in all, flat 4bpp like everything else
+// here, 64 tall and 64 or 32 wide.
+//
+// **A letter zooms.** After its own delay its scale runs `scale0` to
+// `scale1` -- 0x200 to 0x100, two to one in 8.8 -- over
+// AaPack_VerdictSteps() steps, while its x and y stay put. The delays
+// are ten frames apart, so the word lands a letter at a time.
+//
+// The palettes are the confetti's four; the letters draw in **palette
+// 0** of them, which is white.
+
+typedef struct AaVerdictLetter {
+	uint16_t delay;
+	int16_t x, y;
+	uint16_t scale0, scale1;        // 8.8, and only these move
+	uint8_t piece;
+} AaVerdictLetter;
+
+// 0 for "Guilty", non-zero for "NotGuilty" -- the byte game state 9
+// reads at globals + 0x0B. Returns the letters and how many.
+const AaVerdictLetter *AaPack_VerdictWord(int not_guilty, unsigned *count);
+unsigned AaPack_VerdictSteps(void);
+unsigned AaPack_VerdictPalettes(void);
+const uint16_t *AaPack_VerdictPalette(unsigned which);
+// One letter's picture. Same returns as AaPack_Picture.
+int AaPack_VerdictPiece(unsigned piece, uint8_t *dst, unsigned cap);
+void AaPack_VerdictPieceShape(unsigned piece, unsigned *w, unsigned *h);
+unsigned AaPack_VerdictMaxRaw(void);
+
 // -- the choice screen's answers ----------------------------------------
 //
 // Decision D13: the DS puts the answers on the touch screen and points at

@@ -76,7 +76,26 @@ src/aa_gen/aa_sprite_gen.h: tools/aa_sprite_gen.py tools/aa_rom.py
 
 all: $(BIN)
 
-$(BIN): $(GEN_HEADERS) $(SRCS)
+# **The headers are dependencies too**, and there is a second trap
+# behind that one.
+#
+# Without these, a change to a header alone left `aahost` newer than
+# every source and `make check` re-ran the **old binary**.
+#
+# **And on /mnt/g, make compares timestamps to the second.** Measured
+# 2026-09-22: a header written 63 ms after the binary does not look
+# newer, so an edit-build-restore loop inside one second silently tests
+# the **previous** build. That is worse than no test, because a
+# falsification that passes for this reason reads exactly like a test
+# that does not work.
+#
+# So: **when falsifying, use `make -B` or remove $(BIN) first.** A
+# falsification that *fails* is trustworthy either way -- a stale binary
+# cannot invent a new failure -- but one that passes proves nothing
+# until the rebuild is forced.
+HDRS = $(wildcard src/*.h) $(wildcard host/*.h)
+
+$(BIN): $(GEN_HEADERS) $(SRCS) $(HDRS)
 	$(CC) $(CFLAGS) $(SRCS) $(LDFLAGS) -lm -o $@
 
 check: $(BIN)
