@@ -502,6 +502,124 @@ def record_panel(rom):
     return bytes(out) + loopy_words(cols), w, h
 
 
+# -- the record screen's four marks (sub_0202E910) --------------------------
+#
+# Five transfers in a row, and this walks the routine for them rather
+# than carrying their addresses, the way tools/aa_room_gen.py walks the
+# investigation's entry routines:
+#
+#     sub_02019878(0x01A8D174, 0x3E00, 0x80, 0x0F);   // tile 124
+#     sub_02019878(0x01A8D174, 0x3E00, 0x80, 0x0F);   // the same, twice
+#     sub_02019878(0x01AB0BB4, 0x0060, 0x20, 0x0E);   // **palette 3**
+#     sub_02019878(0x01A8CE74, 0x3A00, 0x80, 0x0F);   // tile 116
+#     sub_02019878(0x01A8CFF4, 0x3A80, 0x80, 0x0F);   // tile 117
+#
+# Kind 0x0F is this screen's sprite VRAM and 0x0E its palettes; 0x3E00 /
+# 128 is tile 124 and 0x60 / 0x20 is palette 3, which is exactly what
+# sub_02030C68 names in attr2 0x307C and 0x307D.  The second transfer
+# really is the first repeated, so **nothing uploads tile 125** -- it
+# keeps the 128 bytes that follow tile 124's source, which is where the
+# fourth mark comes from here.
+#
+# **Rendered before being named** (notes\docs\frame.md): 0x01A8D174 is
+# a blue "!", the 128 bytes after it a blue "?", and the other two a
+# white left and right triangle.  The M4 note that called OAM 34 and 35
+# "the page arrows" was a reading from position alone; the arrows are
+# tiles 116 and 117.
+RECORD_MARK_ROUTINE = 0x0202E910
+RECORD_MARK_XFER = 0x02019878
+RECORD_MARK_TILE = 0x3E00       # OAM 34/35's attr2 is 0x307C / 0x307D
+RECORD_MARK_PAL_AT = 0x60       # palette 3
+RECORD_MARK_SIDE = 16
+RECORD_MARK_BYTES = 0x80        # 16 x 16 at 4 bits
+RECORD_MARK_SCAN = 0x80
+
+
+def _mark_transfers(arm9, base):
+    """-> the five (src, dst, n, kind) sub_0202E910 makes, in order."""
+    from capstone import Cs, CS_ARCH_ARM, CS_MODE_ARM
+    md = Cs(CS_ARCH_ARM, CS_MODE_ARM)
+    at = RECORD_MARK_ROUTINE
+    regs, out = {}, []
+    for ins in md.disasm(arm9[at - base:at - base + RECORD_MARK_SCAN], at):
+        op = ins.op_str
+        if ins.mnemonic == 'ldr' and 'pc, #' in op:
+            d = op.split(',')[0]
+            try:
+                off = int(op.split('pc, #')[1].split(']')[0], 0)
+            except ValueError:
+                continue
+            regs[d] = struct.unpack_from('<I', arm9,
+                                         ins.address + 8 + off - base)[0]
+        elif ins.mnemonic == 'mov' and op.count(', #') == 1:
+            d, v = op.split(', ')
+            try:
+                regs[d] = int(v[1:], 0)
+            except ValueError:
+                regs.pop(d, None)
+        elif ins.mnemonic == 'bl':
+            if int(op[1:], 0) == RECORD_MARK_XFER:
+                out.append(tuple(regs.get(k) for k in ('r0', 'r1', 'r2',
+                                                       'r3')))
+        elif ins.mnemonic in ('bx', 'pop', 'ldm'):
+            break
+    return out
+
+
+def record_marks(rom):
+    """-> (payload, side, count, names) for the record screen's marks.
+
+    `payload` is the four 16x16 sprites flattened one after another,
+    4bpp, with the sixteen colours of palette 3 after them, like every
+    other picture in the pack.
+    """
+    data = rom.file('/data.bin')
+    arm9, base = rom.arm9(), rom.arm9_base
+    calls = _mark_transfers(arm9, base)
+    if len(calls) != 5 or any(None in c for c in calls):
+        raise ValueError(f'sub_0202E910 makes {len(calls)} readable '
+                         f'transfers, not five')
+
+    tiles = [c for c in calls if c[3] == 0x0F]
+    pals = [c for c in calls if c[3] == 0x0E]
+    if len(tiles) != 4 or len(pals) != 1:
+        raise ValueError(f'sub_0202E910 uploads {len(tiles)} sprites and '
+                         f'{len(pals)} palettes, not four and one')
+    if any(c[2] != RECORD_MARK_BYTES for c in tiles):
+        raise ValueError('a mark is not 0x80 bytes, so it is not 16 x 16')
+    if pals[0][1] != RECORD_MARK_PAL_AT or pals[0][2] != 0x20:
+        raise ValueError(f'the palette goes to {pals[0][1]:#x} for '
+                         f'{pals[0][2]:#x} bytes, not palette 3')
+    if tiles[0][:2] != tiles[1][:2]:
+        raise ValueError('the first two transfers were expected to be the '
+                         'same one repeated, and are not')
+    if tiles[0][1] != RECORD_MARK_TILE:
+        raise ValueError(f'the marks land at {tiles[0][1]:#x}, not '
+                         f'{RECORD_MARK_TILE:#x}')
+
+    # The "?" is the 128 bytes after the "!", because nothing uploads
+    # tile 125 and that is what the screen before leaves there.
+    srcs = [tiles[0][0], tiles[0][0] + RECORD_MARK_BYTES,
+            tiles[2][0], tiles[3][0]]
+    names = ('BANG', 'QUERY', 'LEFT', 'RIGHT')
+
+    side = RECORD_MARK_SIDE
+    out = bytearray()
+    for src in srcs:
+        flat = bytearray(side * side // 2)
+        for t in range(4):
+            tx, ty = (t & 1) * 8, (t >> 1) * 8
+            for row in range(8):
+                o = (ty + row) * (side // 2) + tx // 2
+                flat[o:o + 4] = data[src + t * 32 + row * 4:
+                                     src + t * 32 + row * 4 + 4]
+        out += flat
+    cols = [(c & 31, (c >> 5) & 31, (c >> 10) & 31)
+            for c in struct.unpack_from('<16H', data, pals[0][0])]
+    return bytes(out) + loopy_words(cols), side, len(srcs), names
+
+
+
 # -- the verdict's word (game state 9) --------------------------------------
 #
 # "Guilty" is six letters and "NotGuilty" nine, from the tables at
@@ -1059,6 +1177,20 @@ def main(argv):
     panel_entry = (len(blob), len(panel_pk), len(panel_payload))
     blob += panel_pk
 
+    # The record screen's four marks, beside the panel.
+    try:
+        mark_payload, mark_side, mark_count, mark_names = record_marks(rom)
+    except ValueError as e:
+        print(f'aa_pack_gen: {e}', file=sys.stderr)
+        return 1
+    mark_pk = deflate(mark_payload)
+    if zlib.decompress(mark_pk, -15) != mark_payload:
+        print('aa_pack_gen: the record marks do not round-trip',
+              file=sys.stderr)
+        return 1
+    mark_entry = (len(blob), len(mark_pk), len(mark_payload))
+    blob += mark_pk
+
     # The verdict's letters, last.
     try:
         verdict_pieces, verdict_words, verdict_pals = verdict_word(rom)
@@ -1315,6 +1447,27 @@ def main(argv):
         f'#define AA_PACK_RECORD_PANEL_X      ({RECORD_PANEL_X})',
         '',
     ]
+
+    lines += [
+        '// **The record screen\'s four marks** (sub_0202E910), one after',
+        '// another in one flat 4bpp picture, their shared palette 3 after',
+        '// the pixels. Each is AA_PACK_RECORD_MARK_SIDE square.',
+        '//',
+        '// Rendered before being named: the first two are a blue "!" and',
+        '// "?", which sub_02030C68 puts in OAM 34 and 35 at (0, 48) and',
+        '// (224, 48) while the record holds more than one item; the other',
+        '// two are the white left and right triangles. The M4 note that',
+        '// called OAM 34/35 "the page arrows" read them from position',
+        '// alone (notes\\docs\\frame.md).',
+        f'#define AA_PACK_RECORD_MARK_AT     {mark_entry[0]}u',
+        f'#define AA_PACK_RECORD_MARK_PACKED {mark_entry[1]}u',
+        f'#define AA_PACK_RECORD_MARK_RAW    {mark_entry[2]}u',
+        f'#define AA_PACK_RECORD_MARK_SIDE   {mark_side}',
+        f'#define AA_PACK_RECORD_MARKS       {mark_count}',
+    ] + [
+        f'#define AA_PACK_MARK_{n:<12} {i}u'
+        for i, n in enumerate(mark_names)
+    ] + ['']
 
     lines += [
         '// **The verdict\'s word** (game state 9). Nine distinct letters',
