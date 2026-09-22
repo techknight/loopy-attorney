@@ -111,19 +111,11 @@ static void Widen(uint8_t *dst, const uint8_t *src, unsigned pixels,
 	}
 }
 
-// Whichever table the caller named.
-static int Unpack(unsigned which, int overlay, uint8_t *dst, unsigned cap)
-{
-	return overlay ? AaPack_Overlay(which, dst, cap)
-	               : AaPack_Picture(which, dst, cap);
-}
-
-// One loader for both, because an overlay **is** a background: op_46
-// turns the background module's own layer on for it (notes\docs\render.md
-// on the slot table, and the reading in tools/aa_pack_gen.py). All that
-// differs is where the bytes come from, so `overlay` picks the table and
-// everything below is shared.
-static void LoadBackdrop(unsigned picture, int overlay)
+// **The overlay is not loaded here**, and the first version of it was.
+// op_46 does turn the background module's own layer on -- but that module
+// uses *two* layers, and an overlay takes only the upper one. It goes
+// through platform/lp_layer2.c with the gavel's burst, which shares it.
+static void LoadBackdrop(unsigned picture)
 {
 	AaPackInfo info;
 	unsigned base = AaPack_PaletteBase();
@@ -132,24 +124,23 @@ static void LoadBackdrop(unsigned picture, int overlay)
 	int n;
 
 	picture &= 0x7FFFu;             // opcodes 1B and 55 carry a flag in bit 15
-	if (!(overlay ? AaPack_OverlayInfo(picture, &info)
-	              : AaPack_PictureInfo(picture, &info))) {
+	if (!AaPack_PictureInfo(picture, &info)) {
 		last_picture = picture;
 		last_result = AA_INFLATE_ERR_DATA;
-		LP_PortTrap(overlay ? LP_TRAP_EFFECT : LP_TRAP_BACKGROUND);
+		LP_PortTrap(LP_TRAP_BACKGROUND);
 		return;
 	}
 
 	began = LP_ClockMS();
 	pixels = (unsigned) info.width * info.height;
 	if (info.bpp == 8) {
-		n = Unpack(picture, overlay, backdrop, sizeof backdrop);
+		n = AaPack_Picture(picture, backdrop, sizeof backdrop);
 	} else {
 		// Unpacked at the tail, widened forward into the head.
 		unsigned tail = (unsigned) sizeof backdrop - info.raw;
 
-		n = Unpack(picture, overlay, backdrop + tail,
-		           (unsigned) sizeof backdrop - tail);
+		n = AaPack_Picture(picture, backdrop + tail,
+		                   (unsigned) sizeof backdrop - tail);
 		if (n >= 0) {
 			Palette(backdrop + tail + pixels / 2, info.colours, base);
 			Widen(backdrop, backdrop + tail, pixels, base);
@@ -164,7 +155,7 @@ static void LoadBackdrop(unsigned picture, int overlay)
 	last_picture = picture;
 	last_result = n;
 	if (n < 0) {
-		LP_PortTrap(overlay ? LP_TRAP_EFFECT : LP_TRAP_BACKGROUND);
+		LP_PortTrap(LP_TRAP_BACKGROUND);
 		return;
 	}
 	loads++;
@@ -190,13 +181,5 @@ static void LoadBackdrop(unsigned picture, int overlay)
 
 void AaPort_Background(unsigned picture)
 {
-	LoadBackdrop(picture, 0);
-}
-
-// Opcode 46: one of two fixed overlays, by bit 0 of its argument. The
-// scene's own scroll (+/-14, which src/aa_vm.c's Op46 sets) moves it, the
-// same way it moves a wide background.
-void AaPort_Overlay(unsigned which)
-{
-	LoadBackdrop(which, 1);
+	LoadBackdrop(picture);
 }

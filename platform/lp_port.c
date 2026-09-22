@@ -274,10 +274,11 @@ void AaPort_DisplayPreset(unsigned n)
 	(void) n;
 }
 
-// AaPort_GavelLoad and AaPort_GavelClear are real, and live in
-// platform/lp_gavel.c: the burst is a full-screen 16-colour flash the pack
-// carries, and it is drawn **only while AA_DF_LAYER_2 is set** -- which is
-// what lets AaPort_Layer2Clear below be a no-op.
+// AaPort_GavelLoad, AaPort_GavelClear and AaPort_Overlay are real, and
+// live together in platform/lp_layer2.c, because the gavel's burst and
+// opcode 46's overlays are **the same layer** -- both go to slot 0x14,
+// which is BG2, which is AA_DF_LAYER_2. They draw only while that flag is
+// set, which is what lets AaPort_Layer2Clear below be a no-op.
 
 // Opcode 44's two paths, read at sub_0202BC78. `english` is the opcode's
 // own argument being non-zero, and that path loads the single 0x1000 block
@@ -306,9 +307,6 @@ void AaPort_BannerReady(unsigned a, unsigned b)
 	(void) a; (void) b; Trap(LP_TRAP_TRANSFER);
 }
 
-// AaPort_Overlay is real, and lives in platform/lp_scene.c beside the
-// background loader it shares: op_46's overlay replaces the
-// background rather than going over it.
 
 // **Not a trap: there is no map to clear.**
 //

@@ -1394,6 +1394,7 @@ static int Op44(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 static int Op46(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	AaScene *scene = g->scene;
+	AaDisplay *d = g->display;
 	unsigned a = ARG(1);
 
 	(void) pad;
@@ -1405,6 +1406,14 @@ static int Op46(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	} else {
 		scene->flags15 |= 2;
 	}
+	// The layer it goes on, and the one under it: BG2 on at sixteen
+	// colours with its scroll zeroed, and **bit 5 takes BG3 away** --
+	// the only time the layer below an overlay is turned off.
+	d->layer2_x = 0;
+	d->layer2_y = 0;
+	d->flags |= AA_DF_LAYER_2;
+	if (a & 0x20)
+		d->flags &= ~AA_DF_LAYER_1;
 	AaPort_Overlay((a & 0xF) == 1 ? 1 : 0);
 	ctx->pc += 2;
 	return 0;

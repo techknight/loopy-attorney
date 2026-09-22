@@ -40,7 +40,7 @@
 #include "lp_anim.h"
 #include "lp_clock.h"
 #include "lp_fade.h"
-#include "lp_gavel.h"
+#include "lp_layer2.h"
 #include "lp_scene.h"
 #include "lp_text.h"
 #include "lp_window.h"
@@ -351,10 +351,11 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// has just put back -- then the dialogue box over them, which is the
 	// order the DS's layers have it in.
 	LP_AnimDraw(&g);
-	// The gavel's burst goes over the scene and **under** the window,
-	// which is where the DS's layer 2 sits: it draws nothing unless the
-	// core has AA_DF_LAYER_2 on (platform/lp_gavel.c).
-	LP_GavelDraw(&display);
+	// The layer-2 picture -- the gavel's burst or an overlay -- goes
+	// over the scene and **under** the window, which is where the DS's
+	// layer 2 sits. It draws nothing unless the core has
+	// AA_DF_LAYER_2 on (platform/lp_layer2.c).
+	LP_Layer2Draw(&display);
 	LP_WindowDraw(&display);
 
 	// A halt whose next token is the unreachable 0x0D terminator ends a
