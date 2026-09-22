@@ -550,6 +550,25 @@ static void Screen7Enter(AaGlobals *g)
 	AaTouch_Request(g->touch, RECORD_REQUEST, g->lives);
 }
 
+// state7_sub6 (0x02031410), which is two lines in the original:
+//
+//     item = ((uint8_t *) rec[0x14])[rec[0x0D]];
+//     sub_02030A3C(item);
+//     globals[9] = 3;
+//
+// `rec + 0x14` points at `rec + 0x18`, the item numbers themselves, and
+// `+0x0D` is the cursor -- so it loads whatever the player is on.
+#define SCREEN7_AFTER_LOAD 3
+
+static void Screen7Load(AaGlobals *g)
+{
+	AaScreen *rec = g->screen;
+
+	if (rec->selected < AA_RECORD_SLOTS)
+		AaPort_ItemArt(rec->item[rec->selected]);
+	g->sub_state = SCREEN7_AFTER_LOAD;
+}
+
 // state_07 (0x02031AB4): through the table at 0x020B4764. Sub-states 4 and
 // 5 are `bx lr` in the original -- deliberately empty, so they return
 // rather than trap.
@@ -561,6 +580,9 @@ static void State7(AaGlobals *g)
 		break;
 	case 4:
 	case 5:
+		break;
+	case 6:
+		Screen7Load(g);
 		break;
 	default:
 		g->state_trap = 1;

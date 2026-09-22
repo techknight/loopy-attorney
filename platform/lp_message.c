@@ -41,6 +41,7 @@
 #include "lp_clock.h"
 #include "lp_fade.h"
 #include "lp_layer2.h"
+#include "lp_record.h"
 #include "lp_scene.h"
 #include "lp_text.h"
 #include "lp_window.h"
@@ -131,6 +132,10 @@ static AaScene scene;
 static AaSlide slide;
 static AaDisplay display;
 static AaObject objects[AA_OBJECTS];
+// The block game states 7 and 8 share -- the court record's screen
+// and the "added to the court record" pop-up are one mechanism
+// (notes\docs\frame.md), so one record serves both.
+static AaScreen screen;
 
 // How far it got, for the report, and what a frame costs. The cost is
 // worth having on screen: the port redraws every live object every frame
@@ -192,6 +197,7 @@ void LP_MessageInit(void)
 	g.touch = &touch;
 	g.sound = &sound;
 	g.record = &record;
+	g.screen = &screen;
 	AaScene_Clear(&scene);
 	scene.picture = LP_MESSAGE_PICTURE;
 	// Loaded in the first step, at the point in the frame the scene code
@@ -361,6 +367,10 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// layer 2 sits. It draws nothing unless the core has
 	// AA_DF_LAYER_2 on (platform/lp_layer2.c).
 	LP_Layer2Draw(&display);
+	// The court record has the **whole** view when it is up (D12), so it
+	// goes over everything the scene drew and under nothing.
+	if (g.state == 7)
+		LP_RecordDraw(&screen);
 	LP_WindowDraw(&display);
 
 	// A halt whose next token is the unreachable 0x0D terminator ends a
@@ -382,11 +392,29 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	if (g.state_trap) {
 		g.state_trap = 0;
 		states_wanted++;
-		g.state = 3;
-		g.sub_state = 1;
-		g.state_b2 = 0;
-		g.state_b3 = 0;
-		g.script_on = 1;
+		// **The court record, which is nearly all there.** Its
+		// sub-state 1 is the touch screen's and calls two routines
+		// nobody has read; everything after it is ported. So the
+		// screen's stand-in is to go to sub-state 6 -- load the item
+		// the cursor is on -- and then sit in 3 with the record up,
+		// which is what the player would see.
+		if (g.state == 7) {
+			// Sub-state 3 is the record **up**: the original sits
+			// there until the touch screen moves it, so the port
+			// sits there too rather than bouncing straight back
+			// out -- which is what the first version did, and it
+			// showed the record for exactly one frame while its
+			// palettes wrecked the scene behind it
+			// (`screenshots\m5-record-clash.png`).
+			if (g.sub_state != 3)
+				g.sub_state = 6;
+		} else {
+			g.state = 3;
+			g.sub_state = 1;
+			g.state_b2 = 0;
+			g.state_b3 = 0;
+			g.script_on = 1;
+		}
 	}
 	if (touch.request == 0x15) {            // the court record, going away
 		touch.request = 0;

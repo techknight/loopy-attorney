@@ -69,6 +69,7 @@ typedef struct PortTrace {
 	unsigned dims, dim_level, dim_what;
 	unsigned dim_level_max, dim_what_seen;
 	unsigned icon_loads, icon_item, icon_style;
+	unsigned item_arts, item_art;
 	unsigned icon_boxes, icon_level, icon_box_style;
 	unsigned icon_box_clears, icon_corners;
 	unsigned icon_shows; int icon_shown;

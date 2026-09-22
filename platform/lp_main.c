@@ -284,6 +284,13 @@ int main(void)
 			if (edges & GAMEPAD_BTN_A) apressed |= AA_KEY_A;
 			if (edges & GAMEPAD_BTN_B) apressed |= AA_KEY_B;
 			if (edges & GAMEPAD_BTN_START) apressed |= AA_KEY_START;
+			// **R was never wired**, which the strip made obvious
+			// the moment it started offering it: state3_sub1 sends
+			// the player to the court record on AA_KEY_R and
+			// nothing was ever setting it. The strip earned its
+			// keep before it drew its second frame.
+			if (edges & GAMEPAD_BTN_RTRIG) apressed |= AA_KEY_R;
+			if (held & GAMEPAD_BTN_RTRIG) aheld |= AA_KEY_R;
 			LP_MessageStep(aheld, apressed);
 		}
 		// The readout fought the VM for the canvas -- it cleared the

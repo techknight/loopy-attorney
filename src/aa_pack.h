@@ -74,6 +74,29 @@ unsigned AaPack_Overlays(void);
 int AaPack_OverlayInfo(unsigned which, AaPackInfo *out);
 int AaPack_Overlay(unsigned which, uint8_t *dst, unsigned cap);
 
+// -- the court record's items -------------------------------------------
+//
+// Three blocks an item, each baked flat the way a picture is and each
+// with **its own** palette after the pixels: the icon's from its own
+// record, and two fixed ones for the name and the detail, which is what
+// makes the title orange rather than grey (notes\docs\gfx_formats.md).
+//
+// The name and the detail carry the item's text **as art**. The game has
+// no text table for them, so neither has the port.
+
+#define AA_ITEM_ICON   0u       // 64 x 64
+#define AA_ITEM_NAME   1u       // 128 x 16, the title
+#define AA_ITEM_DETAIL 2u       // 128 x 64, the type and where it came from
+
+// 1 when the pack carries this item number.
+int AaPack_ItemHas(unsigned item);
+// The largest block, unpacked: what one buffer has to hold.
+unsigned AaPack_ItemMaxRaw(void);
+// Unpack one of an item's three blocks. Same returns as AaPack_Picture.
+int AaPack_ItemBlock(unsigned item, unsigned which, uint8_t *dst, unsigned cap);
+// How big that block is, in pixels.
+void AaPack_ItemShape(unsigned which, unsigned *w, unsigned *h);
+
 // -- sprite pairs -----------------------------------------------------------
 //
 // A pair is two blobs (notes\docs\anim.md): the **graphics** (palettes and

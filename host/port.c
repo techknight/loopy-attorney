@@ -278,6 +278,12 @@ void AaPort_TextPlace(unsigned margin, unsigned y)
 	port_trace.text_y = y;
 }
 
+void AaPort_ItemArt(unsigned item)
+{
+	port_trace.item_arts++;
+	port_trace.item_art = item;
+}
+
 void AaPort_IconLoad(unsigned item, unsigned style)
 {
 	port_trace.icon_loads++;

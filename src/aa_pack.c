@@ -100,6 +100,76 @@ int AaPack_Overlay(unsigned which, uint8_t *dst, unsigned cap)
 	return aa_inflate(&aa_pack[p->at], p->packed, dst, cap);
 }
 
+// -- the court record's items -------------------------------------------
+
+// The rows are sorted by item number, so this is a binary search.
+static const AaPackItem *ItemRow(unsigned item)
+{
+	unsigned lo = 0, hi = AA_PACK_ITEMS;
+
+	while (lo < hi) {
+		unsigned mid = (lo + hi) / 2;
+
+		if (aa_pack_item[mid].item == item)
+			return &aa_pack_item[mid];
+		if (aa_pack_item[mid].item < item)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	return 0;
+}
+
+int AaPack_ItemHas(unsigned item)
+{
+	return ItemRow(item) != 0;
+}
+
+unsigned AaPack_ItemMaxRaw(void)
+{
+	unsigned i, most = 0;
+
+	for (i = 0; i < AA_PACK_ITEM_BLOCKS; ++i)
+		if (aa_pack_item_block[i].raw > most)
+			most = aa_pack_item_block[i].raw;
+	return most;
+}
+
+int AaPack_ItemBlock(unsigned item, unsigned which, uint8_t *dst, unsigned cap)
+{
+	const AaPackItem *row = ItemRow(item);
+	const AaPackItemBlock *b;
+	unsigned n;
+
+	if (!row || which > 2u)
+		return AA_INFLATE_ERR_DATA;
+	n = which == 0 ? row->icon : (which == 1 ? row->name : row->detail);
+	if (n >= AA_PACK_ITEM_BLOCKS)
+		return AA_INFLATE_ERR_DATA;
+	b = &aa_pack_item_block[n];
+	if (cap < b->raw)
+		return AA_INFLATE_ERR_OUTPUT;
+	return aa_inflate(&aa_pack[b->at], b->packed, dst, cap);
+}
+
+void AaPack_ItemShape(unsigned which, unsigned *w, unsigned *h)
+{
+	switch (which) {
+	case AA_ITEM_ICON:
+		*w = AA_PACK_ITEM_ICON_W;
+		*h = AA_PACK_ITEM_ICON_H;
+		break;
+	case AA_ITEM_NAME:
+		*w = AA_PACK_ITEM_NAME_W;
+		*h = AA_PACK_ITEM_NAME_H;
+		break;
+	default:
+		*w = AA_PACK_ITEM_DET_W;
+		*h = AA_PACK_ITEM_DET_H;
+		break;
+	}
+}
+
 unsigned AaPack_PairMaxGfx(void)
 {
 	return AA_PACK_PAIR_MAX_GFX;

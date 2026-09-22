@@ -568,6 +568,11 @@ void AaPort_BoxClear(void);
 #define AA_DIM_CHARACTER 2u
 #define AA_DIM_EXTRA     4u
 void AaPort_Dim(unsigned level, unsigned what);
+// sub_02030A3C(item): **an item's own art** -- its icon, its name and its
+// detail panel, three blocks the record screen and the pop-up both put
+// up. The name and the detail carry the item's text as art; the game has
+// no text table for them.
+void AaPort_ItemArt(unsigned item);
 // The item icon window (sub_02030290). `item` is a court-record item number:
 // its 0x820-byte record (a 16-colour palette and a 64x64 icon) goes to a
 // hidden 64x64 sprite at (16, 16) with style 0, (176, 16) with style 1
