@@ -408,9 +408,19 @@ def _to_four_bits(width, height, texels, palette):
                for i in range(len(palette) // 2)]
     rgb = [((e & 0x1F), ((e >> 5) & 0x1F), ((e >> 10) & 0x1F)) for e in entries]
 
-    # Size from the texels themselves, not from width x height: the three
-    # fixed thumbnails store fewer bytes than their header implies, and
-    # trusting the header walked off the end of the array.
+    # Size from the texels themselves rather than from width x height.
+    #
+    # **This clamp was added for the wrong reason and is kept for a
+    # right one.** It went in because the three fixed thumbnails looked
+    # like they stored "fewer bytes than their header implies"; they do
+    # not -- they are **format 3, 4 bits**, and 8,192 bytes is exactly a
+    # 128 x 128 at that depth. The header was right and this function was
+    # being handed something it should never have seen; the caller checks
+    # the depth now.
+    #
+    # It stays because a clamp is still the honest thing for a function
+    # that takes a width, a height and a buffer and cannot assume they
+    # agree.
     count = min(len(texels), width * height)
     used = sorted(set(texels[:count]))
     if len(used) <= 16:
@@ -460,9 +470,22 @@ def investigation_blobs(rom, data, script, sections):
     # signed off 2026-09-21.  DIFFERENCES.md carries the entry.
     move += _entries(data, MOVE_THUMBS, places | set(MOVE_ALTERNATES),
                      four_bit=True)
+    # **The three fixed thumbnails are ALREADY 4 bits**, and converting
+    # them was wrong. Their containers are format 3 where the table's are
+    # format 4 -- 8,192 texel bytes for 128 x 128 and a 32-byte palette,
+    # against the table's 16,384 and 512. So they store exactly what a
+    # 4bpp picture needs, and the note that used to stand here about them
+    # storing "fewer bytes than their header implies" was a misreading of
+    # a header that was right all along.
+    #
+    # What the conversion did: read 8,192 bytes as 8-bit indices,
+    # quantise that, and emit 4,096 -- a quarter-size picture, and about
+    # 12 KB under-counted across the three. Harmless to a budget and
+    # fatal to a screen (found 2026-09-22, baking them for real).
     for a in MOVE_FIXED:
-        _k, w, h, _b, px, pal = container(data, a)
-        px, pal = _to_four_bits(w, h, px, pal)
+        _k, w, h, bits, px, pal = container(data, a)
+        if bits != 4:
+            px, pal = _to_four_bits(w, h, px, pal)
         move += [px, pal]
     return talk, move
 

@@ -403,6 +403,9 @@ def label_blocks(data, where, numbers):
 # come from one converter.
 THUMB_W, THUMB_H = 128, 128
 THUMB_PIXELS = THUMB_W * THUMB_H // 2           # 0x2000 once it is 4bpp
+# The three fixed ones (thumb1d/e/f) have no place number of their own,
+# so they take these -- past anything the place table can hold.
+THUMB_FIXED_FIRST = 0x100
 
 
 def thumb_blocks(data, numbers):
@@ -417,10 +420,17 @@ def thumb_blocks(data, numbers):
 
     def add(number, at):
         fmt, w, h, bits, px, pal = aa_census.container(data, at)
-        if (w, h, bits) != (THUMB_W, THUMB_H, 8):
-            raise ValueError(f'thumbnail {number}: {w}x{h} at {bits} bits, '
-                             f'not {THUMB_W}x{THUMB_H} at 8')
-        px, pal = aa_census._to_four_bits(w, h, px, pal)
+        if (w, h) != (THUMB_W, THUMB_H):
+            raise ValueError(f'thumbnail {number}: {w}x{h}, not '
+                             f'{THUMB_W}x{THUMB_H}')
+        # **The table's are 8 bits and the three fixed ones are 4.** Two
+        # container formats, 4 and 3, and the depth says which -- so the
+        # fixed three need no conversion at all: they are already the
+        # sixteen colours decision D10 takes the others down to.
+        if bits == 8:
+            px, pal = aa_census._to_four_bits(w, h, px, pal)
+        elif bits != 4:
+            raise ValueError(f'thumbnail {number}: {bits} bits, not 8 or 4')
         if len(px) != THUMB_PIXELS:
             raise ValueError(f'thumbnail {number}: {len(px):#x} bytes at '
                              f'4 bits, not {THUMB_PIXELS:#x}')
@@ -433,19 +443,14 @@ def thumb_blocks(data, numbers):
 
     for n in sorted(numbers):
         add(n, base + n * stride)
-    # **The three fixed thumbnails are NOT baked, and that is deliberate.**
-    # aa_census.MOVE_FIXED's containers report **4** bits in their header
-    # where the table's report 8, and the census's own converter reads
-    # their texels as 8-bit indices anyway -- with a comment that they
-    # "store fewer bytes than their header implies, and trusting the
-    # header walked off the end of the array".
-    #
-    # One of those two readings is wrong and the census does not have to
-    # care: it is counting bytes for the budget, and either way the count
-    # is close. A picture does have to care. So they stay out until the
-    # format is read rather than inferred, because a thumbnail drawn from
-    # a misread header is exactly the quiet wrongness this port refuses
-    # everywhere else (notes\todo.md).
+    # The three the screen always wants, named thumb1d/e/f in the ROM's
+    # own strings. **They are format 3, four bits already**, which is
+    # what a day of treating them as the table's format hid: the header
+    # was right and the census's converter was reading 8,192 bytes as
+    # 8-bit indices. They have no place number, so they take the numbers
+    # after the table's and the port asks for them by those.
+    for i, at in enumerate(aa_census.MOVE_FIXED):
+        add(THUMB_FIXED_FIRST + i, at)
     return blocks, rows, pals
 
 
@@ -1318,6 +1323,7 @@ def main(argv):
         f'#define AA_PACK_THUMB_RAW    {THUMB_PIXELS}',
         f'#define AA_PACK_THUMB_BLOCKS {len(thumb_entries)}u',
         f'#define AA_PACK_THUMBS       {len(thumb_rows)}u',
+        f'#define AA_PACK_THUMB_FIXED  {THUMB_FIXED_FIRST}u',
         '',
         f'static const AaPackLabel aa_pack_thumb_block'
         f'[{len(thumb_entries)}] = {{',
