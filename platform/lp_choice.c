@@ -109,6 +109,17 @@
 #define CURSOR_W      9
 #define CURSOR_H      15
 
+// **A capture switch, for the leaving sequence only.** The blink, the
+// hidden frame and the slide come to 33 frames -- a little over half a
+// second -- and three runs of shots 700 ms apart failed to land in it,
+// which is the same hunt `LP_MESSAGE_RECORD` was written to end. This
+// steps the sequence once every N frames instead of every frame, so a
+// capture can walk through it; 1 is the game's own speed and is the
+// default, and **the frame counts below are the original's either way**.
+#ifndef LP_CHOICE_SLOW
+#define LP_CHOICE_SLOW 1
+#endif
+
 enum {
 	PHASE_NONE = 0,
 	PHASE_UP,                       // the player is choosing
@@ -208,6 +219,13 @@ void LP_ChoiceConfirm(unsigned selection)
 
 int LP_ChoiceStep(void)
 {
+	if (LP_CHOICE_SLOW > 1 && phase != PHASE_NONE && phase != PHASE_DONE) {
+		static unsigned tick;
+
+		if (++tick < (unsigned) LP_CHOICE_SLOW)
+			return 0;
+		tick = 0;
+	}
 	switch (phase) {
 	case PHASE_BLINK:
 		if (++counter >= BLINK_FRAMES) {

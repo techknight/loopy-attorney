@@ -331,7 +331,15 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// press. The counter resets whenever the script is not waiting, so
 	// it cannot fire twice on one wait.
 	if (LP_MESSAGE_AUTO && !AaTouch_Busy(&touch)) {
-		if (ctx.flags & AA_CF_IN_WAIT) {
+		// **A choice is a wait too, for this ROM's purposes.** The
+		// flag is the text wait's; the choice opcodes park without
+		// it, so an unattended run sat on the answers for ever and
+		// `LP_MESSAGE_CHOICE_HOLD` -- which exists to delay taking
+		// one -- could never come into it. The player's own press is
+		// what the original waits for here; this stands in for it,
+		// the same way the press that advances text does.
+		if ((ctx.flags & AA_CF_IN_WAIT) ||
+		    ctx.token == 0x08u || ctx.token == 0x09u) {
 			if (++auto_held >= LP_MESSAGE_AUTO) {
 				auto_held = 0;
 				pad.pressed |= AA_KEY_A;
