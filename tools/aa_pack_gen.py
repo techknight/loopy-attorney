@@ -443,14 +443,21 @@ def thumb_blocks(data, numbers):
 
     for n in sorted(numbers):
         add(n, base + n * stride)
-    # The three the screen always wants, named thumb1d/e/f in the ROM's
-    # own strings. **They are format 3, four bits already**, which is
-    # what a day of treating them as the table's format hid: the header
-    # was right and the census's converter was reading 8,192 bytes as
-    # 8-bit indices. They have no place number, so they take the numbers
-    # after the table's and the port asks for them by those.
-    for i, at in enumerate(aa_census.MOVE_FIXED):
-        add(THUMB_FIXED_FIRST + i, at)
+    # **The three fixed ones (thumb1d/e/f) are still NOT baked**, and the
+    # second attempt at them is worth recording because it looked right.
+    #
+    # Their containers are **format 3, four bits**: 8,192 texel bytes for
+    # 128 x 128 and a 32-byte palette, against the table's format 4,
+    # 16,384 and 512. The byte count is exactly a 4bpp 128 x 128, so the
+    # *size* is settled -- and the census counts it correctly now.
+    #
+    # The **order** is not. Baked as linear 4bpp rows they render as
+    # noise (screenshots\m6-thumbnails.png, blocks 19-21 against
+    # eighteen good rooms); de-tiled at 16 tiles across, the way every
+    # other 4bpp picture in this ROM is stored, they render as noise
+    # again (m6-fixed-tiled.png). Two formats tried, two failures, so
+    # the guessing stops here: the port would rather have no picture
+    # than a wrong one, and nothing in the port asks for these yet.
     return blocks, rows, pals
 
 
