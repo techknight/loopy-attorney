@@ -36,6 +36,10 @@
 // -- a tap, a tap or a press, and a drag.
 
 #include "aa_element.h"
+// For AaPointerTarget, which AaElement_Targets fills. aa_pointer.h
+// includes this file, not the other way about, so the definition comes
+// in here rather than in the header.
+#include "aa_pointer.h"
 
 // -- the pieces ---------------------------------------------------------
 //
@@ -111,8 +115,8 @@ int AaPiece_Cleared(const AaPieces *p)
 
 // -- the pool -----------------------------------------------------------
 
-int AaElement_Take(AaElements *e, unsigned n, unsigned b1, unsigned b2,
-                   unsigned b3, unsigned b4, uint32_t word, unsigned b0c)
+int AaElement_Take(AaElements *e, unsigned n, unsigned x, unsigned y,
+                   unsigned w, unsigned h, uint32_t tag, unsigned kind)
 {
 	AaElement *p;
 
@@ -122,18 +126,18 @@ int AaElement_Take(AaElements *e, unsigned n, unsigned b1, unsigned b2,
 	if (p->flags & AA_ELEMENT_TAKEN)
 		return 0;
 	p->flags |= AA_ELEMENT_TAKEN;
-	p->byte1 = (uint8_t) b1;
-	p->byte2 = (uint8_t) b2;
-	p->byte3 = (uint8_t) b3;
-	p->byte4 = (uint8_t) b4;
-	p->word = word;
-	p->byte0c = (uint8_t) b0c;
+	p->x = (uint8_t) x;
+	p->y = (uint8_t) y;
+	p->w = (uint8_t) w;
+	p->h = (uint8_t) h;
+	p->tag = tag;
+	p->kind = (uint8_t) kind;
 	return 1;
 }
 
-int AaElement_TakeFirst(AaElements *e, unsigned b1, unsigned b2,
-                        unsigned b3, unsigned b4, uint32_t word,
-                        unsigned b0c)
+int AaElement_TakeFirst(AaElements *e, unsigned x, unsigned y,
+                        unsigned w, unsigned h, uint32_t tag,
+                        unsigned kind)
 {
 	unsigned n;
 
@@ -143,7 +147,7 @@ int AaElement_TakeFirst(AaElements *e, unsigned b1, unsigned b2,
 	for (n = 0; n < AA_ELEMENTS; ++n) {
 		if (e->slot[n].flags & AA_ELEMENT_TAKEN)
 			continue;
-		if (AaElement_Take(e, n, b1, b2, b3, b4, word, b0c))
+		if (AaElement_Take(e, n, x, y, w, h, tag, kind))
 			return (int) n;
 	}
 	return -1;
@@ -197,4 +201,53 @@ int AaElement_Hit(const AaElements *e, unsigned kind, int x, int y,
 		// else, rather than trapping.
 		return 0;
 	}
+}
+
+// sub_02036E18: the pool's own walk. **The first** taken slot whose
+// rectangle the pointer hits, by that slot's own kind.
+//
+// The original runs the slot's handler and stops; this hands the slot
+// back instead, because the handler is a ROM code pointer (aa_element.h).
+// Stopping at the first is the original's, and in slot order, which is
+// allocation order: two elements over each other are decided by which
+// was taken first, not by which is on top.
+int AaElement_Poll(const AaElements *e)
+{
+	unsigned n;
+
+	for (n = 0; n < AA_ELEMENTS; ++n) {
+		const AaElement *p = &e->slot[n];
+
+		if (!(p->flags & AA_ELEMENT_TAKEN))
+			continue;
+		if (AaElement_Hit(e, p->kind, p->x, p->y, p->w, p->h))
+			return (int) n;
+	}
+	return -1;
+}
+
+unsigned AaElement_Targets(const AaElements *e, struct AaPointerTarget *out,
+                           unsigned cap)
+{
+	unsigned n, got = 0;
+
+	for (n = 0; n < AA_ELEMENTS && got < cap; ++n) {
+		const AaElement *p = &e->slot[n];
+
+		if (!(p->flags & AA_ELEMENT_TAKEN))
+			continue;
+		// **A zero-sized element is not a target.** The rectangle is
+		// open at both ends, so a width or height of 0 can never be
+		// hit -- a cursor that could snap onto one would be sitting
+		// on something the original cannot press.
+		if (p->w == 0 || p->h == 0)
+			continue;
+		out[got].x = (int16_t) p->x;
+		out[got].y = (int16_t) p->y;
+		out[got].w = (int16_t) p->w;
+		out[got].h = (int16_t) p->h;
+		out[got].id = (int16_t) n;
+		++got;
+	}
+	return got;
 }

@@ -12,6 +12,7 @@
 #include "aa_anim.h"
 #include "aa_state.h"
 #include "aa_element.h"
+#include "aa_pointer.h"
 #include "aa_move.h"
 #include "aa_talk.h"
 #include "aa_list.h"
@@ -439,10 +440,10 @@ static void test_elements(void)
 	// Taking and freeing, and the two refusals sub_02036A64 makes.
 	CHECK(AaElement_Take(&e, 3, 1, 2, 3, 4, 0x12345678u, 5) == 1);
 	CHECK(e.slot[3].flags & AA_ELEMENT_TAKEN);
-	CHECK(e.slot[3].byte1 == 1 && e.slot[3].byte4 == 4);
-	CHECK(e.slot[3].word == 0x12345678u && e.slot[3].byte0c == 5);
+	CHECK(e.slot[3].x == 1 && e.slot[3].h == 4);
+	CHECK(e.slot[3].tag == 0x12345678u && e.slot[3].kind == 5);
 	CHECK(AaElement_Take(&e, 3, 9, 9, 9, 9, 0, 9) == 0);    // already taken
-	CHECK(e.slot[3].byte1 == 1);                            // and untouched
+	CHECK(e.slot[3].x == 1);                                // and untouched
 	CHECK(AaElement_Take(&e, AA_ELEMENTS, 0, 0, 0, 0, 0, 0) == 0);
 	CHECK(AaElement_Free(&e, 3) == 1);
 	CHECK(AaElement_Free(&e, 3) == 0);              // sub_0203699C's answer
@@ -502,6 +503,53 @@ static void test_elements(void)
 	CHECK(AaElement_Hit(&e, AA_HIT_PRESS, 0, 0, 0x100, 0xC0) == 0);
 	e.pointer.press_x = 1;
 	CHECK(AaElement_Hit(&e, AA_HIT_PRESS, 0, 0, 0x100, 0xC0) == 1);
+
+	// **The pool's own walk** (sub_02036E18), which is what makes the
+	// pool a display list of touch targets rather than a bag of slots.
+	{
+		AaPointerTarget t[AA_ELEMENTS];
+		unsigned got;
+
+		memset(&e, 0, sizeof e);
+		e.pointer.phase = AA_POINTER_RELEASE;
+		e.pointer.press_x = 50;
+		e.pointer.press_y = 50;
+
+		CHECK(AaElement_Poll(&e) == -1);        // nothing taken
+		// Slot 7 covers the pointer, slot 2 does not.
+		AaElement_Take(&e, 2, 0, 0, 10, 10, 0xAAu, AA_HIT_TAP);
+		AaElement_Take(&e, 7, 40, 40, 30, 30, 0xBBu, AA_HIT_TAP);
+		CHECK(AaElement_Poll(&e) == 7);
+		CHECK(e.slot[7].tag == 0xBBu);
+
+		// **First in slot order wins, not topmost or nearest.** Slot
+		// 4 covers the same point and is taken later, and the walk
+		// still answers 4 because it comes first.
+		AaElement_Take(&e, 4, 45, 45, 20, 20, 0xCCu, AA_HIT_TAP);
+		CHECK(AaElement_Poll(&e) == 4);
+
+		// A slot's own kind decides, not the caller's: slot 4 as a
+		// drag does not answer a release.
+		AaElement_Free(&e, 4);
+		AaElement_Take(&e, 4, 45, 45, 20, 20, 0xCCu, AA_HIT_DRAG);
+		CHECK(AaElement_Poll(&e) == 7);
+
+		// And the targets a cursor snaps between are the live ones,
+		// each carrying its slot.
+		got = AaElement_Targets(&e, t, AA_ELEMENTS);
+		CHECK(got == 3);
+		CHECK(t[0].id == 2 && t[1].id == 4 && t[2].id == 7);
+		CHECK(t[2].x == 40 && t[2].y == 40 && t[2].w == 30
+		      && t[2].h == 30);
+
+		// A zero-sized element can never be hit -- the rectangle is
+		// open at both ends -- so it is not a target either.
+		AaElement_Take(&e, 9, 80, 80, 0, 10, 0xDDu, AA_HIT_TAP);
+		CHECK(AaElement_Targets(&e, t, AA_ELEMENTS) == 3);
+
+		// The cap is honoured rather than overrun.
+		CHECK(AaElement_Targets(&e, t, 2) == 2);
+	}
 }
 
 static void test_record_screen(void)

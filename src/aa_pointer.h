@@ -77,8 +77,14 @@
 // One thing the cursor can be on. A screen builds these from its own
 // layout each frame; nothing here remembers them between frames, so a
 // list that shrinks cannot leave a dangling index.
+//
+// **Usually a screen does not build them at all**: the interface element
+// pool is already a list of rectangles, so `AaElement_Targets` fills
+// these straight out of it and `id` comes back as the slot
+// (src\aa_element.h).
 typedef struct AaPointerTarget {
 	int16_t x, y, w, h;
+	int16_t id;             // the caller's own; the pool puts its slot here
 } AaPointerTarget;
 
 typedef struct AaPointerState {

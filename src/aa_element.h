@@ -21,6 +21,10 @@
 // refuses it too, so the pool is exactly 32 whatever else changes.
 #define AA_ELEMENTS 32
 
+// src\aa_pointer.h includes this file, so the snap's target is named
+// rather than included: AaElement_Targets fills them.
+struct AaPointerTarget;
+
 // The pointer's phase, from the three hit tests: sub_02036C18 takes 4
 // alone, sub_02036BA4 takes 4 or 1, sub_02036B3C takes 2 alone.
 #define AA_POINTER_UP      0u
@@ -33,17 +37,36 @@
 #define AA_HIT_PRESS 1u         // sub_02036BA4: release or press
 #define AA_HIT_DRAG  2u         // sub_02036B3C: held only
 
-// One 16-byte record of the pool. The four bytes and the word are
-// whatever the caller puts there; the engine only reads bit 0 of
-// `flags`, which is "taken".
+// One 16-byte record of the pool.
+//
+// **These fields were named from their writer and were named wrong.**
+// This comment used to say "the four bytes and the word are whatever the
+// caller puts there; the engine only reads bit 0 of `flags`". There is a
+// reader, `sub_02036E18`, and it reads all of them: it is the pool's own
+// walk, and it is what makes the pool a **display list of touch targets**
+// rather than a bag of slots. See AaElement_Poll below.
+//
+//     for (i = 0; i < 0x20; ++i, e += 0x10)
+//         if (e[0] & 1)
+//             if (sub_02036AE0(e[1], e[2], e[3], e[4], e[0x0C]))
+//                 if (!sub_0203BE18())
+//                     if (e[8]) ((void (*)(void)) e[8])();
+//
+// So `byte1..byte4` are **x, y, w and h**, `byte0c` is **which of the
+// three hit tests** to use, and the word at +8 is **the handler**.
 #define AA_ELEMENT_TAKEN 0x01u
 
 typedef struct AaElement {
-	uint8_t flags;                  // +0x00
-	uint8_t byte1, byte2, byte3;    // +0x01, +0x02, +0x03
-	uint8_t byte4;                  // +0x04
-	uint32_t word;                  // +0x08
-	uint8_t byte0c;                 // +0x0C
+	uint8_t flags;                  // +0x00  bit 0: taken
+	uint8_t x, y, w, h;             // +0x01..+0x04  the rectangle
+	// +0x08. **The original keeps a code pointer here and calls it.**
+	// The port cannot: an ARM9 address means nothing on an SH-1, and a
+	// function pointer out of data is not something this port wants
+	// anywhere. So this is the caller's own handle -- a screen puts an
+	// id here and AaElement_Poll hands it back, which is the same
+	// dispatch with the switch on the caller's side.
+	uint32_t tag;
+	uint8_t kind;                   // +0x0C  AA_HIT_TAP / _PRESS / _DRAG
 } AaElement;
 
 // The pointer (0x020CE3E4). `press` is where it went down and the two
@@ -112,13 +135,13 @@ typedef struct AaElements {
 } AaElements;
 
 // sub_02036A64(n, ...): take slot `n` if it is free. 1 when it was.
-int AaElement_Take(AaElements *e, unsigned n, unsigned b1, unsigned b2,
-                   unsigned b3, unsigned b4, uint32_t word, unsigned b0c);
+int AaElement_Take(AaElements *e, unsigned n, unsigned x, unsigned y,
+                   unsigned w, unsigned h, uint32_t tag, unsigned kind);
 // sub_020369E4: take the first free slot. -1 when there is none;
 // otherwise the slot it took.
-int AaElement_TakeFirst(AaElements *e, unsigned b1, unsigned b2,
-                        unsigned b3, unsigned b4, uint32_t word,
-                        unsigned b0c);
+int AaElement_TakeFirst(AaElements *e, unsigned x, unsigned y,
+                        unsigned w, unsigned h, uint32_t tag,
+                        unsigned kind);
 // sub_0203699C(n): let slot `n` go. 1 when it had been taken.
 int AaElement_Free(AaElements *e, unsigned n);
 
@@ -128,5 +151,32 @@ int AaElement_Free(AaElements *e, unsigned n);
 // right. Transcribed, not tidied; see aa_element.c.
 int AaElement_Hit(const AaElements *e, unsigned kind, int x, int y,
                   int w, int h);
+
+// **The pool's own walk**, sub_02036E18: the first taken slot whose
+// rectangle the pointer hits, by that slot's own kind. -1 when none
+// does. The original calls the slot's handler here and stops; the port
+// hands the slot back and the caller dispatches, because the handler is
+// a ROM address (see AaElement above).
+//
+// **It stops at the first hit**, in slot order, which is allocation
+// order -- so a screen that puts two elements over each other is
+// deciding by which it took first, and the port keeps that rather than
+// picking the topmost or the nearest.
+//
+// The original's extra test between the hit and the handler --
+// `sub_0203BE18`, "the touch screen is busy" -- is the caller's here,
+// the way Screen7Wait already asks AaTouch_Busy before anything else.
+int AaElement_Poll(const AaElements *e);
+
+// Every live slot's rectangle, for a cursor to snap between
+// (src\aa_pointer.h). Fills at most `cap` and answers how many; each
+// target's `id` is its slot, so what the snap lands on can be handed
+// straight to the screen.
+//
+// **This is why D16 works without transcribing four screens' layouts.**
+// The pool is the geometry, so a screen that takes its elements the way
+// the original does gets a snapping cursor for nothing.
+unsigned AaElement_Targets(const AaElements *e, struct AaPointerTarget *out,
+                           unsigned cap);
 
 #endif
