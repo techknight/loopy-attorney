@@ -51,6 +51,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import aa_script                             # noqa: E402
+from aa_mes import Script                    # noqa: E402
 from aa_rom import Rom, RomError             # noqa: E402
 
 COPY = 0x02007498               # sub_02007498(src, dst, n)
@@ -62,9 +64,82 @@ VIEW_W, VIEW_H = 256, 192
 WIDE_W = 512
 MARGIN = 12                     # the user's own number, at M4
 
+# Each section's own code begins at its entry in the per-frame table and
+# runs to the next section's, so a copy site's address names its section
+# (notes\docs\frame.md). Only the sixteen with an investigation have
+# hotspots, and only the eight below 17 are in scope.
+C_TABLE = 0x020B44D8
+C_COUNT = 35
+C_STUB = 0x02028848
+FIRST_MESSAGE = 0x80
+BLOCK_CAP = 0x2000              # see section_blocks
+
+
+def section_blocks(arm9, base):
+    """-> [(start, end, section)], each section's own run of code."""
+    import struct
+
+    def word(a):
+        return struct.unpack_from('<I', arm9, a - base)[0]
+
+    # **Sections share blocks**: 17 and 18 have the same entry, so do
+    # 22-24 and 28-30 (docsrame.md). Group them, or the first of
+    # each pair gets a zero-length range and the table is labelled with
+    # the wrong one -- which is what the first run did, reporting
+    # section 18 and never 17.
+    shared = {}
+    for sec in range(C_COUNT):
+        v = word(C_TABLE + 4 * sec)
+        if v != C_STUB:
+            shared.setdefault(v, []).append(sec)
+    starts = sorted((v, secs) for v, secs in shared.items())
+    out = []
+    for i, (v, secs) in enumerate(starts):
+        end = starts[i + 1][0] if i + 1 < len(starts) else v + BLOCK_CAP
+        # **And capped.** The gap before the next section is not the
+        # block: section 15's neighbour is section 17, twelve thousand
+        # bytes away in the overlay, and without a cap every copy in the
+        # touch-screen code at 0x0205xxxx would be labelled section 15.
+        # The real blocks are well under 0x1000; the cap is generous.
+        out.append((v, min(end, v + BLOCK_CAP), secs))
+    return out
+
+
+def section_of(blocks, site):
+    """-> the sections whose block holds the call site, or ()."""
+    for start, end, secs in blocks:
+        if start <= site < end:
+            return tuple(secs)
+    return ()
+
+
+def first_line(script, section, message):
+    """-> the message's first line as plain text, or None."""
+    if script is None or message < FIRST_MESSAGE:
+        return None
+    try:
+        msgs, _ = script.section(section)
+    except Exception:                       # noqa: BLE001
+        return None
+    msg = msgs.get(message - FIRST_MESSAGE)
+    if msg is None:
+        return None
+    text = aa_script.message_text(msg)
+    for line in text.replace('\\n', '\n').split('\n'):
+        line = ' '.join(line.split())
+        if line and not line.startswith('{'):
+            return line[:64]
+    return None
+
 
 def tables(arm9, base):
-    """-> {source address: size}, every copy into the hotspot list."""
+    """-> {source address: (size, the call site)}.
+
+    The site is kept because it is what names the section: the
+    per-section code runs in contiguous blocks, so where the copy is
+    made says whose table it is, and the section says which script the
+    message numbers belong to.
+    """
     def word(a):
         return struct.unpack_from('<I', arm9, a - base)[0]
 
@@ -88,7 +163,7 @@ def tables(arm9, base):
                     # read whatever is at that offset.
                     and base <= regs[0] < base + len(arm9)
                     and regs[0] + regs[2] <= base + len(arm9)):
-                out.setdefault(regs[0], regs[2])
+                out.setdefault(regs[0], (regs[2], a))
             regs.clear()
         elif (w & 0x0FFF0000) in (0x059F0000, 0x051F0000):
             d, o = (w >> 12) & 0xF, w & 0xFFF
@@ -131,6 +206,11 @@ def main(argv):
         return 1
 
     found = tables(arm9, base)
+    blocks = section_blocks(arm9, base)
+    try:
+        script = Script(rom.file('/mes_all.bin'))
+    except Exception:                       # noqa: BLE001 -- best effort
+        script = None
     print(f'# Edge-hugging examine hotspots (margin {margin} px)')
     print()
     print(f'{len(found)} hotspot tables, found by walking the ARM9 for')
@@ -141,9 +221,11 @@ def main(argv):
 
     total = near = 0
     for at in sorted(found):
-        recs = records(arm9, base, at, found[at])
+        size, site = found[at]
+        recs = records(arm9, base, at, size)
         if not recs:
             continue
+        sec = section_of(blocks, site)
         wide = max(max(x for x, _y in q) for _m, _k, _c, q in recs) > VIEW_W
         w = WIDE_W if wide else VIEW_W
         rows = []
@@ -171,16 +253,22 @@ def main(argv):
                 rows.append((msg, kind, cond, x0, y0, x1, y1, why, corner))
         if not rows:
             continue
-        print(f'## {at:#010x} -- {len(recs)} hotspots, '
+        where = ('section ' + ', '.join(str(x) for x in sec)
+                 if sec else 'no section')
+        print(f'## {at:#010x} -- {len(recs)} hotspots, {where}, '
               f'{"a panning room" if wide else "one screen wide"}')
         print()
         for msg, kind, cond, x0, y0, x1, y1, why, corner in rows:
-            tag = 'message %#06x' % msg
+            # Sections that share a block share their script too, so the
+            # first of them answers for all.
+            said = first_line(script, sec[0], msg) if sec else None
+            tag = said if said else 'message %#06x' % msg
             if kind == KIND_FLAG:
-                tag += f', only while flag {cond:#04x}'
+                tag += f'  (only while flag {cond:#04x})'
             mark = ' **CORNER**' if corner else ''
-            print(f'  ({x0:3},{y0:3})-({x1:3},{y1:3})  {tag}'
-                  + (f'   [{", ".join(why)}]{mark}' if why else ''))
+            print(f'  ({x0:3},{y0:3})-({x1:3},{y1:3})  {tag}')
+            if why:
+                print(f'        [{", ".join(why)}]{mark}')
         print()
 
     print(f'{near} of {total} hotspots come within {margin} px of an edge.')
