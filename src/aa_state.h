@@ -18,6 +18,10 @@ void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // sub_02025C24: put the game by and hand over to game state 10, as the menu
 // key does from the talk state.
 void AaState_Suspend(AaCtx *ctx, AaGlobals *g);
+// sub_02025CE4: the part just started recorded as how far the player has
+// got (`progress`, `episode`), which is what the episode select reads.
+// Called by the scene's set-up; exposed so a test can reach it.
+void AaState_PartReached(AaGlobals *g);
 
 // The block at 0x020CDF88, which game states 7 and 8 share: the court
 // record's screen and the "added to the court record" pop-up are one

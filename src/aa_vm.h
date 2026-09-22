@@ -191,6 +191,11 @@ typedef struct AaSlide {
 
 // The court record (the block at DAT_0203077C): two lists of item numbers,
 // 0xFF marking an empty slot, kept without gaps.
+// One byte an episode at globals + 0x28C: what the episode select offers.
+// sub_02025CE4 fills 0x15 of them with 1 as the player reaches the fifth
+// case's parts and all 0x3C once past them, so 0x3C is the whole array.
+#define AA_EPISODES 0x3C
+
 #define AA_RECORD_SLOTS 32
 #define AA_RECORD_EMPTY 0xFFu
 
@@ -268,6 +273,13 @@ typedef struct AaGlobals {
 	// says it is not the whole of what the original did.
 	uint8_t scene_start_partial;
 	uint8_t section;                // +0x69
+	// +0x6A, the furthest the player has got, as case * 16 + the part's
+	// index within it, and +0x28C, one byte an episode: what the episode
+	// select offers. sub_02025CE4 moves both forward and never back.
+	// They are save state (M9); the scene's set-up is only where they are
+	// written (src/aa_state.c, AaState_PartReached).
+	uint8_t progress;               // +0x6A
+	uint8_t episode[AA_EPISODES];   // +0x28C
 	int8_t lives;                   // +0x6B  the penalty count left
 	// The penalty's display (opcode 2B): what it counted down from, and two
 	// bytes the drawing reads. Not yet traced.

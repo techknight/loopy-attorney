@@ -1670,6 +1670,52 @@ static void test_game_state(void)
 	// And it says plainly that three untraced calls were left out.
 	CHECK(g.scene_start_partial == 1);
 
+	// **The progress byte, and with it the game's own division of itself
+	// into cases** (sub_02025CE4). Reached through the scene's set-up, so
+	// the numbers here are what a scene actually writes.
+	{
+		static const struct { unsigned part, progress; } division[] = {
+			{ 0x00, 0x10 },         // case 1: one part
+			{ 0x01, 0x20 }, { 0x04, 0x20 },         // case 2: four
+			{ 0x05, 0x30 }, { 0x0A, 0x30 },         // case 3: six
+			{ 0x0B, 0x40 }, { 0x10, 0x40 },         // case 4: six
+		};
+		unsigned k;
+
+		for (k = 0; k < sizeof division / sizeof division[0]; ++k) {
+			StartSection(&ctx, &g);
+			g.section = (uint8_t) division[k].part;
+			AaState_PartReached(&g);
+			CHECK(g.progress == division[k].progress);
+		}
+		// 1 + 4 + 6 + 6 = 17, which is sections 0..0x10 -- the same
+		// split M1 reached from the script's opcodes, from the other
+		// end entirely.
+
+		// It never goes backwards: an earlier part leaves it alone.
+		StartSection(&ctx, &g);
+		g.progress = 0x42;
+		g.section = 0;
+		AaState_PartReached(&g);
+		CHECK(g.progress == 0x42);
+
+		// The two episodes cases 1-4 unlock, and no others.
+		StartSection(&ctx, &g);
+		g.section = 3;
+		AaState_PartReached(&g);
+		CHECK(g.episode[2] == 1 && g.episode[3] == 0 && g.episode[4] == 0);
+		StartSection(&ctx, &g);
+		g.section = 0x0C;
+		AaState_PartReached(&g);
+		CHECK(g.episode[2] == 1 && g.episode[3] == 1 && g.episode[4] == 0);
+		// And part 0 unlocks neither, which is why the episode select
+		// offers Episode 1 alone at the start.
+		StartSection(&ctx, &g);
+		g.section = 0;
+		AaState_PartReached(&g);
+		CHECK(g.episode[2] == 0 && g.episode[3] == 0);
+	}
+
 	// A part past cases 1-4 gets an empty record rather than whatever
 	// follows the generated array.
 	StartSection(&ctx, &g);

@@ -166,6 +166,92 @@ void AaState_Suspend(AaCtx *ctx, AaGlobals *g)
 #define SCENE_SPRITE_LATER_PARTS 0x41u
 #define SCENE_FADE_LAYERS   0x1Fu
 
+// sub_02025CE4, which state3_sub0 reaches through sub_02025F18's tail
+// call: **how far the player has got**, which is what the episode select
+// reads. Two things come out of one switch.
+//
+// The switch maps the part (globals + 0x69) onto a **case number and an
+// index within it**, and the numbers are the game's own division of
+// itself:
+//
+//     part  0            case 1, index 1
+//     parts 1..4         case 2, index = the part
+//     parts 5..0x0A      case 3, index = part - 4
+//     parts 0x0B..0x10   case 4, index = part - 10
+//     parts 0x11 up      case 5, in ten groups of its own
+//
+// -- 1 + 4 + 6 + 6 = 17 parts for cases 1-4, which is sections 0..0x10
+// exactly as the cases were split at M1, arrived at from the other end.
+//
+// The progress byte at +0x6A is `case * 16 + index` and only ever moves
+// **forward**: the routine raises it to `case * 16` if it is below, and
+// returns without doing anything else if it is already at or past this
+// part. So reaching a part again does not un-finish anything.
+//
+// It also fills the episode array with 1 -- `0x15` of them once the
+// progress byte is in the fifth case's range, all `0x3C` once past it --
+// which is the unlock the cartridge offers. Cases 1-4 never reach either,
+// so the port's episode select will offer episode 1 alone until the fifth
+// case's parts exist, which they never will here.
+#define PART_CASE5_FIRST 0x11u
+#define PROGRESS_CASE(p) ((unsigned) (p) >> 4)
+#define PROGRESS_INDEX(p) ((unsigned) (p) & 0x0Fu)
+
+#define EPISODE_CASE2_DAY2 2    /* +0x28E: any part above 2 */
+#define EPISODE_CASE4      3    /* +0x28F: the fourth case's parts */
+#define PROGRESS_CASE5_LOW  0x50u
+#define PROGRESS_CASE5_DONE 0x5Fu
+#define EPISODES_CASE5      0x15u
+
+void AaState_PartReached(AaGlobals *g)
+{
+	unsigned part = g->section;
+	unsigned which = 1, index = 1;
+	unsigned i;
+
+	// The two episodes cases 1-4 themselves unlock.
+	if (part > 2u)
+		g->episode[EPISODE_CASE2_DAY2] = 1;
+	if (part >= 0x0Bu && part < PART_CASE5_FIRST)
+		g->episode[EPISODE_CASE4] = 1;
+	// And the wholesale unlocks, which only the fifth case reaches -- so
+	// in this port they never fire. Transcribed anyway, because the test
+	// is on the progress byte and not on the part, and a saved game from
+	// somewhere else could carry one.
+	if (g->progress >= PROGRESS_CASE5_DONE) {
+		for (i = 0; i < AA_EPISODES; ++i)
+			g->episode[i] = 1;
+	} else if (g->progress >= PROGRESS_CASE5_LOW) {
+		for (i = 0; i < EPISODES_CASE5; ++i)
+			g->episode[i] = 1;
+	}
+
+	if (part >= PART_CASE5_FIRST)
+		return;                 /* the fifth case's parts are not here */
+	if (part >= 0x0Bu) {
+		which = 4;
+		index = part - 10u;
+	} else if (part >= 5u) {
+		which = 3;
+		index = part - 4u;
+	} else if (part >= 1u) {
+		which = 2;
+		index = part;
+	}
+	// Raised to the case's floor if it is below it, and never lowered.
+	if (g->progress < which * 16u)
+		g->progress = (uint8_t) (which * 16u);
+	// The original goes on only when the progress byte is **ahead** of
+	// the part being started -- that is, when an earlier part is being
+	// replayed. What it then does is clear twelve words at globals +
+	// 0xD8 and, when a halfword of the script context is above 0x7F, set
+	// a bit of it. Neither is traced, so neither is done here, and
+	// `scene_start_partial` is what says so.
+	if (PROGRESS_CASE(g->progress) <= which &&
+	    PROGRESS_INDEX(g->progress) <= index)
+		return;
+}
+
 static void SceneStart(AaCtx *ctx, AaGlobals *g)
 {
 	AaDisplay *d = g->display;
@@ -256,6 +342,10 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	g->lives = SCENE_LIVES;         /* globals[0x6B] = 5 */
 	g->penalty_from = PENALTY_NONE; /* globals[0x66] = 0xFF */
 
+	// sub_02025F18's tail call: how far the player has got, which is what
+	// the episode select reads.
+	AaState_PartReached(g);
+
 	// sub_02017E54(1, 1, 1, 0x1F) with the screen starting black: kind 1,
 	// a step of one every frame, over all the layers.
 	g->fade_kind = 1;
@@ -275,14 +365,14 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	// **What is still not here**, each named where it bites rather than
 	// skipped silently:
 	//
-	//   sub_02025F18 -> sub_02025CE4(part), 560 bytes of per-part set-up
-	//                   whose switch has not been read;
 	//   sub_02018054(0x30, 0x0F), two halfwords into the pad block at
 	//                   +0xA and +0xC whose meaning is untraced;
-	//   sub_02025788, which touches the DS-added block's sound side.
+	//   sub_02025788, which touches the DS-added block's sound side;
+	//   and the tail of AaState_PartReached above, for a part being
+	//                   replayed.
 	//
 	// None of them stops a scene coming up, so the trap is a counter now
-	// rather than a stop: the scene runs and the strip says what it went
+	// rather than a stop: the scene runs and this says what it went
 	// without.
 	g->scene_start_partial = 1;
 }
