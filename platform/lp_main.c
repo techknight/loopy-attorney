@@ -342,6 +342,20 @@ int main(void)
 		FbBox(180, AA_STRIP_Y + 14, (int) LP_SceneLoads() * 4, 4, C_FRAME);
 		FbBox(180, AA_STRIP_Y + 20, (int) (LP_FadeResyncs() & 31u), 3,
 		      C_DARK);
+		// **What the game asked for that this backend could not do**,
+		// which is what platform/lp_port.c's counters were built for
+		// and what nothing has shown until now: one mark a kind, lit
+		// when that kind has been asked for at all, and taller the
+		// more often. In LP_PORT_TRAPS order (lp_port.h): music,
+		// sound, transfer, pair, background, second screen, object,
+		// window, effect, tilemap, icon, control, penalty, save.
+		for (i = 0; i < LP_PORT_TRAPS; ++i) {
+			unsigned c = LP_PortTrapCount(i);
+			int h = c ? 2 + (int) (c > 8) + (int) (c > 64) : 1;
+
+			FbBox(6 + (int) i * 5, AA_STRIP_Y + 26 - h, 4, h,
+			      c ? C_FRAME : C_DARK);
+		}
 		LP_TextBlit();
 		LP_VideoPresent();
 		continue;
