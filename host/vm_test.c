@@ -462,6 +462,94 @@ static void test_move(void)
 		// And the cap is honoured rather than overrun.
 		CHECK(AaMove_Targets(&m, t, 0) == 0);
 	}
+
+	// **The whole chain, end to end** -- which is what D16 is for, and
+	// the first time any screen in this port is driven from the pad
+	// through to its outcome:
+	//
+	//     AaMove_List -> AaMove_Targets -> AaPointer_Step
+	//                 -> AaMove_Point   -> AaMove_Choose
+	//
+	// Nothing here is new code; it is the check that the pieces meet.
+	{
+		AaPointerTarget t[AA_MOVE_SLOTS];
+		AaPointerState ptr;
+		AaElements el;
+		unsigned n;
+
+		memset(&el, 0, sizeof el);
+		g.room_index = 3;
+		g.room[3][4] = 5;
+		g.room[3][5] = 6;
+		g.place[5] = 0;
+		g.place[6] = 0;
+		AaMove_List(&g, &m);
+		CHECK(m.count == 2);
+
+		AaPointer_Reset(&ptr, AA_POINTER_SNAP);
+		n = AaMove_Targets(&m, t, AA_MOVE_SLOTS);
+
+		// The cursor starts on the first entry, and the pointer the
+		// elements would see is on that row's middle.
+		AaPointer_Step(&ptr, t, n, 0, 0, AA_KEY_A, 0, 0, &el.pointer);
+		AaMove_Point(&m, t, n, AaPointer_On(&ptr));
+		CHECK(m.cursor == 0);
+		CHECK(el.pointer.y == 0x34 + AA_SLOT_H / 2);
+
+		// Down moves to the second place -- 0x34 to 0x6C -- and the
+		// cursor follows it.
+		AaPointer_Step(&ptr, t, n, 0, AA_KEY_DOWN, AA_KEY_A, 0, 0,
+		               &el.pointer);
+		AaMove_Point(&m, t, n, AaPointer_On(&ptr));
+		CHECK(m.cursor == 1);
+		CHECK(el.pointer.y == 0x6C + AA_SLOT_H / 2);
+
+		// Down again has nowhere to go and stays, rather than
+		// wrapping: two entries, and the DS's lists do not wrap.
+		AaPointer_Step(&ptr, t, n, 0, AA_KEY_DOWN, AA_KEY_A, 0, 0,
+		               &el.pointer);
+		AaMove_Point(&m, t, n, AaPointer_On(&ptr));
+		CHECK(m.cursor == 1);
+
+		// A presses, and the press phase is what the two tap-or-press
+		// tests read.
+		AaPointer_Step(&ptr, t, n, AA_KEY_A, AA_KEY_A, AA_KEY_A, 0, 0,
+		               &el.pointer);
+		CHECK(el.pointer.phase == AA_POINTER_PRESS);
+
+		// And choosing does what state 4's sub-state 5 expects.
+		g.sound->state = AA_MUS_PLAYING;
+		g.state = 7;
+		CHECK(AaMove_Choose(&g, &m) == 1);
+		CHECK(g.room_index == 6);
+		CHECK(g.state == 4 && g.sub_state == 5);
+
+		// **A gapped room, which is what tells a row from a slot.**
+		// The chain above cannot: with no gap the cursor's row and
+		// the list's slot are the same number, so mapping one to the
+		// other wrongly still passes. A room whose first exit is
+		// empty separates them -- rows 0 and 1 are slots 1 and 2 --
+		// and AaMove_Choose reads the *slot*.
+		g.room_index = 3;
+		g.room[3][4] = AA_MOVE_NONE;
+		g.room[3][5] = 6;
+		g.room[3][6] = 5;
+		AaMove_List(&g, &m);
+		CHECK(m.count == 2);
+		CHECK(m.place[0] == AA_MOVE_NONE);
+		n = AaMove_Targets(&m, t, AA_MOVE_SLOTS);
+		CHECK(n == 2);
+		CHECK(t[0].id == 1 && t[1].id == 2);    // **not 0 and 1**
+
+		AaPointer_Reset(&ptr, AA_POINTER_SNAP);
+		AaPointer_Step(&ptr, t, n, 0, 0, AA_KEY_A, 0, 0, &el.pointer);
+		AaMove_Point(&m, t, n, AaPointer_On(&ptr));
+		CHECK(m.cursor == 1);                   // the slot, not row 0
+		AaPointer_Step(&ptr, t, n, 0, AA_KEY_DOWN, AA_KEY_A, 0, 0,
+		               &el.pointer);
+		AaMove_Point(&m, t, n, AaPointer_On(&ptr));
+		CHECK(m.cursor == 2);                   // the slot, not row 1
+	}
 }
 
 static void test_elements(void)
