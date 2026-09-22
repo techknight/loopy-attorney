@@ -37,6 +37,65 @@
 
 #include "aa_element.h"
 
+// -- the pieces ---------------------------------------------------------
+//
+// sub_02037A80, sub_02037A54, sub_02037A0C and sub_02037AB8, all on the
+// 69 bytes at sl + 0xE38. Together they are the whole drawing model:
+// each of sub_02037B50's 36 layouts is "remember, want nothing, want
+// exactly these", and the engine catches up.
+
+void AaPiece_Remember(AaPieces *p)
+{
+	unsigned n;
+
+	for (n = 0; n < AA_PIECES; ++n) {
+		if (p->flags[n] & AA_PIECE_WANTED)
+			p->flags[n] |= AA_PIECE_BEFORE;
+		else
+			p->flags[n] &= (uint8_t) ~AA_PIECE_BEFORE;
+	}
+}
+
+void AaPiece_WantNone(AaPieces *p)
+{
+	unsigned n;
+
+	for (n = 0; n < AA_PIECES; ++n)
+		p->flags[n] &= (uint8_t) ~AA_PIECE_WANTED;
+}
+
+void AaPiece_Bits(AaPieces *p, unsigned n, unsigned bits, int clear)
+{
+	if (n >= AA_PIECES)             // the port's guard; see aa_element.h
+		return;
+	if (clear)
+		p->flags[n] &= (uint8_t) ~bits;
+	else
+		p->flags[n] |= (uint8_t) bits;
+}
+
+void AaPiece_Want(AaPieces *p, unsigned n)
+{
+	AaPiece_Bits(p, n, AA_PIECE_WANTED, 0);
+}
+
+int AaPiece_Settled(const AaPieces *p)
+{
+	unsigned n;
+
+	// sub_02037AB8 answers 0 the moment it finds one wanted and not
+	// arrived, and walks all 69 otherwise.
+	for (n = 0; n < AA_PIECES; ++n) {
+		unsigned f = p->flags[n];
+
+		if ((f & AA_PIECE_WANTED) && !(f & AA_PIECE_ARRIVED))
+			return 0;
+	}
+	return 1;
+}
+
+// -- the pool -----------------------------------------------------------
+
 int AaElement_Take(AaElements *e, unsigned n, unsigned b1, unsigned b2,
                    unsigned b3, unsigned b4, uint32_t word, unsigned b0c)
 {

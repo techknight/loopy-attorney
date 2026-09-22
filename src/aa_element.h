@@ -57,6 +57,43 @@ typedef struct AaPointer {
 	int16_t x, y;                   // +0x0C, +0x0E  signed
 } AaPointer;
 
+// -- the pieces: the touch screen's display list ------------------------
+//
+// **A 69-bit wish list** at sl + 0xE38 (notes\docs\input.md), and the
+// whole of the drawing model. A layout does not draw: it says
+//
+//     AaPiece_Remember(p);   // bit 0 -> bit 1: what was wanted
+//     AaPiece_WantNone(p);   // nothing is wanted
+//     AaPiece_Want(p, n);    // ...except these
+//
+// and the engine brings pieces in and out to match, setting ARRIVED as
+// each one lands. Bit 1 is how it knows which are newly wanted and
+// which newly unwanted; AaPiece_Settled is what the record's phase 2
+// waits on.
+#define AA_PIECES 69
+
+#define AA_PIECE_WANTED  0x01u          // bit 0
+#define AA_PIECE_BEFORE  0x02u          // bit 1: wanted last frame
+#define AA_PIECE_ARRIVED 0x08u          // bit 3
+
+typedef struct AaPieces {
+	uint8_t flags[AA_PIECES];
+} AaPieces;
+
+// sub_02037A80: bit 0 into bit 1, for all of them.
+void AaPiece_Remember(AaPieces *p);
+// sub_02037A54: clear bit 0, for all of them.
+void AaPiece_WantNone(AaPieces *p);
+// sub_02037A0C(sl, n, bits, op): set or clear bits of one piece.
+// **The original has no bound check here** and indexes sl + 0xE38 + n
+// straight; the port refuses instead, the way opcode 32's room guard
+// does.
+void AaPiece_Bits(AaPieces *p, unsigned n, unsigned bits, int clear);
+// The common case, AaPiece_Bits(p, n, AA_PIECE_WANTED, 0).
+void AaPiece_Want(AaPieces *p, unsigned n);
+// sub_02037AB8: 0 while any piece is wanted and has not arrived.
+int AaPiece_Settled(const AaPieces *p);
+
 typedef struct AaElements {
 	AaElement slot[AA_ELEMENTS];
 	AaPointer pointer;

@@ -269,6 +269,57 @@ static void test_elements(void)
 
 	memset(&e, 0, sizeof e);
 
+	// **The pieces**: the 69-bit wish list that is the whole drawing
+	// model. A layout is remember / want-nothing / want-these.
+	{
+		static AaPieces pieces;
+
+		memset(&pieces, 0, sizeof pieces);
+		AaPiece_Want(&pieces, 5);
+		AaPiece_Want(&pieces, 2);
+		CHECK(pieces.flags[5] & AA_PIECE_WANTED);
+		CHECK(!(pieces.flags[5] & AA_PIECE_BEFORE));
+
+		// Remember copies bit 0 into bit 1 -- **both ways**: a piece
+		// that is no longer wanted loses BEFORE too, which is how the
+		// engine sees a newly unwanted one.
+		AaPiece_Remember(&pieces);
+		CHECK(pieces.flags[5] & AA_PIECE_BEFORE);
+		AaPiece_WantNone(&pieces);
+		CHECK(!(pieces.flags[5] & AA_PIECE_WANTED));
+		CHECK(pieces.flags[5] & AA_PIECE_BEFORE);       // still last frame
+		AaPiece_Remember(&pieces);
+		CHECK(!(pieces.flags[5] & AA_PIECE_BEFORE));
+
+		// Settled: wanted and not arrived is what holds it back.
+		memset(&pieces, 0, sizeof pieces);
+		CHECK(AaPiece_Settled(&pieces) == 1);
+		AaPiece_Want(&pieces, 68);
+		CHECK(AaPiece_Settled(&pieces) == 0);
+		pieces.flags[68] |= AA_PIECE_ARRIVED;
+		CHECK(AaPiece_Settled(&pieces) == 1);
+		// Arrived but not wanted does not hold it back either.
+		pieces.flags[7] = AA_PIECE_ARRIVED;
+		CHECK(AaPiece_Settled(&pieces) == 1);
+
+		// Clearing bits, which layouts 6, 7, 23 and 24 do.
+		AaPiece_Bits(&pieces, 68, AA_PIECE_ARRIVED, 1);
+		CHECK(!(pieces.flags[68] & AA_PIECE_ARRIVED));
+		CHECK(AaPiece_Settled(&pieces) == 0);
+
+		// And the guard the original has not got: out of range
+		// scribbles on nothing at all.
+		{
+			unsigned i;
+
+			memset(&pieces, 0, sizeof pieces);
+			AaPiece_Want(&pieces, AA_PIECES);
+			AaPiece_Bits(&pieces, AA_PIECES + 40, 0xFF, 0);
+			for (i = 0; i < AA_PIECES; ++i)
+				CHECK(pieces.flags[i] == 0);
+		}
+	}
+
 	// Taking and freeing, and the two refusals sub_02036A64 makes.
 	CHECK(AaElement_Take(&e, 3, 1, 2, 3, 4, 0x12345678u, 5) == 1);
 	CHECK(e.slot[3].flags & AA_ELEMENT_TAKEN);
