@@ -260,6 +260,122 @@ def bake(rom, data, record):
             len(colours))
 
 
+# -- the court record's items ----------------------------------------------
+#
+# Three blocks an item, and their shapes come from the OAM that draws
+# them rather than from the blocks (notes\docs\gfx_formats.md):
+#
+#   icon     0x800 of tiles + 0x20 palette   64 x 64, plain screen order
+#   name     0x400 unpacked                  four 32 x 16 sprites -> 128 x 16
+#   details  0x1000 unpacked                 two 64 x 64 sprites  -> 128 x 64
+#
+# The name and the details carry **the item's text as art** -- "Cindy's
+# Autopsy Report", "Type: Reports / Received from Mia Fey." -- so the
+# record screen needs no text table, because the game has not got one.
+#
+# Only the items cases 1-4 put in the record are baked
+# (tools/aa_census.py's own set), and they are already counted in the
+# budget under `court-record graphics`.
+
+ITEM_ICON_W, ITEM_ICON_H = 64, 64
+ITEM_NAME_W, ITEM_NAME_H = 128, 16
+ITEM_DETAIL_W, ITEM_DETAIL_H = 128, 64
+# Each block's sprite: how wide one is, and how many sit side by side.
+ITEM_SHAPES = {
+    'icon': (64, 64, 1),
+    'name': (32, 16, 4),
+    'detail': (64, 64, 2),
+}
+
+
+def _sprite_flat(tiles, sprite_w, sprite_h, count):
+    """Sprite-ordered 4bpp tiles -> a flat image `count` sprites wide.
+
+    Within a sprite the tiles run across then down (the DS's 1D mapping);
+    the sprites themselves sit side by side.
+    """
+    across, down = sprite_w // 8, sprite_h // 8
+    width = sprite_w * count
+    out = bytearray(width * sprite_h // 2)
+    for s in range(count):
+        for t in range(across * down):
+            at = (s * across * down + t) * 32
+            tile = tiles[at:at + 32]
+            if len(tile) < 32:
+                raise ValueError('an item block is short of tiles')
+            tx = s * sprite_w + (t % across) * 8
+            ty = (t // across) * 8
+            for row in range(8):
+                line = tile[row * 4:row * 4 + 4]
+                px = []
+                for b in line:
+                    px.append(b & 15)
+                    px.append(b >> 4)
+                base = ((ty + row) * width + tx) // 2
+                for i in range(0, 8, 2):
+                    out[base + i // 2] = px[i] | (px[i + 1] << 4)
+    return bytes(out)
+
+
+def item_blocks(rom):
+    """-> (blocks, rows).
+
+    `blocks` is every **distinct** baked block, in emission order;
+    `rows` is [(item, icon index, name index, detail index)] into it.
+
+    **De-duplication is not an optimisation here, it is the difference
+    between fitting and not.** Items share art freely -- four of them use
+    the same icon record, and the census has always counted the distinct
+    blocks rather than one per item. Baking per item came to 139,983
+    packed against the 116,764 the budget reserves; sharing them brings
+    it back under.
+    """
+    data = rom.file('/data.bin')
+    arm9, base = rom.arm9(), rom.arm9_base
+    table = facts(rom)['ITEM_TABLE']
+    large = Archive(data, aa_census.ITEM_LARGE)
+    small = Archive(data, aa_census.ITEM_SMALL)
+    script = aa_census.script_of(rom) if hasattr(aa_census, 'script_of') else None
+    wanted = sorted(aa_census.record_items(rom)) if hasattr(
+        aa_census, 'record_items') else None
+    if wanted is None:
+        # The census names them through referenced(); ask it the same way
+        # aa_census.classes does.
+        from aa_mes import Script as _S
+        sc = _S(rom.file('/mes_all.bin'))
+        sections = range(aa_census.CASES_1_TO_4[0],
+                         aa_census.CASES_1_TO_4[1] + 1)
+        wanted = sorted(aa_census.referenced(sc, sections)[3])
+    blocks = []
+    index = {}                          # (kind, source index) -> block index
+    rows = []
+
+    def add(kind, key, blob, cols):
+        if (kind, key) in index:
+            return index[(kind, key)]
+        sw, sh, n = ITEM_SHAPES[kind]
+        payload = _sprite_flat(blob, sw, sh, n) + loopy_words(cols)
+        index[(kind, key)] = len(blocks)
+        blocks.append((kind, payload))
+        return index[(kind, key)]
+
+    for item in wanted:
+        icon_i, _w1, sm, lg = struct.unpack_from(
+            '<4H', arm9, table + 0x18 * item - base)
+        rec_at = aa_census.ITEM_ICONS + aa_census.ITEM_ICON_SIZE * icon_i
+        rec = data[rec_at:rec_at + aa_census.ITEM_ICON_SIZE]
+        pal, tiles = rec[:0x20], rec[0x20:]
+        cols = [(w & 31, (w >> 5) & 31, (w >> 10) & 31)
+                for w in struct.unpack('<16H', pal)]
+        rows.append((
+            item,
+            add('icon', icon_i, tiles, cols),
+            add('name', sm, aa_codec.decode(small.entry(sm)), cols),
+            add('detail', lg, aa_codec.decode(large.entry(lg)), cols),
+        ))
+    return blocks, rows
+
+
 # -- the fixed pieces -------------------------------------------------------
 #
 # Art the game loads by address rather than by any table.  The gavel's
@@ -501,6 +617,8 @@ def payloads(rom):
     out.append(('gavel burst', gavel_payload(rom)[0]))
     for w in range(len(OVERLAYS)):
         out.append((f'overlay {w}', overlay_payload(rom, w)[0]))
+    for n, (kind, payload) in enumerate(item_blocks(rom)[0]):
+        out.append((f'item block {n} ({kind})', payload))
     return out
 
 
@@ -584,6 +702,19 @@ def main(argv):
                   file=sys.stderr)
             return 1
         overlay_entries.append((len(blob), len(pk), len(payload), colours))
+        blob += pk
+
+    # The court record's items, after the overlays: the distinct blocks
+    # once each, then a row an item pointing into them.
+    item_blobs, item_rows = item_blocks(rom)
+    item_entries = []
+    for n, (kind, payload) in enumerate(item_blobs):
+        pk = deflate(payload)
+        if zlib.decompress(pk, -15) != payload:
+            print(f'aa_pack_gen: item block {n} does not round-trip',
+                  file=sys.stderr)
+            return 1
+        item_entries.append((len(blob), len(pk), len(payload)))
         blob += pk
 
     os.makedirs(GEN, exist_ok=True)
@@ -690,6 +821,50 @@ def main(argv):
     for at, pk, raw, colours in overlay_entries:
         lines.append(f'\t{{ {at}u, {pk}u, {raw}u, {VIEW_W}u, {VIEW_H}u, '
                      f'{colours}u, 4u }},')
+    lines += ['};', '']
+
+    lines += [
+        '// **The court record\'s items.** Three blocks each, flattened the',
+        '// way every other picture here is; the name and the detail carry',
+        '// the item\'s text as art, because the game has no text table for',
+        '// them (notes\\docs\\gfx_formats.md).',
+        f'#define AA_PACK_ITEMS        {len(item_rows)}',
+        f'#define AA_PACK_ITEM_ICON_W  {ITEM_ICON_W}',
+        f'#define AA_PACK_ITEM_ICON_H  {ITEM_ICON_H}',
+        f'#define AA_PACK_ITEM_NAME_W  {ITEM_NAME_W}',
+        f'#define AA_PACK_ITEM_NAME_H  {ITEM_NAME_H}',
+        f'#define AA_PACK_ITEM_DET_W   {ITEM_DETAIL_W}',
+        f'#define AA_PACK_ITEM_DET_H   {ITEM_DETAIL_H}',
+        '',
+        '// One baked block: where it is, how much DEFLATE, how much',
+        '// unpacked. Items share these freely -- several use the same',
+        '// icon -- so they are stored once and pointed at.',
+        f'#define AA_PACK_ITEM_BLOCKS  {len(item_entries)}',
+        '',
+        'typedef struct AaPackItemBlock {',
+        '\tuint32_t at;',
+        '\tuint32_t packed;',
+        '\tuint32_t raw;',
+        '} AaPackItemBlock;',
+        '',
+        f'static const AaPackItemBlock aa_pack_item_block'
+        f'[{len(item_entries)}] = {{',
+    ]
+    for at, pk, raw in item_entries:
+        lines.append(f'\t{{ {at}u, {pk}u, {raw}u }},')
+    lines += ['};', '']
+    lines += [
+        '// An item: its number, then which block is its icon, its name',
+        '// and its detail. Sorted by item number, so a lookup is a search.',
+        'typedef struct AaPackItem {',
+        '\tuint8_t item;',
+        '\tuint16_t icon, name, detail;',
+        '} AaPackItem;',
+        '',
+        f'static const AaPackItem aa_pack_item[{len(item_rows)}] = {{',
+    ]
+    for item, icon, name, detail in item_rows:
+        lines.append(f'\t{{ {item}u, {icon}u, {name}u, {detail}u }},')
     lines += ['};', '']
 
     live = [e for e in pair_entries if e]

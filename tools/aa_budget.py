@@ -112,6 +112,30 @@ def elf_parts():
     return program, tables
 
 
+def items_as_built():
+    """The packed length of every distinct item block in the pack index."""
+    path = os.path.join(REPO, 'src', 'aa_gen', 'aa_pack_gen.h')
+    if not os.path.exists(path):
+        return None
+    total = 0
+    inside = False
+    with open(path, encoding='utf-8') as fh:
+        for line in fh:
+            if line.startswith('static const AaPackItemBlock'):
+                inside = True
+                continue
+            if inside:
+                if line.startswith('}'):
+                    break
+                bits = line.strip().strip('{},').split(',')
+                if len(bits) >= 2:
+                    try:
+                        total += int(bits[1].strip().rstrip('u'))
+                    except ValueError:
+                        pass
+    return total or None
+
+
 def pieces_as_built():
     """The packed length of every fixed piece in the generated pack index."""
     path = os.path.join(REPO, 'src', 'aa_gen', 'aa_pack_gen.h')
@@ -298,6 +322,15 @@ def main(argv):
     pieces = pieces_as_built()
     if pieces:
         rows.append(('fixed pieces (gavel, overlays)', pieces))
+    # **The items as the cartridge stores them**, not as the census
+    # models them. The port bakes each block flat (smaller: -12,402 over
+    # the set) and shares the ones several items have in common (243
+    # distinct blocks for 97 items), so the figure moves both ways and
+    # only the built header knows where it lands.
+    items = items_as_built()
+    if items:
+        rows = [(n, items if n == 'court-record graphics' else v)
+                for n, v in rows]
     rows += list(RESERVES)
     total = sum(size for _, size in rows)
     for name, size in rows:
