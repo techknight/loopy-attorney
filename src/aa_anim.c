@@ -418,7 +418,7 @@ AaObject *AaAnim_Object(AaGlobals *g, unsigned id, uint32_t flags)
 	obj->y = rec->y;
 	obj->prio = rec->prio;
 	obj->picture = g->scene->picture;
-	obj->room = g->byte68;
+	obj->room = g->room_index;
 	obj->order = g->obj_order++;
 	if (!Load(obj)) {
 		AaAnim_Remove(obj);
@@ -469,7 +469,7 @@ void AaAnim_CharacterAt(AaObject *obj, AaGlobals *g, unsigned character, unsigne
 	obj->id = 0xFF;
 	obj->prio = 1;                          // the character's descriptor byte, 0x31
 	obj->picture = g->scene->picture;
-	obj->room = g->byte68;
+	obj->room = g->room_index;
 	if (!was_live)                          // it keeps its place once it has one
 		obj->order = g->obj_order++;
 	obj->slot = (uint16_t) slot;

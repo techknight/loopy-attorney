@@ -12,6 +12,7 @@
 #include "aa_anim.h"
 #include "aa_state.h"
 #include "aa_element.h"
+#include "aa_move.h"
 #include "aa_text_gen.h"
 #include "aa_anim_gen.h"
 #include "aa_picture_gen.h"
@@ -101,6 +102,96 @@ static void test_flags(void)
 	}
 	// Group 1 is the word handlers also set bits in directly.
 	CHECK(g.flags1 == 1);
+}
+
+static void test_move(void)
+{
+	// The Move screen's core (src/aa_move.c): which places a room
+	// offers, and what taking one does.
+	AaCtx ctx;
+	AaGlobals g;
+	AaMove m;
+
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+
+	// A room with two exits and two empty slots. Section 1's room 3 is
+	// exactly that in the ROM -- exits 0 and 2 -- but the test builds
+	// its own so it does not move when the map is regenerated.
+	memset(g.room, 0xFF, sizeof g.room);
+	g.room_index = 3;
+	g.room[3][4] = 0;
+	g.room[3][5] = 2;
+	AaMove_List(&g, &m);
+	CHECK(m.count == 2 && m.cursor == 0);
+	CHECK(m.place[0] == 0 && m.place[1] == 2);
+	CHECK(m.place[2] == AA_MOVE_NONE && m.place[3] == AA_MOVE_NONE);
+
+	// A gap in the exits: the count is a count, not the last index plus
+	// one. The ROM has no such room -- aa_room_gen.py refuses one -- but
+	// the port does not lean on that, and this is what says so.
+	memset(g.room, 0xFF, sizeof g.room);
+	g.room[3][5] = 5;
+	AaMove_List(&g, &m);
+	CHECK(m.count == 1);
+	CHECK(m.place[0] == AA_MOVE_NONE && m.place[1] == 5);
+
+	// A stale list refuses even when the room has grown an exit there:
+	// the list is what the player is looking at.
+	m.cursor = 0;
+	g.room[3][4] = 7;
+	CHECK(AaMove_Choose(&g, &m) == 0);
+
+	memset(g.room, 0xFF, sizeof g.room);
+	// **The fold.** A room at or above 21 loses one, because room 21 is
+	// an unused slot in every table the ROM carries (aa_room_gen.py
+	// refuses one where it is not).
+	g.room[3][4] = 20;
+	g.room[3][5] = 22;
+	AaMove_List(&g, &m);
+	CHECK(m.place[0] == 20 && m.place[1] == 21);
+
+	// The list walks a "just chosen" place back down to "seen", and
+	// leaves the other two values alone.
+	g.room[3][4] = 5;
+	g.room[3][5] = 6;
+	g.place[5] = 2;
+	g.place[6] = 0;
+	AaMove_List(&g, &m);
+	CHECK(g.place[5] == 1);
+	CHECK(g.place[6] == 0);
+
+	// Choosing: the room, the music, the state, and the mark.
+	g.place[6] = 0;
+	m.cursor = 1;
+	g.sound->state = AA_MUS_PLAYING;
+	g.state = 4;
+	g.sub_state = 1;
+	g.state_b2 = 7;
+	CHECK(AaMove_Choose(&g, &m) == 1);
+	CHECK(g.room_index == 6);
+	CHECK(g.state == 4 && g.sub_state == 5);        // **0x504**
+	CHECK(g.state_b2 == 0 && g.state_b3 == 0);
+	CHECK(g.place[6] == 2);                         // 0 -> 2
+	CHECK(g.sound->status == 4 && g.sound->status_fade == 0x14);
+
+	// A place already seen is not marked new again. The room has to go
+	// back first: moving made the list stale, and AaMove_Choose reads
+	// the room it is in now -- which is itself worth a check.
+	CHECK(AaMove_Choose(&g, &m) == 0);              // stale: room 6 has no exits
+	g.room_index = 3;
+	g.place[6] = 1;
+	CHECK(AaMove_Choose(&g, &m) == 1);
+	CHECK(g.place[6] == 1);
+
+	// And the cursor on an empty slot, or past the end, does nothing.
+	g.room_index = 3;
+	AaMove_List(&g, &m);
+	g.state = 7;
+	m.cursor = 2;
+	CHECK(AaMove_Choose(&g, &m) == 0);
+	m.cursor = AA_MOVE_SLOTS;
+	CHECK(AaMove_Choose(&g, &m) == 0);
+	CHECK(g.state == 7);                            // nothing moved
 }
 
 static void test_elements(void)
@@ -2481,6 +2572,7 @@ void test_vm(void)
 	test_messages();
 	test_jumps();
 	test_flags();
+	test_move();
 	test_elements();
 	test_record_screen();
 	test_rooms();

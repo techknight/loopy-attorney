@@ -176,9 +176,20 @@ def main(argv):
                 print(f'aa_room_gen: {at:#010x} room {i} has {pad} where '
                       f'every other record has 0xFF thrice', file=sys.stderr)
                 return 1
+            empty = False
             for e in exits:
                 if e == NONE:
+                    empty = True
                     continue
+                if empty:
+                    # src/aa_move.c counts the real exits rather than
+                    # taking the last index plus one, so it does not
+                    # need this -- but the Move screen draws them in
+                    # slot order, and a gap would draw a hole.
+                    print(f'aa_room_gen: {at:#010x} room {i} has exits '
+                          f'{exits}: an empty slot before a real one',
+                          file=sys.stderr)
+                    return 1
                 if e >= len(rooms) or rooms[e] is None:
                     print(f'aa_room_gen: {at:#010x} room {i} exits to room '
                           f'{e}, which is not a room of that section',

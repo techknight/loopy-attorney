@@ -389,7 +389,12 @@ typedef struct AaGlobals {
 	uint8_t palfx_level;            // +0x5B
 	uint8_t palfx_trap;             // the port's: a palette-effect kind it has not got
 	uint8_t byte37;                 // +0x37  bit 0 gates the object pass, bit 2 asks it to tidy
-	uint8_t byte68;                 // +0x68  the room objects are made in; not yet traced
+	// +0x68 **the room the player is in**, an index into `room` above.
+	// Game state 4's [0] and [5] read it as `globals + 0x108 + room * 8`
+	// to find the scene to load, and the Move screen writes it from one
+	// of that record's four exits (notes\docs\frame.md). Objects are
+	// made in it, which is what the first reading saw.
+	uint8_t room_index;             // +0x68
 	uint16_t obj_order;             // the port's: the next object's place in the draw list
 	uint8_t pass_trap;              // the port's: the pass met a branch that is not ported
 	uint8_t state_trap;             // the port's: a game state it has not got
