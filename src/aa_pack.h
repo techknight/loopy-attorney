@@ -210,6 +210,15 @@ const uint16_t *AaPack_TalkPalette(unsigned which);
 const uint16_t *AaPack_MovePalette(unsigned which);
 unsigned AaPack_TalkLabels(void);
 unsigned AaPack_MoveLabels(void);
+// The n'th number a menu carries, for a bring-up ROM that wants real
+// labels without a scene to get them from. -1 past the end.
+int AaPack_TalkLabelNumber(unsigned n);
+int AaPack_MoveLabelNumber(unsigned n);
+// What was actually baked, so a backend that declares the shape for
+// itself can check rather than assume.
+unsigned AaPack_LabelWidth(void);
+unsigned AaPack_LabelHeight(void);
+unsigned AaPack_LabelRaw(void);
 
 // **The Move screen's thumbnails**, 128 x 128, the DS's only 8-bit art
 // in the menus and the one asset reduction in them: taken to sixteen

@@ -416,6 +416,21 @@ const uint16_t *AaPack_MovePalette(unsigned which)
 
 unsigned AaPack_TalkLabels(void) { return AA_PACK_TALK_LABELS; }
 unsigned AaPack_MoveLabels(void) { return AA_PACK_MOVE_LABELS; }
+// The n'th number a menu carries, for a bring-up ROM that wants real
+// labels without a scene to get them from. -1 past the end.
+int AaPack_TalkLabelNumber(unsigned n)
+{
+	return n < AA_PACK_TALK_LABELS ? (int) aa_pack_talk_of[n].number : -1;
+}
+
+int AaPack_MoveLabelNumber(unsigned n)
+{
+	return n < AA_PACK_MOVE_LABELS ? (int) aa_pack_move_of[n].number : -1;
+}
+
+unsigned AaPack_LabelWidth(void) { return AA_PACK_LABEL_W; }
+unsigned AaPack_LabelHeight(void) { return AA_PACK_LABEL_H; }
+unsigned AaPack_LabelRaw(void) { return AA_PACK_LABEL_RAW; }
 
 // The thumbnails keep a palette each, so the caller needs both and the
 // block index is the way to the palette as well.

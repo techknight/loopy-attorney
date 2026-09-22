@@ -43,6 +43,7 @@
 #include "lp_fade.h"
 #include "lp_layer2.h"
 #include "lp_choice.h"
+#include "lp_menu.h"
 #include "lp_record.h"
 #include "lp_scene.h"
 #include "lp_text.h"
@@ -128,6 +129,24 @@
 // player would be asked to, and only then.
 #ifndef LP_MESSAGE_AUTO
 #define LP_MESSAGE_AUTO 0
+#endif
+// **Put one of the investigation's menus on screen**, for a capture: 1
+// the Talk screen's topics, 2 the Move screen's places, 0 off. The
+// labels are the pack's own first few, taken by number, because this
+// ROM has no investigation to get a real list from -- the point is the
+// art, the layout and the selected one's palette, all of which are the
+// original's whether the list is or not.
+//
+// The same kind of switch as LP_MESSAGE_RECORD: it changes when a
+// screen is entered and nothing about what it does.
+#ifndef LP_MESSAGE_MENU
+#define LP_MESSAGE_MENU 0
+#endif
+#ifndef LP_MESSAGE_MENU_COUNT
+#define LP_MESSAGE_MENU_COUNT 4
+#endif
+#ifndef LP_MESSAGE_MENU_PICK
+#define LP_MESSAGE_MENU_PICK 1
 #endif
 
 // **The two whole-section buffers are gone.** They were 177,328 and
@@ -423,6 +442,26 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// goes over everything the scene drew and under nothing.
 	if (g.state == 7)
 		LP_RecordDraw(&screen);
+	// The investigation's menu, over the scene and under the box, where
+	// the DS puts its own touch screen's (LP_MESSAGE_MENU).
+	if (LP_MESSAGE_MENU) {
+		if (!LP_MenuUp()) {
+			uint8_t numbers[LP_MESSAGE_MENU_COUNT];
+			unsigned i, n = 0;
+
+			for (i = 0; i < LP_MESSAGE_MENU_COUNT; ++i) {
+				int v = LP_MESSAGE_MENU == 1
+				        ? AaPack_TalkLabelNumber(i)
+				        : AaPack_MoveLabelNumber(i);
+
+				if (v < 0)
+					break;
+				numbers[n++] = (uint8_t) v;
+			}
+			LP_MenuOpen(LP_MESSAGE_MENU == 1, numbers, n);
+		}
+		LP_MenuDraw(LP_MESSAGE_MENU_PICK);
+	}
 	LP_WindowDraw(&display);
 
 	// A halt whose next token is the unreachable 0x0D terminator ends a

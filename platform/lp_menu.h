@@ -1,0 +1,32 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The investigation's two menus, drawn (platform/lp_menu.c). One screen
+// twice: the Talk screen's topics and the Move screen's places differ by
+// their x and by nothing else.
+
+#ifndef __LP_MENU_H__
+#define __LP_MENU_H__
+
+#include <stdint.h>
+
+// Load a menu's labels and keep back the two palette banks it needs.
+// `numbers` is one topic or place number per entry, in the order the
+// list shows them -- which is what src\aa_move.c's targets and
+// src\aa_talk.c's record already give. 0 when a number is not one the
+// pack carries, which is an error rather than a blank (src\aa_pack.h).
+int LP_MenuOpen(int talk, const uint8_t *numbers, unsigned count);
+void LP_MenuClose(void);
+
+// Draw them, with `selected` in the menu's **gold** palette. The
+// positions are the original's own, from src\aa_slots.h, chosen by how
+// many entries there are.
+void LP_MenuDraw(unsigned selected);
+
+int LP_MenuUp(void);
+// For a bring-up ROM's readout.
+unsigned LP_MenuLoaded(void);
+int LP_MenuLastResult(void);
+
+#endif
