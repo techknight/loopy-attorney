@@ -417,6 +417,32 @@ const uint16_t *AaPack_MovePalette(unsigned which)
 unsigned AaPack_TalkLabels(void) { return AA_PACK_TALK_LABELS; }
 unsigned AaPack_MoveLabels(void) { return AA_PACK_MOVE_LABELS; }
 
+// The thumbnails keep a palette each, so the caller needs both and the
+// block index is the way to the palette as well.
+int AaPack_Thumb(unsigned place, uint8_t *dst, unsigned cap,
+                 const uint16_t **palette)
+{
+	unsigned i;
+
+	if (cap < AA_PACK_THUMB_RAW)
+		return AA_INFLATE_ERR_OUTPUT;
+	for (i = 0; i < AA_PACK_THUMBS; ++i) {
+		const AaPackLabel *b;
+
+		if (aa_pack_thumb_of[i].number != place)
+			continue;
+		if (aa_pack_thumb_of[i].block >= AA_PACK_THUMB_BLOCKS)
+			return AA_INFLATE_ERR_DATA;
+		b = &aa_pack_thumb_block[aa_pack_thumb_of[i].block];
+		if (palette)
+			*palette = aa_pack_thumb_pal[aa_pack_thumb_of[i].block];
+		return aa_inflate(&aa_pack[b->at], b->packed, dst, cap);
+	}
+	return AA_INFLATE_ERR_DATA;
+}
+
+unsigned AaPack_Thumbs(void) { return AA_PACK_THUMBS; }
+
 int AaPack_ChoiceY(unsigned answers, unsigned n)
 {
 	static const uint8_t two[2] = AA_PACK_CHOICE_Y2;

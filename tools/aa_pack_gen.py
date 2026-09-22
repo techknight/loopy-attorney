@@ -394,6 +394,61 @@ def label_blocks(data, where, numbers):
     return blocks, rows, palette
 
 
+# The Move screen's thumbnails: 128 x 128 at **8** bits, the only
+# 8-bit art in the investigation's menus, and the reason decision D10
+# exists. The user signed off taking them to sixteen colours by median
+# cut on 2026-09-21 (DIFFERENCES.md, Cartridge), and
+# aa_census._to_four_bits is the code that does it -- reused here rather
+# than written again, so the budget's number and the cartridge's bytes
+# come from one converter.
+THUMB_W, THUMB_H = 128, 128
+THUMB_PIXELS = THUMB_W * THUMB_H // 2           # 0x2000 once it is 4bpp
+
+
+def thumb_blocks(data, numbers):
+    """-> (blocks, [(number, block)], palettes) for the place thumbnails.
+
+    Each keeps **its own** palette, unlike the labels: these are
+    photographs of rooms, re-quantised one at a time, so sixteen colours
+    chosen for one room are wrong for the next.
+    """
+    base, stride = aa_census.MOVE_THUMBS
+    blocks, pals, index, rows = [], [], {}, []
+
+    def add(number, at):
+        fmt, w, h, bits, px, pal = aa_census.container(data, at)
+        if (w, h, bits) != (THUMB_W, THUMB_H, 8):
+            raise ValueError(f'thumbnail {number}: {w}x{h} at {bits} bits, '
+                             f'not {THUMB_W}x{THUMB_H} at 8')
+        px, pal = aa_census._to_four_bits(w, h, px, pal)
+        if len(px) != THUMB_PIXELS:
+            raise ValueError(f'thumbnail {number}: {len(px):#x} bytes at '
+                             f'4 bits, not {THUMB_PIXELS:#x}')
+        key = (px, pal)
+        if key not in index:
+            index[key] = len(blocks)
+            blocks.append(px)
+            pals.append(pal)
+        rows.append((number, index[key]))
+
+    for n in sorted(numbers):
+        add(n, base + n * stride)
+    # **The three fixed thumbnails are NOT baked, and that is deliberate.**
+    # aa_census.MOVE_FIXED's containers report **4** bits in their header
+    # where the table's report 8, and the census's own converter reads
+    # their texels as 8-bit indices anyway -- with a comment that they
+    # "store fewer bytes than their header implies, and trusting the
+    # header walked off the end of the array".
+    #
+    # One of those two readings is wrong and the census does not have to
+    # care: it is counting bytes for the budget, and either way the count
+    # is close. A picture does have to care. So they stay out until the
+    # format is read rather than inferred, because a thumbnail drawn from
+    # a misread header is exactly the quiet wrongness this port refuses
+    # everywhere else (notes\todo.md).
+    return blocks, rows, pals
+
+
 def choice_blocks(rom):
     """-> (blocks, rows, palette).
 
@@ -897,6 +952,25 @@ def main(argv):
         menu_rows[name] = rows
         menu_pals[name] = pal
 
+    # The Move screen's thumbnails, at four bits (decision D10). The
+    # three story-dependent swaps ride along, which is how the census
+    # counts them too.
+    try:
+        thumb_blks, thumb_rows, thumb_pals = thumb_blocks(
+            data, wanted['move'][1] | set(aa_census.MOVE_ALTERNATES))
+    except ValueError as e:
+        print(f'aa_pack_gen: thumbnails: {e}', file=sys.stderr)
+        return 1
+    thumb_entries = []
+    for n, payload in enumerate(thumb_blks):
+        pk = deflate(payload)
+        if zlib.decompress(pk, -15) != payload:
+            print(f'aa_pack_gen: thumbnail {n} does not round-trip',
+                  file=sys.stderr)
+            return 1
+        thumb_entries.append((len(blob), len(pk)))
+        blob += pk
+
     # The court record's panel, last: one flat 4bpp picture and its
     # sixteen colours, assembled here from the ARM9's map and /data.bin's
     # tiles (record_panel).
@@ -1228,6 +1302,45 @@ def main(argv):
         for number, block in rows:
             lines.append(f'\t{{ {number}u, {block}u }},')
         lines += ['};', '']
+
+    # The thumbnails, which unlike the labels keep **a palette each**:
+    # they are photographs of rooms re-quantised one at a time, so
+    # sixteen colours chosen for one are wrong for the next.
+    lines += [
+        '// **The Move screen\'s thumbnails**, 128 x 128, taken from the',
+        '// DS\'s 8 bits to 4 by median cut -- decision D10, signed off',
+        '// 2026-09-21, and the one asset reduction in the menus.',
+        '// A palette each, because each is quantised on its own pixels.',
+        '// Numbers 0x100 and up are the three the screen always wants',
+        '// (thumb1d/e/f), which have no place number of their own.',
+        f'#define AA_PACK_THUMB_W      {THUMB_W}',
+        f'#define AA_PACK_THUMB_H      {THUMB_H}',
+        f'#define AA_PACK_THUMB_RAW    {THUMB_PIXELS}',
+        f'#define AA_PACK_THUMB_BLOCKS {len(thumb_entries)}u',
+        f'#define AA_PACK_THUMBS       {len(thumb_rows)}u',
+        '',
+        f'static const AaPackLabel aa_pack_thumb_block'
+        f'[{len(thumb_entries)}] = {{',
+    ]
+    for at_, pk in thumb_entries:
+        lines.append(f'\t{{ {at_}u, {pk}u }},')
+    lines += [
+        '};',
+        '',
+        f'static const uint16_t aa_pack_thumb_pal[{len(thumb_pals)}][16]'
+        ' = {',
+    ] + [
+        '\t{ ' + ', '.join(f'0x{w:04X}u' for w in struct.unpack('<16H', p))
+        + ' },' for p in thumb_pals
+    ] + [
+        '};',
+        '',
+        f'static const AaPackLabelOf aa_pack_thumb_of'
+        f'[{len(thumb_rows)}] = {{',
+    ]
+    for number, block in thumb_rows:
+        lines.append(f'\t{{ {number}u, {block}u }},')
+    lines += ['};', '']
 
     lines += [
         '// **The court record\'s panel**: the frame behind an item\'s',

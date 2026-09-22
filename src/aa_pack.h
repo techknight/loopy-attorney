@@ -211,6 +211,24 @@ const uint16_t *AaPack_MovePalette(unsigned which);
 unsigned AaPack_TalkLabels(void);
 unsigned AaPack_MoveLabels(void);
 
+// **The Move screen's thumbnails**, 128 x 128, the DS's only 8-bit art
+// in the menus and the one asset reduction in them: taken to sixteen
+// colours by median cut, decision D10 signed off 2026-09-21
+// (DIFFERENCES.md, Cartridge). Nineteen of them -- the seventeen places
+// cases 1-4 reach plus the screen's three story-dependent swaps.
+//
+// **A palette each**, unlike the labels, because each is quantised on
+// its own pixels: sixteen colours chosen for one room are wrong for the
+// next. `dst` must hold AA_PACK_THUMB_RAW.
+//
+// The three fixed thumbnails (thumb1d/e/f) are **not** here: their
+// containers report a different bit depth from the table's and the
+// census reads them a third way, so they wait until the format is read
+// rather than inferred (notes\todo.md).
+int AaPack_Thumb(unsigned place, uint8_t *dst, unsigned cap,
+                 const uint16_t **palette);
+unsigned AaPack_Thumbs(void);
+
 // Where answer `n` of a choice of `answers` sits in the view, or -1.
 int AaPack_ChoiceY(unsigned answers, unsigned n);
 // **The five palettes every answer shares**, as Loopy words. They are
