@@ -582,9 +582,26 @@ def choice_blocks(rom):
         rows.append(tuple(row))
 
     rows.sort(key=lambda r: (r[0], r[1]))
-    cols = [(w & 31, (w >> 5) & 31, (w >> 10) & 31)
-            for w in struct.unpack('<16H', palette[:32])]
-    return blocks, rows, loopy_words(cols)
+    # **All five palettes**, not just the first. Every block carries
+    # 0xA0 bytes -- five sixteen-colour sets -- and they are the plate's
+    # **states**, identical in all 284 blocks (checked):
+    #
+    #   0  the plain white plate, dark red words
+    #   1  **gold** -- the one the selection is on
+    #   2  white with the words faded
+    #   3  dark grey
+    #   4  mid grey
+    #
+    # So the DS's cursor is a **palette swap**, not a sprite: the chosen
+    # answer is the same pixels in palette 1. That is what the gold frame
+    # in ref-ds-touch-03.png is, and it cost one render to see after two
+    # wrong readings of the code.
+    pals = []
+    for p in range(len(palette) // 32):
+        cols = [(w & 31, (w >> 5) & 31, (w >> 10) & 31)
+                for w in struct.unpack_from('<16H', palette, 32 * p)]
+        pals.append(loopy_words(cols))
+    return blocks, rows, pals
 
 
 # -- the fixed pieces -------------------------------------------------------
@@ -1140,10 +1157,20 @@ def main(argv):
                      + ', '.join(str(y) for y in ys) + ' }')
     lines += [
         '',
-        '// The sixteen colours every answer shares, as Loopy words.',
-        'static const uint16_t aa_pack_choice_pal[16] = {',
-        '\t' + ', '.join(f'0x{w:04X}u' for w in
-                         struct.unpack('>16H', choice_pal)),
+        '// **The five palettes every answer shares**, as Loopy words --',
+        '// identical in all 284 blocks, and they are the plate\'s states:',
+        '//   0 plain, 1 **gold (the selection)**, 2 faded, 3 dark, 4 grey.',
+        '// So the original marks the chosen answer with a palette swap',
+        '// rather than a cursor sprite.',
+        f'#define AA_PACK_CHOICE_PALS   {len(choice_pal)}',
+        '#define AA_PACK_CHOICE_PAL_PLAIN 0u',
+        '#define AA_PACK_CHOICE_PAL_ON    1u',
+        '',
+        f'static const uint16_t aa_pack_choice_pal[{len(choice_pal)}][16] = {{',
+    ] + [
+        '\t{ ' + ', '.join(f'0x{w:04X}u' for w in struct.unpack('>16H', p))
+        + ' },' for p in choice_pal
+    ] + [
         '};',
         '',
         'typedef struct AaPackChoiceBlock {',

@@ -160,7 +160,7 @@ int LP_ChoiceUp(void) { return phase != PHASE_NONE; }
 // answers are lit like the scene they are over.
 static void Palette(void)
 {
-	const uint16_t *pal = AaPack_ChoicePalette();
+	const uint16_t *pal = AaPack_ChoicePalette(AA_CHOICE_PAL_PLAIN);
 	unsigned base = LP_AnimReservedBase();
 	unsigned i;
 

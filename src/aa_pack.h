@@ -143,8 +143,15 @@ unsigned AaPack_ChoiceAnswers(int choice);
 int AaPack_ChoiceBlock(int choice, unsigned n, uint8_t *dst, unsigned cap);
 // Where answer `n` of a choice of `answers` sits in the view, or -1.
 int AaPack_ChoiceY(unsigned answers, unsigned n);
-// The sixteen colours every answer shares, as Loopy words.
-const uint16_t *AaPack_ChoicePalette(void);
+// **The five palettes every answer shares**, as Loopy words. They are
+// the plate's states, identical in all 284 blocks: 0 plain, **1 gold --
+// the one the selection is on** -- 2 faded, 3 dark, 4 grey. So the
+// original marks the chosen answer by swapping its palette, not by
+// drawing a cursor on it.
+#define AA_CHOICE_PAL_PLAIN 0u
+#define AA_CHOICE_PAL_ON    1u
+const uint16_t *AaPack_ChoicePalette(unsigned which);
+unsigned AaPack_ChoicePalettes(void);
 // The size of one answer's image, and what a buffer has to hold.
 unsigned AaPack_ChoiceWidth(void);
 unsigned AaPack_ChoiceHeight(void);

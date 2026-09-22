@@ -303,10 +303,14 @@ int AaPack_ChoiceY(unsigned answers, unsigned n)
 	return -1;
 }
 
-const uint16_t *AaPack_ChoicePalette(void)
+const uint16_t *AaPack_ChoicePalette(unsigned which)
 {
-	return aa_pack_choice_pal;
+	if (which >= AA_PACK_CHOICE_PALS)
+		which = AA_PACK_CHOICE_PAL_PLAIN;
+	return aa_pack_choice_pal[which];
 }
+
+unsigned AaPack_ChoicePalettes(void) { return AA_PACK_CHOICE_PALS; }
 
 unsigned AaPack_ChoiceWidth(void) { return AA_PACK_CHOICE_W; }
 unsigned AaPack_ChoiceHeight(void) { return AA_PACK_CHOICE_H; }
