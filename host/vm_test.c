@@ -1825,8 +1825,7 @@ static void test_game_state(void)
 
 	// **Game state 6, the cross-examination.** Its entry saves the
 	// message the testimony began on -- which is what makes the first
-	// statement the first -- and goes to the title card, `[3]`, which
-	// rides slides the port has not got and so traps.
+	// statement the first -- and goes to the title card, `[3]`.
 	StartSection(&ctx, &g);
 	g.state = 6;
 	g.sub_state = 0;
@@ -1835,8 +1834,35 @@ static void test_game_state(void)
 	AaState_Run(&ctx, &g, &idle);
 	CHECK(g.testimony_first == 0x91 && g.sub_state == 3);
 	CHECK(g.ui2_word4 == 0x100 && g.ui2_byte2 == 0xE0 && g.ui2_byte3 == 0xE0);
-	AaState_Run(&ctx, &g, &idle);
-	CHECK(g.state_trap == 1);               // [3]: the title card's slides
+
+	// **The title card.** It waits for the touch record's byte 0 to read
+	// 4, then brings "Cross" in from the left and "Examination" from the
+	// right, ten pixels a frame each, until the left one reaches the
+	// middle -- and then they are replaced by the joined card with a
+	// fade from white.
+	{
+		static const uint8_t no_animations[0x10000];
+		AaObject *left, *right;
+		unsigned steps;
+
+		port_pair_animations = no_animations;
+		touch.state[touch.depth] = 0;
+		AaState_Run(&ctx, &g, &idle);
+		CHECK(AaAnim_Find(&g, 0x18) == 0);      // not yet
+		touch.state[touch.depth] = 4;
+		AaState_Run(&ctx, &g, &idle);
+		left = AaAnim_Find(&g, 0x18);
+		right = AaAnim_Find(&g, 0x19);
+		CHECK(left && right && g.state_b2 == 1);
+		CHECK(left->x == 0 && right->x == 256); // the records' own x
+		for (steps = 0; g.state_b2 == 1 && steps < 100; ++steps)
+			AaState_Run(&ctx, &g, &idle);
+		// 0 to 0x80 at ten a frame is thirteen steps, and the last one
+		// is the frame the card joins on.
+		CHECK(steps == 13 && g.state_b2 == 2);
+		CHECK(AaAnim_Find(&g, 0x18) == 0 && AaAnim_Find(&g, 0x15) != 0);
+		CHECK(g.fade_kind == 3 && g.fade_step == 8 && g.fade_layers == 0x1F);
+	}
 
 	// The testimony: A steps to the next statement, B to the previous --
 	// **but not past the first**, which is the saved message's whole job.
@@ -1848,6 +1874,13 @@ static void test_game_state(void)
 		g.state = 6;
 		g.sub_state = 1;
 		g.state_trap = 0;
+		// The title card left a fade running, and the testimony's
+		// first guard is the original's `globals + 0x46`: nothing at
+		// all happens while one is going.
+		CHECK(g.fade_kind != 0);
+		AaState_Run(&ctx, &g, &a_key);
+		CHECK(touch.request == 0);
+		g.fade_kind = 0;
 		ctx.flags |= AA_CF_IN_WAIT;
 		// The entry's message is the testimony's head, so **the first
 		// statement is the one after it** and the test the original

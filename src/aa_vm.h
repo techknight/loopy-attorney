@@ -423,6 +423,9 @@ typedef struct AaTouch {
 	// before the pop-up goes on, so the port needs more than byte 0.
 	uint8_t state_b1[AA_TOUCH_DEPTH];
 	uint8_t state_b2[AA_TOUCH_DEPTH];
+	// And byte 3: game state 6's title card waits for it to read 3
+	// before the two halves come back to rise (0x0202EBDC).
+	uint8_t state_b3[AA_TOUCH_DEPTH];
 	uint8_t byteea0;                // +0xEA0 set by opcode 3F; not yet traced
 	uint8_t byteea4;                // +0xEA4 cleared when a section ends (opcode 16); not yet traced
 	uint8_t skipped;                // +0xEA7 set by the wait opcode when it advances under fast-forward

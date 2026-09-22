@@ -780,6 +780,117 @@ static void Xe1(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	}
 }
 
+// sub_0202219C(id, x, y): `sub_02022038(id, x, y, 0)`, which is the
+// creator AaAnim_Object already is with a position instead of the
+// record's own. Expressed as the creation and the two coordinates,
+// because that is what it amounts to.
+static AaObject *XeObjectAt(AaGlobals *g, unsigned id, int x, int y)
+{
+	AaObject *obj = AaAnim_Object(g, id, 0);
+
+	if (obj) {
+		obj->x = (int16_t) x;
+		obj->y = (int16_t) y;
+	}
+	return obj;
+}
+
+// state6_sub3 (0x0202EA14): **the title card.** "Cross" (object 0x18)
+// comes in from the left and "Examination" (0x19) from the right, they
+// meet in the middle, the joined card (0x15) plays its twelve frames,
+// and then the two words come back stacked at the centre and rise.
+// Every number is the original's; the art was named by rendering it
+// (notes\docs\frame.md).
+#define XE_CARD_STEP    10              // pixels a frame, toward the middle
+#define XE_CARD_MIDDLE  0x80
+#define XE_CARD_RISE    7               // pixels a frame, once it is joined
+#define XE_CARD_Y_EN    0x3Au           // 58; Japanese is 0x4C
+#define XE_CARD_JOINED  0x15u
+#define XE_EFFECT_CARD  0x53u
+#define XE_TOUCH_READY  4u              // the record's byte 0, before it starts
+#define XE_TOUCH_RISEN  3u              // and byte 3, before the words rise
+
+static void Xe3(AaGlobals *g)
+{
+	AaObject *left, *right, *joined;
+
+	switch (g->state_b2) {
+	case 0:
+		if (g->touch->state[g->touch->depth] != XE_TOUCH_READY)
+			return;
+		AaAnim_Object(g, XE_TITLE_LEFT, 0);
+		AaAnim_Object(g, XE_TITLE_RIGHT, 0);
+		AaSound_Effect(XE_EFFECT_CARD);
+		g->state_b2++;
+		break;
+	case 1:
+		left = AaAnim_Find(g, XE_TITLE_LEFT);
+		right = AaAnim_Find(g, XE_TITLE_RIGHT);
+		if (!left || !right)
+			return;
+		left->x = (int16_t) (left->x + XE_CARD_STEP);
+		left->flags |= AA_OF_DRAWN;
+		right->x = (int16_t) (right->x - XE_CARD_STEP);
+		right->flags |= AA_OF_DRAWN;
+		if (left->x < XE_CARD_MIDDLE)
+			return;
+		// sub_02017E54(3, 1, 8, 0x1F). The original's second call is
+		// sub_02017AA8, the **second screen's** fade, which this port
+		// has not got (src\aa_render.h, DIFFERENCES.md); and
+		// sub_0203ADD0(7) sets the touch screen's VRAM up, which the
+		// status strip stands in for.
+		g->fade_kind = XE_FADE_WHITE;
+		g->fade_period = 1;
+		g->fade_step = 8;
+		g->fade_counter = 0;
+		g->fade_layers = XE_FADE_LAYERS;
+		AaPort_Fade(XE_FADE_WHITE, XE_FADE_LAYERS);
+		AaAnim_Remove(left);
+		AaAnim_Remove(right);
+		AaAnim_Object(g, XE_CARD_JOINED, 0);
+		g->state_b2++;
+		break;
+	case 2:
+		if (g->fade_kind != 0)
+			return;
+		g->state_b2++;
+		break;
+	case 3:
+		joined = AaAnim_Find(g, XE_CARD_JOINED);
+		if (joined) {
+			if (joined->flags & AA_OF_PLAYING)
+				return;         // its twelve frames are not done
+			AaAnim_Remove(joined);
+			// The original picks 0x3A or 0x4C off the language
+			// byte; this port is **English only** (DIFFERENCES.md,
+			// Content), so it is always 0x3A -- which is also the
+			// animation records' own default y for all three of
+			// these objects, and that is the check on the branch.
+			XeObjectAt(g, XE_TITLE_LEFT, XE_CARD_MIDDLE, XE_CARD_Y_EN);
+			XeObjectAt(g, XE_TITLE_RIGHT, XE_CARD_MIDDLE, XE_CARD_Y_EN);
+			return;
+		}
+		if (g->touch->state_b3[g->touch->depth] == XE_TOUCH_RISEN)
+			g->state_b2++;
+		break;
+	case 4:
+		left = AaAnim_Find(g, XE_TITLE_LEFT);
+		right = AaAnim_Find(g, XE_TITLE_RIGHT);
+		if (left) {
+			left->y = (int16_t) (left->y - XE_CARD_RISE);
+			left->flags |= AA_OF_DRAWN;
+		}
+		if (right) {
+			right->y = (int16_t) (right->y - XE_CARD_RISE);
+			right->flags |= AA_OF_DRAWN;
+		}
+		break;
+	default:
+		g->state_trap = 1;
+		break;
+	}
+}
+
 static void State6(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	switch (g->sub_state) {
@@ -791,6 +902,9 @@ static void State6(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		break;
 	case 2:
 		break;                  // 0x0202E4F8, a stub
+	case 3:
+		Xe3(g);
+		break;
 	case 4:
 		Xe4(ctx, g);
 		break;
