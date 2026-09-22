@@ -34,9 +34,12 @@ echo "== against the ROM"
 python3 tools/aa_script.py --check
 python3 tools/aa_anim.py --check
 python3 tools/aa_census.py --sound >/dev/null
-# Every examine hotspot is reachable by the game's own hit test, which
-# has a gap the port keeps (a hotspot inside the cursor's box). Empty in
-# cases 1-4, and this is what says so still.
+# The examine hotspots. The generator refuses if a table in cases 1-4
+# ever loses its room -- that would be a room the port silently has no
+# hotspots in -- and the reach check says every hotspot can still be
+# touched, which the original's own test does not guarantee by
+# construction (it has a gap the port keeps).
+python3 tools/aa_spot_gen.py --check
 python3 tools/aa_spot_reach.py --check
 python3 tools/aa_golden.py --check
 python3 tools/aa_pack_check.py

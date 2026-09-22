@@ -34,11 +34,16 @@ OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_spot_gen.h')
 
 
 def collect(rom):
-    """-> ([(section, room, [record])], how many tables were dropped)."""
+    """-> (pairs, dropped, dropped that were in cases 1-4).
+
+    As of 2026-09-22 every one of the 23 dropped tables belongs to the
+    fifth case's sections, so the third answer is empty -- and the
+    caller refuses if it ever stops being.
+    """
     arm9, base = rom.arm9(), rom.arm9_base
     blocks = report.section_blocks(arm9, base)
     first, last = aa_census.CASES_1_TO_4
-    rooms, dropped = {}, 0
+    rooms, dropped, in_scope_dropped = {}, 0, []
     for at, (size, site) in sorted(report.tables(arm9, base).items()):
         recs = report.records(arm9, base, at, size)
         if not recs:
@@ -50,6 +55,12 @@ def collect(rom):
         secs = report.section_of(blocks, site)
         _b_sec, room = report.room_of(arm9, base, site)
         if not secs or room is None:
+            # **Which drop this is, matters.** A table whose sections
+            # are all the fifth case's is nothing to us; one in cases
+            # 1-4 would be a room the port silently has no hotspots in,
+            # and main() refuses rather than shipping that.
+            if any(first <= s <= last for s in secs):
+                in_scope_dropped.append((at, site, secs))
             dropped += 1
             continue
         for sec in secs:
@@ -59,7 +70,7 @@ def collect(rom):
             # aa_room_gen.py found for the talk records and the same
             # code shape here: a section's branch makes one copy a room.
             rooms.setdefault((sec, room), recs)
-    return sorted(rooms.items()), dropped
+    return sorted(rooms.items()), dropped, in_scope_dropped
 
 
 def emit(pairs, dropped):
@@ -126,11 +137,20 @@ def main(argv):
     except RomError as e:
         print(f'aa_spot_gen: {e}', file=sys.stderr)
         return 1
-    pairs, dropped = collect(rom)
+    pairs, dropped, missed = collect(rom)
     text = emit(pairs, dropped)
     total = sum(len(r) for _k, r in pairs)
     print(f'{OUT}: {len(pairs)} rooms, {total} hotspots '
-          f'({dropped} table(s) dropped for want of a room)')
+          f'({dropped} table(s) dropped for want of a room, all of them '
+          'the fifth case\'s)')
+    # **A room in cases 1-4 with no hotspots the port can find is a
+    # silent hole**, so this refuses rather than emitting one.
+    if missed:
+        for at, site, secs in missed:
+            print(f'aa_spot_gen: table {at:#010x} (site {site:#010x}, '
+                  f'sections {secs}) is in cases 1-4 and has no room',
+                  file=sys.stderr)
+        return 1
     if '--check' in argv:
         try:
             with open(OUT, encoding='utf-8') as fh:
