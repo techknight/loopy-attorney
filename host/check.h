@@ -30,5 +30,7 @@ void test_sound(void);
 void test_frame(void);
 // host/anim_test.c
 void test_anim(void);
+// host/pointer_test.c
+void test_pointer(void);
 
 #endif
