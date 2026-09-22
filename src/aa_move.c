@@ -41,6 +41,8 @@
 // are not -- but counting costs nothing and does not depend on it.
 
 #include "aa_move.h"
+#include "aa_pointer.h"
+#include "aa_slots.h"
 #include "aa_sound.h"
 #include "aa_gen/aa_room_gen.h"
 
@@ -101,4 +103,47 @@ int AaMove_Choose(AaGlobals *g, const AaMove *m)
 	if (id < AA_PLACES && g->place[id] == PLACE_UNSEEN)
 		g->place[id] = PLACE_NEW;
 	return 1;
+}
+
+// -- the cursor's half (D16) --------------------------------------------
+
+unsigned AaMove_Targets(const AaMove *m, struct AaPointerTarget *out,
+                        unsigned cap)
+{
+	AaPointerTarget *t = (AaPointerTarget *) out;
+	unsigned n = 0, i;
+
+	// **Only the real entries.** The list's `count` is what the
+	// original's layout table is indexed by, and a slot past it has no
+	// rectangle in the ROM at all -- the records past each group's
+	// count are zero (src\aa_slots.h). A cursor that could land on one
+	// would be sitting on something the DS cannot tap.
+	for (i = 0; i < AA_MOVE_SLOTS && n < cap; ++i) {
+		int16_t x, y, w, h;
+
+		if (m->place[i] == AA_MOVE_NONE)
+			continue;
+		if (!AaSlots_Rect(AA_SLOT_MOVE_X, m->count, n, &x, &y, &w,
+		                  &h))
+			break;
+		t[n].x = x;
+		t[n].y = y;
+		t[n].w = w;
+		t[n].h = h;
+		t[n].id = (int16_t) i;
+		++n;
+	}
+	return n;
+}
+
+void AaMove_Point(AaMove *m, const struct AaPointerTarget *targets,
+                  unsigned count, int on)
+{
+	const AaPointerTarget *t = (const AaPointerTarget *) targets;
+
+	if (on < 0 || (unsigned) on >= count)
+		return;                 // on nothing: the list is left alone
+	if (t[on].id < 0 || t[on].id >= AA_MOVE_SLOTS)
+		return;
+	m->cursor = (uint8_t) t[on].id;
 }

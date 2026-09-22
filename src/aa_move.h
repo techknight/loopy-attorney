@@ -8,8 +8,14 @@
 // a choice taken at 0x0205783C.
 //
 // What is here is everything that does not need a pointer: the list, the
-// "seen" marks and the move itself. Where the cursor goes and how it is
-// drawn belong to the screen, which waits on D16.
+// "seen" marks and the move itself.
+//
+// **And now the cursor's half too** (D16, 2026-09-22). The Move screen
+// makes no pool elements: its hit rectangle is one direct
+// `sub_02036C18` at `0x020574E4`, reading a table indexed by how many
+// entries the list has (`src\aa_slots.h`). So the targets a cursor snaps
+// between are four rectangles from that table, and nothing about this
+// screen has to be designed.
 
 #ifndef __AA_MOVE_H__
 #define __AA_MOVE_H__
@@ -17,6 +23,9 @@
 #include <stdint.h>
 
 #include "aa_vm.h"
+
+// src\aa_pointer.h is the cursor's; only the target is needed here.
+struct AaPointerTarget;
 
 // Bytes 4..7 of a room record, so four at most.
 #define AA_MOVE_SLOTS 4
@@ -43,5 +52,24 @@ void AaMove_List(AaGlobals *g, AaMove *m);
 //
 // Answers 0 and does nothing when the cursor is not on a real entry.
 int AaMove_Choose(AaGlobals *g, const AaMove *m);
+
+// The list's own rectangles, for a cursor to snap between: one per real
+// entry, from the table Move and Talk share, each carrying its slot as
+// its `id`. Answers how many were filled, which is the list's count
+// clamped to `cap`.
+//
+// **The x is Move's** (`AA_SLOT_MOVE_X`), so the places sit at the right
+// of the screen beside their thumbnails, which is where the DS puts
+// them.
+unsigned AaMove_Targets(const AaMove *m, struct AaPointerTarget *out,
+                        unsigned cap);
+
+// Put the cursor on the entry the pointer landed on. `on` is
+// AaPointer_On's answer -- an index into the targets, not a slot -- so
+// this maps it back through their `id`. Ignores -1 and anything out of
+// range, so a frame where the cursor is on nothing leaves the list
+// alone.
+void AaMove_Point(AaMove *m, const struct AaPointerTarget *targets,
+                  unsigned count, int on);
 
 #endif

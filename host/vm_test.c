@@ -13,6 +13,7 @@
 #include "aa_state.h"
 #include "aa_element.h"
 #include "aa_pointer.h"
+#include "aa_slots.h"
 #include "aa_move.h"
 #include "aa_talk.h"
 #include "aa_list.h"
@@ -377,6 +378,47 @@ static void test_move(void)
 	m.cursor = AA_MOVE_SLOTS;
 	CHECK(AaMove_Choose(&g, &m) == 0);
 	CHECK(g.state == 7);                            // nothing moved
+
+	// **The cursor's half** (D16): the list's own rectangles, from the
+	// table Move shares with Talk, and mapping what the pointer landed
+	// on back to a slot.
+	{
+		AaPointerTarget t[AA_MOVE_SLOTS];
+		unsigned n;
+
+		g.room_index = 3;
+		AaMove_List(&g, &m);
+		CHECK(m.count == 2);
+		n = AaMove_Targets(&m, t, AA_MOVE_SLOTS);
+		CHECK(n == 2);
+		// Two entries, so the two-deep layout: y 0x34 and 0x6C, at
+		// **Move's** x and 144 x 32 each.
+		CHECK(t[0].y == 0x34 && t[1].y == 0x6C);
+		CHECK(t[0].x == AA_SLOT_MOVE_X + AA_SLOT_X_BIAS);
+		CHECK(t[0].w == AA_SLOT_W && t[0].h == AA_SLOT_H);
+		// Each carries its slot, so a landing maps straight back.
+		CHECK(t[0].id == 0 && t[1].id == 1);
+
+		m.cursor = 0;
+		AaMove_Point(&m, t, n, 1);
+		CHECK(m.cursor == 1);
+		// **On nothing leaves the list alone**, which is the frame a
+		// free cursor spends between targets.
+		AaMove_Point(&m, t, n, -1);
+		CHECK(m.cursor == 1);
+		AaMove_Point(&m, t, n, (int) n);        // past the end
+		CHECK(m.cursor == 1);
+
+		// A one-entry list is centred, which is the layout table's
+		// whole point.
+		g.room[3][5] = 0xFF;
+		AaMove_List(&g, &m);
+		CHECK(m.count == 1);
+		CHECK(AaMove_Targets(&m, t, AA_MOVE_SLOTS) == 1);
+		CHECK(t[0].y == 0x50);
+		// And the cap is honoured rather than overrun.
+		CHECK(AaMove_Targets(&m, t, 0) == 0);
+	}
 }
 
 static void test_elements(void)
