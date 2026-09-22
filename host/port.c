@@ -385,3 +385,9 @@ void AaPort_TextLayer(void)
 {
 	port_trace.text_layers++;
 }
+
+void AaPort_SceneText(unsigned part)
+{
+	port_trace.scene_texts++;
+	port_trace.scene_text_part = part;
+}

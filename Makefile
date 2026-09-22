@@ -158,6 +158,7 @@ GEN_HEADERS = src/aa_gen/aa_text_gen.h src/aa_gen/aa_anim_gen.h \
               src/aa_gen/aa_over_gen.h src/aa_gen/aa_slide_gen.h \
               src/aa_gen/aa_sprite_gen.h src/aa_gen/aa_item_gen.h \
               src/aa_gen/aa_scene_gen.h \
+              src/aa_gen/aa_record_gen.h \
               src/aa_gen/aa_font_gen.h \
               src/aa_gen/aa_script_gen.h \
               src/aa_gen/aa_window_gen.h \
@@ -180,6 +181,9 @@ src/aa_gen/aa_item_gen.h: tools/aa_item_gen.py tools/aa_rom.py
 
 src/aa_gen/aa_scene_gen.h: tools/aa_scene_gen.py tools/aa_codec.py tools/aa_rom.py
 	python3 tools/aa_scene_gen.py
+
+src/aa_gen/aa_record_gen.h: tools/aa_record_gen.py tools/aa_facts.py tools/aa_rom.py
+	python3 tools/aa_record_gen.py
 
 src/aa_gen/aa_font_gen.h: tools/aa_font_gen.py tools/aa_facts.py tools/aa_rom.py
 	python3 tools/aa_font_gen.py

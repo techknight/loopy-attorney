@@ -208,6 +208,9 @@ typedef struct AaRecord {
 #define AA_ITEM_NUMBER  0x3FFFu
 
 void AaRecord_Clear(AaRecord *r);
+// sub_02031AE8: cleared, then seeded with what part `part` begins with.
+// 0 when the part is past cases 1-4, which leaves the record empty.
+int AaRecord_Start(AaRecord *r, unsigned part);
 // The script sprites marked free, as opcode 39 expects to find them
 // (it allocates by asking sub_0202899C for ID 0xFF). Where the original
 // does this is not traced yet, so the port does it where a scene starts.
@@ -260,6 +263,10 @@ typedef struct AaGlobals {
 	uint16_t obj_order;             // the port's: the next object's place in the draw list
 	uint8_t pass_trap;              // the port's: the pass met a branch that is not ported
 	uint8_t state_trap;             // the port's: a game state it has not got
+	// The port's: state 3 sub-state 0 ran, but three of its calls are
+	// untraced and were left out (src/aa_state.c). The scene is up; this
+	// says it is not the whole of what the original did.
+	uint8_t scene_start_partial;
 	uint8_t section;                // +0x69
 	int8_t lives;                   // +0x6B  the penalty count left
 	// The penalty's display (opcode 2B): what it counted down from, and two

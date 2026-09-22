@@ -161,6 +161,33 @@ void AaPort_SceneSprite(unsigned id, int on)
 void AaPort_SlideGraphics(void) { Trap(LP_TRAP_OBJECT); }
 void AaPort_ClearOam(void) { LP_OamHideAll(); }
 
+// **Not a trap, and not a no-op either: it is already done.**
+//
+// sub_020251E8 loads the font and the part's own text, both compressed
+// and both keyed by language. On this cartridge the font is baked in
+// (tools/aa_font_gen.py, one bit a pixel) and the part's text is the
+// **script section** -- tools/aa_scene_gen.py read the very descriptors
+// this routine uses, and the sizes it found are the sizes the port's two
+// script buffers are cut to.
+//
+// Which section is resident and which is being played is the host's, and
+// platform/lp_message.c has already unpacked both by the time a scene
+// starts. So all this has to do is say whether the part it is asked for
+// is the one in hand; a mismatch is a real fault and is counted rather
+// than silently drawing somebody else's words.
+static unsigned section_loaded = 0xFFFFu;
+
+void LP_PortSectionLoaded(unsigned section)
+{
+	section_loaded = section;
+}
+
+void AaPort_SceneText(unsigned part)
+{
+	if (part != section_loaded)
+		Trap(LP_TRAP_TRANSFER);
+}
+
 // -- the text window and its furniture --------------------------------
 
 // AaPort_NameTag is real, and lives in platform/lp_window.c beside the box

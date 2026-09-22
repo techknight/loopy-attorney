@@ -44,6 +44,7 @@ typedef struct PortTrace {
 	unsigned scene_sprites, scene_sprite; int scene_sprite_on;
 	unsigned display_presets, display_preset;
 	unsigned oam_clears, text_layers;
+	unsigned scene_texts, scene_text_part;
 	unsigned packed_transfers, packed_len, packed_unpacked;
 	uint32_t packed_source;
 	int banner_english;

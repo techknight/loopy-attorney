@@ -38,6 +38,12 @@ enum {
 // nowhere to put the wide ones -- calls this itself.
 void LP_PortTrap(unsigned which);
 
+// Which script section the host has unpacked and the VM is reading. A
+// scene's set-up asks for the part's text (AaPort_SceneText), and on this
+// cartridge that is already in hand -- but only if it is the same part,
+// and saying so needs somebody to have said which. Unset until it is.
+void LP_PortSectionLoaded(unsigned section);
+
 // Every unanswered call since the last reset, and per kind.
 uint32_t LP_PortTraps(void);
 unsigned LP_PortTrapCount(unsigned which);

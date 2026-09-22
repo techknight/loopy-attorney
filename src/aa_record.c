@@ -6,6 +6,7 @@
 // sub_02030730, sub_020306F4 and sub_0203060C (USA ROM).
 
 #include "aa_vm.h"
+#include "aa_gen/aa_record_gen.h"
 
 void AaRecord_Clear(AaRecord *r)
 {
@@ -17,6 +18,33 @@ void AaRecord_Clear(AaRecord *r)
 		r->evidence[i] = AA_RECORD_EMPTY;
 		r->profile[i] = AA_RECORD_EMPTY;
 	}
+}
+
+// sub_02031AE8(globals, the record), which state3_sub0 calls at a scene's
+// start. It does not only clear: it **seeds** the record from a list of
+// the part's own, reached through the per-part pointer table
+// (tools/aa_record_gen.py, which has the reading). Profiles first,
+// terminated by 0xFE; then evidence, terminated by 0xFF.
+//
+// It is what makes the court record right the moment a scene opens, and
+// it is also the answer to what the second of the three per-section data
+// pointers is for.
+int AaRecord_Start(AaRecord *r, unsigned part)
+{
+	const AaRecordStart *s;
+	unsigned i;
+
+	AaRecord_Clear(r);
+	if (part >= AA_RECORD_PARTS)
+		return 0;               // past cases 1-4: an empty record
+	s = &aa_record_start[part];
+	for (i = 0; i < s->profiles && i < AA_RECORD_SLOTS; ++i)
+		r->profile[i] = s->profile[i];
+	r->profile_count = (uint8_t) i;
+	for (i = 0; i < s->evidence && i < AA_RECORD_SLOTS; ++i)
+		r->evidence[i] = s->item[i];
+	r->evidence_count = (uint8_t) i;
+	return 1;
 }
 
 // sub_02030730: only the counted entries are looked at.

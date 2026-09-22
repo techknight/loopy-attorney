@@ -96,6 +96,15 @@ void AaPort_SceneSprite(unsigned id, int on);
 // configuration.
 void AaPort_DisplayPreset(unsigned n);
 
+// sub_020251E8: the font and **the part's own text**, which state3_sub0
+// loads through descriptors keyed by language. Both are the host's: the
+// font is baked into the cartridge (tools/aa_font_gen.py) and "the part's
+// text" is the script section, whose two buffers are cut to the very
+// sizes tools/aa_scene_gen.py reads out of those descriptors. Where a
+// section lives, and whether it is already unpacked, is the host's
+// business and no part of the game's.
+void AaPort_SceneText(unsigned part);
+
 // sub_02018694(0x020D0054): every one of the **128** OAM entries hidden,
 // which is how a scene starts -- with a clean shadow, putting back only
 // what it wants.

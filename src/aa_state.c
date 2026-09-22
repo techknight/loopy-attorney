@@ -141,11 +141,14 @@ void AaState_Suspend(AaCtx *ctx, AaGlobals *g)
 	g->state_b3 = 0;
 }
 
-// state3_sub0 (0x0202F690): the scene's whole set-up, and the gap between
-// "a section begins" and "this port can run". Every routine it calls is
-// read (notes/docs/frame.md); what is left is two tables that want
-// generating, and those are named where they bite rather than silently
-// skipped.
+// state3_sub0 (0x0202F690): the scene's whole set-up, and what used to be
+// the gap between "a section begins" and "this port can run". Every
+// routine it calls is read (notes/docs/frame.md), and the two that looked
+// like they wanted generated tables turned out not to: one is the sound
+// bank's and is deliberately unported, the other is the font and the
+// script section, both of which the cartridge already carries. Three small
+// calls at the end are still untraced and are counted, not skipped
+// silently -- see the tail of this routine.
 #define SCENE_REQUEST   0x42            // the request a scene opens with
 #define SCENE_START_MSG 0x80            // every scene begins with this go-to
 #define SCENE_ART_1     0x01A7FFB4u
@@ -154,9 +157,21 @@ void AaState_Suspend(AaCtx *ctx, AaGlobals *g)
 #define SCENE_ART_4     0x01AB0BB4u     /* and its palette */
 #define SCENE_FLAGS_0F  0x0Fu
 #define SCENE_LIVES     5
+/* [0x020CE23C + 0x50] = the display's DISPCNT shadow (notes\docs\render.md). */
+#define SCENE_DISPLAY_FLAGS 0x40211F10u
+/* sub_0201EC30(scene, 1) and its two sub_0201E164 calls. */
+#define SCENE_FIRST_PICTURE 1u
+#define SCENE_NO_PICTURE    0xFFFu
+/* sub_0201A170(0, 0x41, 1), which every part above 1 asks for. */
+#define SCENE_SPRITE_LATER_PARTS 0x41u
+#define SCENE_FADE_LAYERS   0x1Fu
 
 static void SceneStart(AaCtx *ctx, AaGlobals *g)
 {
+	AaDisplay *d = g->display;
+	AaScene *scene = g->scene;
+	unsigned i;
+
 	AaTouch_Request(g->touch, SCENE_REQUEST, g->lives);
 	AaPort_ClearOam();              /* sub_02018694, 128 entries */
 	AaPort_DisplayPreset(1);        /* sub_020186B4's eight */
@@ -174,22 +189,102 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	AaPort_Transfer(SCENE_ART_3, 0xE300, 0x80, 0x0F);
 	AaPort_Transfer(SCENE_ART_4, 0x60, 0x20, 0x0E);
 
-	// **Two things are not here, and the port stops rather than pretend.**
+	// **The two routines this used to stop on are both answered now**,
+	// and neither needed the generator it looked like it wanted
+	// (notes/docs/frame.md):
 	//
-	//   sub_020234E4  copies 0x1190 bytes -- 281 records of 16 -- and
-	//                 rebases two pointers in each. The records want a
-	//                 generator, as the item art did.
-	//   sub_020251E8  loads the font and the part's own text, both
-	//                 compressed and both keyed by language, through
-	//                 descriptors at 0x020B41C8 / 0x020B41D4 / 0x020B41E0.
-	//                 Two more generated tables.
+	//   sub_020234E4  is the **sound bank's** set-up -- 562 (offset,
+	//                 length) pairs describing 3.10 MB of PCM wave data
+	//                 in the SDAT, read out of the running game to prove
+	//                 it. The Loopy's uPD937 has no PCM path of that kind
+	//                 and 3.10 MB could not go in the cartridge anyway,
+	//                 so it is **deliberately not ported** (M7 replaces
+	//                 the whole audio path).
+	//   sub_020251E8  loads the font and the part's own text. The font is
+	//                 baked into the cartridge already
+	//                 (tools/aa_font_gen.py), and "the part's text" is
+	//                 the script section -- tools/aa_scene_gen.py sized
+	//                 them and they are the same 95,134 and 177,328 the
+	//                 port's own script buffers are cut to. The host
+	//                 supplies it, because where the section lives is the
+	//                 host's business.
+	AaPort_SceneText(g->section);
+
+	// The display record: [+0x50] = 0x40211F10, then the eight presets
+	// above. The port models the bits it uses; the rest are the DS's
+	// layers, which notes\docs\render.md now names.
+	d->flags = SCENE_DISPLAY_FLAGS;
+
+	// sub_0201EC30(scene, 1), sub_0201E164(scene, 1), then
+	// sub_0201E164(scene, 0xFFF): picture 1 is loaded and shown, and then
+	// the scene is left showing **none**. The script's own opcode 1B is
+	// what puts the real background up a moment later.
+	scene->picture_before = 0;
+	AaPort_PictureNow(SCENE_FIRST_PICTURE);
+	AaPort_PictureShow(SCENE_FIRST_PICTURE);
+	AaPort_PictureShow(SCENE_NO_PICTURE);
+	scene->picture = SCENE_NO_PICTURE;
+
+	d->text_scroll_y = 0;
+	d->flags &= ~AA_DF_TEXT_LAYER;
+
+	// sub_02031AE8: the court record cleared **and seeded** with what
+	// this part starts with (src/aa_record.c).
+	AaRecord_Start(g->record, g->section);
+
+	// The part branch (sub_0201A170). **Cases 1-4 take only the first
+	// arm**: parts below 0x11 clear flag group 0 and, above part 1, put
+	// up the one sprite every later part wants. The 0x13, 0x19 and 0x1F
+	// arms are the fifth case's parts and are not here for the same
+	// reason nothing else of the fifth case is.
+	if (g->section < 0x11u) {
+		for (i = 0; i < 8u; ++i)
+			g->flags0[i] = 0;       /* globals + 0x70, 0x20 bytes */
+		if (g->section > 1)
+			AaPort_SceneSprite(SCENE_SPRITE_LATER_PARTS, 1);
+	}
+
+	g->flags1 = 0;                  /* globals[0x90] = 0 */
+	scene->flags15 = 0;
+	scene->flags = SCENE_FLAGS_0F;
+	g->script_on = 1;               /* globals[0x24] = 1 */
+	ctx->window_shown = 1;          /* [0x020CF4B4 + 0x2D] = 1 */
+
+	// sub_020250B4(0x80): every scene starts at this message.
+	AaVm_GoTo(ctx, g, SCENE_START_MSG);
+
+	g->lives = SCENE_LIVES;         /* globals[0x6B] = 5 */
+	g->penalty_from = PENALTY_NONE; /* globals[0x66] = 0xFF */
+
+	// sub_02017E54(1, 1, 1, 0x1F) with the screen starting black: kind 1,
+	// a step of one every frame, over all the layers.
+	g->fade_kind = 1;
+	g->fade_period = 1;
+	g->fade_step = 1;
+	g->fade_counter = 0;
+	g->fade_layers = SCENE_FADE_LAYERS;
+	AaPort_Fade(1, SCENE_FADE_LAYERS);
+	d->brightness = 0x10;
+
+	// globals.word[8] = 0x0103: the talk state, which is next door.
+	g->state = 3;
+	g->sub_state = 1;
+	g->state_b2 = 0;
+	g->state_b3 = 0;
+
+	// **What is still not here**, each named where it bites rather than
+	// skipped silently:
 	//
-	// Without them a scene would come up with no glyphs and a table of
-	// dangling pointers, which is worse than not coming up. Everything
-	// above this line is faithful; everything below waits on those two.
-	g->state_trap = 1;
-	(void) ctx;
-	(void) g;
+	//   sub_02025F18 -> sub_02025CE4(part), 560 bytes of per-part set-up
+	//                   whose switch has not been read;
+	//   sub_02018054(0x30, 0x0F), two halfwords into the pad block at
+	//                   +0xA and +0xC whose meaning is untraced;
+	//   sub_02025788, which touches the DS-added block's sound side.
+	//
+	// None of them stops a scene coming up, so the trap is a counter now
+	// rather than a stop: the scene runs and the strip says what it went
+	// without.
+	g->scene_start_partial = 1;
 }
 
 // state_03 (0x0202FA4C): through the 3-entry table at 0x020B457C.

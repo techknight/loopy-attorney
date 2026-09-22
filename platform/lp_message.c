@@ -83,6 +83,15 @@
 #ifndef LP_MESSAGE_CHOICE_HOLD
 #define LP_MESSAGE_CHOICE_HOLD 0
 #endif
+// Whether to let **the scene's own set-up** run (game state 3 sub-state 0,
+// src/aa_state.c) instead of this file's stand-ins. It goes to message
+// 0x80, which is where every scene begins, so it is right whenever this
+// ROM is starting a scene and wrong whenever it has been pointed at a
+// later message for a capture. Hence: on unless LP_MESSAGE_FIRST has been
+// moved.
+#ifndef LP_MESSAGE_SCENE_START
+#define LP_MESSAGE_SCENE_START (LP_MESSAGE_FIRST == 0x80)
+#endif
 
 // The VM's world. Static because the Loopy has no heap worth the name and
 // these are large; the sizes come from the generator so the buffers are
@@ -143,6 +152,10 @@ void LP_MessageInit(void)
 		return;
 	}
 
+	// The part's text is in hand, which is half of what a scene's set-up
+	// asks for (AaPort_SceneText, platform/lp_port.c).
+	LP_PortSectionLoaded(LP_MESSAGE_SECTION);
+
 	// The pairs come out of the cartridge now (platform/lp_anim.c); the
 	// stand-in blob that stood here -- one looping frame with no pieces
 	// -- is gone with the trap it existed for.
@@ -171,17 +184,30 @@ void LP_MessageInit(void)
 	g.rng = AA_RNG_SEED;
 	g.lives = 5;
 	g.section = LP_MESSAGE_SECTION;
-	// The same three stand-ins host/walk.c uses, and for the same
-	// reasons: state 3 is the talk state, where a wait takes input;
-	// byte37 switches the object pass on; touch state 3 is what makes a
+	// Two stand-ins host/walk.c uses, and for the same reasons: byte37
+	// switches the object pass on, and touch state 3 is what makes a
 	// choice's request acceptable.
-	g.state = 3;
 	g.byte37 = 1;
-	g.script_on = 1;
 	touch.state[0] = 3;
 
+	// **State 3, and which sub-state.** Sub-state 0 is the scene's own
+	// set-up (src/aa_state.c), which is real now: it clears the OAM,
+	// builds the text layer, seeds the court record from the part's own
+	// list, goes to message 0x80 and fades in -- so when this ROM starts
+	// where a scene starts, every stand-in below is the original's own
+	// work instead and is skipped.
+	//
+	// Starting anywhere else is for a capture that has to reach a later
+	// moment, and there the set-up cannot run: it would go to 0x80 and
+	// undo the point of asking.
+	g.state = 3;
+	g.sub_state = LP_MESSAGE_SCENE_START ? 0 : 1;
+
 	ctx.message = 0xFFFF;
-	AaVm_GoTo(&ctx, &g, LP_MESSAGE_FIRST);
+	if (!LP_MESSAGE_SCENE_START) {
+		g.script_on = 1;
+		AaVm_GoTo(&ctx, &g, LP_MESSAGE_FIRST);
+	}
 	// **A typing speed, because zero is not one.** The delay a glyph
 	// waits is aa_text_speed[ctx.speed] (src/aa_text.c), and entry 0 of
 	// that table is 0 -- so a zeroed context types the whole message in a
@@ -204,26 +230,35 @@ void LP_MessageInit(void)
 	// only asks for a name tag when the window is shown** (src/aa_vm.c),
 	// so a zeroed context means the speaker's tag never appears -- which
 	// is exactly how it looked before this line.
-	ctx.window_shown = 1;
-	AaPort_WindowShow();
+	if (!LP_MESSAGE_SCENE_START) {
+		ctx.window_shown = 1;
+		AaPort_WindowShow();
+	}
 
 	// And the scene fades in, which is how `state3_sub0` ends:
 	// `sub_02017E54(1, 1, 1, 0x1F)` -- kind 1, a step of one every frame,
 	// over all the layers -- with the screen starting black. The core
 	// steps it (AaFrame_Fade) and platform/lp_fade.c puts it on the
 	// palette, so this exercises the whole path from the first frame.
+	//
+	// The **screen starting black** is set either way, because the set-up
+	// ends by writing the same `brightness = 0x10` and the palette would
+	// otherwise be whatever the boot left. What only the stand-in does is
+	// *start* the fade -- and with it LP_MESSAGE_FADE_PERIOD, which slows
+	// it for a photograph. The set-up's own fade runs at the original's
+	// one step a frame, which is right: a build that wants a slow fade is
+	// a build pointed at a later message, and that is the same build
+	// LP_MESSAGE_SCENE_START is off in.
 	display.brightness = LP_MESSAGE_FADE_FROM;
 	display.blend_control = 0x1F | 0xC0;
-	// The period is the original's one frame a step, so the fade is over
-	// in sixteen -- a quarter of a second, which no capture can land in.
-	// LP_MESSAGE_FADE_PERIOD slows it for a photograph and changes
-	// nothing else.
-	g.fade_kind = 1;
-	g.fade_period = LP_MESSAGE_FADE_PERIOD;
-	g.fade_step = 1;
-	g.fade_counter = 0;
-	g.fade_layers = 0x1F;
-	AaPort_Fade(1, 0x1F);
+	if (!LP_MESSAGE_SCENE_START) {
+		g.fade_kind = 1;
+		g.fade_period = LP_MESSAGE_FADE_PERIOD;
+		g.fade_step = 1;
+		g.fade_counter = 0;
+		g.fade_layers = 0x1F;
+		AaPort_Fade(1, 0x1F);
+	}
 }
 
 // One frame of the VM. Traps are stepped over exactly as the walker steps

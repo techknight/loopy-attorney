@@ -1634,11 +1634,50 @@ static void test_game_state(void)
 	g.state_trap = 0;
 	AaState_Run(&ctx, &g, &idle);
 	CHECK(g.state_trap == 1);
+
+	// **state3_sub0, the scene's set-up**, which used to be the trap
+	// above it. A section has to be loaded, because it ends by going to
+	// message 0x80.
+	StartSection(&ctx, &g);
 	g.state = 3;
 	g.sub_state = 0;
 	g.state_trap = 0;
+	g.section = 2;                          // a part whose record is seeded
 	AaState_Run(&ctx, &g, &idle);
-	CHECK(g.state_trap == 1);
+	CHECK(g.state_trap == 0);               // it runs now
+	// The order the original's routine has: OAM, the eight presets, the
+	// text layer, four transfers, then the part's text.
+	CHECK(port_trace.oam_clears == 1 && port_trace.display_presets == 8);
+	CHECK(port_trace.text_layers == 1 && port_trace.transfers == 4);
+	CHECK(port_trace.scene_texts == 1 && port_trace.scene_text_part == 2);
+	// Picture 1 loaded and shown, then the scene left showing none.
+	CHECK(port_trace.pictures_now == 1 && port_trace.picture_now == 1);
+	CHECK(port_trace.picture_shows == 2 && port_trace.picture_show == 0xFFF);
+	CHECK(scene.picture == 0xFFF);
+	// The court record seeded from the part's own list, not merely
+	// cleared: part 2 begins with seven profiles and seven items, and
+	// every part in the game begins with item 23, the badge.
+	CHECK(record.profile_count == 7 && record.evidence_count == 7);
+	CHECK(record.evidence[0] == 23 && record.profile[0] == 10);
+	// The part is above 1, so it asks for the sprite every later part has.
+	CHECK(port_trace.scene_sprites == 1 && port_trace.scene_sprite == 0x41);
+	// It ends by fading in, at message 0x80, in the talk state.
+	CHECK(port_trace.fades == 1 && port_trace.fade_kind == 1);
+	CHECK(g.fade_kind == 1 && display.brightness == 0x10);
+	CHECK(g.lives == 5 && g.penalty_from == 0xFF && g.script_on == 1);
+	CHECK(ctx.message == 0x80 && ctx.window_shown == 1);
+	CHECK(g.state == 3 && g.sub_state == 1);
+	// And it says plainly that three untraced calls were left out.
+	CHECK(g.scene_start_partial == 1);
+
+	// A part past cases 1-4 gets an empty record rather than whatever
+	// follows the generated array.
+	StartSection(&ctx, &g);
+	g.state = 3;
+	g.sub_state = 0;
+	g.section = 0x40;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(record.profile_count == 0 && record.evidence_count == 0);
 }
 
 void test_vm(void)

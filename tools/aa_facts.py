@@ -74,6 +74,10 @@ ARM9 = {
         'FONT_ENGLISH': 0x01BFC374,
         'FONT_JAPANESE': 0x01BCB374,
         'GAME_OVER_TABLE': 0x020AAB0C,
+        # Per-part pointers to what the court record starts the part with
+        # (sub_02031AE8, which state3_sub0 calls). The second of the three
+        # per-section data pointers notes\docs\frame.md names.
+        'RECORD_START_TABLE': 0x020B4334,
         'SPRITE_TABLE': 0x020AAB9C,
         'SPRITE_VARIANTS': 0x020AAB54,
         'SLIDE_TABLES': 0x020AAFD8,
@@ -106,6 +110,14 @@ ARM9 = {
         'WINDOW_MAP_EN': 0x020A6C9C,
         'WINDOW_MAP_JP': 0x020A6B9C,
         'GAME_OVER_TABLE': 0x020AAD40,
+        # **+544, not +564, and its contents move the other way.** Derived
+        # as this module insists: the 32 USA pointers each plus 564,
+        # searched for as bytes in the JP ARM9 -- one match, at 0x020B4554,
+        # which is the USA address plus 544. So the table is in the +544
+        # group (with the font widths, the opcode table and the choice
+        # tables) while the lists it points at are in the +564 one. Adding
+        # one constant to both would have been wrong, and quietly.
+        'RECORD_START_TABLE': 0x020B4554,
         'SPRITE_TABLE': 0x020AADD0,
         'SPRITE_VARIANTS': 0x020AAD88,
         'SLIDE_TABLES': 0x020AB20C,
