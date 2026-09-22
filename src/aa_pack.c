@@ -71,6 +71,35 @@ int AaPack_Gavel(uint8_t *dst, unsigned cap)
 	                  dst, cap);
 }
 
+unsigned AaPack_Overlays(void) { return AA_PACK_OVERLAYS; }
+
+int AaPack_OverlayInfo(unsigned which, AaPackInfo *out)
+{
+	const AaPackPicture *p;
+
+	if (which >= AA_PACK_OVERLAYS)
+		return 0;
+	p = &aa_pack_overlay[which];
+	out->raw = p->raw;
+	out->width = p->width;
+	out->height = p->height;
+	out->colours = p->colours;
+	out->bpp = p->bpp;
+	return 1;
+}
+
+int AaPack_Overlay(unsigned which, uint8_t *dst, unsigned cap)
+{
+	const AaPackPicture *p;
+
+	if (which >= AA_PACK_OVERLAYS)
+		return AA_INFLATE_ERR_DATA;
+	p = &aa_pack_overlay[which];
+	if (cap < p->raw)
+		return AA_INFLATE_ERR_OUTPUT;
+	return aa_inflate(&aa_pack[p->at], p->packed, dst, cap);
+}
+
 unsigned AaPack_PairMaxGfx(void)
 {
 	return AA_PACK_PAIR_MAX_GFX;

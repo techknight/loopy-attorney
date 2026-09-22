@@ -12,10 +12,11 @@
 // walker has been exercising all along -- the same stand-ins, for the
 // same reasons, each marked below.
 //
-// Two sections are unpacked: **0, the resident one**, and one other, the
-// part being played. Those are the two the VM wants (`aahost walk
-// RESIDENT SECTION`), and the cartridge carries all seventeen packed at
-// 23.7% (tools/aa_script_gen.py).
+// Two sections are **opened**: 0, the resident one, and the part being
+// played. Those are the two the VM wants (`aahost walk RESIDENT
+// SECTION`). Nothing is unpacked here: src/aa_script_data.c keeps each
+// section's table in ROM and two 32 KB chunks of its body in a window,
+// and a chunk arrives when a message in it is first asked for.
 //
 // **Most of what the VM asks for is not answered yet.** platform/lp_port.c
 // counts every unanswered call rather than failing, so this runs to its

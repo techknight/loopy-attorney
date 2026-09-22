@@ -167,14 +167,14 @@ void AaPort_ClearOam(void) { LP_OamHideAll(); }
 // and both keyed by language. On this cartridge the font is baked in
 // (tools/aa_font_gen.py, one bit a pixel) and the part's text is the
 // **script section** -- tools/aa_scene_gen.py read the very descriptors
-// this routine uses, and the sizes it found are the sizes the port's two
-// script buffers are cut to.
+// this routine uses, and found them to be the sections the cartridge
+// already carries.
 //
 // Which section is resident and which is being played is the host's, and
-// platform/lp_message.c has already unpacked both by the time a scene
-// starts. So all this has to do is say whether the part it is asked for
-// is the one in hand; a mismatch is a real fault and is counted rather
-// than silently drawing somebody else's words.
+// platform/lp_message.c has opened both by the time a scene starts. So
+// all this has to do is say whether the part it is asked for is the one
+// in hand; a mismatch is a real fault and is counted rather than
+// silently drawing somebody else's words.
 static unsigned section_loaded = 0xFFFFu;
 
 void LP_PortSectionLoaded(unsigned section)
@@ -306,7 +306,9 @@ void AaPort_BannerReady(unsigned a, unsigned b)
 	(void) a; (void) b; Trap(LP_TRAP_TRANSFER);
 }
 
-void AaPort_Overlay(unsigned which) { (void) which; Trap(LP_TRAP_EFFECT); }
+// AaPort_Overlay is real, and lives in platform/lp_scene.c beside the
+// background loader it shares: op_46's overlay replaces the
+// background rather than going over it.
 
 // **Not a trap: there is no map to clear.**
 //

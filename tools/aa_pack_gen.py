@@ -321,6 +321,72 @@ def _gavel_flat(data):
     return bytes(out), colours
 
 
+# Opcode 46's **two fixed overlays** (op_46 at 0x0202BA70, read
+# 2026-09-22). Each is one block of /data.bin holding three things:
+#
+#     +0        0x20     a 16-colour palette
+#     +0x20     0x600    a 32 x 24 map
+#     +0x620    varies   4bpp tiles
+#
+# and the handler builds a full-screen picture out of them -- a field of
+# tile 0x42 with the map's cells, numbered `entry + 0x42`, over it. Tile
+# 0x42 is the blob's tile 0, so the +0x42 cancels and a map entry is a
+# plain tile index.
+#
+# It **replaces the background**: the handler asks for preset 7 (the main
+# engine's BG2 control) and turns BG2 on, which is the layer the
+# background module owns. So the port loads it as a backdrop, the same
+# way it loads a picture, and the scene's own scroll (+/-14, which
+# src/aa_vm.c's Op46 already sets) moves it.
+OVERLAYS = (
+    # (base, tile bytes) -- which one is chosen by bit 0 of the opcode's
+    # argument, and the tile length is the handler's own constant for it.
+    (0x021E155C, 0x1EE0),       # arg & 0xF != 1
+    (0x021E3A5C, 0x25A0),       # arg & 0xF == 1
+)
+
+
+def _overlay_flat(data, base, tile_bytes):
+    """One overlay as a flat 256 x 192 4bpp image and its colours."""
+    pal = data[base:base + 0x20]
+    mp = data[base + 0x20:base + 0x20 + 0x600]
+    tl = data[base + 0x620:base + 0x620 + tile_bytes]
+    cells = struct.unpack(f'<{len(mp) // 2}H', mp)
+    out = bytearray(VIEW_W * VIEW_H // 2)
+    for cy in range(VIEW_H // 8):
+        for cx in range(VIEW_W // 8):
+            c = cells[cy * (VIEW_W // 8) + cx]
+            t = c & 0x3FF
+            tile = tl[t * 32:t * 32 + 32]
+            if len(tile) < 32:
+                # Past the tiles this overlay carries: the map should not
+                # name one, and a generator that painted rubbish here
+                # would be hard to see on screen.
+                raise ValueError(f'overlay at {base:#x}: cell names tile '
+                                 f'{t}, past its {len(tl) // 32}')
+            for row in range(8):
+                src = tile[(7 - row if c & 0x800 else row) * 4:][:4]
+                px = []
+                for b in src:
+                    px.append(b & 15)
+                    px.append(b >> 4)
+                if c & 0x400:
+                    px = px[::-1]
+                at = ((cy * 8 + row) * VIEW_W + cx * 8) // 2
+                for i in range(0, 8, 2):
+                    out[at + i // 2] = px[i] | (px[i + 1] << 4)
+    colours = [(w & 31, (w >> 5) & 31, (w >> 10) & 31)
+               for w in struct.unpack(f'<{len(pal) // 2}H', pal)]
+    return bytes(out), colours
+
+
+def overlay_payload(rom, which):
+    """-> (payload, colours): pixels first, palette last, as a picture is."""
+    data = rom.file('/data.bin')
+    pixels, colours = _overlay_flat(data, *OVERLAYS[which])
+    return pixels + loopy_words(colours), len(colours)
+
+
 def gavel_payload(rom):
     """-> (payload, colours): pixels first, palette last, as a picture is."""
     data = rom.file('/data.bin')
@@ -433,6 +499,8 @@ def payloads(rom):
         out.append((f'pair {pair} graphics', gfx))
         out.append((f'pair {pair} animations', anim))
     out.append(('gavel burst', gavel_payload(rom)[0]))
+    for w in range(len(OVERLAYS)):
+        out.append((f'overlay {w}', overlay_payload(rom, w)[0]))
     return out
 
 
@@ -506,6 +574,17 @@ def main(argv):
     gavel_entry = (len(blob), len(gavel_pk), len(gavel_payload_bytes),
                    gavel_colours)
     blob += gavel_pk
+
+    overlay_entries = []
+    for w in range(len(OVERLAYS)):
+        payload, colours = overlay_payload(rom, w)
+        pk = deflate(payload)
+        if zlib.decompress(pk, -15) != payload:
+            print(f'aa_pack_gen: overlay {w} does not round-trip',
+                  file=sys.stderr)
+            return 1
+        overlay_entries.append((len(blob), len(pk), len(payload), colours))
+        blob += pk
 
     os.makedirs(GEN, exist_ok=True)
     with open(OUT_BIN, 'wb') as fh:
@@ -600,7 +679,18 @@ def main(argv):
         f'#define AA_PACK_GAVEL_W       {VIEW_W}',
         f'#define AA_PACK_GAVEL_H       {VIEW_H}',
         '',
+        '// Opcode 46\'s two overlays, baked the same way. They **replace**',
+        '// the background rather than going over it (op_46 turns the',
+        '// background module\'s own layer on for them), so the port loads',
+        '// one as a backdrop and the scene\'s scroll moves it.',
+        f'#define AA_PACK_OVERLAYS      {len(OVERLAYS)}',
+        '',
+        f'static const AaPackPicture aa_pack_overlay[{len(OVERLAYS)}] = {{',
     ]
+    for at, pk, raw, colours in overlay_entries:
+        lines.append(f'\t{{ {at}u, {pk}u, {raw}u, {VIEW_W}u, {VIEW_H}u, '
+                     f'{colours}u, 4u }},')
+    lines += ['};', '']
 
     live = [e for e in pair_entries if e]
     lines += [

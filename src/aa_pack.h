@@ -68,6 +68,12 @@ unsigned AaPack_GavelRaw(void);
 unsigned AaPack_GavelBase(void);
 int AaPack_Gavel(uint8_t *dst, unsigned cap);
 
+// Opcode 46's two overlays, baked like a picture and loaded like one:
+// they **replace** the background layer rather than going over it.
+unsigned AaPack_Overlays(void);
+int AaPack_OverlayInfo(unsigned which, AaPackInfo *out);
+int AaPack_Overlay(unsigned which, uint8_t *dst, unsigned cap);
+
 // -- sprite pairs -----------------------------------------------------------
 //
 // A pair is two blobs (notes\docs\anim.md): the **graphics** (palettes and

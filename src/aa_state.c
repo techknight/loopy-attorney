@@ -290,10 +290,11 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	//                 baked into the cartridge already
 	//                 (tools/aa_font_gen.py), and "the part's text" is
 	//                 the script section -- tools/aa_scene_gen.py sized
-	//                 them and they are the same 95,134 and 177,328 the
-	//                 port's own script buffers are cut to. The host
-	//                 supplies it, because where the section lives is the
-	//                 host's business.
+	//                 them and they are the sections the cartridge
+	//                 carries. The host supplies it, because where a
+	//                 section lives, and how much of it is unpacked at
+	//                 once, is the host's business and no part of the
+	//                 game's.
 	AaPort_SceneText(g->section);
 
 	// The display record: [+0x50] = 0x40211F10, then the eight presets

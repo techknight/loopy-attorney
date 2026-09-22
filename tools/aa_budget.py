@@ -112,6 +112,33 @@ def elf_parts():
     return program, tables
 
 
+def pieces_as_built():
+    """The packed length of every fixed piece in the generated pack index."""
+    path = os.path.join(REPO, 'src', 'aa_gen', 'aa_pack_gen.h')
+    if not os.path.exists(path):
+        return None
+    total = 0
+    seen = False
+    with open(path, encoding='utf-8') as fh:
+        lines = fh.readlines()
+    for i, line in enumerate(lines):
+        if line.startswith('#define AA_PACK_GAVEL_PACKED'):
+            total += int(line.split()[2].rstrip('u'))
+            seen = True
+        if line.startswith('static const AaPackPicture aa_pack_overlay'):
+            for row in lines[i + 1:]:
+                if row.startswith('}'):
+                    break
+                bits = row.strip().strip('{},').split(',')
+                if len(bits) >= 2:
+                    try:
+                        total += int(bits[1].strip().rstrip('u'))
+                        seen = True
+                    except ValueError:
+                        pass
+    return total if seen else None
+
+
 def script_as_built():
     """What the generated script header holds: the packed chunks plus the
     tables it keeps unpacked.  None without a generated header, in which
@@ -264,6 +291,13 @@ def main(argv):
     chunked = script_as_built()
     if chunked:
         rows = [(n, chunked if n == 'script sections' else v) for n, v in rows]
+    # **The fixed pieces**, which no class of the census names: the game
+    # loads them by address, not through any table, so they were never
+    # counted and they are real weight. The gavel's burst and opcode 46's
+    # two overlays, as the pack stores them (tools/aa_pack_gen.py).
+    pieces = pieces_as_built()
+    if pieces:
+        rows.append(('fixed pieces (gavel, overlays)', pieces))
     rows += list(RESERVES)
     total = sum(size for _, size in rows)
     for name, size in rows:
