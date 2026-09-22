@@ -2006,6 +2006,44 @@ static void test_game_state(void)
 	// And it says plainly that three untraced calls were left out.
 	CHECK(g.scene_start_partial == 1);
 
+	// **Opcode 2B, a penalty** (0x020299B4). It takes a life, starts the
+	// mark's ten-frame break on the one being lost, and plays effect
+	// 0x4C -- and **the last one sends the next message to the
+	// section's game-over one**, which is the whole of what "game over"
+	// is in this game: a message like any other.
+	{
+		static const uint16_t pen[] = { 0x2B, 0x7F };
+		unsigned i;
+
+		Start(&ctx, &g, pen);
+		g.lives = 5;
+		g.section = 0;
+		port_trace.effects = 0;
+		ctx.next_message = 0x123;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(g.lives == 4 && g.penalty_from == 5);
+		CHECK(g.penalty_frame == 1 && g.penalty_tick == 3);
+		CHECK(port_trace.effect[port_trace.effects - 1] == 0x4C);
+		// Four lives left, so the message it was going to is untouched.
+		CHECK(ctx.next_message == 0x123);
+
+		// Down to the last: now it routes.
+		for (i = 0; i < 3; ++i) {
+			Start(&ctx, &g, pen);
+			g.lives = (uint8_t) (4 - i);
+			g.section = 0;
+			ctx.next_message = 0x123;
+			AaVm_Run(&ctx, &g, &idle);
+			CHECK(ctx.next_message == 0x123);
+		}
+		Start(&ctx, &g, pen);
+		g.lives = 1;
+		g.section = 0;
+		ctx.next_message = 0x123;
+		AaVm_Run(&ctx, &g, &idle);
+		CHECK(g.lives == 0 && ctx.next_message != 0x123);
+	}
+
 	// **The progress byte, and with it the game's own division of itself
 	// into cases** (sub_02025CE4). Reached through the scene's set-up, so
 	// the numbers here are what a scene actually writes.
