@@ -14,6 +14,7 @@
 #include "aa_element.h"
 #include "aa_move.h"
 #include "aa_talk.h"
+#include "aa_list.h"
 #include "aa_text_gen.h"
 #include "aa_anim_gen.h"
 #include "aa_picture_gen.h"
@@ -103,6 +104,91 @@ static void test_flags(void)
 	}
 	// Group 1 is the word handlers also set bits in directly.
 	CHECK(g.flags1 == 1);
+}
+
+static void test_list(void)
+{
+	// The court record's list (src/aa_list.c): the cursor's grid, the
+	// page, and what happens off an end.
+	AaCtx ctx;
+	AaGlobals g;
+	AaListCursor c;
+
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	memset(&c, 0, sizeof c);
+	record.evidence_count = 20;
+	record.profile_count = 3;
+
+	// **column + row * 8**, and the tab picks which pair.
+	c.row = 1;
+	c.col = 3;
+	c.profile_row = 0;
+	c.profile_col = 2;
+	CHECK(AaList_Selected(&c) == 11);
+	c.profiles = 1;
+	CHECK(AaList_Selected(&c) == 2);
+	c.profiles = 0;
+
+	// The page holds min(count - row * 8, 8): row 0 and 1 are full, row
+	// 2 has the remaining four.
+	c.row = 0;
+	CHECK(AaList_OnPage(&record, &c) == 8);
+	c.row = 2;
+	CHECK(AaList_OnPage(&record, &c) == 4);
+	c.row = 9;                              // past the count
+	CHECK(AaList_OnPage(&record, &c) == 0);
+
+	// A one-page list: off either end runs to that page's own ends
+	// rather than turning. Three profiles, so columns 0..2.
+	c.profiles = 1;
+	c.profile_row = 0;
+	c.profile_last_row = 0;
+	c.profile_col = 1;
+	CHECK(AaList_Step(&record, &c, 1) == 2);
+	c.profile_col = 2;
+	CHECK(AaList_Step(&record, &c, 1) == 0);        // to the first
+	c.profile_col = 0;
+	CHECK(AaList_Step(&record, &c, -1) == 2);       // to the last
+	c.profiles = 0;
+
+	// **A list with pages turns instead.** 20 items is rows 0, 1, 2.
+	c.last_row = 2;
+	c.row = 1;
+	c.col = 7;
+	CHECK(AaList_Step(&record, &c, 1) == AA_LIST_PAGE_ON);
+	c.col = 0;
+	CHECK(AaList_Step(&record, &c, -1) == AA_LIST_PAGE_BACK);
+	// ...and the two wraps, at the ends of the whole list.
+	c.row = 0;
+	CHECK(AaList_Step(&record, &c, -1) == AA_LIST_WRAP_END);
+	c.row = 2;
+	c.col = 3;                              // the last of the four
+	CHECK(AaList_Step(&record, &c, 1) == AA_LIST_WRAP_START);
+	// An ordinary step in the middle is just the column.
+	c.row = 1;
+	c.col = 4;
+	CHECK(AaList_Step(&record, &c, 1) == 5);
+	CHECK(AaList_Step(&record, &c, -1) == 3);
+
+	// sub_02083CB4: after a turn the cursor goes one further in the
+	// turn's direction and wraps round the **whole list**, not the page.
+	c.row = 0;
+	c.col = 0;
+	CHECK(AaList_AfterTurn(&record, &c, 1) == 19);  // 0 -> the last
+	c.col = 5;
+	CHECK(AaList_AfterTurn(&record, &c, 1) == 4);
+	c.row = 2;
+	c.col = 3;                              // item 19, the last
+	CHECK(AaList_AfterTurn(&record, &c, -1) == 0);
+	c.col = 2;                              // item 18
+	CHECK(AaList_AfterTurn(&record, &c, -1) == 19);
+
+	// An empty list answers 0 rather than wrapping off the bottom.
+	record.evidence_count = 0;
+	c.row = 0;
+	c.col = 0;
+	CHECK(AaList_AfterTurn(&record, &c, 1) == 0);
+	CHECK(AaList_OnPage(&record, &c) == 0);
 }
 
 static void test_talk(void)
@@ -2689,6 +2775,7 @@ void test_vm(void)
 	test_messages();
 	test_jumps();
 	test_flags();
+	test_list();
 	test_talk();
 	test_move();
 	test_elements();
