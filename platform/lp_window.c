@@ -42,8 +42,24 @@
 static int shown;
 static unsigned draws;
 
+// The name tag: which of the 37 the pack carries, and which side. The DS
+// keeps it in the same tilemap as the box, so opcode 1C's clear takes it
+// away with the box and it shows only while the box does.
+static int tag_index = -1;
+static int tag_right;
+
 unsigned LP_WindowDraws(void) { return draws; }
 int LP_WindowShown(void) { return shown; }
+int LP_WindowTag(void) { return tag_index; }
+
+// sub_0201ABB0(ctx, speaker, side). Speaker 0 is "no tag", and so is a
+// speaker cases 1-4 never name -- the generator emits only theirs.
+void AaPort_NameTag(unsigned speaker, int right)
+{
+	tag_right = right != 0;
+	tag_index = (speaker < AA_TAG_SPEAKERS && aa_tag_of[speaker] != 0xFFu)
+	            ? (int) aa_tag_of[speaker] : -1;
+}
 
 void AaPort_WindowShow(void)
 {
@@ -107,6 +123,35 @@ static void Cell(const uint8_t *px, int x, int y)
 
 			if (c && x + (int) col >= 0 && x + (int) col < LP_FB_W)
 				dst[col] = c;
+		}
+	}
+}
+
+// One 4bpp tile of a name tag, widened through the ink map as it goes.
+// 48 x 16 pixels a frame is nothing, which is why the tags are carried
+// 4bpp: 6 KB in the cartridge instead of 28.
+static void Cell4(const uint8_t *raw, int x, int y)
+{
+	uint8_t *fb = LP_Fb();
+	unsigned row, b;
+
+	for (row = 0; row < 8; ++row) {
+		int yy = y + (int) row;
+		uint8_t *dst;
+
+		if (yy < 0 || yy >= LP_FB_H || x < 0 || x + 8 > LP_FB_W)
+			continue;
+		dst = fb + yy * LP_FB_W + x;
+		for (b = 0; b < 4; ++b) {
+			unsigned v = raw[row * 4 + b];
+			uint8_t c;
+
+			c = aa_window_ink[v & 15u];
+			if (c)
+				dst[b * 2] = c;
+			c = aa_window_ink[v >> 4];
+			if (c)
+				dst[b * 2 + 1] = c;
 		}
 	}
 }
@@ -193,5 +238,32 @@ void LP_WindowDraw(const AaDisplay *d)
 		}
 	}
 	LP_FbTouch(0, top, AA_WINDOW_COLS * 8, AA_WINDOW_ROWS * 8);
+
+	// The tag, over the box's top row where they meet -- which is the
+	// order the original writes them into the map in. Two rows of six
+	// tiles of art above, and the joining row inside the box's top edge.
+	if (tag_index >= 0) {
+		const uint8_t *art = aa_tag_art[tag_index];
+		int col = tag_right ? AA_TAG_RIGHT_COL : 0;
+		int ty = AA_TAG_ROW * 8 + dy;
+		unsigned t;
+
+		for (t = 0; t < 2u * AA_TAG_COLS; ++t) {
+			const uint8_t *raw = art + (t < AA_TAG_COLS
+			                            ? t * 32u
+			                            : 0xC0u + (t - AA_TAG_COLS) * 32u);
+
+			Cell4(raw, (col + (int) (t % AA_TAG_COLS)) * 8,
+			      ty + (int) (t / AA_TAG_COLS) * 8);
+		}
+		for (c = 0; c < AA_TAG_COLS; ++c) {
+			unsigned tile = aa_tag_join[tag_right][c];
+
+			if (tile < AA_WINDOW_TILES)
+				Cell(aa_window_tile[tile], (col + (int) c) * 8,
+				     ty + 2 * 8);
+		}
+		LP_FbTouch(col * 8, ty, AA_TAG_COLS * 8, 3 * 8);
+	}
 	draws++;
 }

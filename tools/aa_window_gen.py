@@ -2,9 +2,11 @@
 # Loopy Attorney
 # Copyright (C) 2026 Derek Quenneville
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Write src/aa_gen/aa_window_gen.h: the text window's box.
+"""Write src/aa_gen/aa_window_gen.h: the text window's box and name tags.
 
     python3 tools/aa_window_gen.py
+
+## The box
 
 The dialogue box is a **nine-patch of 8x8 tiles**, and the original draws
 it by writing one byte a cell into the script context's tilemap
@@ -18,18 +20,45 @@ it by writing one byte a cell into the script context's tilemap
 width of the screen**. (The Japanese box starts two rows lower and is six
 rows tall; the English one is what this port draws.)
 
-The tiles themselves are the second of `state3_sub0`'s four fixed
-transfers, `/data.bin 0x01A807D4 -> 0, 0x1000 bytes, slot 0x12`, and the
-box uses only the first ten of the 128 -- and, measured here, only **four
-colours**: 0 (transparent), 1, 2 and 3. That matters more than it looks:
-the Loopy has one 256-entry palette and every entry is spoken for
-(`notes\\docs\\render.md`), and three colours fit in the text layer's own
-bank with room to spare, so the window costs the port **nothing**.
+The tiles are the second of `state3_sub0`'s four fixed transfers,
+`/data.bin 0x01A807D4 -> 0, 0x1000 bytes, slot 0x12`, and the box and the
+tag's joining row use the first fifteen of the 128.
 
-So this emits the ten tiles already expanded to one byte a pixel, with
-the port's palette indices baked in (colour c becomes INK_BASE + c, and 0
-stays 0 = transparent), the map rows as they are in the ARM9, and the
-three colours in the Loopy's own order.
+## The name tag
+
+`sub_0201ABB0(ctx, speaker, side)`: the art for speaker *s* is at
+
+    0x01A87454 + (s % 5) * 0xC0 + (s / 5) * 0x800
+
+with the second row of six tiles `0x400` further on, and it goes in three
+rows of six cells at **column 0 or 26** -- rows 14, 15 and 16 in English:
+
+    row 14      54 55 56 57 58 59        the tag's top half
+    row 15      5A 5B 5C 5D 5E 5F        its bottom half
+    row 16      0A 0B 0B 0B 0B 0C        the join, left
+       or       0D 0B 0B 0B 0B 0E        the join, right
+
+`0xA80 / 0x20 = 0x54` and `0xB40 / 0x20 = 0x5A` -- the transfers'
+destinations are exactly the tile numbers the map rows name, which is the
+check that the two halves of this reading agree.
+
+Only the speakers cases 1-4 name are emitted: opcode `0E` carries the
+speaker in its high byte, and there are **38 of them**, one of which is 0
+(no tag at all). Rendered and read: Phoenix, Maya, Mia, Judge, Edgeworth,
+Gumshoe, and so on -- `screenshots\\m4-nametags.png`.
+
+## The one palette
+
+Measured here rather than assumed: the box uses colours 0, 1, 2 and 3 of
+the window's sixteen, the joining tiles the same, and the tags 0 and
+2..7. **Seven colours in all**, and the text layer's own bank has eight
+free -- the font's ink lands on 3, 6, 9 and 12 (`docs\\text.md`) -- so the
+window and its tags cost the Loopy's one 256-entry palette **nothing**.
+That is not a small thing: D11 in `notes\\decisions-needed.md` is about
+every other entry being spoken for.
+
+The assignment is emitted as a table rather than an arithmetic rule,
+because it is no longer one.
 
 The output is the game's data: it goes under src/aa_gen/, which is never
 committed, and carries the stamp the commit guard refuses.
@@ -42,21 +71,72 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+import aa_census                             # noqa: E402
+import aa_script                             # noqa: E402
 from aa_facts import facts                   # noqa: E402
+from aa_mes import Script                    # noqa: E402
 from aa_rom import Rom, RomError             # noqa: E402
 
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_window_gen.h')
 
 TILES = 0x01A807D4              # /data.bin: state3_sub0's second transfer
 PALETTE = 0x01A807B4            # opcode 1C mode 0's transfer, 0x20 bytes
+TAGS = 0x01A87454               # the English name tags
+TAG_BYTES = 0xC0                # six 4bpp tiles: one row of a tag
+TAG_SECOND = 0x400              # ...and its other row, this far on
 ROW0 = 16                       # the first tilemap row the box covers
 ROWS = 8
 COLS = 32
-NTILES = 10                     # the box uses tiles 0..9
-# Where the box's three colours go in the Loopy's palette. The text layer's
-# bank is 0..15 and the font's ink lands on 3, 6, 9 and 12 (docs\text.md),
-# so 13..15 are free and the window needs no bank of its own.
-INK_BASE = 12
+NTILES = 15                     # the box's nine, and the join's 0x0A..0x0E
+TAG_ROW = 14                    # in English; the tag is three rows of six
+TAG_COLS = 6
+SPEAKERS = 128
+
+# Which palette entries the window may use: the text layer's bank, less
+# the font's ink (3, 6, 9, 12) and 0, which is transparent. The order is
+# the order they are handed out in, so the box's three keep the entries
+# they had before the tags needed any.
+FREE = (13, 14, 15, 1, 2, 4, 5, 7, 8, 10, 11)
+
+
+def expand(raw, ink):
+    """0x20 bytes of a 4bpp tile -> 64 palette entries, 0 transparent."""
+    px = bytearray(64)
+    for y in range(8):
+        for b in range(4):
+            v = raw[y * 4 + b]
+            px[y * 8 + b * 2] = ink[v & 15]
+            px[y * 8 + b * 2 + 1] = ink[v >> 4]
+    return bytes(px)
+
+
+def colours_of(raw):
+    out = set()
+    for v in raw:
+        out.add(v & 15)
+        out.add(v >> 4)
+    return out
+
+
+def speakers(rom):
+    """The speakers cases 1-4 name (opcode 0E's high byte), 0 aside."""
+    script = Script(rom.file('/mes_all.bin'))
+    first, last = aa_census.CASES_1_TO_4
+    out = set()
+    for s in range(first, last + 1):
+        msgs, _ = script.section(s)
+        for i in msgs:
+            for _off, op, a in aa_script.decode(msgs[i])[0]:
+                if op == 0x0E:
+                    out.add((a[0] >> 8) & 0x7F)
+    out.discard(0)
+    return sorted(out)
+
+
+def tag_art(data, s):
+    at = TAGS + (s % 5) * TAG_BYTES + (s // 5) * 0x800
+    return data[at:at + TAG_BYTES] + \
+        data[at + TAG_SECOND:at + TAG_SECOND + TAG_BYTES]
 
 
 def main(argv):
@@ -68,6 +148,7 @@ def main(argv):
         data = rom.file('/data.bin')
         arm9, base = rom.arm9(), rom.arm9_base
         at = facts(rom)['WINDOW_MAP_EN'] - base
+        who = speakers(rom)
     except RomError as e:
         print(f'aa_window_gen: {e}', file=sys.stderr)
         return 1
@@ -81,33 +162,51 @@ def main(argv):
               f'{NTILES} this emits', file=sys.stderr)
         return 1
 
-    # The tiles, 4bpp 8x8 in the hardware's order, expanded to a byte a
-    # pixel with the port's indices in them.
-    tiles = []
-    colours = set()
+    tags = [(s, tag_art(data, s)) for s in who]
+
+    # Every colour the window, the join and the tags between them use.
+    want = set()
     for t in range(NTILES):
-        raw = data[TILES + t * 0x20:TILES + (t + 1) * 0x20]
-        px = bytearray(64)
-        for y in range(8):
-            for b in range(4):
-                v = raw[y * 4 + b]
-                for half in range(2):
-                    c = (v >> (4 * half)) & 15
-                    colours.add(c)
-                    px[y * 8 + b * 2 + half] = 0 if c == 0 else INK_BASE + c
-        tiles.append(bytes(px))
-    if max(colours) + INK_BASE > 15:
-        print(f'aa_window_gen: the box uses colour {max(colours)}, which '
-              f'does not fit the text layer\'s bank at {INK_BASE}',
-              file=sys.stderr)
+        want |= colours_of(data[TILES + t * 0x20:TILES + (t + 1) * 0x20])
+    for _s, art in tags:
+        want |= colours_of(art)
+    want.discard(0)
+    if len(want) > len(FREE):
+        print(f'aa_window_gen: the window wants {len(want)} colours and the '
+              f'text bank has {len(FREE)} to spare', file=sys.stderr)
         return 1
+    ink = [0] * 16
+    for i, c in enumerate(sorted(want)):
+        ink[c] = FREE[i]
+
+    tiles = [expand(data[TILES + t * 0x20:TILES + (t + 1) * 0x20], ink)
+             for t in range(NTILES)]
 
     pal = data[PALETTE:PALETTE + 0x20]
     loopy = []
-    for c in sorted(colours - {0}):
+    for c in sorted(want):
         w = struct.unpack_from('<H', pal, 2 * c)[0]
         r, g, b = w & 31, (w >> 5) & 31, (w >> 10) & 31
-        loopy.append((INK_BASE + c, (r << 10) | (g << 5) | b))
+        loopy.append((ink[c], (r << 10) | (g << 5) | b))
+
+    # The tag's three rows of cells, from the ARM9 (docs\text.md).
+    tag_rows = {
+        'top': arm9[0x020A6950 - base:0x020A6950 - base + TAG_COLS],
+        'bottom': arm9[0x020A6956 - base:0x020A6956 - base + TAG_COLS],
+        'join_left': arm9[0x020A695C - base:0x020A695C - base + TAG_COLS],
+        'join_right': arm9[0x020A6962 - base:0x020A6962 - base + TAG_COLS],
+    }
+    # The join's tiles must be among the ones emitted above; the tag's own
+    # two rows are the art, not the tile block, and are drawn from it.
+    for side in ('join_left', 'join_right'):
+        if max(tag_rows[side]) >= NTILES:
+            print(f'aa_window_gen: the tag join uses tile '
+                  f'{max(tag_rows[side])}', file=sys.stderr)
+            return 1
+
+    index = [0xFF] * SPEAKERS
+    for i, (s, _art) in enumerate(tags):
+        index[s] = i
 
     stamp = 'DO NOT' + ' COMMIT:'       # split so this file does not carry it
     lines = [
@@ -122,8 +221,18 @@ def main(argv):
         f'#define AA_WINDOW_ROWS    {ROWS}',
         f'#define AA_WINDOW_COLS    {COLS}',
         f'#define AA_WINDOW_TILES   {NTILES}',
-        f'#define AA_WINDOW_INK     {INK_BASE}  // colour c is at INK + c',
         f'#define AA_WINDOW_COLOURS {len(loopy)}',
+        f'#define AA_TAG_ROW        {TAG_ROW}   // rows 14, 15 art; 16 the join',
+        f'#define AA_TAG_COLS       {TAG_COLS}',
+        f'#define AA_TAG_RIGHT_COL  26',
+        f'#define AA_TAG_SPEAKERS   {SPEAKERS}',
+        f'#define AA_TAG_COUNT      {len(tags)}',
+        f'#define AA_TAG_BYTES      {2 * TAG_BYTES}',
+        '',
+        '// Source colour -> palette entry; 0 is transparent and stays 0.',
+        'static const uint8_t aa_window_ink[16] = {',
+        '\t' + ' '.join(f'{v}u,' for v in ink),
+        '};',
         '',
         '// One byte a cell, as sub_0201AA98 writes them.',
         f'static const uint8_t aa_window_map[{ROWS}][{COLS}] = {{',
@@ -131,7 +240,7 @@ def main(argv):
     for r in rows:
         lines.append('\t{ ' + ' '.join(f'0x{v:02X},' for v in r) + ' },')
     lines += ['};', '',
-              '// Ten 8x8 tiles, a byte a pixel, 0 transparent.',
+              f'// {NTILES} 8x8 tiles, a byte a pixel, 0 transparent.',
               f'static const uint8_t aa_window_tile[{NTILES}][64] = {{']
     for px in tiles:
         lines.append('\t{')
@@ -144,14 +253,38 @@ def main(argv):
               f'\taa_window_colour[{len(loopy)}] = {{']
     for entry, rgb in loopy:
         lines.append(f'\t{{ {entry}u, 0x{rgb:04X}u }},')
+    lines += ['};', '',
+              '// The tag\'s joining row, by side.',
+              f'static const uint8_t aa_tag_join[2][{TAG_COLS}] = {{']
+    for side in ('join_left', 'join_right'):
+        lines.append('\t{ ' + ' '.join(f'0x{v:02X},' for v in tag_rows[side])
+                     + ' },')
+    lines += ['};', '',
+              '// By speaker number: which tag, or 0xFF for none. Speaker 0',
+              '// means no tag at all.',
+              f'static const uint8_t aa_tag_of[{SPEAKERS}] = {{']
+    for i in range(0, SPEAKERS, 16):
+        lines.append('\t' + ' '.join(f'0x{v:02X},' for v in index[i:i + 16]))
+    lines += ['};', '',
+              '// Each tag: twelve 4bpp tiles, six across and two down --',
+              '// the top row then the bottom, as the two transfers send',
+              '// them. Kept 4bpp and widened through aa_window_ink when',
+              '// drawn: 48 x 16 pixels is nothing to expand, and this way',
+              '// the cartridge carries 6 KB rather than 28.',
+              f'static const uint8_t aa_tag_art[{len(tags)}][{2 * TAG_BYTES}] = {{']
+    for s, art in tags:
+        lines.append(f'\t{{      // speaker {s}')
+        for i in range(0, len(art), 24):
+            lines.append('\t\t' + ''.join('0x%02X,' % b for b in art[i:i + 24]))
+        lines.append('\t},')
     lines += ['};', '', '#endif', '']
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write('\n'.join(lines))
-    print(f'{OUT}: rows {ROW0}..{ROW0 + ROWS - 1}, tiles {sorted(used)}, '
-          f'colours {sorted(colours)} -> palette entries '
-          f'{[e for e, _ in loopy]}')
+    print(f'{OUT}: box rows {ROW0}..{ROW0 + ROWS - 1}, {len(tags)} name tags '
+          f'({len(tags) * 2 * TAG_BYTES} bytes), colours '
+          f'{sorted(want)} -> entries {[ink[c] for c in sorted(want)]}')
     return 0
 
 

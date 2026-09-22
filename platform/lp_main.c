@@ -51,13 +51,14 @@ void LP_BenchInflate(void);
 // **Not 16..31 in a scene**: that is the character's palette bank
 // (platform/lp_anim.c), and the first character to arrive repaints it --
 // which turned the strip and its lamps the judge's colours before this was
-// noticed. 1, 2, 4, 5 and 8 are free in the text layer's own bank, where
-// the font's ink is 3, 6, 9 and 12 and the window's 13, 14 and 15.
-#define C_DARK   1
-#define C_HELD   2
-#define C_FRAME  4
-#define C_STRIP  5
-#define C_GRID   8
+// noticed. Nor 1, 2, 4, 5, 13, 14 or 15, which the window and its name
+// tags took (tools/aa_window_gen.py), nor 3, 6, 9, 12, the font's ink.
+// What is left of the text layer's bank is exactly these four.
+#define C_DARK   7
+#define C_HELD   8
+#define C_FRAME  10
+#define C_STRIP  11
+#define C_GRID   11
 #define C_BAR0   24
 #else
 #define C_DARK   16

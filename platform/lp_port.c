@@ -163,10 +163,9 @@ void AaPort_ClearOam(void) { LP_OamHideAll(); }
 
 // -- the text window and its furniture --------------------------------
 
-void AaPort_NameTag(unsigned speaker, int right)
-{
-	(void) speaker; (void) right; Trap(LP_TRAP_WINDOW);
-}
+// AaPort_NameTag is real, and lives in platform/lp_window.c beside the box
+// it sits on: the tags are 37 pieces of art the generator takes from the
+// ROM, three rows of six cells at column 0 or 26.
 // AaPort_WindowShow, AaPort_WindowClear and AaPort_BoxClear are real, and
 // live in platform/lp_window.c: the dialogue box is a nine-patch the port
 // lays down under the text.

@@ -158,6 +158,12 @@ void LP_MessageInit(void)
 	// on the original the script's own opcode 1C mode 0 puts it there, and
 	// jumping straight to a message skips it. The same kind of stand-in as
 	// the game state above, and it goes when state 3 sub-state 0 runs.
+	//
+	// `window_shown` goes with it, and not only for tidiness: **opcode 0E
+	// only asks for a name tag when the window is shown** (src/aa_vm.c),
+	// so a zeroed context means the speaker's tag never appears -- which
+	// is exactly how it looked before this line.
+	ctx.window_shown = 1;
 	AaPort_WindowShow();
 }
 

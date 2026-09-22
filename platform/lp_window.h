@@ -17,6 +17,9 @@ void LP_WindowDraw(const struct AaDisplay *d);
 
 int LP_WindowShown(void);
 unsigned LP_WindowDraws(void);
+// Which name tag is up, or -1. AaPort_NameTag is declared with the rest
+// of the port interface in src/aa_vm.h.
+int LP_WindowTag(void);
 
 // The rectangle the box covers solidly, so a caller need not draw what is
 // behind it (the flat body, inside the corner and edge tiles). 0 when the
