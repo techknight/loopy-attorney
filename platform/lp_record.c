@@ -68,6 +68,17 @@ static uint8_t icon[ICON_BYTES];
 static uint8_t name[NAME_BYTES];
 static uint8_t detail[DETAIL_BYTES];
 
+// **The panel behind them**: 272 x 96 at 4bpp, plus its sixteen colours.
+// Unpacked once, because it never changes -- 296 bytes of DEFLATE, the
+// smallest thing in the pack, because it is mostly flat fill.
+#define PANEL_BYTES  (272 * 96 / 2 + 32)
+static uint8_t panel[PANEL_BYTES];
+static int panel_have;
+// Its own bank, after the three the blocks use. They all sit in the
+// background's range, which is free precisely because no background is
+// showing while the record has the view.
+#define PANEL_BANK   3u
+
 static unsigned loaded_item = 0xFFFFu;
 static int have;
 static unsigned loads;
@@ -107,6 +118,15 @@ void AaPort_ItemArt(unsigned item)
 	bufs[1] = name;   caps[1] = NAME_BYTES;
 	bufs[2] = detail; caps[2] = DETAIL_BYTES;
 
+	// The panel comes once and stays: nothing about it depends on the
+	// item.
+	if (!panel_have) {
+		if (AaPack_RecordPanel(panel, PANEL_BYTES) >= 0) {
+			panel_have = 1;
+			Palette(panel, AaPack_RecordPanelWidth()
+			               * AaPack_RecordPanelHeight(), PANEL_BANK);
+		}
+	}
 	have = 0;
 	if (!AaPack_ItemHas(item)) {
 		last_result = AA_INFLATE_ERR_DATA;
@@ -176,22 +196,16 @@ void LP_RecordDraw(const AaScreen *rec)
 	// showing. Leaving the backdrop under them painted the office in the
 	// record's sixteen colours -- `screenshots\m5-record-clash.png`.
 	//
-	// **The panel behind all this is animation object 4** -- pair 164, a
-	// full 256 x 192 -- created by state 7's sub-state 7, which
-	// `src/aa_state.c` now transcribes. It is *not* an interface
-	// transfer, which is what this comment used to say. The object pass
-	// draws it **before** this runs, so this fill wipes it, and it is
-	// still black here.
+	// **And the panel goes on top of the fill**, under the blocks. It is
+	// three pieces of the original put back together at build time --
+	// the ARM9's map at 0x020A6D38, /data.bin's 35 tiles at 0x01A817F4
+	// and the palette sub_02030D60 sends to slot 0x11 -- and its two
+	// windows are index 0, so the fill shows through them and the icon,
+	// the name and the detail land in the holes.
 	//
-	// Moving the fill before the object pass does not work on its own:
-	// tried twice, and both times the record's blocks came up over the
-	// courtroom instead of over black
-	// (`screenshots\m5-record-panel2_8.png`,
-	// `m5-record-panel3_5.png`). Whatever puts the backdrop back is not
-	// only `LP_FbClear()` at the top of the frame and not only the
-	// save-under, and the next attempt should read the frame's restore
-	// path end to end before changing anything -- not patch a third
-	// time.
+	// (It was read as animation object 4 for a while. That is "Take
+	// That!", and this comment said so for one wrong afternoon.)
+	//
 	// LP_RECORD_FILL is the fill's palette index, 0 (black) in a real
 	// build: a capture switch, because two attempts at moving this fill
 	// could not say whether it had run or what covered it, and one run
@@ -202,10 +216,17 @@ void LP_RecordDraw(const AaScreen *rec)
 	memset(LP_Fb(), LP_RECORD_FILL, (size_t) LP_FB_W * AA_VIEW_H);
 	LP_FbTouch(0, 0, LP_FB_W, AA_VIEW_H);
 
+	// `rec->x` is the slide the original rides the panel in on, so the
+	// panel takes it too and the whole thing arrives together.
+	x = (int) (int16_t) rec->x;
+	if (panel_have)
+		Blit(panel, AaPack_RecordPanelWidth(),
+		     AaPack_RecordPanelHeight(),
+		     AaPack_RecordPanelX() + x, 0, PANEL_BANK);
+
 	blocks[0] = icon;
 	blocks[1] = name;
 	blocks[2] = detail;
-	x = (int) (int16_t) rec->x;
 	for (which = 0; which < 3u; ++which) {
 		int bx = (which == AA_ITEM_ICON ? ICON_X : PANEL_X) + x;
 		int by = which == AA_ITEM_DETAIL ? DETAIL_Y

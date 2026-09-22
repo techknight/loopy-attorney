@@ -223,6 +223,21 @@ int AaPack_PairAnim(unsigned pair, uint8_t *dst, unsigned cap)
 	return aa_inflate(&aa_pack[p->anim_at], p->anim_packed, dst, cap);
 }
 
+// -- the court record's panel -------------------------------------------
+
+unsigned AaPack_RecordPanelRaw(void) { return AA_PACK_RECORD_PANEL_RAW; }
+unsigned AaPack_RecordPanelWidth(void) { return AA_PACK_RECORD_PANEL_W; }
+unsigned AaPack_RecordPanelHeight(void) { return AA_PACK_RECORD_PANEL_H; }
+int AaPack_RecordPanelX(void) { return AA_PACK_RECORD_PANEL_X; }
+
+int AaPack_RecordPanel(uint8_t *dst, unsigned cap)
+{
+	if (cap < AA_PACK_RECORD_PANEL_RAW)
+		return AA_INFLATE_ERR_OUTPUT;
+	return aa_inflate(&aa_pack[AA_PACK_RECORD_PANEL_AT],
+	                  AA_PACK_RECORD_PANEL_PACKED, dst, cap);
+}
+
 // -- the choice screen's answers (D13) ----------------------------------
 //
 // The rows are sorted by section and then message, the two numbers

@@ -97,6 +97,25 @@ int AaPack_ItemBlock(unsigned item, unsigned which, uint8_t *dst, unsigned cap);
 // How big that block is, in pixels.
 void AaPack_ItemShape(unsigned which, unsigned *w, unsigned *h);
 
+// -- the court record's panel -------------------------------------------
+//
+// The frame behind an item's three blocks: a brown surround with a
+// 64 x 64 window on the left for the icon and a wide one on the right
+// for the name and the detail. Assembled at build time from the ARM9's
+// map at 0x020A6D38 and /data.bin's 35 tiles at 0x01A817F4, flat 4bpp
+// with its palette after the pixels like every other picture here.
+//
+// **Index 0 is transparent**, so the windows are holes and the three
+// blocks show through them.
+
+unsigned AaPack_RecordPanelRaw(void);
+unsigned AaPack_RecordPanelWidth(void);
+unsigned AaPack_RecordPanelHeight(void);
+// Where it goes: the BG layer it sits on is scrolled eight pixels, which
+// is what lines its left window up with the icon's (x, 24).
+int AaPack_RecordPanelX(void);
+int AaPack_RecordPanel(uint8_t *dst, unsigned cap);
+
 // -- the choice screen's answers ----------------------------------------
 //
 // Decision D13: the DS puts the answers on the touch screen and points at

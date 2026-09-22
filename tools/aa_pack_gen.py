@@ -442,6 +442,66 @@ def item_blocks(rom):
     return blocks, rows
 
 
+# -- the court record's panel ----------------------------------------------
+#
+# The frame the record draws behind an item's three blocks. Three pieces,
+# each read from the ARM9 or /data.bin rather than guessed
+# (notes\docs\frame.md):
+#
+#   map      0x020A6D38, 12 rows x 34 entries      (the ARM9)
+#   tiles    /data.bin 0x01A817F4, 35 tiles        (sub_02030D60)
+#   palette  /data.bin 0x01A817D4, 16 colours      (its slot 0x11)
+#
+# The writer at ~0x0201B280 copies twelve rows out of the map and adds
+# 0x80 to every tile number, which is where sub_02030D60 lands the tiles
+# (0x1000 / 32), so the table's numbers are 0..34 as they stand. **All 35
+# are used and no cell is out of range**, which is the check that the map
+# and the tiles belong together -- the generator asserts it.
+#
+# Index 0 is the DS's transparent green, so the two windows are holes and
+# the item's icon, name and detail show through them.
+#
+# The BG layer it goes on is scrolled 8 pixels (the pop-up's entry writes
+# 8 to the display shadow's +0x10), which puts the panel's left window
+# exactly on the icon's (x, 24) -- so the port draws it at x = -8.
+RECORD_PANEL_MAP = 0x020A6D38
+RECORD_PANEL_TILES = 0x01A817F4
+RECORD_PANEL_PAL = 0x01A817D4
+RECORD_PANEL_ROWS, RECORD_PANEL_COLS = 12, 34
+RECORD_PANEL_X = -8
+
+
+def record_panel(rom):
+    """-> (payload, width, height) for the record's panel, flat 4bpp."""
+    data = rom.file('/data.bin')
+    arm9, base = rom.arm9(), rom.arm9_base
+    w, h = RECORD_PANEL_COLS * 8, RECORD_PANEL_ROWS * 8
+    tiles = data[RECORD_PANEL_TILES:RECORD_PANEL_TILES + 0x460]
+    have = len(tiles) // 32
+
+    out = bytearray(w * h // 2)
+    used = set()
+    for r in range(RECORD_PANEL_ROWS):
+        for c in range(RECORD_PANEL_COLS):
+            at = RECORD_PANEL_MAP - base + 2 * (r * RECORD_PANEL_COLS + c)
+            v = struct.unpack_from('<H', arm9, at)[0]
+            t = v & 0x3FF
+            if t >= have:
+                raise ValueError(f'panel cell ({r}, {c}) wants tile {t} of '
+                                 f'{have}: the map and the tiles do not match')
+            used.add(t)
+            for row in range(8):
+                src = tiles[t * 32 + row * 4:t * 32 + row * 4 + 4]
+                dst = (r * 8 + row) * (w // 2) + c * 4
+                out[dst:dst + 4] = src
+    if len(used) != have:
+        raise ValueError(f'panel uses {len(used)} of {have} tiles; the map '
+                         f'and the tiles were expected to match exactly')
+    cols = [(c & 31, (c >> 5) & 31, (c >> 10) & 31)
+            for c in struct.unpack_from('<16H', data, RECORD_PANEL_PAL)]
+    return bytes(out) + loopy_words(cols), w, h
+
+
 def choice_blocks(rom):
     """-> (blocks, rows, palette).
 
@@ -772,6 +832,7 @@ def payloads(rom):
         out.append((f'item block {n} ({kind})', payload))
     for n, payload in enumerate(choice_blocks(rom)[0]):
         out.append((f'choice block {n}', payload))
+    out.append(('record panel', record_panel(rom)[0]))
     return out
 
 
@@ -888,6 +949,22 @@ def main(argv):
             return 1
         choice_entries.append((len(blob), len(pk), len(payload)))
         blob += pk
+
+    # The court record's panel, last: one flat 4bpp picture and its
+    # sixteen colours, assembled here from the ARM9's map and /data.bin's
+    # tiles (record_panel).
+    try:
+        panel_payload, panel_w, panel_h = record_panel(rom)
+    except ValueError as e:
+        print(f'aa_pack_gen: {e}', file=sys.stderr)
+        return 1
+    panel_pk = deflate(panel_payload)
+    if zlib.decompress(panel_pk, -15) != panel_payload:
+        print('aa_pack_gen: the record panel does not round-trip',
+              file=sys.stderr)
+        return 1
+    panel_entry = (len(blob), len(panel_pk), len(panel_payload))
+    blob += panel_pk
 
     os.makedirs(GEN, exist_ok=True)
     with open(OUT_BIN, 'wb') as fh:
@@ -1099,6 +1176,26 @@ def main(argv):
         lines.append(f'\t{{ {section}u, {message}u, {count}u, '
                      f'{{ {b0}u, {b1}u, {b2}u }} }},')
     lines += ['};', '']
+
+    lines += [
+        '// **The court record\'s panel**: the frame behind an item\'s',
+        '// three blocks, assembled from the ARM9\'s map at 0x020A6D38 and',
+        '// /data.bin\'s 35 tiles at 0x01A817F4 (notes\\docs\\frame.md).',
+        '// Flat 4bpp with its palette after the pixels, like every other',
+        '// picture here. Index 0 is transparent: the two windows are',
+        '// holes, and the icon, name and detail show through them.',
+        '//',
+        '// Drawn at AA_PACK_RECORD_PANEL_X, because the BG layer it sits',
+        '// on is scrolled eight pixels -- which is what puts its left',
+        '// window exactly on the icon\'s (x, 24).',
+        f'#define AA_PACK_RECORD_PANEL_AT     {panel_entry[0]}u',
+        f'#define AA_PACK_RECORD_PANEL_PACKED {panel_entry[1]}u',
+        f'#define AA_PACK_RECORD_PANEL_RAW    {panel_entry[2]}u',
+        f'#define AA_PACK_RECORD_PANEL_W      {panel_w}',
+        f'#define AA_PACK_RECORD_PANEL_H      {panel_h}',
+        f'#define AA_PACK_RECORD_PANEL_X      ({RECORD_PANEL_X})',
+        '',
+    ]
 
     live = [e for e in pair_entries if e]
     lines += [
