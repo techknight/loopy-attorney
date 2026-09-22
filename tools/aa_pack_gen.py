@@ -345,6 +345,55 @@ def item_blocks(rom):
 
 
 
+# -- the investigation's menu labels ----------------------------------------
+#
+# The Talk screen's topic labels and the Move screen's place labels are
+# **the same thing twice**: plain arrays of containers at a fixed base
+# and stride, 128 x 32 at 4 bits, English and Japanese stored separately
+# (tools/aa_census.py has the addresses and how they were found).
+#
+# Only the ones cases 1-4 reach are baked, and the census already knows
+# which: the topics come from the tables each investigation section
+# installs, the places from opcode 33's own arguments. That counting is
+# what took decision D10's two menus from a bound to a measurement, so it
+# is reused rather than repeated here.
+LABEL_W, LABEL_H = 128, 32
+LABEL_PIXELS = LABEL_W * LABEL_H // 2           # 0x800, 4 bits a pixel
+
+
+def label_blocks(data, where, numbers):
+    """-> (blocks, [(number, block index)], palette) for one menu's labels.
+
+    De-duplicated by pixels, because two places or two topics can carry
+    the same words; the index keeps each number's way in.
+    """
+    base, stride = where
+    blocks, index, rows = [], {}, []
+    palette = None
+
+    for n in sorted(numbers):
+        fmt, w, h, bits, px, pal = aa_census.container(data, base + n * stride)
+        if (w, h, bits) != (LABEL_W, LABEL_H, 4):
+            raise ValueError(f'label {n}: {w}x{h} at {bits} bits, not '
+                             f'{LABEL_W}x{LABEL_H} at 4')
+        if len(px) != LABEL_PIXELS:
+            raise ValueError(f'label {n}: {len(px):#x} pixel bytes, not '
+                             f'{LABEL_PIXELS:#x}')
+        # **Every label shares one palette**, the way the choice blocks
+        # do -- asserted rather than assumed, so a label that does not
+        # comes out as an error and not as a wrong picture.
+        if palette is None:
+            palette = pal
+        elif pal != palette:
+            raise ValueError(f'label {n} has a palette of its own; the '
+                             f'port stores one for the menu')
+        if px not in index:
+            index[px] = len(blocks)
+            blocks.append(px)
+        rows.append((n, index[px]))
+    return blocks, rows, palette
+
+
 def choice_blocks(rom):
     """-> (blocks, rows, palette).
 
@@ -812,6 +861,42 @@ def main(argv):
         choice_entries.append((len(blob), len(pk), len(payload)))
         blob += pk
 
+    # **The investigation's two menus**, after the answers: the Talk
+    # screen's topic labels and the Move screen's place labels, which are
+    # the same 128 x 32 4bpp container at two bases (label_blocks).
+    #
+    # Each menu's labels are de-duplicated by pixels, because the game
+    # repeats words -- 124 topics share 104 images between them -- and
+    # each keeps its own index so a topic or place number still finds its
+    # picture.
+    menu_entries, menu_rows, menu_pals = {}, {}, {}
+    script_for_places = Script(rom.file('/mes_all.bin'))
+    first_sec, last_sec = aa_census.CASES_1_TO_4
+    wanted = {
+        'talk': (aa_census.TALK_LABELS, aa_census.talk_topics(rom)),
+        'move': (aa_census.MOVE_LABELS,
+                 aa_census.move_places(script_for_places,
+                                       range(first_sec, last_sec + 1))),
+    }
+    for name, (where, numbers) in sorted(wanted.items()):
+        try:
+            blks, rows, pal = label_blocks(data, where, numbers)
+        except ValueError as e:
+            print(f'aa_pack_gen: {name} labels: {e}', file=sys.stderr)
+            return 1
+        ents = []
+        for n, payload in enumerate(blks):
+            pk = deflate(payload)
+            if zlib.decompress(pk, -15) != payload:
+                print(f'aa_pack_gen: {name} label block {n} does not '
+                      f'round-trip', file=sys.stderr)
+                return 1
+            ents.append((len(blob), len(pk), len(payload)))
+            blob += pk
+        menu_entries[name] = ents
+        menu_rows[name] = rows
+        menu_pals[name] = pal
+
     # The court record's panel, last: one flat 4bpp picture and its
     # sixteen colours, assembled here from the ARM9's map and /data.bin's
     # tiles (record_panel).
@@ -1078,6 +1163,71 @@ def main(argv):
         lines.append(f'\t{{ {section}u, {message}u, {count}u, '
                      f'{{ {b0}u, {b1}u, {b2}u }} }},')
     lines += ['};', '']
+
+    # **The investigation's two menus.** One shape, two bases, so one
+    # struct and two tables -- and the palettes come out **five deep**
+    # like the answers', which is the same finding in a second place:
+    # these screens mark a selection by swapping the palette, not by
+    # drawing a cursor on it (D15).
+    lines += [
+        '// **The investigation\'s menu labels**: the Talk screen\'s topic',
+        '// labels and the Move screen\'s place labels, 128 x 32 at 4 bits,',
+        '// de-duplicated by pixels because the game repeats words.',
+        '//',
+        '// Each menu carries **five** palettes, exactly as the choice',
+        '// answers do (AA_PACK_CHOICE_PALS): the plate\'s states, with 1',
+        '// the selected one. So these screens mark a selection the same',
+        '// way -- a palette swap, not a cursor.',
+        f'#define AA_PACK_LABEL_W    {LABEL_W}',
+        f'#define AA_PACK_LABEL_H    {LABEL_H}',
+        f'#define AA_PACK_LABEL_RAW  {LABEL_PIXELS}',
+        '',
+        'typedef struct AaPackLabel {',
+        '\tuint32_t at;',
+        '\tuint32_t packed;',
+        '} AaPackLabel;',
+        '',
+        '// Which block a topic or place number uses. Sorted by number,',
+        '// so a lookup is a search.',
+        'typedef struct AaPackLabelOf {',
+        '\tuint16_t number;',
+        '\tuint16_t block;',
+        '} AaPackLabelOf;',
+        '',
+    ]
+    for name in sorted(menu_entries):
+        up = name.upper()
+        ents, rows, pal = (menu_entries[name], menu_rows[name],
+                           menu_pals[name])
+        pals = [pal[i:i + 32] for i in range(0, len(pal), 32)]
+        lines += [
+            f'#define AA_PACK_{up}_BLOCKS {len(ents)}u',
+            f'#define AA_PACK_{up}_LABELS {len(rows)}u',
+            f'#define AA_PACK_{up}_PALS   {len(pals)}u',
+            '',
+            f'static const uint16_t aa_pack_{name}_pal[{len(pals)}][16]'
+            ' = {',
+        ] + [
+            '\t{ ' + ', '.join(f'0x{w:04X}u'
+                               for w in struct.unpack('<16H', p)) + ' },'
+            for p in pals
+        ] + [
+            '};',
+            '',
+            f'static const AaPackLabel aa_pack_{name}_block'
+            f'[{len(ents)}] = {{',
+        ]
+        for at_, pk, _raw in ents:
+            lines.append(f'\t{{ {at_}u, {pk}u }},')
+        lines += [
+            '};',
+            '',
+            f'static const AaPackLabelOf aa_pack_{name}_of'
+            f'[{len(rows)}] = {{',
+        ]
+        for number, block in rows:
+            lines.append(f'\t{{ {number}u, {block}u }},')
+        lines += ['};', '']
 
     lines += [
         '// **The court record\'s panel**: the frame behind an item\'s',

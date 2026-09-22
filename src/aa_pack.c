@@ -361,6 +361,62 @@ int AaPack_ChoiceBlock(int choice, unsigned n, uint8_t *dst, unsigned cap)
 	return aa_inflate(&aa_pack[b->at], b->packed, dst, cap);
 }
 
+// -- the investigation's menu labels ------------------------------------
+//
+// One shape, two menus. The lookup is a search of the number index, the
+// way AaPack_ChoiceFind searches its own: the tables are sorted and
+// small (124 topics, 17 places), and a screen asks once when it opens.
+
+static int LabelBlock(const AaPackLabelOf *of, unsigned labels,
+                      const AaPackLabel *blocks, unsigned nblocks,
+                      unsigned number, uint8_t *dst, unsigned cap)
+{
+	unsigned i;
+
+	if (cap < AA_PACK_LABEL_RAW)
+		return AA_INFLATE_ERR_OUTPUT;
+	for (i = 0; i < labels; ++i) {
+		if (of[i].number != number)
+			continue;
+		if (of[i].block >= nblocks)
+			return AA_INFLATE_ERR_DATA;
+		return aa_inflate(&aa_pack[blocks[of[i].block].at],
+		                  blocks[of[i].block].packed, dst, cap);
+	}
+	// **A number the port does not carry is an error, not a blank.**
+	// Cases 1-4 reach 124 of the 188 topics and 17 of the 28 places,
+	// and a screen asking for one of the others has gone somewhere the
+	// census said it could not.
+	return AA_INFLATE_ERR_DATA;
+}
+
+int AaPack_TalkLabel(unsigned topic, uint8_t *dst, unsigned cap)
+{
+	return LabelBlock(aa_pack_talk_of, AA_PACK_TALK_LABELS,
+	                  aa_pack_talk_block, AA_PACK_TALK_BLOCKS,
+	                  topic, dst, cap);
+}
+
+int AaPack_MoveLabel(unsigned place, uint8_t *dst, unsigned cap)
+{
+	return LabelBlock(aa_pack_move_of, AA_PACK_MOVE_LABELS,
+	                  aa_pack_move_block, AA_PACK_MOVE_BLOCKS,
+	                  place, dst, cap);
+}
+
+const uint16_t *AaPack_TalkPalette(unsigned which)
+{
+	return aa_pack_talk_pal[which < AA_PACK_TALK_PALS ? which : 0u];
+}
+
+const uint16_t *AaPack_MovePalette(unsigned which)
+{
+	return aa_pack_move_pal[which < AA_PACK_MOVE_PALS ? which : 0u];
+}
+
+unsigned AaPack_TalkLabels(void) { return AA_PACK_TALK_LABELS; }
+unsigned AaPack_MoveLabels(void) { return AA_PACK_MOVE_LABELS; }
+
 int AaPack_ChoiceY(unsigned answers, unsigned n)
 {
 	static const uint8_t two[2] = AA_PACK_CHOICE_Y2;

@@ -187,6 +187,30 @@ int AaPack_ChoiceFind(unsigned section, unsigned message);
 unsigned AaPack_ChoiceAnswers(int choice);
 // One answer's image, 0x1000 bytes. Same returns as AaPack_Picture.
 int AaPack_ChoiceBlock(int choice, unsigned n, uint8_t *dst, unsigned cap);
+// -- the investigation's menu labels ------------------------------------
+//
+// The Talk screen's topic labels and the Move screen's place labels:
+// **the same 128 x 32 4bpp container at two bases**, de-duplicated by
+// pixels because the game repeats words -- 124 topics share 104 images.
+//
+// Each menu carries **five** palettes, the way the answers do, and for
+// the same reason: 0 plain, **1 the selected one**. These screens mark
+// a selection by swapping the palette, not by drawing a cursor.
+#define AA_LABEL_PAL_PLAIN 0u
+#define AA_LABEL_PAL_ON    1u
+
+// One label into `dst`, which must hold AA_PACK_LABEL_RAW. A number the
+// port does not carry answers AA_INFLATE_ERR_DATA rather than a blank:
+// cases 1-4 reach 124 of the 188 topics and 17 of the 28 places, and a
+// screen asking for another has gone somewhere the census said it could
+// not.
+int AaPack_TalkLabel(unsigned topic, uint8_t *dst, unsigned cap);
+int AaPack_MoveLabel(unsigned place, uint8_t *dst, unsigned cap);
+const uint16_t *AaPack_TalkPalette(unsigned which);
+const uint16_t *AaPack_MovePalette(unsigned which);
+unsigned AaPack_TalkLabels(void);
+unsigned AaPack_MoveLabels(void);
+
 // Where answer `n` of a choice of `answers` sits in the view, or -1.
 int AaPack_ChoiceY(unsigned answers, unsigned n);
 // **The five palettes every answer shares**, as Loopy words. They are
