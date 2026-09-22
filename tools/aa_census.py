@@ -30,6 +30,7 @@ import zlib
 import aa_codec
 import aa_gfx
 import aa_lz
+import aa_pack_util
 import aa_script
 from aa_arc import Archive
 from aa_facts import facts
@@ -153,7 +154,24 @@ def item_blobs(rom, data, items):
 
 
 def picture_blobs(rom, data, ids):
-    """-> [raw picture bytes (palette + pixels)], DS-packed total."""
+    """-> [each picture **as the cartridge stores it**], DS-packed total.
+
+    **This used to hand back the DS's own form** -- a 256-colour palette
+    and 8bpp pixels, straight out of the archive -- and the budget
+    deflated that. The cartridge stores something else: every 8bpp
+    picture re-quantised to PAL_COLOURS in the hardware's five-bit space
+    and re-indexed from PAL_BASE (decisions D11 and D15), which is both a
+    smaller palette and a picture that deflates better.
+
+    So the budget was charging for pictures the port does not carry, by
+    **140,626 bytes** over the 91 it had baked, and every decision taken
+    against the spare -- D17's especially -- was taken against a number
+    that was too small. `aa_pack_util.bake` is now the one answer to
+    "what does this picture cost", shared with tools/aa_pack_gen.py.
+
+    A picture the bake has no place for is skipped rather than charged in
+    the DS's form: the cartridge does not carry it either.
+    """
     arm9, base = rom.arm9(), rom.arm9_base
     recs = aa_gfx.picture_records(rom)
     out, packed = [], 0
@@ -164,13 +182,11 @@ def picture_blobs(rom, data, ids):
         if variant != aa_gfx.NO_VARIANT:
             off, size = struct.unpack_from(
                 '<2I', arm9, facts(rom)['VARIANT_TABLE'] + 8 * variant - base)
-        try:
-            arc = Archive(data, off)
-        except Exception:
-            continue                    # the two records in the other format
+        baked = aa_pack_util.bake(rom, data, recs[i])
+        if baked is None:
+            continue                    # no place for it, so no charge
         packed += size
-        out.append(arc.entry(0) + b''.join(
-            aa_codec.decode(arc.entry(k)) for k in range(1, len(arc))))
+        out.append(baked[0])
     return out, packed
 
 

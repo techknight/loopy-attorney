@@ -2,13 +2,48 @@
 # Loopy Attorney
 # Copyright (C) 2026 Derek Quenneville
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""What every pack generator needs: the Loopy's colour word.
+"""What every pack generator needs: the Loopy's colour word, the palette
+split, and **how one background is stored on the cartridge**.
 
 Split out of tools/aa_pack_gen.py when that file passed the commit
 guard's 64 KB, so that tools/aa_pack_screens.py could take the three
 screen generators without importing back into it.
+
+`bake` moved here on 2026-09-22 for a second reason, and it is the one
+that matters. tools/aa_census.py is "the one definition of the asset
+set, shared by this report, the decoder check and the budget check" --
+but it was handing the budget every background **as the DS stores it**,
+8bpp with a 256-colour palette, while the cartridge stores something
+else entirely: re-quantised to PAL_COLOURS in the hardware's five-bit
+space and re-indexed from PAL_BASE (decisions D11 and D15). The budget
+was therefore charging for pictures the port does not carry, by
+**140,626 bytes** on the 91 it had baked.
+
+aa_pack_gen imports aa_census, so the census could not import the bake
+back. Here, both can.
 """
 import struct
+
+import aa_codec
+import aa_gfx
+from aa_arc import Archive
+from aa_facts import facts
+
+VIEW_W, VIEW_H = 256, 192
+
+# The palette split, **decision D11 signed off 2026-09-21 and widened for
+# D15 on 2026-09-22** (notes\decisions-needed.md, DIFFERENCES.md):
+#
+#     0..15    the text layer, the dialogue box and its name tags
+#     16..79   four 16-colour banks for the characters and objects
+#     80..255  the background
+#
+# The Loopy has one 256-entry palette for the bitmap, the tile layers and
+# the sprites together, and the parts add up to more than it holds: a
+# background wants 224 entries as the DS stores it, the text 16, and each
+# character or object 16 more.
+PAL_BASE = 80
+PAL_COLOURS = 256 - PAL_BASE            # 176
 
 
 def loopy_words(colours):
@@ -18,3 +53,143 @@ def loopy_words(colours):
     for r, g, b in colours:
         out += struct.pack('>H', (r << 10) | (g << 5) | b)
     return bytes(out)
+
+
+def median_cut(hist, want):
+    """{(r, g, b): how many pixels} in the hardware's 0..31 -> at most
+    `want` colours, by median cut weighted by how often each appears.
+
+    Stdlib, because every tool here is (workspace CLAUDE.md), and in the
+    five-bit space the hardware has rather than in eight, so what is
+    measured is what the console shows.
+    """
+    boxes = [list(hist.items())]
+    while len(boxes) < want:
+        best, best_score = -1, 0
+        for i, box in enumerate(boxes):
+            if len(box) < 2:
+                continue
+            weight = sum(c for _k, c in box)
+            spread = max(max(k[a] for k, _c in box) - min(k[a] for k, _c in box)
+                         for a in range(3))
+            if spread * weight > best_score:
+                best, best_score = i, spread * weight
+        if best < 0:
+            break                       # every box is one colour already
+        box = boxes.pop(best)
+        axis = max(range(3),
+                   key=lambda a: max(k[a] for k, _c in box)
+                   - min(k[a] for k, _c in box))
+        box.sort(key=lambda kc: kc[0][axis])
+        half = sum(c for _k, c in box) // 2
+        run, cut = 0, 1
+        for j, (_k, c) in enumerate(box):
+            run += c
+            if run >= half:
+                cut = max(1, min(j, len(box) - 1))
+                break
+        boxes.append(box[:cut])
+        boxes.append(box[cut:])
+    out = []
+    for box in boxes:
+        weight = sum(c for _k, c in box)
+        out.append(tuple(int(round(sum(k[a] * c for k, c in box) / weight))
+                         for a in range(3)))
+    return out
+
+
+def nearest(palette, colour):
+    best, best_d = 0, 1 << 30
+    for i, p in enumerate(palette):
+        # Green weighted as the eye weighs it, which is what the
+        # comparison sheet was judged by.
+        d = (3 * (p[0] - colour[0]) ** 2 + 6 * (p[1] - colour[1]) ** 2
+             + (p[2] - colour[2]) ** 2)
+        if d < best_d:
+            best, best_d = i, d
+    return best
+
+
+def quantise(pixels, pal):
+    """An 8bpp picture and its DS palette -> (pixels re-indexed from
+    PAL_BASE, that many Loopy colours). Untouched when it already fits."""
+    rgb = [(w & 31, (w >> 5) & 31, (w >> 10) & 31)
+           for w in struct.unpack(f'<{len(pal) // 2}H', pal)]
+    hist = {}
+    for b in pixels:
+        k = rgb[b]
+        hist[k] = hist.get(k, 0) + 1
+    if len(hist) <= PAL_COLOURS:
+        colours = sorted(hist)
+    else:
+        colours = median_cut(dict(hist), PAL_COLOURS)
+    where = {k: nearest(colours, k) for k in hist}
+    out = bytes(PAL_BASE + where[rgb[b]] for b in pixels)
+    return out, colours
+
+
+def bake(rom, data, record):
+    """One picture -> (payload, width, height, bpp, palette entries), or
+    None when the port has no place for it yet.
+
+    **This is what the cartridge stores**, so it is what the budget has
+    to be charged for as well: tools/aa_census.py calls it too.
+    """
+    arm9, base = rom.arm9(), rom.arm9_base
+    off, _size, flags, variant = record
+    if variant != aa_gfx.NO_VARIANT:
+        off, _size = struct.unpack_from(
+            '<2I', arm9, facts(rom)['VARIANT_TABLE'] + 8 * variant - base)
+    try:
+        arc = Archive(data, off)
+    except Exception:
+        return None                     # the two records in the other format
+    four = bool(flags & aa_gfx.FLAG_4BPP)
+    body = b''.join(aa_codec.decode(arc.entry(k)) for k in range(1, len(arc)))
+    # **The picture's own width, from its flags** (notes\docs\render.md,
+    # settled 2026-09-22): the low two bits are 1 for 512 x 192 and 2 for
+    # 384 x 192, and bit 2 is a 256 x 384 tall one. Eleven of the pictures
+    # cases 1-4 reach are one of those, and they were left out of the pack
+    # while the geometry was open. It is not open any more, so they are
+    # baked at their own width and the height falls out of the tile count.
+    #
+    # Of the eleven, five are 512 x 192 -- the rooms the investigation
+    # pans -- and six are 256 x 384. None is 384 wide, but the case is
+    # here because the flag has it.
+    across = {1: 512, 2: 384}.get(flags & 3, VIEW_W) // 8
+    w, h, px = aa_gfx.untile(body, four, across)
+    if w not in (VIEW_W, 384, 2 * VIEW_W) or h not in (VIEW_H, 2 * VIEW_H):
+        return None                     # a shape the port has no place for
+    pal = arc.entry(0)
+    colours = None
+    if four:
+        # Index 0 is the DS's transparent one, and exactly one background
+        # in cases 1-4 uses it: picture 0x17, over 61% of its area. Its
+        # colour 0 is black and so is what the DS shows through it, so the
+        # port drawing it opaque comes out the same. A picture whose key
+        # colour is not black would not, and would need a real answer
+        # about what is behind it -- so it fails here rather than quietly
+        # painting a key colour on the screen.
+        if 0 in px:
+            key = pal[0] | (pal[1] << 8)
+            if key != 0:
+                raise ValueError(
+                    'a 4bpp picture uses index 0 and its colour is not '
+                    f'black ({key:#06x}): what the DS shows through it is '
+                    'untraced')
+        # Back to nibbles, the order untile() unpacked them in: the low
+        # nibble is the left pixel. The port widens these on the way in,
+        # adding PAL_BASE, so keeping them 4bpp here is 24 KB a picture the
+        # budget does not have to find.
+        packedpx = bytearray(len(px) // 2)
+        for i in range(0, len(px), 2):
+            packedpx[i // 2] = (px[i] & 15) | ((px[i + 1] & 15) << 4)
+        pixels = bytes(packedpx)
+        colours = [(w2 & 31, (w2 >> 5) & 31, (w2 >> 10) & 31)
+                   for w2 in struct.unpack(f'<{len(pal) // 2}H', pal)]
+    else:
+        # D11 and D15: down to PAL_COLOURS and re-indexed from PAL_BASE,
+        # so the entries below belong to the text and to the cast.
+        pixels, colours = quantise(px, pal)
+    return (pixels + loopy_words(colours), w, h, 4 if four else 8,
+            len(colours))

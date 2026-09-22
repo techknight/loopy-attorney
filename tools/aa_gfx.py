@@ -75,15 +75,23 @@ def palette(raw):
     return out + [0] * (768 - len(out))
 
 
-def untile(body, four_bit):
-    """Tile-ordered pixels -> (width, height, one byte per pixel)."""
+def untile(body, four_bit, across=ACROSS):
+    """Tile-ordered pixels -> (width, height, one byte per pixel).
+
+    `across` is how many tiles a row holds, which is the picture's width
+    in tiles. Every background the port has drawn so far is 256 wide, so
+    the default is the 32 that makes it -- but eleven of the pictures
+    cases 1-4 reach are 512 x 192 or 256 x 384, and the low two bits of a
+    picture's flags say which (notes\\docs\\render.md). The height falls
+    out of the tile count either way.
+    """
     per = 32 if four_bit else 64
     ntiles = len(body) // per
-    width = ACROSS * 8
-    height = (ntiles // ACROSS) * 8
+    width = across * 8
+    height = (ntiles // across) * 8
     px = bytearray(width * height)
-    for t in range((ntiles // ACROSS) * ACROSS):
-        at0 = (t // ACROSS) * 8 * width + (t % ACROSS) * 8
+    for t in range((ntiles // across) * across):
+        at0 = (t // across) * 8 * width + (t % across) * 8
         for y in range(8):
             at = at0 + y * width
             if four_bit:
