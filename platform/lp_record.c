@@ -192,7 +192,14 @@ void LP_RecordDraw(const AaScreen *rec)
 	// save-under, and the next attempt should read the frame's restore
 	// path end to end before changing anything -- not patch a third
 	// time.
-	memset(LP_Fb(), 0, (size_t) LP_FB_W * AA_VIEW_H);
+	// LP_RECORD_FILL is the fill's palette index, 0 (black) in a real
+	// build: a capture switch, because two attempts at moving this fill
+	// could not say whether it had run or what covered it, and one run
+	// with it set to 3 answered both.
+#ifndef LP_RECORD_FILL
+#define LP_RECORD_FILL 0
+#endif
+	memset(LP_Fb(), LP_RECORD_FILL, (size_t) LP_FB_W * AA_VIEW_H);
 	LP_FbTouch(0, 0, LP_FB_W, AA_VIEW_H);
 
 	blocks[0] = icon;
