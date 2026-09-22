@@ -277,6 +277,14 @@ def bake(rom, data, record):
 # (tools/aa_census.py's own set), and they are already counted in the
 # budget under `court-record graphics`.
 
+# The two **fixed** palettes, which are not the icon's: sub_02030A3C
+# loads them to 0x40 and 0x60 in the sprite palette, and the record's
+# sprites name palettes 2 and 3 for the detail and the name. The name's
+# has three colours in it and draws the title **orange**; baking it with
+# the icon's made it grey.
+ITEM_DETAIL_PAL = 0x01AB13B4
+ITEM_NAME_PAL = 0x01B0B0EC
+
 ITEM_ICON_W, ITEM_ICON_H = 64, 64
 ITEM_NAME_W, ITEM_NAME_H = 128, 16
 ITEM_DETAIL_W, ITEM_DETAIL_H = 128, 64
@@ -346,6 +354,14 @@ def item_blocks(rom):
         sections = range(aa_census.CASES_1_TO_4[0],
                          aa_census.CASES_1_TO_4[1] + 1)
         wanted = sorted(aa_census.referenced(sc, sections)[3])
+    def fixed(at):
+        pal = data[at:at + 0x20]
+        return [(w & 31, (w >> 5) & 31, (w >> 10) & 31)
+                for w in struct.unpack('<16H', pal)]
+
+    name_cols = fixed(ITEM_NAME_PAL)
+    detail_cols = fixed(ITEM_DETAIL_PAL)
+
     blocks = []
     index = {}                          # (kind, source index) -> block index
     rows = []
@@ -370,8 +386,8 @@ def item_blocks(rom):
         rows.append((
             item,
             add('icon', icon_i, tiles, cols),
-            add('name', sm, aa_codec.decode(small.entry(sm)), cols),
-            add('detail', lg, aa_codec.decode(large.entry(lg)), cols),
+            add('name', sm, aa_codec.decode(small.entry(sm)), name_cols),
+            add('detail', lg, aa_codec.decode(large.entry(lg)), detail_cols),
         ))
     return blocks, rows
 
