@@ -218,6 +218,8 @@ typedef struct AaSlide {
 
 // The most letters a verdict has: "NotGuilty".
 #define AA_VERDICT_LETTERS 9
+// The verdict's confetti: 31 pieces from OAM entry 57.
+#define AA_CONFETTI_COUNT 31
 
 #define AA_RECORD_SLOTS 32
 #define AA_RECORD_EMPTY 0xFFu
@@ -326,9 +328,21 @@ typedef struct AaGlobals {
 	uint8_t verdict_count;
 	uint8_t verdict_delay[AA_VERDICT_LETTERS];
 	uint8_t verdict_step[AA_VERDICT_LETTERS];
+	// The confetti: the original keeps each piece only in its OAM entry
+	// and reads it back out; the port composites, so it keeps them here
+	// and writes the OAM from them. Same numbers either way.
+	uint8_t confetti_x[AA_CONFETTI_COUNT];
+	uint8_t confetti_y[AA_CONFETTI_COUNT];
+	uint8_t confetti_pal[AA_CONFETTI_COUNT];
 	int16_t music_level;            // +0x3A  **signed**; game state 8 ducks
 	                                //   the music to (music_level >> 1)
 	uint16_t rng;                   // +0x3C  sub_0201A1C0's state
+	// The port's own: how many times the generator has been asked.
+	// Matching the original is not about stepping it every frame, it is
+	// about stepping it **in the same places** (docsrame.md), and a
+	// count is what makes that testable -- the verdict's confetti alone
+	// is three draws for each of 31 pieces, every frame, for 240.
+	uint32_t rng_draws;
 	uint16_t fade_layers;           // +0x44  sub_02017E54's arguments, and its counter
 	uint16_t fade_kind;             // +0x46  non-zero while a screen fade runs
 	uint16_t fade_counter;          // +0x48

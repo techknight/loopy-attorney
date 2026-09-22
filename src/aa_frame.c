@@ -18,6 +18,8 @@
 unsigned AaFrame_Random(AaGlobals *g)
 {
 	unsigned state = g->rng;
+
+	g->rng_draws++;
 	unsigned hi = ((state * 3u) >> 8) & 0xFFu;
 	unsigned lo = (state + hi) & 0xFFu;
 

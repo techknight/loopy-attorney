@@ -755,6 +755,89 @@ static void Verdict2(AaGlobals *g)
 	g->state_b3 = (uint8_t) ((g->return_state >> 24) & 0xFFu);
 }
 
+// -- the confetti (the shared tail's 5 to 8) --------------------------
+//
+// Only "NotGuilty" reaches it. **Thirty-one sprites from OAM entry 57**,
+// each seeded with three random numbers and then drifted for 240
+// frames, three more a frame apiece -- 22,320 draws of
+// `sub_0201A1C0` in all.
+//
+// The **order** of those draws is the whole of the correctness here:
+// `docs\frame.md`'s note on the random numbers says matching the
+// original does not mean stepping a generator every frame, it means
+// stepping it in exactly these places. So the loops below are written
+// in the original's order and nothing is hoisted out of them.
+#define CONFETTI_COUNT   0x1Fu          // 31
+#define CONFETTI_SLOT    57u            // 0x020D021C, the main shadow + 0x1C8
+#define CONFETTI_SPREAD  0x20u          // added per item to both axes
+#define CONFETTI_TILE    0x474u
+#define CONFETTI_PAL     5u             // and three more above it
+#define CONFETTI_BOTTOM  0xC4u          // where a piece wraps to the top
+#define CONFETTI_FRAMES  0xF0u          // 240
+#define CONFETTI_EFFECT  0x66u
+#define CONFETTI_HIDDEN  0x200u
+#define CONFETTI_ART_1   0x01A9A5D4u
+#define CONFETTI_ART_2   0x01AB1034u
+
+static void Confetti5(AaGlobals *g)
+{
+	AaPort_Transfer(CONFETTI_ART_1, 0x3A00, 0x20, 0x0F);
+	AaPort_Transfer(CONFETTI_ART_2, 0xA0, 0x80, 0x0E);
+	g->sub_state++;
+}
+
+static void Confetti6(AaGlobals *g)
+{
+	unsigned i;
+
+	for (i = 0; i < CONFETTI_COUNT; ++i) {
+		unsigned spread = i * CONFETTI_SPREAD;
+		unsigned y = (AaFrame_Random(g) + spread) & 0x7Fu;
+		unsigned x = ((AaFrame_Random(g) & 0x1Fu) + spread) & 0xFFu;
+		unsigned pal = (AaFrame_Random(g) & 3u) + CONFETTI_PAL;
+
+		g->confetti_y[i] = (uint8_t) y;
+		g->confetti_x[i] = (uint8_t) x;
+		g->confetti_pal[i] = (uint8_t) pal;
+		AaPort_SpriteOam(CONFETTI_SLOT + i, y, x,
+		                 CONFETTI_TILE | pal << 12);
+	}
+	AaSound_Effect(CONFETTI_EFFECT);
+	g->sub_state++;
+}
+
+static void Confetti7(AaGlobals *g)
+{
+	unsigned i;
+
+	if (g->state_b2 >= CONFETTI_FRAMES) {
+		for (i = 0; i < CONFETTI_COUNT; ++i)
+			AaPort_SpriteOam(CONFETTI_SLOT + i, CONFETTI_HIDDEN,
+			                 0, 0);
+		g->sub_state++;
+		return;
+	}
+	g->state_b2++;
+	for (i = 0; i < CONFETTI_COUNT; ++i) {
+		unsigned y = g->confetti_y[i] + (AaFrame_Random(g) & 3u);
+		unsigned x = g->confetti_x[i];
+
+		if (y >= CONFETTI_BOTTOM)
+			y = 0;
+		// **Two draws, always** -- the direction and then the step --
+		// because the original asks for both on either branch, and
+		// the count is what the next item sees.
+		if (AaFrame_Random(g) & 1u)
+			x = (x + (AaFrame_Random(g) & 3u)) & 0xFFu;
+		else
+			x = (x - (AaFrame_Random(g) & 3u)) & 0xFFu;
+		g->confetti_y[i] = (uint8_t) y;
+		g->confetti_x[i] = (uint8_t) x;
+		AaPort_SpriteOam(CONFETTI_SLOT + i, y, x,
+		                 CONFETTI_TILE | (unsigned) g->confetti_pal[i] << 12);
+	}
+}
+
 static void State9(AaGlobals *g)
 {
 	switch (g->sub_state) {
@@ -767,8 +850,23 @@ static void State9(AaGlobals *g)
 	case 2:
 		Verdict2(g);
 		break;
+	case 5:
+		Confetti5(g);
+		break;
+	case 6:
+		Confetti6(g);
+		break;
+	case 7:
+		Confetti7(g);
+		break;
+	case 8:
+		g->state = (uint8_t) (g->return_state & 0xFFu);
+		g->sub_state = (uint8_t) ((g->return_state >> 8) & 0xFFu);
+		g->state_b2 = (uint8_t) ((g->return_state >> 16) & 0xFFu);
+		g->state_b3 = (uint8_t) ((g->return_state >> 24) & 0xFFu);
+		break;
 	default:
-		g->state_trap = 1;      // 5 to 8: the confetti
+		g->state_trap = 1;
 		break;
 	}
 }

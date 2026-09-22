@@ -2094,13 +2094,48 @@ static void test_game_state(void)
 		CHECK(frames == 0x3C + 1);
 		CHECK(g.state == 3 && g.sub_state == 1);
 
-		// "NotGuilty" is nine letters and goes on to the confetti,
-		// which is not ported and says so.
+		// "NotGuilty" is nine letters and goes on to the confetti.
 		g.state = 9;
 		g.sub_state = 0;
 		g.verdict_not_guilty = 1;
 		AaState_Run(&ctx, &g, &idle);
 		CHECK(g.verdict_count == 9);
+
+		// **The confetti, and the thing that matters about it is how
+		// many times it asks for a random number and when.** Seeding
+		// is three draws for each of 31 pieces; drifting is three more
+		// each, every frame, for 240 frames. 31 * 3 * (1 + 240) is
+		// 22,413 -- and if that count is wrong the port's random
+		// numbers diverge from the original's for the rest of the
+		// scene, which is the whole reason docs\frame.md says to step
+		// the generator in exactly the original's places.
+		{
+			unsigned before, seeds, drifts;
+
+			g.sub_state = 6;
+			g.state_b2 = 0;
+			port_trace.sprite_oams = 0;
+			before = g.rng_draws;
+			AaState_Run(&ctx, &g, &idle);
+			seeds = g.rng_draws - before;
+			CHECK(seeds == 31 * 3 && g.sub_state == 7);
+			CHECK(port_trace.sprite_oams == 31);
+
+			before = g.rng_draws;
+			AaState_Run(&ctx, &g, &idle);
+			drifts = g.rng_draws - before;
+			CHECK(drifts == 31 * 3 && g.state_b2 == 1);
+
+			// It runs for 240 frames and then hides all 31 and
+			// goes to 8, which puts the state back.
+			for (frames = 0; g.sub_state == 7 && frames < 500;
+			     ++frames)
+				AaState_Run(&ctx, &g, &idle);
+			CHECK(g.state_b2 == 0xF0 && g.sub_state == 8);
+			g.return_state = 0x0103;
+			AaState_Run(&ctx, &g, &idle);
+			CHECK(g.state == 3 && g.sub_state == 1);
+		}
 	}
 
 	// **The progress byte, and with it the game's own division of itself
