@@ -64,6 +64,13 @@ ARM9 = {
         # Japanese font at and above it, indexed by the same number
         # (docs\text.md, sub_020209F8).
         'FONT_ROWS': 0x020B3C88,
+        # The text window's tilemap rows, one byte a cell: 8 rows of 32
+        # from row 16 down, written by sub_0201AA98 into the context's map
+        # buffer (0x020D1C54 / 0x020D0C54). English and Japanese, chosen by
+        # the language byte -- the Japanese box is two rows shorter
+        # (docs\text.md).
+        'WINDOW_MAP_EN': 0x020A6A68,
+        'WINDOW_MAP_JP': 0x020A6968,
         'FONT_ENGLISH': 0x01BFC374,
         'FONT_JAPANESE': 0x01BCB374,
         'GAME_OVER_TABLE': 0x020AAB0C,
@@ -94,6 +101,10 @@ ARM9 = {
         'ITEM_TABLE': 0x020AB27C,
         'SHAPE_TABLE': 0x020A8BE4,
         'FONT_WIDTHS': 0x020B3F28,
+        # +564, and found the way this module insists on: the USA table's
+        # 256 bytes occur exactly once in the JP ARM9, at 0x020A6C9C.
+        'WINDOW_MAP_EN': 0x020A6C9C,
+        'WINDOW_MAP_JP': 0x020A6B9C,
         'GAME_OVER_TABLE': 0x020AAD40,
         'SPRITE_TABLE': 0x020AADD0,
         'SPRITE_VARIANTS': 0x020AAD88,

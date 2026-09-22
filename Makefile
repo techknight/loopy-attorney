@@ -160,6 +160,7 @@ GEN_HEADERS = src/aa_gen/aa_text_gen.h src/aa_gen/aa_anim_gen.h \
               src/aa_gen/aa_scene_gen.h \
               src/aa_gen/aa_font_gen.h \
               src/aa_gen/aa_script_gen.h \
+              src/aa_gen/aa_window_gen.h \
               src/aa_gen/aa_pack_gen.h
 ifeq ($(BENCH),inflate)
 GEN_HEADERS += src/aa_gen/aa_bench.h
@@ -185,6 +186,9 @@ src/aa_gen/aa_font_gen.h: tools/aa_font_gen.py tools/aa_facts.py tools/aa_rom.py
 
 src/aa_gen/aa_script_gen.h: tools/aa_script_gen.py tools/aa_script.py tools/aa_rom.py
 	python3 tools/aa_script_gen.py
+
+src/aa_gen/aa_window_gen.h: tools/aa_window_gen.py tools/aa_facts.py tools/aa_rom.py
+	python3 tools/aa_window_gen.py
 
 # The asset pack: three outputs from one run (make 4.3's grouped target).
 # The .bin is included by the .s with .incbin, so the object depends on it

@@ -167,14 +167,14 @@ void AaPort_NameTag(unsigned speaker, int right)
 {
 	(void) speaker; (void) right; Trap(LP_TRAP_WINDOW);
 }
-void AaPort_WindowClear(void) { Trap(LP_TRAP_WINDOW); }
-void AaPort_WindowShow(void) { Trap(LP_TRAP_WINDOW); }
+// AaPort_WindowShow, AaPort_WindowClear and AaPort_BoxClear are real, and
+// live in platform/lp_window.c: the dialogue box is a nine-patch the port
+// lays down under the text.
 void AaPort_Arrow(unsigned x, unsigned y)
 {
 	(void) x; (void) y; Trap(LP_TRAP_WINDOW);
 }
 void AaPort_TextLayer(void) { Trap(LP_TRAP_WINDOW); }
-void AaPort_BoxClear(void) { Trap(LP_TRAP_WINDOW); }
 
 // -- effects ----------------------------------------------------------
 

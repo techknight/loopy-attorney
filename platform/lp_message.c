@@ -37,6 +37,7 @@
 
 #include "lp_anim.h"
 #include "lp_text.h"
+#include "lp_window.h"
 #include "lp_port.h"
 #include "lp_video.h"
 
@@ -146,6 +147,11 @@ void LP_MessageInit(void)
 	ctx.speed_saved = ctx.speed;
 	AaPort_TextClear();
 	AaPort_TextPlace(9, 0x86);
+	// The window is up, because this ROM starts in the middle of a scene:
+	// on the original the script's own opcode 1C mode 0 puts it there, and
+	// jumping straight to a message skips it. The same kind of stand-in as
+	// the game state above, and it goes when state 3 sub-state 0 runs.
+	AaPort_WindowShow();
 }
 
 // One frame of the VM. Traps are stepped over exactly as the walker steps
@@ -200,8 +206,10 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	AaAnim_Pass(&g, scene.picture);
 	// The core has moved every object on; drawing them is the host's
 	// (src/aa_anim.h). Into the framebuffer, over the backdrop the clear
-	// has just put back.
+	// has just put back -- then the dialogue box over them, which is the
+	// order the DS's layers have it in.
 	LP_AnimDraw(&g);
+	LP_WindowDraw(&display);
 
 	// A halt whose next token is the unreachable 0x0D terminator ends a
 	// message; the scene code would turn the script back on and go to the

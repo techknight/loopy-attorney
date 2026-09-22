@@ -30,6 +30,8 @@
 #ifdef LP_SCENE_message
 #include "lp_message.h"
 #include "lp_port.h"
+#include "lp_anim.h"
+#include "lp_window.h"
 #include "aa_vm.h"
 #endif
 #if defined(LP_SCENE_picture) || defined(LP_SCENE_message)
@@ -45,12 +47,26 @@ void LP_BenchInflate(void);
 #endif
 
 // Palette: 0 black; 1..15 a grey ramp; 16.. solid colours.
+#ifdef LP_SCENE_message
+// **Not 16..31 in a scene**: that is the character's palette bank
+// (platform/lp_anim.c), and the first character to arrive repaints it --
+// which turned the strip and its lamps the judge's colours before this was
+// noticed. 1, 2, 4, 5 and 8 are free in the text layer's own bank, where
+// the font's ink is 3, 6, 9 and 12 and the window's 13, 14 and 15.
+#define C_DARK   1
+#define C_HELD   2
+#define C_FRAME  4
+#define C_STRIP  5
+#define C_GRID   8
+#define C_BAR0   24
+#else
 #define C_DARK   16
 #define C_HELD   17
 #define C_FRAME  18
 #define C_STRIP  19
 #define C_GRID   20
 #define C_BAR0   24	// eight colour bars, C_BAR0..C_BAR0+7
+#endif
 
 #if defined(LP_SCENE_text) || defined(LP_SCENE_message) || defined(LP_SCENE_picture)
 // SCENE=text: the game's own font on the Loopy, drawn through the same
@@ -216,6 +232,14 @@ int main(void)
 	LP_PalSet(12, RGB555(31, 16, 16));
 #endif
 #ifdef LP_SCENE_message
+	// The scene ROM's own four, in the entries the text and the window
+	// leave free (above).
+	LP_PalSet(C_DARK, RGB555(4, 4, 10));
+	LP_PalSet(C_HELD, RGB555(4, 28, 8));
+	LP_PalSet(C_FRAME, RGB555(31, 31, 31));
+	LP_PalSet(C_STRIP, RGB555(2, 6, 14));
+#endif
+#ifdef LP_SCENE_message
 	LP_MessageInit();
 #endif
 #ifdef LP_SCENE_picture
@@ -285,8 +309,23 @@ int main(void)
 			TextLine(buf, 2, 1);
 		}
 #endif
-		FbFrame(AA_VIEW_X, AA_VIEW_Y, AA_VIEW_W, AA_VIEW_H, C_FRAME);
+		// No frame around the view any more: the view is the game's
+		// picture now, and a white border over it is test-card
+		// furniture.
 		FbBox(AA_STRIP_X, AA_STRIP_Y, AA_STRIP_W, AA_STRIP_H, C_STRIP);
+		// Four lamps in the **strip**, not in the view: an instrument
+		// that shares a surface with what it watches will lie, and this
+		// project has the scars to prove it. Left to right: the window
+		// is shown; it has been drawn at least once; something was
+		// drawn of a character; an object went without a palette bank.
+		FbBox(6, AA_STRIP_Y + 8, 10, 10,
+		      LP_WindowShown() ? C_HELD : C_DARK);
+		FbBox(20, AA_STRIP_Y + 8, 10, 10,
+		      LP_WindowDraws() ? C_HELD : C_DARK);
+		FbBox(34, AA_STRIP_Y + 8, 10, 10,
+		      LP_AnimPiecesDrawn() ? C_HELD : C_DARK);
+		FbBox(48, AA_STRIP_Y + 8, 10, 10,
+		      LP_AnimPaletteClashes() ? C_FRAME : C_DARK);
 		LP_TextBlit();
 		LP_VideoPresent();
 		continue;
