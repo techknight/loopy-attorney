@@ -43,6 +43,10 @@ static unsigned glyphs_drawn, clears, dropped, painted, last_glyph, last_ink;
 // Sampled at the end of a VM step, so a readout drawn afterwards
 // through the same path cannot be mistaken for the game's own ink.
 static unsigned vm_painted, vm_glyphs, vm_last;
+// Glyph calls and ink made *inside* a VM step, by difference, so a
+// readout drawn through the same path afterwards cannot be counted
+// as the game's. Four earlier instruments measured themselves.
+static unsigned step_glyphs0, step_paint0, vm_calls, vm_ink, vm_seen_glyph;
 static unsigned canvas_x = 9;           // +0x44, the English default
 static unsigned canvas_y = 0x86;        // +0x46, so the text starts at y 134
 
@@ -136,6 +140,25 @@ void LP_TextMark(void)
 	vm_glyphs = glyphs_drawn;
 	vm_last = last_glyph;
 }
+
+void LP_TextStepBegin(void)
+{
+	step_glyphs0 = glyphs_drawn;
+	step_paint0 = painted;
+}
+
+void LP_TextStepEnd(void)
+{
+	if (glyphs_drawn != step_glyphs0) {
+		vm_calls += glyphs_drawn - step_glyphs0;
+		vm_seen_glyph = last_glyph;
+	}
+	vm_ink += painted - step_paint0;
+}
+
+unsigned LP_TextVmCalls(void) { return vm_calls; }
+unsigned LP_TextVmInk(void) { return vm_ink; }
+unsigned LP_TextVmSeen(void) { return vm_seen_glyph; }
 
 unsigned LP_TextVmPainted(void) { return vm_painted; }
 unsigned LP_TextVmGlyphs(void) { return vm_glyphs; }

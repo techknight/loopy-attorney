@@ -170,6 +170,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// wait clears column, pen and line and calls AaPort_TextClear the
 	// moment `pad->pressed & AA_KEY_A`). So the text typed and vanished,
 	// thousands of glyphs at a time, and the screen looked dead.
+	LP_TextStepBegin();
 	g.frames = frames_run;
 	pad.held = held;
 	pad.pressed = pressed;
@@ -236,6 +237,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	}
 	AaFrame_Fade(&g);
 
+	LP_TextStepEnd();
 	LP_TextMark();
 	frames_run++;
 }

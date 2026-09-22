@@ -26,6 +26,7 @@ The output is the game's data: it goes under src/aa_gen/, which is never
 committed, and carries the stamp the commit guard refuses.
 """
 import os
+import struct
 import sys
 import zlib
 
@@ -47,6 +48,49 @@ def deflate(data):
     return c.compress(data) + c.flush()
 
 
+def to_sh1(raw):
+    """A section in the SH-1's byte order.
+
+    The VM reads a section's table with Read32, which copies bytes into a
+    uint32_t **in native order**, and reads tokens through a
+    `const uint16_t *`. Both are correct on the little-endian host and
+    both come out byte-swapped on the big-endian SH-1 -- so the cartridge
+    needs the data swapped, which `notes\\todo.md` has said all along
+    ("sections in the SH-1's byte order (u32 table, u16 tokens) for the
+    cartridge; the host reads the ROM's little-endian dump directly").
+
+    Skipping it cost a long hunt: the VM read a token of 0xA473, took it
+    for glyph 41,971, found no bitmap for it and drew nothing -- while
+    every counter said the text path was running.
+
+    The layout, checked on all seventeen sections: a u32 message count, a
+    u32 table of `count` entries (message offsets, and labels, which are
+    packed words rather than plain offsets), then u16 tokens. The table
+    ends at 4 + 4 * count, which is exactly the lowest message offset in
+    every section, and every section's length is even.
+    """
+    return _swap(raw, '<I')
+
+
+def from_sh1(raw):
+    """The inverse: a big-endian section back to the host's order. Used
+    only to check the swap moved nothing it should not have."""
+    return _swap(raw, '>I')
+
+
+def _swap(raw, count_fmt):
+    count = struct.unpack_from(count_fmt, raw, 0)[0]
+    table_end = 4 + 4 * count
+    if table_end > len(raw) or len(raw) % 2:
+        raise ValueError('section layout is not as expected')
+    out = bytearray(raw)
+    for at in range(0, table_end, 4):
+        out[at:at + 4] = raw[at:at + 4][::-1]
+    for at in range(table_end, len(raw), 2):
+        out[at:at + 2] = raw[at:at + 2][::-1]
+    return bytes(out)
+
+
 def main(argv):
     if argv:
         print(__doc__.strip().split('\n\n')[1], file=sys.stderr)
@@ -57,7 +101,8 @@ def main(argv):
         print(f'aa_script_gen: {e}', file=sys.stderr)
         return 1
 
-    raws = [script.raw(n) for n in range(SECTIONS)]
+    little = [script.raw(n) for n in range(SECTIONS)]
+    raws = [to_sh1(b) for b in little]          # the cartridge is big-endian
     packs = [deflate(b) for b in raws]
     blob = b''.join(packs)
 
@@ -65,9 +110,16 @@ def main(argv):
     # but a generator that emits something it has not round-tripped is
     # how a bad table reaches the cartridge.
     at = 0
-    for n, (raw, pk) in enumerate(zip(raws, packs)):
-        if zlib.decompress(blob[at:at + len(pk)], -15) != raw:
+    for n, (raw, pk, orig) in enumerate(zip(raws, packs, little)):
+        got = zlib.decompress(blob[at:at + len(pk)], -15)
+        if got != raw:
             print(f'aa_script_gen: section {n} does not round-trip',
+                  file=sys.stderr)
+            return 1
+        # And the swap is its own inverse, so this proves no byte moved
+        # that should not have.
+        if from_sh1(got) != orig:
+            print(f'aa_script_gen: section {n} does not swap back',
                   file=sys.stderr)
             return 1
         at += len(pk)

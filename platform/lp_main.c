@@ -234,11 +234,11 @@ int main(void)
 			// it was inflating the drop counter it was there to
 			// report.
 			LP_TextClearLine(2);
-			buf[n++] = 'i'; n = Num(buf, n, LP_TextVmPainted());
+			buf[n++] = 'n'; n = Num(buf, n, LP_TextVmCalls());
 			buf[n++] = ' ';
-			buf[n++] = 'g'; n = Num(buf, n, LP_TextVmGlyphs());
+			buf[n++] = 'i'; n = Num(buf, n, LP_TextVmInk());
 			buf[n++] = ' ';
-			buf[n++] = 'q'; n = Num(buf, n, LP_TextVmLast());
+			buf[n++] = 'q'; n = Num(buf, n, LP_TextVmSeen());
 			buf[n] = 0;
 			TextLine(buf, 2, 1);
 		}

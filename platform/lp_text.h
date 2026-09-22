@@ -22,6 +22,12 @@ unsigned LP_TextLastInk(void);
 
 // Sample the counters at the end of a VM step.
 void LP_TextMark(void);
+// Bracket a VM step: calls and ink inside it, by difference.
+void LP_TextStepBegin(void);
+void LP_TextStepEnd(void);
+unsigned LP_TextVmCalls(void);
+unsigned LP_TextVmInk(void);
+unsigned LP_TextVmSeen(void);
 unsigned LP_TextVmPainted(void);
 unsigned LP_TextVmGlyphs(void);
 unsigned LP_TextVmLast(void);
