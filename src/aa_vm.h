@@ -198,6 +198,11 @@ typedef struct AaSlide {
 
 #define AA_RECORD_SLOTS 32
 #define AA_RECORD_EMPTY 0xFFu
+// **The record's panel**: the animation ID game state 7's sub-state 7
+// creates (sub_02022328(4)). Slot 0x214, pair 164, twelve pieces over
+// the whole 256 x 192. The port's backend needs the number too, to draw
+// it and nothing else while the record has the view.
+#define AA_RECORD_PANEL 0x04u
 
 // The lists and the screen that shows them are **one** block, not two
 // that resemble each other. sub_02031AE8 seeds the lists at 0x020CDF88,

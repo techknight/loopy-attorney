@@ -616,7 +616,6 @@ static void Screen7Load(AaGlobals *g)
 //
 // Cases 1-3 of the switch are not transcribed: they are the other ways
 // the screen is entered, and nothing the port drives reaches them yet.
-#define RECORD_PANEL    0x04u           // the animation ID, sub_02022328(4)
 #define RECORD_EFFECT   0x37u
 #define BANNER_ANSWER   0x45u
 #define BANNER_ARROWS   0x46u
@@ -631,7 +630,7 @@ static void Screen7Panel(AaGlobals *g)
 		g->state_trap = 1;
 		return;
 	}
-	AaAnim_Object(g, RECORD_PANEL, 0);
+	AaAnim_Object(g, AA_RECORD_PANEL, 0);
 	AaSound_Effect(RECORD_EFFECT);
 	obj = AaAnim_Find(g, BANNER_ANSWER);
 	if (obj)
