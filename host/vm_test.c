@@ -11,6 +11,7 @@
 #include "aa_sound.h"
 #include "aa_anim.h"
 #include "aa_state.h"
+#include "aa_element.h"
 #include "aa_text_gen.h"
 #include "aa_anim_gen.h"
 #include "aa_picture_gen.h"
@@ -100,6 +101,83 @@ static void test_flags(void)
 	}
 	// Group 1 is the word handlers also set bits in directly.
 	CHECK(g.flags1 == 1);
+}
+
+static void test_elements(void)
+{
+	// The interface element engine (src/aa_element.c): the pool behind
+	// the record, Move, Talk and choice screens.
+	static AaElements e;
+	unsigned n;
+
+	memset(&e, 0, sizeof e);
+
+	// Taking and freeing, and the two refusals sub_02036A64 makes.
+	CHECK(AaElement_Take(&e, 3, 1, 2, 3, 4, 0x12345678u, 5) == 1);
+	CHECK(e.slot[3].flags & AA_ELEMENT_TAKEN);
+	CHECK(e.slot[3].byte1 == 1 && e.slot[3].byte4 == 4);
+	CHECK(e.slot[3].word == 0x12345678u && e.slot[3].byte0c == 5);
+	CHECK(AaElement_Take(&e, 3, 9, 9, 9, 9, 0, 9) == 0);    // already taken
+	CHECK(e.slot[3].byte1 == 1);                            // and untouched
+	CHECK(AaElement_Take(&e, AA_ELEMENTS, 0, 0, 0, 0, 0, 0) == 0);
+	CHECK(AaElement_Free(&e, 3) == 1);
+	CHECK(AaElement_Free(&e, 3) == 0);              // sub_0203699C's answer
+	CHECK(AaElement_Free(&e, AA_ELEMENTS) == 0);
+
+	// The first free one, and what happens when there is none.
+	memset(&e, 0, sizeof e);
+	CHECK(AaElement_TakeFirst(&e, 0, 0, 0, 0, 0, 0) == 0);
+	CHECK(AaElement_TakeFirst(&e, 0, 0, 0, 0, 0, 0) == 1);
+	CHECK(AaElement_Free(&e, 0) == 1);
+	CHECK(AaElement_TakeFirst(&e, 0, 0, 0, 0, 0, 0) == 0);  // 0 again
+	for (n = 0; n < AA_ELEMENTS; ++n)
+		e.slot[n].flags = AA_ELEMENT_TAKEN;
+	CHECK(AaElement_TakeFirst(&e, 0, 0, 0, 0, 0, 0) == -1);
+
+	// The rectangle, and **that it is open at both ends**: the original
+	// wants x < px < x + w, strictly, so the edges miss. This is the
+	// test that would notice a tidied-up transcription.
+	memset(&e, 0, sizeof e);
+	e.pointer.phase = AA_POINTER_RELEASE;
+	e.pointer.press_x = 10;
+	e.pointer.press_y = 20;
+	CHECK(AaElement_Hit(&e, AA_HIT_TAP, 5, 15, 10, 10) == 1);
+	CHECK(AaElement_Hit(&e, AA_HIT_TAP, 10, 15, 10, 10) == 0);  // left edge
+	CHECK(AaElement_Hit(&e, AA_HIT_TAP, 5, 20, 10, 10) == 0);   // top edge
+	CHECK(AaElement_Hit(&e, AA_HIT_TAP, 0, 15, 10, 10) == 0);   // right edge
+	CHECK(AaElement_Hit(&e, AA_HIT_TAP, 5, 10, 10, 10) == 0);   // bottom edge
+
+	// And the phases each kind takes. A tap is release only; a press is
+	// release or press; a drag is held only, and reads the other pair of
+	// coordinates.
+	CHECK(AaElement_Hit(&e, AA_HIT_PRESS, 5, 15, 10, 10) == 1);
+	CHECK(AaElement_Hit(&e, AA_HIT_DRAG, 5, 15, 10, 10) == 0);
+	e.pointer.phase = AA_POINTER_PRESS;
+	CHECK(AaElement_Hit(&e, AA_HIT_TAP, 5, 15, 10, 10) == 0);
+	CHECK(AaElement_Hit(&e, AA_HIT_PRESS, 5, 15, 10, 10) == 1);
+	e.pointer.phase = AA_POINTER_HELD;
+	CHECK(AaElement_Hit(&e, AA_HIT_TAP, 5, 15, 10, 10) == 0);
+	CHECK(AaElement_Hit(&e, AA_HIT_PRESS, 5, 15, 10, 10) == 0);
+	CHECK(AaElement_Hit(&e, AA_HIT_DRAG, 5, 15, 10, 10) == 0);  // x, y are 0
+	e.pointer.x = 10;
+	e.pointer.y = 20;
+	CHECK(AaElement_Hit(&e, AA_HIT_DRAG, 5, 15, 10, 10) == 1);
+	// The drag's pair is signed, which the press pair is not.
+	e.pointer.x = -4;
+	e.pointer.y = -4;
+	CHECK(AaElement_Hit(&e, AA_HIT_DRAG, -8, -8, 10, 10) == 1);
+	// An unknown kind answers nought rather than trapping.
+	CHECK(AaElement_Hit(&e, 9, -8, -8, 10, 10) == 0);
+
+	// Game state 7's own question -- "is the pointer anywhere on this
+	// screen" -- misses at x = 0 exactly, because of the open edge.
+	memset(&e, 0, sizeof e);
+	e.pointer.phase = AA_POINTER_PRESS;
+	e.pointer.press_x = 0;
+	e.pointer.press_y = 1;
+	CHECK(AaElement_Hit(&e, AA_HIT_PRESS, 0, 0, 0x100, 0xC0) == 0);
+	e.pointer.press_x = 1;
+	CHECK(AaElement_Hit(&e, AA_HIT_PRESS, 0, 0, 0x100, 0xC0) == 1);
 }
 
 static void test_record_screen(void)
@@ -2403,6 +2481,7 @@ void test_vm(void)
 	test_messages();
 	test_jumps();
 	test_flags();
+	test_elements();
 	test_record_screen();
 	test_rooms();
 	test_opcodes();

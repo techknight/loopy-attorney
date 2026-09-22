@@ -1666,7 +1666,9 @@ static void Popup8Wait(AaGlobals *g)
 
 	if (t->state[d] != RECORD_LIST_STATE)
 		return;
-	if (t->state_b1[d] != 0 || t->state_b2[d] != 1)
+	// Now that the three bytes have names: the record's screen, in
+	// **mode 0, phase 1** (notes\docs\input.md).
+	if (t->mode[d] != 0 || t->phase[d] != 1)
 		return;
 	g->sub_state = 1;
 	g->state_b2 = 0;

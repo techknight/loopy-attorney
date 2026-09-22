@@ -484,13 +484,27 @@ typedef struct AaTouch {
 	uint8_t depth;                  // +0xE31 index of the current state record
 	uint8_t busy_byte;              // +0xE32
 	uint32_t busy_word;             // +0xE34
-	uint8_t state[AA_TOUCH_DEPTH];  // byte 0 of each 0xBC-byte state record
-	// Bytes 1 and 2 of the same records. Game state 8's sub-state 3
-	// (0x02030E70) waits for all three at the current depth to read
-	// 0x0B, 0 and 1 -- the court record's list, in its own sub-state --
-	// before the pop-up goes on, so the port needs more than byte 0.
-	uint8_t state_b1[AA_TOUCH_DEPTH];
-	uint8_t state_b2[AA_TOUCH_DEPTH];
+	// The first three bytes of each 0xBC-byte screen record, **and what
+	// they are** (notes\docs\input.md): the touch screens are a stack
+	// `depth` deep, and every one of the 29 state routines in the table
+	// at 0x020B48E0 is the same four instructions --
+	//
+	//     p = sl + depth * 0xBC;
+	//     its_own_mode_table[p[1]](sl);
+	//
+	// -- so `p[0]` is the screen's **kind**, `p[1]` the **mode** that
+	// picks its routine, and `p[2]` the **phase** within that routine.
+	// A screen is a three-level machine. The record's mode table is at
+	// 0x020CA35C, 20 entries, and its mode 1 is the three phases that
+	// move the cursor.
+	//
+	// Game state 8's sub-state 3 (0x02030E70) waits for all three at the
+	// current depth to read 0x0B, 0 and 1 -- the court record's list, in
+	// its own first phase -- which is why the port needs more than the
+	// kind.
+	uint8_t state[AA_TOUCH_DEPTH];  // +0 the kind
+	uint8_t mode[AA_TOUCH_DEPTH];   // +1
+	uint8_t phase[AA_TOUCH_DEPTH];  // +2
 	// And byte 3: game state 6's title card waits for it to read 3
 	// before the two halves come back to rise (0x0202EBDC).
 	uint8_t state_b3[AA_TOUCH_DEPTH];
