@@ -13,6 +13,7 @@
 #include "aa_state.h"
 #include "aa_element.h"
 #include "aa_move.h"
+#include "aa_talk.h"
 #include "aa_text_gen.h"
 #include "aa_anim_gen.h"
 #include "aa_picture_gen.h"
@@ -102,6 +103,71 @@ static void test_flags(void)
 	}
 	// Group 1 is the word handlers also set bits in directly.
 	CHECK(g.flags1 == 1);
+}
+
+static void test_talk(void)
+{
+	// The Talk screen's record search (src/aa_talk.c), which is the
+	// first thing sub_0205548C does.
+	AaCtx ctx;
+	AaGlobals g;
+
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	memset(scene.talk, 0, sizeof scene.talk);
+	g.room_index = 6;
+
+	// Three records: the wrong room, the right room with the wrong key,
+	// and the right one. The search is linear from the front.
+	scene.talk[0][AA_TALK_ROOM] = 2;
+	scene.talk[0][AA_TALK_KEY] = 1;
+	scene.talk[0][AA_TALK_FLAG] = AA_TALK_LIVE;
+	scene.talk[1][AA_TALK_ROOM] = 6;
+	scene.talk[1][AA_TALK_KEY] = 9;
+	scene.talk[1][AA_TALK_FLAG] = AA_TALK_LIVE;
+	scene.talk[2][AA_TALK_ROOM] = 6;
+	scene.talk[2][AA_TALK_KEY] = 1;
+	scene.talk[2][AA_TALK_FLAG] = AA_TALK_LIVE;
+	scene.talk[2][AA_TALK_FIRST + 0] = 0x11;
+	scene.talk[3][AA_TALK_ROOM] = AA_TALK_NONE;
+	CHECK(AaTalk_Find(&g, 1) == 2);
+	CHECK(scene.talk[2][AA_TALK_FIRST] == 0x11);
+
+	// **The flag matters**: opcode 37 is what sets it, and a record
+	// that is not live is skipped even when room and key match.
+	scene.talk[2][AA_TALK_FLAG] = 0;
+	CHECK(AaTalk_Find(&g, 1) == -1);
+	scene.talk[2][AA_TALK_FLAG] = AA_TALK_LIVE;
+
+	// **The first match wins**, so the order in the table is meaningful.
+	scene.talk[1][AA_TALK_KEY] = 1;
+	CHECK(AaTalk_Find(&g, 1) == 1);
+	scene.talk[1][AA_TALK_KEY] = 9;
+
+	// The terminator stops the search before a later match.
+	scene.talk[1][AA_TALK_ROOM] = AA_TALK_NONE;
+	CHECK(AaTalk_Find(&g, 1) == -1);
+	scene.talk[1][AA_TALK_ROOM] = 6;
+
+	// No match at all, and the wrong room.
+	CHECK(AaTalk_Find(&g, 5) == -1);
+	g.room_index = 7;
+	CHECK(AaTalk_Find(&g, 1) == -1);
+
+	// A table with no terminator at all answers -1 rather than walking
+	// off the array. The ROM has no such table -- aa_room_gen.py checks
+	// that the in-scope sections terminate inside AA_TALK_RECORDS --
+	// but the port does not lean on it.
+	{
+		unsigned i;
+
+		for (i = 0; i < AA_TALK_RECORDS; ++i) {
+			scene.talk[i][AA_TALK_ROOM] = 3;
+			scene.talk[i][AA_TALK_KEY] = 0;
+			scene.talk[i][AA_TALK_FLAG] = 0;
+		}
+		g.room_index = 9;
+		CHECK(AaTalk_Find(&g, 0) == -1);
+	}
 }
 
 static void test_move(void)
@@ -2572,6 +2638,7 @@ void test_vm(void)
 	test_messages();
 	test_jumps();
 	test_flags();
+	test_talk();
 	test_move();
 	test_elements();
 	test_record_screen();

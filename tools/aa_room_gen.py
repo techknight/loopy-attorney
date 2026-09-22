@@ -24,7 +24,15 @@ through r0 (`ldm r0!`) and stores through r1 (`stm r1!`).
 The same routine then sets `globals[0x68]`, the room the section starts
 in, which the generator takes as well.  The copy right after the room
 table is the **Talk** screen's (0x020CE608, 0x14-byte records), not part
-of the map.
+of the map -- but it is checked here, because this is the routine that
+already has it in hand: **its 0xFF terminator must fall within
+AA_TALK_RECORDS**, which is what makes src/aa_talk.c's search safe.
+
+The first version of this check asked for the terminator to be the
+table's *last* record, which is true of all eight tables cases 1-4
+use -- and section 17's, at record 20 of 32, said no.  Case 5's
+sections allocate more room than they fill.  The check that matters is
+the one the port leans on, not the tidier one.
 
 A record is eight bytes -- a scene, three unused, and **four exits, each
 a room index**, 0xFF for none.  An all-zero record is an unused slot
@@ -66,6 +74,13 @@ A_COUNT = 35                # the three per-section tables are 35 long
 A_STUB = 0x02028848         # the shared `bx lr` every other section uses
 COPY = 0x02007498           # sub_02007498(src, dst, n)
 ROOMS = 0x020CEC10          # = globals + 0x108
+TALK = 0x020CE608           # = scene + 0x5A8, the Talk screen's table
+TALK_STRIDE = 0x14
+TALK_END = 0xFF             # a record's byte 0
+TALK_MAX = 24               # src/aa_vm.h's AA_TALK_RECORDS
+# The sections cases 1-4 reach. Case 5's allocate more Talk records than
+# they fill, and are out of scope (DIFFERENCES.md, Content).
+SCOPE = frozenset((1, 3, 5, 7, 9, 11, 13, 15))
 SCENES = 0x020A7A88         # 16-byte records, docs\render.md
 STRIDE = 8
 NONE = 0xFF
@@ -91,13 +106,13 @@ def find_room_copy(arm9, base, at):
     """
     from capstone import Cs, CS_ARCH_ARM, CS_MODE_ARM
     md = Cs(CS_ARCH_ARM, CS_MODE_ARM)
-    regs, found = {}, None
+    regs, found, talk = {}, None, None
     for ins in md.disasm(arm9[at - base:at - base + SCAN], at):
         op = ins.op_str
         if ins.mnemonic == 'strb' and op.endswith(', #0x68]'):
             src = op.split(',')[0]
             if found is not None and src in regs:
-                return found[0], found[1], regs[src]
+                return found[0], found[1], regs[src], talk
         elif ins.mnemonic == 'ldr' and 'pc, #' in op:
             dst = op.split(',')[0]
             try:
@@ -114,9 +129,11 @@ def find_room_copy(arm9, base, at):
         elif ins.mnemonic == 'bl':
             if int(op[1:], 0) == COPY and regs.get('r1') == ROOMS:
                 found = (regs.get('r0'), regs.get('r2'))
+            elif int(op[1:], 0) == COPY and regs.get('r1') == TALK:
+                talk = (regs.get('r0'), regs.get('r2'))
         elif ins.mnemonic in ('bx', 'pop', 'ldm'):
             break
-    return None, None, None
+    return None, None, None, None
 
 
 def read_table(arm9, base, at, size):
@@ -147,7 +164,22 @@ def main(argv):
         entry = word(arm9, base, A_TABLE + 4 * sec)
         if entry == A_STUB:
             continue
-        at, size, start = find_room_copy(arm9, base, entry)
+        at, size, start, talk = find_room_copy(arm9, base, entry)
+        if talk is not None and None not in talk:
+            n = talk[1] // TALK_STRIDE
+            ends = [i for i in range(n)
+                    if arm9[talk[0] - base + TALK_STRIDE * i] == TALK_END]
+            if not ends:
+                print(f'aa_room_gen: section {sec}\'s Talk table at '
+                      f'{talk[0]:#010x} has no 0xFF terminator in its '
+                      f'{n} records', file=sys.stderr)
+                return 1
+            if sec in SCOPE and ends[0] >= TALK_MAX:
+                print(f'aa_room_gen: section {sec}\'s Talk table has its '
+                      f'terminator at record {ends[0]}, past '
+                      f'AA_TALK_RECORDS ({TALK_MAX}): src/aa_talk.c would '
+                      f'walk off its array', file=sys.stderr)
+                return 1
         if at is None or size is None or start is None:
             print(f'aa_room_gen: section {sec} ({entry:#010x}) has an A '
                   f'routine but no copy into {ROOMS:#010x} followed by a '
@@ -289,7 +321,8 @@ def main(argv):
     real = sum(1 for r in flat if r is not None)
     pans = sum(1 for r in flat if r is not None and pan(r[0]))
     print(f'{OUT}: {len(order)} tables, {len(sections)} sections, '
-          f'{real} rooms ({dropped_total} empty slots), {pans} of them pan')
+          f'{real} rooms ({dropped_total} empty slots), {pans} of them pan; '
+          f"the in-scope sections' Talk tables terminate in range")
     return 0
 
 
