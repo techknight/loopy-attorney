@@ -36,6 +36,12 @@ enum {
 // carries real ones.
 extern const uint8_t *lp_port_pair_animations;
 
+// Record an unanswered call. Most of them are recorded by the stubs in
+// lp_port.c; a backend that is real for some of its arguments and not for
+// others -- lp_scene.c, which draws the 256x192 backgrounds and has
+// nowhere to put the wide ones -- calls this itself.
+void LP_PortTrap(unsigned which);
+
 // Every unanswered call since the last reset, and per kind.
 uint32_t LP_PortTraps(void);
 unsigned LP_PortTrapCount(unsigned which);

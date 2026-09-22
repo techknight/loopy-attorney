@@ -46,12 +46,14 @@ static struct {
 	uint32_t total;
 } traps;
 
-static void Trap(unsigned which)
+void LP_PortTrap(unsigned which)
 {
 	if (which < LP_PORT_TRAPS && traps.calls[which] != 0xFFFFu)
 		traps.calls[which]++;
 	traps.total++;
 }
+
+#define Trap(which) LP_PortTrap(which)
 
 uint32_t LP_PortTraps(void)
 {
@@ -128,11 +130,9 @@ void AaPort_SpriteArt(uint32_t offset, unsigned size, uint32_t dest)
 	(void) offset; (void) size; (void) dest; Trap(LP_TRAP_TRANSFER);
 }
 
-void AaPort_Background(unsigned picture)
-{
-	(void) picture;
-	Trap(LP_TRAP_BACKGROUND);
-}
+// AaPort_Background is real, and lives in platform/lp_scene.c: the pack
+// carries every 256x192 background cases 1-4 reach, and it composites
+// into BM0 as the framebuffer's backdrop.
 
 void AaPort_PictureNow(unsigned picture) { (void) picture; Trap(LP_TRAP_BACKGROUND); }
 void AaPort_PictureShow(unsigned word) { (void) word; Trap(LP_TRAP_BACKGROUND); }

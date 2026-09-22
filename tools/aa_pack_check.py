@@ -22,6 +22,7 @@ import sys
 import zlib
 
 import aa_census
+import aa_pack_gen
 from aa_rom import Rom, RomError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -41,8 +42,14 @@ def deflate(data):
 
 
 def assets(rom):
-    return [blob for _name, blobs, _ds in aa_census.classes(rom)
-            for blob in blobs]
+    """Every asset the census names, plus **the cartridge's own pack** --
+    the picture payloads tools/aa_pack_gen.py bakes and links into the ROM,
+    which are not the same bytes as the census's (de-tiled, palette
+    converted, pixels first). Those are what the console will actually
+    unpack, so those are what the decoder has to be checked against."""
+    blobs = [blob for _name, blobs_, _ds in aa_census.classes(rom)
+             for blob in blobs_]
+    return blobs + [payload for _id, payload in aa_pack_gen.payloads(rom)]
 
 
 def main():

@@ -195,8 +195,16 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	AaFrame_IconWindow(&ctx, &g);
 	AaFrame_Shake(&g);
 	AaFrame_SlideStep(&ctx, &g);
+	// The script asks for a background with opcode 1B or 4D and the
+	// scene's set-up is what loads it (docs\frame.md, state 3 sub-state
+	// 0); this ROM does not run that state, so the load happens here, at
+	// the point in the frame the original would have done it -- before
+	// the object pass, which draws over it.
+	if (scene.picture_changed) {
+		AaPort_Background(scene.picture);
+		scene.picture_changed = 0;
+	}
 	AaAnim_Pass(&g, scene.picture);
-	scene.picture_changed = 0;      // the picture is "loaded" at once
 
 	// A halt whose next token is the unreachable 0x0D terminator ends a
 	// message; the scene code would turn the script back on and go to the

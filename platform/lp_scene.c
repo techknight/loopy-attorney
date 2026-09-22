@@ -1,0 +1,145 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The scene's background on the Loopy: AaPort_Background, for real.
+//
+// The reading behind this is notes\docs\render.md, and it comes to three
+// things:
+//
+//   * the background goes in **BM0**, the 8bpp bitmap, because a BG cell
+//     carries a two-bit palette slot -- 64 colours for a whole tile layer
+//     -- and the game's backgrounds are 256-colour pictures;
+//   * it is the framebuffer's **backdrop**, the image LP_FbClear()
+//     restores, because everything else in a frame (characters, text,
+//     sprites) composites over it and has to be able to undraw itself;
+//   * palette indices **32 and up** are the picture's, 0..31 the text
+//     layer's. That is not a compromise the port invented: no 8bpp
+//     background in cases 1-4 uses an index below 32 (measured over all
+//     54 of them; tools/aa_pack_gen.py refuses one that would).
+//
+// A 4bpp picture is carried 4bpp -- widening it in the pack would cost
+// 24 KB a picture the size budget does not have -- and widened here, into
+// the same buffer it was unpacked into. The unpack is placed at the
+// buffer's **tail** so the widening walks forward out of the source it is
+// overwriting: writing dst[2i] while reading src[i] is safe when the
+// source starts past the middle, and the picture's own 4bpp data does
+// exactly that (24,576 source bytes in a 57,344-byte buffer).
+//
+// What is NOT here: the wide pictures. Eleven of the set are 512x192 or
+// 256x384 (notes\docs\gfx_formats.md, settled 2026-09-21), they need a
+// scroll the port has not designed and a buffer it does not have, and
+// the pack leaves them out -- so this traps on one rather than drawing
+// something that is not the game.
+//
+
+#include <stdint.h>
+#include <string.h>
+
+#include "aa_pack.h"
+#include "aa_inflate.h"
+#include "aa_render.h"
+
+#include "lp_clock.h"
+#include "lp_port.h"
+#include "lp_scene.h"
+#include "lp_video.h"
+
+// The image LP_FbClear() restores. The picture is 256x192 and the screen
+// 256x224, so the last 32 rows -- the status strip's -- stay 0, which is
+// transparent in BM0 and shows the VDP's backdrop colour.
+static uint8_t backdrop[LP_FB_W * LP_FB_H];
+
+static unsigned last_picture = 0xFFFFu;
+static int last_result;
+static uint32_t last_ms;
+static unsigned loads;
+
+unsigned LP_SceneLoads(void) { return loads; }
+int LP_SceneLastResult(void) { return last_result; }
+uint32_t LP_SceneLastMS(void) { return last_ms; }
+unsigned LP_ScenePicture(void) { return last_picture; }
+const uint8_t *LP_SceneBackdrop(void) { return backdrop; }
+
+// The palette sits immediately after the pixels, in the Loopy's own colour
+// order and the SH-1's byte order (tools/aa_pack_gen.py), so this is a
+// plain read.
+static void Palette(const uint8_t *at, unsigned colours, unsigned base)
+{
+	const uint16_t *pal = (const uint16_t *) (const void *) at;
+	unsigned i;
+
+	if (colours > 16) {
+		// An 8bpp picture's palette is the whole 256 entries, but only
+		// 32.. are its own: leaving 0..31 alone is what keeps the text
+		// legible over it.
+		for (i = base; i < colours; ++i)
+			LP_PalSet(i, pal[i]);
+	} else {
+		for (i = 0; i < colours; ++i)
+			LP_PalSet(base + i, pal[i]);
+	}
+}
+
+// 4bpp rows -> one byte a pixel, low nibble first (the order the DS packs
+// them and tools/aa_gfx.py unpacks them), each pixel lifted into the
+// picture's own palette bank.
+static void Widen(uint8_t *dst, const uint8_t *src, unsigned pixels,
+                  unsigned base)
+{
+	unsigned i;
+
+	for (i = 0; i < pixels; i += 2) {
+		uint8_t b = *src++;
+
+		dst[i] = (uint8_t) (base + (b & 15u));
+		dst[i + 1] = (uint8_t) (base + (b >> 4));
+	}
+}
+
+void AaPort_Background(unsigned picture)
+{
+	AaPackInfo info;
+	unsigned base = AaPack_PaletteBase();
+	unsigned pixels;
+	uint32_t began;
+	int n;
+
+	picture &= 0x7FFFu;             // opcodes 1B and 55 carry a flag in bit 15
+	if (!AaPack_PictureInfo(picture, &info)) {
+		last_picture = picture;
+		last_result = AA_INFLATE_ERR_DATA;
+		LP_PortTrap(LP_TRAP_BACKGROUND);
+		return;
+	}
+
+	began = LP_ClockMS();
+	pixels = (unsigned) info.width * info.height;
+	if (info.bpp == 8) {
+		n = AaPack_Picture(picture, backdrop, sizeof backdrop);
+	} else {
+		// Unpacked at the tail, widened forward into the head.
+		unsigned tail = (unsigned) sizeof backdrop - info.raw;
+
+		n = AaPack_Picture(picture, backdrop + tail,
+		                   (unsigned) sizeof backdrop - tail);
+		if (n >= 0) {
+			Palette(backdrop + tail + pixels / 2, info.colours, base);
+			Widen(backdrop, backdrop + tail, pixels, base);
+		}
+	}
+	if (n >= 0 && info.bpp == 8)
+		Palette(backdrop + pixels, info.colours, base);
+	if (n >= 0 && pixels < sizeof backdrop)
+		memset(backdrop + pixels, 0, sizeof backdrop - pixels);
+
+	last_ms = LP_ClockMS() - began;
+	last_picture = picture;
+	last_result = n;
+	if (n < 0) {
+		LP_PortTrap(LP_TRAP_BACKGROUND);
+		return;
+	}
+	loads++;
+	LP_FbBackdrop(backdrop);
+}

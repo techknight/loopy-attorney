@@ -32,6 +32,11 @@
 #include "lp_port.h"
 #include "aa_vm.h"
 #endif
+#if defined(LP_SCENE_picture) || defined(LP_SCENE_message)
+#include "aa_pack.h"
+#include "aa_render.h"
+#include "lp_scene.h"
+#endif
 
 void LP_SoundInit(void);
 int LP_SoundUp(void);
@@ -47,7 +52,7 @@ void LP_BenchInflate(void);
 #define C_GRID   20
 #define C_BAR0   24	// eight colour bars, C_BAR0..C_BAR0+7
 
-#if defined(LP_SCENE_text) || defined(LP_SCENE_message)
+#if defined(LP_SCENE_text) || defined(LP_SCENE_message) || defined(LP_SCENE_picture)
 // SCENE=text: the game's own font on the Loopy, drawn through the same
 // AaPort_Glyph the core calls.
 //
@@ -106,6 +111,35 @@ static unsigned Num(char *out, unsigned at, long v)
 	while (n)
 		out[at++] = tmp[--n];
 	return at;
+}
+#endif
+
+#ifdef LP_SCENE_picture
+// SCENE=picture: the game's own backgrounds on the Loopy.
+//
+// Left and right walk the pictures the pack carries (tools/aa_pack_gen.py);
+// the readout is drawn through the text canvas in palette entries 0..15,
+// over a picture that uses 32..255. That the two do not interfere is the
+// palette split working, not luck -- no 8bpp background in cases 1-4 uses
+// an index below 32, and the generator refuses one that would.
+static unsigned pic_now;
+
+// The next picture ID the pack carries, wrapping. The numbering is the
+// game's own and has holes in it: the wide ones are left out of the pack
+// until their scroll is designed (notes\docs\gfx_formats.md).
+static unsigned PicStep(unsigned from, int dir)
+{
+	int n = (int) AaPack_PictureCount();
+	int i = (int) from;
+	AaPackInfo info;
+	int tries;
+
+	for (tries = 0; tries < n; ++tries) {
+		i = (i + dir + n) % n;
+		if (AaPack_PictureInfo((unsigned) i, &info))
+			return (unsigned) i;
+	}
+	return from;
 }
 #endif
 
@@ -172,7 +206,7 @@ int main(void)
 	for (i = 0; i < 8; ++i)
 		LP_PalSet(C_BAR0 + i, bars[i]);
 
-#if defined(LP_SCENE_text) || defined(LP_SCENE_message)
+#if defined(LP_SCENE_text) || defined(LP_SCENE_message) || defined(LP_SCENE_picture)
 	// The font's ink lands on colour number 3 + 3c of the text palette
 	// (docs\text.md), so those are the entries a text ROM has to make
 	// legible; the grey ramp above leaves 3 nearly black.
@@ -183,6 +217,14 @@ int main(void)
 #endif
 #ifdef LP_SCENE_message
 	LP_MessageInit();
+#endif
+#ifdef LP_SCENE_picture
+	// The first picture the pack carries at or after FROM= (make), so a
+	// capture can be aimed at one -- a 4bpp picture, say, whose path
+	// through lp_scene.c is a different one.
+	pic_now = PicStep((unsigned) ((LP_SCENE_FROM + AaPack_PictureCount() - 1)
+	                              % AaPack_PictureCount()), 1);
+	AaPort_Background(pic_now);
 #endif
 
 	if (LP_SoundUp())
@@ -248,6 +290,44 @@ int main(void)
 		LP_TextBlit();
 		LP_VideoPresent();
 		continue;
+#endif
+
+#ifdef LP_SCENE_picture
+		{
+			// The picture is the framebuffer's backdrop, so the clear
+			// above has already put it back: all a frame does is the
+			// readout over it.
+			char buf[48];
+			unsigned n = 0;
+
+			if (edges & GAMEPAD_BTN_RIGHT) {
+				pic_now = PicStep(pic_now, 1);
+				AaPort_Background(pic_now);
+			} else if (edges & GAMEPAD_BTN_LEFT) {
+				pic_now = PicStep(pic_now, -1);
+				AaPort_Background(pic_now);
+			}
+
+			AaPort_TextClear();
+			AaPort_TextPlace(9, 0x86);
+			buf[n++] = 'p';
+			n = Num(buf, n, (long) LP_ScenePicture());
+			buf[n++] = ' ';
+			buf[n++] = 'n';
+			n = Num(buf, n, (long) LP_SceneLastResult());
+			buf[n++] = ' ';
+			buf[n++] = 'm';
+			buf[n++] = 's';
+			n = Num(buf, n, (long) LP_SceneLastMS());
+			buf[n] = 0;
+			TextLine(buf, 0, 0);
+
+			FbBox(AA_STRIP_X, AA_STRIP_Y, AA_STRIP_W, AA_STRIP_H,
+			      C_STRIP);
+			LP_TextBlit();
+			LP_VideoPresent();
+			continue;
+		}
 #endif
 
 #ifdef LP_SCENE_text

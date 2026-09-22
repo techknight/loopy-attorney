@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+# Loopy Attorney
+# Copyright (C) 2026 Derek Quenneville
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Write the cartridge's asset pack: src/aa_gen/aa_pack.{bin,s} and its index.
+
+    python3 tools/aa_pack_gen.py
+
+The generated headers before this one carry **descriptors** -- a /data.bin
+offset with a packed and an unpacked length -- and nothing to draw.  This
+writes the blocks themselves into the ROM, in the form the Loopy wants
+them, and an index the port resolves through.
+
+This first cut carries the **background pictures** cases 1-4 reach: the
+ones the scripts name (opcodes 1B and 55) plus the ones the game's general
+code loads by constant ID (tools/aa_census.py's GENERAL_PICTURES).  That
+is what game state 3's set-up asks for, and what a scene cannot be
+attempted without.
+
+## What "in the form the Loopy wants them" means
+
+Three conversions, each done here because the host is free and the SH-1 is
+not:
+
+  * **De-tiled.**  The DS stores a picture as 8x8 tiles in screen order
+    (tools/aa_gfx.py `untile`); BM0 is a plain 256-byte-per-row bitmap.
+    The census measured row order as *cheaper* to pack as well (-94 KB
+    over the set), so this costs nothing and saves the console a pass.
+  * **The palette converted.**  The DS packs a colour b<<10|g<<5|r; the
+    Loopy r<<10|g<<5|b (include/loopy/macros.h).  Entries are stored as
+    **big-endian halfwords**, the SH-1's own order, so the port reads
+    them through a `const uint16_t *` with no swap -- the mistake that
+    cost a long hunt in the script (tools/aa_script_gen.py).
+  * **Pixels first, palette last.**  So that unpacking an asset at the
+    head of the backdrop buffer leaves the pixels exactly where BM0 wants
+    them and the palette just past the end of the image: no 48 KB move
+    after every scene change.
+
+## The palette split, and why the port gets its text bank for free
+
+Measured over every 8bpp background in cases 1-4 (54 of them): **not one
+uses a palette index below 32.**  Every picture leaves 0..31 free -- the
+DS's own reservation -- so the port can keep
+
+    0..15    the text layer's 16 colours (docs\\render.md)
+    16..31   spare (the name tag, the window furniture)
+    32..255  the background
+
+with **no reduction of the picture and no DIFFERENCES.md entry**.  A 4bpp
+background's sixteen colours go at 32..47 for the same reason, which also
+keeps index 0 -- transparent in BM0 -- out of the picture's way.
+
+This generator **asserts it**: a picture that used an index below 32 would
+collide with the text, and it fails here rather than on the console.
+
+## What is left out, and why
+
+Only pictures that are **256x192** go in.  Three of the set are 256x384
+and `notes\\todo.md` still carries the open item "wide-picture geometry
+(512x192 vs 256x384)" -- the port would be guessing at both the shape and
+the scroll.  They also do not fit the backdrop buffer.  Their index entry
+is left empty, so the port traps on one instead of drawing nonsense.
+
+The output is the game's data: it goes under src/aa_gen/, which is never
+committed, and the header carries the stamp the commit guard refuses.
+"""
+import os
+import struct
+import sys
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+
+import aa_census                             # noqa: E402
+import aa_codec                              # noqa: E402
+import aa_gfx                                # noqa: E402
+from aa_arc import Archive                   # noqa: E402
+from aa_facts import facts                   # noqa: E402
+from aa_mes import Script                    # noqa: E402
+from aa_rom import Rom, RomError             # noqa: E402
+
+GEN = os.path.join(REPO, 'src', 'aa_gen')
+OUT_BIN = os.path.join(GEN, 'aa_pack.bin')
+OUT_ASM = os.path.join(GEN, 'aa_pack.s')
+OUT_HDR = os.path.join(GEN, 'aa_pack_gen.h')
+
+VIEW_W, VIEW_H = 256, 192
+# Palette indices below this belong to the text layer and its furniture.
+PAL_BASE = 32
+
+
+def deflate(data):
+    c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
+    return c.compress(data) + c.flush()
+
+
+def loopy_palette(raw):
+    """A DS palette (b<<10|g<<5|r, little-endian) -> the Loopy's colours
+    (r<<10|g<<5|b), as big-endian halfwords for the SH-1."""
+    out = bytearray()
+    for i in range(len(raw) // 2):
+        w = raw[2 * i] | (raw[2 * i + 1] << 8)
+        r, g, b = w & 31, (w >> 5) & 31, (w >> 10) & 31
+        out += struct.pack('>H', (r << 10) | (g << 5) | b)
+    return bytes(out)
+
+
+def picture_ids(rom):
+    """The background pictures cases 1-4 reach: the scripts' and the ones
+    the general code loads by constant ID (tools/aa_census.py)."""
+    script = Script(rom.file('/mes_all.bin'))
+    first, last = aa_census.CASES_1_TO_4
+    pictures, _slots, _objects, _items = aa_census.referenced(
+        script, range(first, last + 1))
+    return sorted(pictures | set(aa_census.GENERAL_PICTURES))
+
+
+def bake(rom, data, record):
+    """One picture -> (payload, width, height, bpp, palette entries), or
+    None when the port has no place for it yet."""
+    arm9, base = rom.arm9(), rom.arm9_base
+    off, _size, flags, variant = record
+    if variant != aa_gfx.NO_VARIANT:
+        off, _size = struct.unpack_from(
+            '<2I', arm9, facts(rom)['VARIANT_TABLE'] + 8 * variant - base)
+    try:
+        arc = Archive(data, off)
+    except Exception:
+        return None                     # the two records in the other format
+    four = bool(flags & aa_gfx.FLAG_4BPP)
+    body = b''.join(aa_codec.decode(arc.entry(k)) for k in range(1, len(arc)))
+    w, h, px = aa_gfx.untile(body, four)
+    if (w, h) != (VIEW_W, VIEW_H):
+        return None                     # the wide ones: geometry still open
+    pal = arc.entry(0)
+    if four:
+        # Index 0 is the DS's transparent one, and exactly one background
+        # in cases 1-4 uses it: picture 0x17, over 61% of its area. Its
+        # colour 0 is black and so is what the DS shows through it, so the
+        # port drawing it opaque comes out the same. A picture whose key
+        # colour is not black would not, and would need a real answer
+        # about what is behind it -- so it fails here rather than quietly
+        # painting a key colour on the screen.
+        if 0 in px:
+            key = pal[0] | (pal[1] << 8)
+            if key != 0:
+                raise ValueError(
+                    'a 4bpp picture uses index 0 and its colour is not '
+                    f'black ({key:#06x}): what the DS shows through it is '
+                    'untraced')
+        # Back to nibbles, the order untile() unpacked them in: the low
+        # nibble is the left pixel. The port widens these on the way in,
+        # adding PAL_BASE, so keeping them 4bpp here is 24 KB a picture the
+        # budget does not have to find.
+        packedpx = bytearray(len(px) // 2)
+        for i in range(0, len(px), 2):
+            packedpx[i // 2] = (px[i] & 15) | ((px[i + 1] & 15) << 4)
+        pixels = bytes(packedpx)
+    else:
+        low = min(px)
+        if low < PAL_BASE:
+            raise ValueError(
+                f'8bpp picture uses palette index {low}, below {PAL_BASE}: '
+                'it would collide with the text layer')
+        pixels = px
+    return (pixels + loopy_palette(pal), w, h, 4 if four else 8, len(pal) // 2)
+
+
+def payloads(rom):
+    """-> [(picture ID, the bytes the cartridge carries, unpacked)].
+
+    The same baking main() emits, so tools/aa_pack_check.py can hand the
+    cartridge's own assets to the cartridge's own decoder rather than to
+    something merely like them.
+    """
+    data = rom.file('/data.bin')
+    records = aa_gfx.picture_records(rom)
+    out = []
+    for i in picture_ids(rom):
+        if i >= len(records) or not records[i][0]:
+            continue
+        baked = bake(rom, data, records[i])
+        if baked is not None:
+            out.append((i, baked[0]))
+    return out
+
+
+def main(argv):
+    if argv:
+        print(__doc__.strip().split('\n\n')[1], file=sys.stderr)
+        return 2
+    try:
+        rom = Rom.open()
+        data = rom.file('/data.bin')
+        records = aa_gfx.picture_records(rom)
+        wanted = picture_ids(rom)
+    except RomError as e:
+        print(f'aa_pack_gen: {e}', file=sys.stderr)
+        return 1
+
+    entries = [None] * len(records)
+    blob = bytearray()
+    left_out = []
+    for i in wanted:
+        if i >= len(records) or not records[i][0]:
+            continue
+        baked = bake(rom, data, records[i])
+        if baked is None:
+            left_out.append(i)
+            continue
+        payload, w, h, bpp, colours = baked
+        pk = deflate(payload)
+        # A generator that emits what it has not round-tripped is how bad
+        # data reaches a cartridge (tools/aa_script_gen.py learnt this).
+        if zlib.decompress(pk, -15) != payload:
+            print(f'aa_pack_gen: picture {i} does not round-trip',
+                  file=sys.stderr)
+            return 1
+        entries[i] = (len(blob), len(pk), len(payload), w, h, bpp, colours)
+        blob += pk
+
+    kept = [e for e in entries if e]
+    if not kept:
+        print('aa_pack_gen: no picture could be baked', file=sys.stderr)
+        return 1
+
+    os.makedirs(GEN, exist_ok=True)
+    with open(OUT_BIN, 'wb') as fh:
+        fh.write(blob)
+
+    stamp = 'DO NOT' + ' COMMIT:'       # split so this file does not carry it
+    asm = [
+        f'! {stamp} generated from the user\'s ROM by tools/aa_pack_gen.py.',
+        '!',
+        '! The pack itself, as data rather than as a C array: sixteen megabytes',
+        '! of hex for the compiler to parse is not a reasonable thing to ask of',
+        '! it, and .incbin costs nothing. The path is relative to the make',
+        '! directory, which is where the assembler runs (scripts/build.sh).',
+        '',
+        '! The leading underscore is the sh-elf ABI\'s: a C symbol `aa_pack`',
+        '! is `_aa_pack` to the assembler, and without it the link fails with',
+        '! an undefined reference to a name that is right there in the file.',
+        '',
+        '\t.section .rodata.aa_pack,"a"',
+        '\t.balign 4',
+        '\t.global _aa_pack',
+        '_aa_pack:',
+        '\t.incbin "src/aa_gen/aa_pack.bin"',
+        '\t.balign 4',
+        '\t.global _aa_pack_end',
+        '_aa_pack_end:',
+        '',
+    ]
+    with open(OUT_ASM, 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write('\n'.join(asm))
+
+    lines = [
+        f'// {stamp} generated from the user\'s ROM by tools/aa_pack_gen.py.',
+        '',
+        '#ifndef __AA_PACK_GEN_H__',
+        '#define __AA_PACK_GEN_H__',
+        '',
+        '#include <stdint.h>',
+        '',
+        f'#define AA_PACK_PICTURES   {len(records)}',
+        f'#define AA_PACK_BYTES      {len(blob)}',
+        '// The palette entries below this belong to the text layer: no 8bpp',
+        '// background in cases 1-4 uses one (tools/aa_pack_gen.py checks).',
+        f'#define AA_PACK_PAL_BASE   {PAL_BASE}',
+        '// The largest asset here, unpacked: pixels + palette.',
+        f'#define AA_PACK_MAX_RAW    {max(e[2] for e in kept)}',
+        f'#define AA_PACK_PICTURE_W  {VIEW_W}',
+        f'#define AA_PACK_PICTURE_H  {VIEW_H}',
+        '',
+        '// One picture in the pack. packed == 0 means the port has no copy',
+        '// of that picture: the backend traps rather than drawing anything.',
+        'typedef struct AaPackPicture {',
+        '\tuint32_t at;            // offset into aa_pack',
+        '\tuint32_t packed;        // bytes of raw DEFLATE',
+        '\tuint32_t raw;           // pixels + palette, unpacked',
+        '\tuint16_t width;',
+        '\tuint16_t height;',
+        '\tuint16_t colours;       // palette entries: 16 or 256',
+        '\tuint8_t bpp;            // 4 or 8',
+        '} AaPackPicture;',
+        '',
+        'extern const uint8_t aa_pack[];',
+        '',
+        f'static const AaPackPicture aa_pack_pictures[{len(records)}] = {{',
+    ]
+    for i, e in enumerate(entries):
+        if e is None:
+            lines.append('\t{ 0u, 0u, 0u, 0u, 0u, 0u, 0u },')
+        else:
+            at, pk, raw, w, h, bpp, colours = e
+            lines.append(f'\t{{ {at}u, {pk}u, {raw}u, {w}u, {h}u, {colours}u, '
+                         f'{bpp}u }},  // picture 0x{i:02X}')
+    lines += ['};', '', '#endif', '']
+    with open(OUT_HDR, 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write('\n'.join(lines))
+
+    raw_total = sum(e[2] for e in kept)
+    four = sum(1 for e in kept if e[5] == 4)
+    print(f'{OUT_BIN}: {len(kept)} pictures ({four} 4bpp, {len(kept) - four} '
+          f'8bpp), {raw_total} raw -> {len(blob)} packed '
+          f'({100.0 * len(blob) / raw_total:.1f}%), largest raw '
+          f'{max(e[2] for e in kept)}')
+    if left_out:
+        print(f'  left out (not {VIEW_W}x{VIEW_H}): '
+              + ', '.join(f'0x{i:02X}' for i in left_out))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

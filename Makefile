@@ -39,7 +39,11 @@ ELF    = ./LoopyAttorney.elf
 
 LDSCRIPT = ./tools/loopy.ld
 
-SRCS_S = $(wildcard boot/*.s)
+# boot/ is the SH-1 startup; src/aa_gen/aa_pack.s is the asset pack, named
+# explicitly rather than by wildcard because it does not exist until the
+# generator has run (a wildcard is expanded when the makefile is read, so a
+# clean tree would silently leave the pack out of the link).
+SRCS_S = $(wildcard boot/*.s) src/aa_gen/aa_pack.s
 
 # platform/ holds the Loopy backend; platform/lps/ the sound library (the
 # MIDI driver, sequencer and effect engine).
@@ -155,7 +159,8 @@ GEN_HEADERS = src/aa_gen/aa_text_gen.h src/aa_gen/aa_anim_gen.h \
               src/aa_gen/aa_sprite_gen.h src/aa_gen/aa_item_gen.h \
               src/aa_gen/aa_scene_gen.h \
               src/aa_gen/aa_font_gen.h \
-              src/aa_gen/aa_script_gen.h
+              src/aa_gen/aa_script_gen.h \
+              src/aa_gen/aa_pack_gen.h
 ifeq ($(BENCH),inflate)
 GEN_HEADERS += src/aa_gen/aa_bench.h
 endif
@@ -180,6 +185,16 @@ src/aa_gen/aa_font_gen.h: tools/aa_font_gen.py tools/aa_facts.py tools/aa_rom.py
 
 src/aa_gen/aa_script_gen.h: tools/aa_script_gen.py tools/aa_script.py tools/aa_rom.py
 	python3 tools/aa_script_gen.py
+
+# The asset pack: three outputs from one run (make 4.3's grouped target).
+# The .bin is included by the .s with .incbin, so the object depends on it
+# as well as on its source.
+src/aa_gen/aa_pack_gen.h src/aa_gen/aa_pack.s src/aa_gen/aa_pack.bin &: \
+		tools/aa_pack_gen.py tools/aa_gfx.py tools/aa_census.py \
+		tools/aa_codec.py tools/aa_arc.py tools/aa_facts.py tools/aa_rom.py
+	python3 tools/aa_pack_gen.py
+
+$(OBJDIR)/src/aa_gen/aa_pack.o: src/aa_gen/aa_pack.bin
 
 src/aa_gen/aa_ops_gen.h: tools/aa_ops_gen.py tools/aa_script.py
 	python3 tools/aa_ops_gen.py
