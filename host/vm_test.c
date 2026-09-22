@@ -720,6 +720,45 @@ static void test_record(void)
 	g.sub_state = 6;
 	AaState_Run(&ctx, &g, &idle);
 	CHECK(port_trace.item_arts == 2);
+
+	// **Sub-state 7 makes the panel**, which is the thing this state had
+	// been drawing on a black fill for want of. It is not an interface
+	// transfer: it is animation object 4 (slot 0x214, pair 164, twelve
+	// pieces over the whole 256 x 192), created by `sub_02022328(4)` in
+	// case 0 of the switch on globals + 0x0A. The one site in the ARM9
+	// that asks for this sub-state -- 0x02047508, the record's list
+	// screen answering B -- sets that byte to 0 in the same breath.
+	//
+	// The banner and its arrows come down with it, so opening the record
+	// in the middle of a choice clears them.
+	// An object cannot be made without an animation blob to read: the
+	// host's AaPort_PairAnimations hands back whatever this is set to,
+	// and a null one makes Load() fail and the object go straight back.
+	// Zeroes are enough -- only the slot's offset into it is followed.
+	{
+		static const uint8_t no_animations[0x10000];
+
+		port_pair_animations = no_animations;
+	}
+	AaAnim_Object(&g, 0x45, 0);
+	AaAnim_Object(&g, 0x46, 0);
+	CHECK(AaAnim_Find(&g, 0x45) && AaAnim_Find(&g, 0x46));
+	CHECK(AaAnim_Find(&g, 0x04) == 0);
+	g.state_b2 = 0;
+	g.sub_state = 7;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(!g.state_trap);
+	CHECK(AaAnim_Find(&g, 0x04) != 0);      // the panel is in the list
+	CHECK(AaAnim_Find(&g, 0x45) == 0 && AaAnim_Find(&g, 0x46) == 0);
+
+	// Cases 1-3 are not transcribed, so they trap rather than guess --
+	// and this is what fails if one of them is ever filled in without
+	// the trap being taken out.
+	g.state_b2 = 1;
+	g.sub_state = 7;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state_trap);
+	g.state_trap = 0;
 }
 
 static void test_scene_requests(void)
