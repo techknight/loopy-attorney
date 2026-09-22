@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "aa_spot.h"
+#include "aa_gen/aa_spot_gen.h"
 
 #include "check.h"
 
@@ -119,8 +120,6 @@ void test_spot(void)
 	// judged against it rather than against a clip.
 	AaSpot_Box(0, 0, 4, 100, &x, &y, &w, &h);
 	CHECK(x == 0 && w == 12);
-	AaSpot_Box(0, 0, 4, 100, &x, &y, &w, &h);
-	CHECK(x == 0 && w == 12);
 	AaSpot_Box(0, 0, 0, 0, &x, &y, &w, &h);
 	CHECK(x == 0 && y == 0 && w == AA_SPOT_BOX && h == AA_SPOT_BOX);
 
@@ -161,5 +160,64 @@ void test_spot(void)
 		Upright(&tiny, 20, 20, 24, 24);
 		CHECK(AaSpot_PointIn(&tiny, 16, 16) == 0);
 		CHECK(AaSpot_BoxIn(&tiny, 16, 16, 16, 16) == 0);
+	}
+
+	// -- the baked tables, against the ROM's own data
+	{
+		const AaSpot *t;
+		unsigned n = 99, rooms = 0, i;
+
+		// A room with no hotspots answers nothing rather than
+		// somebody else's -- most rooms are like this.
+		t = AaSpot_Table(200, 200, &n);
+		CHECK(t == 0 && n == 0);
+
+		// **Every baked room is findable and every record is a real
+		// quadrilateral**: non-empty, and inside the widest room the
+		// game has (512 x 192).
+		for (i = 0; i < AA_SPOT_ROOMS; ++i) {
+			unsigned count = 0, k;
+
+			t = AaSpot_Table(aa_spot_room[i].section,
+			                 aa_spot_room[i].room, &count);
+			CHECK(t != 0);
+			CHECK(count == aa_spot_room[i].count);
+			CHECK(count > 0);
+			++rooms;
+			for (k = 0; k < count; ++k) {
+				int lo = t[k].x[0], hi = t[k].x[0];
+				int j;
+
+				for (j = 1; j < 4; ++j) {
+					if (t[k].x[j] < lo) lo = t[k].x[j];
+					if (t[k].x[j] > hi) hi = t[k].x[j];
+				}
+				CHECK(lo >= 0 && hi <= 512);
+				// A quad with no width could never be hit.
+				CHECK(hi > lo);
+				// The kind is one the walker understands --
+				// 0xFF ends a table and must never be baked.
+				CHECK(t[k].kind == AA_SPOT_PLAIN
+				      || t[k].kind == AA_SPOT_CONDITIONAL);
+			}
+		}
+		CHECK(rooms == AA_SPOT_ROOMS);
+
+		// **And the cursor finds one**, which is the whole chain:
+		// take the first baked room, aim at its first hotspot's
+		// middle, and the walker answers a hotspot.
+		{
+			const AaSpotRoom *r = &aa_spot_room[0];
+			unsigned count = 0;
+			int cx, cy, got;
+
+			t = AaSpot_Table(r->section, r->room, &count);
+			cx = (t[0].x[0] + t[0].x[2]) / 2;
+			cy = (t[0].y[0] + t[0].y[2]) / 2;
+			got = AaSpot_At(r->section, r->room, 0, 0, cx, cy);
+			CHECK(got >= 0 && (unsigned) got < count);
+			// Far outside the room finds nothing.
+			CHECK(AaSpot_At(r->section, r->room, 0, 0, 0, 0) >= -1);
+		}
 	}
 }

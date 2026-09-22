@@ -99,4 +99,26 @@ int AaSpot_SegCross(int a0x, int a0y, int a1x, int a1y,
 // and the port keeps the behaviour rather than improving on it.
 int AaSpot_BoxIn(const AaSpot *s, int x, int y, int w, int h);
 
+// The room's own table, baked by `tools/aa_spot_gen.py` from the copy
+// the section's "enter a room" branch makes. 0 and a count of 0 when
+// the room has no hotspots -- most do not.
+//
+// **Keyed by section as well as room**, because several sections share
+// one code block and therefore one table; the generator gives each its
+// own way in rather than making the port know which sections are
+// twinned.
+const AaSpot *AaSpot_Table(unsigned section, unsigned room,
+                           unsigned *count);
+
+// The hotspot the cursor is on, or -1: the first in the table whose
+// quadrilateral the box touches. **First in table order**, which is the
+// original's -- `sub_020353D8` walks forward and stops at its first
+// hit, so two hotspots that overlap are decided by which the room's
+// table lists first.
+//
+// `origin_x` is the room's pan, so a wide room's hotspots are tested at
+// their own x (`src\aa_pointer.h`).
+int AaSpot_At(unsigned section, unsigned room, int origin_x, int origin_y,
+              int cursor_x, int cursor_y);
+
 #endif

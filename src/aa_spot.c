@@ -4,7 +4,10 @@
 //
 // The examine hotspots (src\aa_spot.h).
 
+#include <stddef.h>
+
 #include "aa_spot.h"
+#include "aa_gen/aa_spot_gen.h"
 
 // sub_020353D8's first twenty instructions, in order.
 //
@@ -118,4 +121,54 @@ int AaSpot_BoxIn(const AaSpot *s, int x, int y, int w, int h)
 			                    bx[(j + 1) & 3], by[(j + 1) & 3]))
 				return 1;
 	return 0;
+}
+
+// -- the room's table ---------------------------------------------------
+
+const AaSpot *AaSpot_Table(unsigned section, unsigned room,
+                           unsigned *count)
+{
+	unsigned i;
+
+	for (i = 0; i < AA_SPOT_ROOMS; ++i)
+		if (aa_spot_room[i].section == section
+		    && aa_spot_room[i].room == room) {
+			*count = aa_spot_room[i].count;
+			// The generated record is this struct, field for
+			// field; src/aa_spot.h and the generator's header
+			// are written to match and the check below says so.
+			return (const AaSpot *)
+			       &aa_spot_rec[aa_spot_room[i].first];
+		}
+	*count = 0;
+	return 0;
+}
+
+// The two layouts have to agree, and a comment saying so is not a
+// check. This is: a negative array size if ever they drift.
+typedef char aa_spot_layout_check[
+	(sizeof(AaSpot) == sizeof(AaSpotRec)
+	 && offsetof(AaSpot, kind) == offsetof(AaSpotRec, kind)
+	 && offsetof(AaSpot, flag) == offsetof(AaSpotRec, flag)
+	 && offsetof(AaSpot, x) == offsetof(AaSpotRec, x)
+	 && offsetof(AaSpot, y) == offsetof(AaSpotRec, y)) ? 1 : -1];
+
+int AaSpot_At(unsigned section, unsigned room, int origin_x, int origin_y,
+              int cursor_x, int cursor_y)
+{
+	unsigned count = 0;
+	const AaSpot *t = AaSpot_Table(section, room, &count);
+	int x, y, w, h;
+	unsigned i;
+
+	if (!t)
+		return -1;
+	AaSpot_Box(origin_x, origin_y, cursor_x, cursor_y, &x, &y, &w, &h);
+	// **First in table order**, which is sub_020353D8's: it walks
+	// forward and stops at its first hit, so two hotspots that overlap
+	// are decided by the table rather than by which is nearer.
+	for (i = 0; i < count; ++i)
+		if (AaSpot_BoxIn(&t[i], x, y, w, h))
+			return (int) i;
+	return -1;
 }
