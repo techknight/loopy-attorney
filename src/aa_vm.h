@@ -298,13 +298,15 @@ typedef struct AaGlobals {
 	// bytes); opcodes 32 and 33 write bytes 0 and 4-7 of a record.
 	uint8_t topic[AA_TOPIC_RECORDS][8];             // +0x108
 
-	// The port's own: the two script sections in memory, laid out as the
-	// game holds them (u32 count, u32 offsets from the section's start at
-	// +4 + 4n, then 16-bit tokens), in the machine's byte order. Messages
-	// below 0x80 are the resident section's (0x020DAD80), the others the
-	// current section's (0x0211E1C0), numbered from 0x80.
-	const uint8_t *resident;
-	const uint8_t *current;
+	// **The two script sections are the host's now**, not two pointers
+	// here. They are laid out as the game holds them -- a u32 count, u32
+	// offsets from the section's start at +4 + 4n, then 16-bit tokens, in
+	// the machine's byte order -- and messages below 0x80 are the
+	// resident section's (0x020DAD80), the others the current one's
+	// (0x0211E1C0), numbered from 0x80. What changed is only *where they
+	// live*: the cartridge holds the table in ROM and two chunks of the
+	// body in RAM, and the harness holds whole sections, and neither is
+	// the VM's business. See AaPort_Script* below.
 	// The port's own: the touch screen's machine, a block of its own in the
 	// original (DAT_0203BE4C), reached from here so handlers need one pointer.
 	struct AaTouch *touch;
@@ -462,6 +464,26 @@ void AaText_CentreLine(AaCtx *ctx);
 unsigned AaText_Delay(const AaCtx *ctx);
 
 // What the core asks of its host -------------------------------------------
+
+// **The script, which the host holds.** `current` picks the section: 0 is
+// the resident one, whose messages are numbered below 0x80, and 1 the part
+// being played, numbered from 0x80.
+//
+// The port used to carry both sections whole -- 272,462 bytes, 56% of its
+// RAM. It cannot, and it does not have to: the VM only ever wants a word
+// of the table and the bytes of one message, so those are the two calls,
+// and where they come from is the host's.
+//
+// `AaPort_ScriptWord`'s `index` is an entry of the table at +4 + 4n, and
+// the offsets in it are from the **section's own start**, table included,
+// exactly as the original's `section + Word32(section, index)` is.
+unsigned AaPort_ScriptCount(int current);
+uint32_t AaPort_ScriptWord(int current, unsigned index);
+// The section's bytes from `at`, contiguous for at least the longest
+// message (18,176). Valid until the next call with the same `current`,
+// which is enough: the VM asks once per message and then walks what it
+// was given.
+const uint8_t *AaPort_ScriptBody(int current, uint32_t at);
 
 // sub_020245B8: draw glyph at (pen_x, line) in colour 0..3.
 void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line, unsigned colour,

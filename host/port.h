@@ -79,6 +79,10 @@ extern PortTrace port_trace;
 
 void Port_Reset(void);
 
+// Point the harness's script hooks at a section it has read whole.
+// `current` is 0 for the resident section, 1 for the part being played.
+void Port_SetSection(int current, const uint8_t *bytes);
+
 // What AaPort_PairAnimations hands out: a test sets it. Port_Reset leaves it.
 extern const unsigned char *port_pair_animations;
 

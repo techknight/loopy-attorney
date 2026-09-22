@@ -274,12 +274,10 @@ void AaPort_DisplayPreset(unsigned n)
 	(void) n;
 }
 
-// The gavel's full-screen picture (16 colours, 32 x 24 tiles) into the
-// layer AA_DF_LAYER_2 shows. **When this becomes real it must draw only
-// while that flag is set**, because AaPort_Layer2Clear below is a no-op on
-// exactly that ground.
-void AaPort_GavelLoad(void) { Trap(LP_TRAP_EFFECT); }
-void AaPort_GavelClear(void) { Trap(LP_TRAP_EFFECT); }
+// AaPort_GavelLoad and AaPort_GavelClear are real, and live in
+// platform/lp_gavel.c: the burst is a full-screen 16-colour flash the pack
+// carries, and it is drawn **only while AA_DF_LAYER_2 is set** -- which is
+// what lets AaPort_Layer2Clear below be a no-op.
 
 // Opcode 44's two paths, read at sub_0202BC78. `english` is the opcode's
 // own argument being non-zero, and that path loads the single 0x1000 block

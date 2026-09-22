@@ -85,22 +85,10 @@ int AaGlobals_WasRead(const AaGlobals *g, unsigned message)
 	return (g->read_msgs[bit >> 5] & ((uint32_t) 1 << (bit & 0x1F))) != 0;
 }
 
-// A 32-bit word of a section, in the machine's byte order, whatever the
-// alignment.
-static uint32_t Read32(const uint8_t *p)
-{
-	uint32_t v = 0;
-
-	for (unsigned i = 0; i < 4; ++i)
-		((uint8_t *) &v)[i] = p[i];
-	return v;
-}
-
-// Entry `index` of a section's table (message offsets, then labels).
-static uint32_t Word32(const uint8_t *section, unsigned index)
-{
-	return Read32(section + 4 + 4 * index);
-}
+// (The section's table used to be read here, with Read32 and Word32. It
+// is the host's now -- src/aa_script_data.h has those two, because both
+// hosts need the same reading and it must be one reading. aa_vm.h's
+// AaPort_Script* is what the VM asks through.)
 
 // sub_02024D58: set a context up at the start of message ctx->message.
 // (Its display side -- sub_020244D0 placing the text's sprites at margin,
@@ -108,8 +96,8 @@ static uint32_t Word32(const uint8_t *section, unsigned index)
 // when those are ported; see notes: text.md.)
 static void MessageStart(AaCtx *ctx, const AaGlobals *g)
 {
-	const uint8_t *section;
 	unsigned index;
+	int current;
 
 	AaPort_TextClear();                     // sub_0202424C
 	ctx->margin = 9;                        // the English values
@@ -132,15 +120,15 @@ static void MessageStart(AaCtx *ctx, const AaGlobals *g)
 	ctx->speed_saved = 3;
 	ctx->wait = 0;
 	ctx->dirty_lines = 0;
-	if (ctx->message < 0x80) {
-		section = g->resident;
-		index = ctx->message;
-	} else {
-		section = g->current;
-		index = ctx->message - 0x80u;
-	}
-	ctx->pc = ctx->msg = (const uint16_t *) (const void *) (section + Word32(section, index));
-	ctx->message_count = (uint16_t) Read32(section);
+	// Which of the two sections, and the entry in its table. The bytes
+	// come from the host, because the cartridge cannot hold a whole
+	// section and the harness can (aa_vm.h, AaPort_Script*).
+	current = ctx->message >= 0x80;
+	index = current ? ctx->message - 0x80u : ctx->message;
+	(void) g;
+	ctx->pc = ctx->msg = (const uint16_t *) (const void *)
+	        AaPort_ScriptBody(current, AaPort_ScriptWord(current, index));
+	ctx->message_count = (uint16_t) AaPort_ScriptCount(current);
 }
 
 // sub_02024FA4, reached through sub_020250B4.
@@ -173,9 +161,10 @@ static void FarJump(AaCtx *ctx, AaGlobals *g, unsigned label)
 		AaGlobals_MarkRead(g, ctx->message);
 	else
 		ctx->flags &= ~AA_CF_NO_MARK;
-	w = Word32(g->current, label);
+	w = AaPort_ScriptWord(1, label);
 	ctx->message = (uint16_t) ((w >> 16) + 0x80);
-	ctx->msg = (const uint16_t *) (const void *) (g->current + Word32(g->current, w >> 16));
+	ctx->msg = (const uint16_t *) (const void *)
+	        AaPort_ScriptBody(1, AaPort_ScriptWord(1, w >> 16));
 	ctx->pc = (const uint16_t *) (const void *) ((const uint8_t *) ctx->msg + (w & 0xFFFEu));
 	if (AaGlobals_WasRead(g, ctx->message))
 		ctx->flags |= AA_CF_SKIP_OK;

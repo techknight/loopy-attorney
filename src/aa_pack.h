@@ -57,6 +57,17 @@ int AaPack_PictureInfo(unsigned picture, AaPackInfo *out);
 // pack does not carry it).
 int AaPack_Picture(unsigned picture, uint8_t *dst, unsigned cap);
 
+// -- the fixed pieces -------------------------------------------------------
+//
+// Art the game loads by address rather than through a table. The gavel's
+// **burst** is the first: a full-screen 16-colour flash, baked flat the
+// way a picture is -- pixels first, palette last -- so it unpacks the same
+// way. Its colours go at AaPack_GavelBase().
+
+unsigned AaPack_GavelRaw(void);
+unsigned AaPack_GavelBase(void);
+int AaPack_Gavel(uint8_t *dst, unsigned cap);
+
 // -- sprite pairs -----------------------------------------------------------
 //
 // A pair is two blobs (notes\docs\anim.md): the **graphics** (palettes and

@@ -27,7 +27,8 @@ unsigned LP_MessageState(void);
 unsigned LP_MessageLine(void);
 unsigned LP_MessagePen(void);
 
-// 0, or an AA_INFLATE_ERR_* if a section would not unpack.
+// 0, or an AA_INFLATE_ERR_* if a section would not open or a chunk of it
+// would not unpack.
 int LP_MessageUnpackError(void);
 
 #endif

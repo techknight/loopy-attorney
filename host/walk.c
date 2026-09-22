@@ -105,8 +105,11 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	g.display = &display;
 	g.objects = objects;
 	g.character = &objects[AA_OBJECT_CHARACTER];
-	g.resident = resident;
-	g.current = current;
+	// The harness holds whole sections; the cartridge holds a
+	// two-chunk window. The VM asks the same three questions of
+	// both (aa_vm.h, AaPort_Script*).
+	Port_SetSection(0, resident);
+	Port_SetSection(1, current);
 	g.rng = AA_RNG_SEED;
 	g.lives = 5;
 	g.section = 1;

@@ -125,6 +125,23 @@ entries are added as each part of the game is ported, and the ones marked
   by side are not tellable apart. It also makes the cartridge **42 KB
   smaller**, because a picture with fewer colours compresses better.
   (No switch. Decided with the user, September 2026, from that comparison.)
+- **The gavel's flash is masked, not added.** When the judge's gavel
+  lands, a full-screen radial burst goes over the scene (203 times in
+  cases 1-4). The DS **alpha-blends** it: its layer at full weight plus
+  the scene at 15/16, clamped -- so the light spokes clip to white and the
+  scene shows through the burst's teal background everywhere else.
+
+  Two indexed pixels cannot be added on this hardware: the sum is not a
+  palette index, and the table that would turn it into one is 256 x 16
+  entries rebuilt at every scene change -- hundreds of thousands of
+  nearest-colour searches on a 20 MHz SH-1. So the port draws the burst as
+  a **masked overlay**: the spokes over the scene, the burst's own
+  background colour left transparent, which is how every other surface in
+  the port composites.
+
+  What you see: the spokes are opaque where the DS's are bright, so the
+  flash hides more of the scene than the original's does. The shape, the
+  timing and the colours are the game's own. (No switch.)
 - **Loading pauses.** Where unpacking a scene takes longer than the
   original's own transition, the extra pause is to be listed here with its
   length as measured on the console.
@@ -133,3 +150,11 @@ entries are added as each part of the game is ported, and the ones marked
 
 - One save in the cartridge's 8 KB battery-backed RAM. The format differs
   from the DS's; what is saved does not.
+## Still being measured
+
+- **How long the gavel's burst stays up.** The port draws it exactly while
+  the game's own layer-2 flag is set, which is what the original does; the
+  DS's blend makes a burst that outstays its moment far less obtrusive
+  than an opaque one. Whether any of cases 1-4 leaves it up long enough
+  for that to matter has not been measured on the original yet, and this
+  entry says so rather than the port quietly shortening it.

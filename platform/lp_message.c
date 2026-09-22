@@ -31,6 +31,7 @@
 #include "aa_sound.h"
 #include "aa_vm.h"
 #include "aa_state.h"
+#include "aa_inflate.h"
 #include "aa_script_data.h"
 #include "aa_gen/aa_script_gen.h"
 #include "aa_ops_gen.h"
@@ -38,6 +39,7 @@
 #include "lp_anim.h"
 #include "lp_clock.h"
 #include "lp_fade.h"
+#include "lp_gavel.h"
 #include "lp_scene.h"
 #include "lp_text.h"
 #include "lp_window.h"
@@ -92,12 +94,31 @@
 #ifndef LP_MESSAGE_SCENE_START
 #define LP_MESSAGE_SCENE_START (LP_MESSAGE_FIRST == 0x80)
 #endif
+// Frames to wait, **while the script is waiting for the player**, before
+// this ROM presses A itself. 0 is off, which is the default: the pad is
+// the player's.
+//
+// It exists because scripts\capture.ps1 runs its keys to completion
+// before it takes a shot, so an unattended capture cannot reach anything
+// more than a few messages in -- the gavel's first blow is most of a
+// title card away.
+//
+// **It is not host/walk.c's mash, and the difference matters.** The
+// walker presses A every other frame regardless, which clears the canvas
+// the frame after the text reaches it and makes the screen look dead; it
+// would also answer a cross-examination's press before the statement it
+// was meant to press on. This waits for AA_CF_IN_WAIT -- the flag the
+// wait-for-the-player opcode itself sets -- so it presses exactly where a
+// player would be asked to, and only then.
+#ifndef LP_MESSAGE_AUTO
+#define LP_MESSAGE_AUTO 0
+#endif
 
-// The VM's world. Static because the Loopy has no heap worth the name and
-// these are large; the sizes come from the generator so the buffers are
-// exactly what the script needs.
-static uint8_t resident_bytes[AA_SCRIPT_RESIDENT_RAW];
-static uint8_t current_bytes[AA_SCRIPT_MAX_RAW];
+// **The two whole-section buffers are gone.** They were 177,328 and
+// 95,134 -- 272,462 bytes, 56% of this ROM's RAM -- and the VM never
+// wanted more than one message at a time out of them. src/aa_script_data.c
+// keeps each section's table in ROM and two chunks of its body in a
+// window, which is 131,072 for both sections and frees 141,390.
 
 static AaCtx ctx;
 static AaGlobals g;
@@ -117,6 +138,7 @@ static AaObject objects[AA_OBJECTS];
 static unsigned step_ms, step_ms_max;
 static unsigned frames_run, messages_seen, traps_stepped;
 static unsigned states_wanted, choices_taken, choice_held;
+static unsigned auto_held;
 static int unpack_error;
 
 unsigned LP_MessageStepMS(void) { return step_ms; }
@@ -136,19 +158,14 @@ unsigned LP_MessagePen(void) { return ctx.pen_x; }
 void LP_MessageInit(void)
 {
 	unsigned i;
-	int n;
 
 	unpack_error = 0;
-	n = AaScript_Unpack(AA_SCRIPT_RESIDENT, resident_bytes,
-	                    sizeof resident_bytes);
-	if (n < 0) {
-		unpack_error = n;
-		return;
-	}
-	n = AaScript_Unpack(LP_MESSAGE_SECTION, current_bytes,
-	                    sizeof current_bytes);
-	if (n < 0) {
-		unpack_error = n;
+	// Nothing is unpacked here any more: opening a section points its
+	// slot at the table in ROM, and a chunk of the body arrives when a
+	// message in it is first asked for.
+	if (!AaScript_Open(0, AA_SCRIPT_RESIDENT) ||
+	    !AaScript_Open(1, LP_MESSAGE_SECTION)) {
+		unpack_error = AA_INFLATE_ERR_DATA;
 		return;
 	}
 
@@ -179,8 +196,6 @@ void LP_MessageInit(void)
 	g.display = &display;
 	g.objects = objects;
 	g.character = &objects[AA_OBJECT_CHARACTER];
-	g.resident = resident_bytes;
-	g.current = current_bytes;
 	g.rng = AA_RNG_SEED;
 	g.lives = 5;
 	g.section = LP_MESSAGE_SECTION;
@@ -284,6 +299,21 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	pad.held = held;
 	pad.pressed = pressed;
 
+	// The auto-advance, if this build asked for one: the script is
+	// waiting for the player, so after LP_MESSAGE_AUTO frames it gets a
+	// press. The counter resets whenever the script is not waiting, so
+	// it cannot fire twice on one wait.
+	if (LP_MESSAGE_AUTO && !AaTouch_Busy(&touch)) {
+		if (ctx.flags & AA_CF_IN_WAIT) {
+			if (++auto_held >= LP_MESSAGE_AUTO) {
+				auto_held = 0;
+				pad.pressed |= AA_KEY_A;
+			}
+		} else {
+			auto_held = 0;
+		}
+	}
+
 	if (g.script_on)
 		AaVm_Run(&ctx, &g, &pad);
 
@@ -320,6 +350,10 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// has just put back -- then the dialogue box over them, which is the
 	// order the DS's layers have it in.
 	LP_AnimDraw(&g);
+	// The gavel's burst goes over the scene and **under** the window,
+	// which is where the DS's layer 2 sits: it draws nothing unless the
+	// core has AA_DF_LAYER_2 on (platform/lp_gavel.c).
+	LP_GavelDraw(&display);
 	LP_WindowDraw(&display);
 
 	// A halt whose next token is the unreachable 0x0D terminator ends a

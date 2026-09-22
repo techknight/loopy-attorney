@@ -16,13 +16,24 @@
 CC ?= cc
 BIN = ./aahost
 
-# src/aa_pack.c is left out: the pack's bytes reach the cartridge through
+# Two of src/ are the cartridge's and not the harness's.
+#
+# src/aa_pack.c: the pack's bytes reach the cartridge through
 # src/aa_gen/aa_pack.s (.incbin), and a host build has no such symbol. The
 # walker does not want it either -- host/port.c answers AaPort_Background
 # for itself. What the host DOES check is the pack's contents:
 # tools/aa_pack_check.py hands every byte the cartridge carries to the C
 # decoder through `aahost inflate`.
-SRCS = $(filter-out src/aa_pack.c,$(wildcard src/*.c)) $(wildcard host/*.c)
+#
+# src/aa_script_data.c: it is the cartridge's answer to AaPort_Script*, a
+# two-chunk window over ROM. The harness reads whole sections out of
+# build/sections/NN.bin and answers the same three calls in host/port.c,
+# so linking both would be two definitions of each -- which is exactly
+# what the linker said the first time. The window's own correctness is
+# checked where it runs: the ROM builds, and check.sh's golden hashes
+# cover the bytes it serves.
+SRCS = $(filter-out src/aa_pack.c src/aa_script_data.c,$(wildcard src/*.c)) \
+       $(wildcard host/*.c)
 
 CFLAGS  = -O1 -g -std=c99
 CFLAGS += -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion

@@ -260,6 +260,74 @@ def bake(rom, data, record):
             len(colours))
 
 
+# -- the fixed pieces -------------------------------------------------------
+#
+# Art the game loads by address rather than by any table.  The gavel's
+# **burst** is the first: `sub_0205D5C0`, which sub-command 11's first step
+# calls, reads three blocks out of /data.bin and builds a full-screen
+# 16-colour picture out of them.
+#
+#     0x021E661C  0x20     the palette, 16 colours
+#     0x021E663C  0x600    a 32 x 24 map
+#     0x021E6C3C  0x6000   768 tiles, 4bpp
+#
+# **De-tiled it is smaller than the tiles alone.**  The map uses 623
+# distinct tiles for its 768 cells, and flattening turns those duplicates
+# into duplicate pixel runs that DEFLATE finds:
+#
+#     tiles + map, as the DS holds them   26,112 raw -> 13,707 packed
+#     flat 256 x 192 at 4bpp              24,576 raw ->  7,961 packed
+#
+# so the map does not travel at all.  Same conversion the backgrounds
+# take, for the same reason.
+
+GAVEL_PALETTE = (0x021E661C, 0x20)
+GAVEL_MAP = (0x021E663C, 0x600)
+GAVEL_TILES = (0x021E6C3C, 0x6000)
+# Where its sixteen colours go: the last of the cast's three banks (D11,
+# platform/lp_anim.h).  The burst is a full-screen flash over a scene that
+# has at most a character and its objects up, and platform/lp_anim.c
+# already counts an object that goes without a bank rather than drawing it
+# in someone else's colours.
+GAVEL_PAL_BASE = 48
+
+
+def _gavel_flat(data):
+    """The burst as a flat 256 x 192 4bpp image, low nibble the left pixel."""
+    pal = data[GAVEL_PALETTE[0]:GAVEL_PALETTE[0] + GAVEL_PALETTE[1]]
+    mp = data[GAVEL_MAP[0]:GAVEL_MAP[0] + GAVEL_MAP[1]]
+    tl = data[GAVEL_TILES[0]:GAVEL_TILES[0] + GAVEL_TILES[1]]
+    cells = struct.unpack(f'<{len(mp) // 2}H', mp)
+    if len(cells) != (VIEW_W // 8) * (VIEW_H // 8):
+        raise ValueError('the gavel map is not 32 x 24')
+    out = bytearray(VIEW_W * VIEW_H // 2)
+    for cy in range(VIEW_H // 8):
+        for cx in range(VIEW_W // 8):
+            c = cells[cy * (VIEW_W // 8) + cx]
+            tile = tl[(c & 0x3FF) * 32:(c & 0x3FF) * 32 + 32]
+            for row in range(8):
+                src = tile[(7 - row if c & 0x800 else row) * 4:][:4]
+                px = []
+                for b in src:
+                    px.append(b & 15)
+                    px.append(b >> 4)
+                if c & 0x400:
+                    px = px[::-1]
+                at = ((cy * 8 + row) * VIEW_W + cx * 8) // 2
+                for i in range(0, 8, 2):
+                    out[at + i // 2] = px[i] | (px[i + 1] << 4)
+    colours = [(w & 31, (w >> 5) & 31, (w >> 10) & 31)
+               for w in struct.unpack(f'<{len(pal) // 2}H', pal)]
+    return bytes(out), colours
+
+
+def gavel_payload(rom):
+    """-> (payload, colours): pixels first, palette last, as a picture is."""
+    data = rom.file('/data.bin')
+    pixels, colours = _gavel_flat(data)
+    return pixels + loopy_words(colours), len(colours)
+
+
 # -- sprite pairs -----------------------------------------------------------
 #
 # A pair is two blobs (notes\docs\anim.md): entry 2p of the pair archive is
@@ -364,6 +432,7 @@ def payloads(rom):
     for pair, (gfx, anim) in sorted(pair_blobs(rom, data).items()):
         out.append((f'pair {pair} graphics', gfx))
         out.append((f'pair {pair} animations', anim))
+    out.append(('gavel burst', gavel_payload(rom)[0]))
     return out
 
 
@@ -427,6 +496,16 @@ def main(argv):
             blob += pk
             pair_raw += len(payload)
         pair_entries[pair] = row
+
+    # The fixed pieces, after the pairs.
+    gavel_payload_bytes, gavel_colours = gavel_payload(rom)
+    gavel_pk = deflate(gavel_payload_bytes)
+    if zlib.decompress(gavel_pk, -15) != gavel_payload_bytes:
+        print('aa_pack_gen: the gavel does not round-trip', file=sys.stderr)
+        return 1
+    gavel_entry = (len(blob), len(gavel_pk), len(gavel_payload_bytes),
+                   gavel_colours)
+    blob += gavel_pk
 
     os.makedirs(GEN, exist_ok=True)
     with open(OUT_BIN, 'wb') as fh:
@@ -502,6 +581,26 @@ def main(argv):
             lines.append(f'\t{{ {at}u, {pk}u, {raw}u, {w}u, {h}u, {colours}u, '
                          f'{bpp}u }},  // picture 0x{i:02X}')
     lines += ['};', '']
+
+    lines += [
+        '// **The fixed pieces**: art the game loads by address rather than',
+        '// through any table, baked the way a picture is (de-tiled, palette',
+        '// last) so the port unpacks it with the same call.',
+        '//',
+        '// The gavel\'s burst is a full-screen 16-colour flash, and its',
+        '// colours go in the last of the cast\'s three banks -- see',
+        '// tools/aa_pack_gen.py for why that is the bank and',
+        '// DIFFERENCES.md for what the port does instead of the DS\'s',
+        '// additive blend.',
+        f'#define AA_PACK_GAVEL_AT      {gavel_entry[0]}u',
+        f'#define AA_PACK_GAVEL_PACKED  {gavel_entry[1]}u',
+        f'#define AA_PACK_GAVEL_RAW     {gavel_entry[2]}u',
+        f'#define AA_PACK_GAVEL_COLOURS {gavel_entry[3]}u',
+        f'#define AA_PACK_GAVEL_BASE    {GAVEL_PAL_BASE}u',
+        f'#define AA_PACK_GAVEL_W       {VIEW_W}',
+        f'#define AA_PACK_GAVEL_H       {VIEW_H}',
+        '',
+    ]
 
     live = [e for e in pair_entries if e]
     lines += [

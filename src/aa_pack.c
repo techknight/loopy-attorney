@@ -58,6 +58,19 @@ int AaPack_Picture(unsigned picture, uint8_t *dst, unsigned cap)
 	return aa_inflate(&aa_pack[p->at], p->packed, dst, cap);
 }
 
+// -- the fixed pieces ---------------------------------------------------
+
+unsigned AaPack_GavelRaw(void) { return AA_PACK_GAVEL_RAW; }
+unsigned AaPack_GavelBase(void) { return AA_PACK_GAVEL_BASE; }
+
+int AaPack_Gavel(uint8_t *dst, unsigned cap)
+{
+	if (cap < AA_PACK_GAVEL_RAW)
+		return AA_INFLATE_ERR_OUTPUT;
+	return aa_inflate(&aa_pack[AA_PACK_GAVEL_AT], AA_PACK_GAVEL_PACKED,
+	                  dst, cap);
+}
+
 unsigned AaPack_PairMaxGfx(void)
 {
 	return AA_PACK_PAIR_MAX_GFX;

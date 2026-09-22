@@ -17,10 +17,34 @@ about a quarter of its size, which is what makes that affordable:
 
     1,992,802 raw -> 473,012 deflated (23.7%)
 
-Two sizes come out with it, because the Loopy has to declare its buffers
-at compile time: the resident section's unpacked length (section 0, which
-is always loaded) and the largest section's, for whichever part is
-current.
+## Chunked, because two whole sections were 56% of the port's RAM
+
+A section is emitted in two pieces.
+
+**The table** -- a u32 message count and `count` u32 entries -- is written
+**unpacked, into ROM**. It is 972 bytes at the largest and 9,964 over all
+seventeen, it packs badly anyway, and keeping it in the cartridge means
+`FarJump` and `MessageStart` read a table word straight out of ROM: no
+RAM, and no inflate to look one up.
+
+**The body** is cut into `CHUNK` byte pieces, each packed on its own, so
+the port can hold the two chunks around the message it is playing instead
+of the whole section. Two is enough because `CHUNK` is larger than the
+largest message (18,176), so a message that starts in one chunk ends in
+the next at the latest.
+
+Independent chunks cost ROM, because each one restarts with an empty
+window; measured over cases 1-4, and against 115,240 bytes of budget to
+spare after the code reserve was re-based:
+
+    chunk    ROM cost   RAM held (2 chunks, 2 sections)
+    16384    +112,781       65,536
+    24576     +81,452       98,304
+    32768     +60,965      131,072      <- CHUNK
+    40960     +49,490      163,840
+
+32,768 is where the two curves cross usefully: it frees **141,390 bytes**
+of RAM for 60,965 of ROM, and leaves the budget 54,275 in hand.
 
 The output is the game's data: it goes under src/aa_gen/, which is never
 committed, and carries the stamp the commit guard refuses.
@@ -41,6 +65,13 @@ OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_script_gen.h')
 
 SECTIONS = 17                   # 0-16: cases 1-4
 RESIDENT = 0                    # the section the VM always has loaded
+
+# The body's chunk, and the reason for the number is in the docstring.
+# **It must stay larger than the largest message** or two chunks would not
+# be enough to hold one, and the assertion below says so rather than
+# trusting the comment.
+CHUNK = 32768
+LARGEST_MESSAGE = 18176
 
 
 def deflate(data):
@@ -103,26 +134,67 @@ def main(argv):
 
     little = [script.raw(n) for n in range(SECTIONS)]
     raws = [to_sh1(b) for b in little]          # the cartridge is big-endian
-    packs = [deflate(b) for b in raws]
-    blob = b''.join(packs)
 
-    # Every section must come back out: the decoder is checked elsewhere,
-    # but a generator that emits something it has not round-tripped is
-    # how a bad table reaches the cartridge.
+    # Split each section into its table and its body. The table's length
+    # is 4 + 4 * count, which to_sh1 has already checked is exactly where
+    # the lowest message offset is.
+    tables, bodies = [], []
+    for n, raw in enumerate(raws):
+        count = int.from_bytes(raw[0:4], 'big')
+        end = 4 + 4 * count
+        if end > len(raw):
+            print(f'aa_script_gen: section {n}\'s table runs past its end',
+                  file=sys.stderr)
+            return 1
+        tables.append(raw[:end])
+        bodies.append(raw[end:])
+
+    # Two chunks have to be able to hold any one message, so the chunk has
+    # to be at least as big as the largest. Checked, not assumed.
+    if CHUNK < LARGEST_MESSAGE:
+        print(f'aa_script_gen: CHUNK {CHUNK} is smaller than the largest '
+              f'message {LARGEST_MESSAGE}: two chunks could not hold one',
+              file=sys.stderr)
+        return 1
+
+    chunks = []                 # per section: [(packed bytes, raw length)]
+    for body in bodies:
+        rows = []
+        for at in range(0, len(body), CHUNK):
+            piece = body[at:at + CHUNK]
+            rows.append((deflate(piece), len(piece)))
+        if not rows:            # a section with no body at all
+            rows.append((deflate(b''), 0))
+        chunks.append(rows)
+    blob = b''.join(pk for rows in chunks for pk, _n in rows)
+
+    # Every chunk must come back out, and the whole section must
+    # reassemble: a generator that emits what it has not round-tripped is
+    # how bad data reaches a cartridge.
     at = 0
-    for n, (raw, pk, orig) in enumerate(zip(raws, packs, little)):
-        got = zlib.decompress(blob[at:at + len(pk)], -15)
-        if got != raw:
-            print(f'aa_script_gen: section {n} does not round-trip',
+    for n, (table, body, rows, orig) in enumerate(
+            zip(tables, bodies, chunks, little)):
+        rebuilt = bytearray(table)
+        want = 0
+        for pk, raw_len in rows:
+            got = zlib.decompress(blob[at:at + len(pk)], -15)
+            if got != body[want:want + raw_len]:
+                print(f'aa_script_gen: section {n} chunk at {want} does not '
+                      f'round-trip', file=sys.stderr)
+                return 1
+            rebuilt += got
+            want += raw_len
+            at += len(pk)
+        if bytes(rebuilt) != raws[n]:
+            print(f'aa_script_gen: section {n} does not reassemble',
                   file=sys.stderr)
             return 1
         # And the swap is its own inverse, so this proves no byte moved
         # that should not have.
-        if from_sh1(got) != orig:
+        if from_sh1(bytes(rebuilt)) != orig:
             print(f'aa_script_gen: section {n} does not swap back',
                   file=sys.stderr)
             return 1
-        at += len(pk)
 
     stamp = 'DO NOT' + ' COMMIT:'       # split so this file does not carry it
     lines = [
@@ -135,23 +207,53 @@ def main(argv):
         '',
         f'#define AA_SCRIPT_SECTIONS     {SECTIONS}',
         f'#define AA_SCRIPT_RESIDENT     {RESIDENT}',
-        f'#define AA_SCRIPT_RESIDENT_RAW {len(raws[RESIDENT])}',
-        f'#define AA_SCRIPT_MAX_RAW      {max(len(b) for b in raws)}',
+        f'#define AA_SCRIPT_CHUNK        {CHUNK}',
+        '// Two chunks hold any message, because the chunk is bigger than',
+        '// the largest one (the generator refuses to emit otherwise).',
+        '#define AA_SCRIPT_WINDOW       2',
+        f'#define AA_SCRIPT_MAX_CHUNKS   {max(len(r) for r in chunks)}',
         f'#define AA_SCRIPT_PACKED_BYTES {len(blob)}',
         '',
-        '// offset into aa_script_packed, packed length, unpacked length',
-        'typedef struct AaScriptSection {',
+        '// One chunk of a section\'s body: where it is in aa_script_packed,',
+        '// how many bytes of DEFLATE, and how many it unpacks to.',
+        'typedef struct AaScriptChunk {',
         '\tuint32_t at;',
         '\tuint32_t packed;',
         '\tuint32_t raw;',
+        '} AaScriptChunk;',
+        '',
+        '// A section: its table, kept **unpacked in ROM** and read in',
+        '// place, and its body\'s chunks.',
+        'typedef struct AaScriptSection {',
+        '\tconst uint8_t *table;   // 4 + 4 * count bytes, big-endian',
+        '\tuint32_t table_bytes;',
+        '\tuint32_t body_bytes;    // unpacked, over all the chunks',
+        '\tuint32_t chunks;',
+        '\tconst AaScriptChunk *chunk;',
         '} AaScriptSection;',
         '',
-        f'static const AaScriptSection aa_script_index[{SECTIONS}] = {{',
     ]
+    for n, table in enumerate(tables):
+        lines.append(f'static const uint8_t aa_script_table_{n}'
+                     f'[{len(table)}] = {{')
+        for i in range(0, len(table), 16):
+            lines.append('\t' + ''.join('0x%02X,' % b for b in table[i:i + 16]))
+        lines.append('};')
+    lines.append('')
     at = 0
-    for n, (raw, pk) in enumerate(zip(raws, packs)):
-        lines.append(f'\t{{ {at}u, {len(pk)}u, {len(raw)}u }},  // section {n}')
-        at += len(pk)
+    for n, rows in enumerate(chunks):
+        lines.append(f'static const AaScriptChunk aa_script_chunk_{n}'
+                     f'[{len(rows)}] = {{')
+        for pk, raw_len in rows:
+            lines.append(f'\t{{ {at}u, {len(pk)}u, {raw_len}u }},')
+            at += len(pk)
+        lines.append('};')
+    lines.append('')
+    lines.append(f'static const AaScriptSection aa_script_index[{SECTIONS}] = {{')
+    for n, (table, rows) in enumerate(zip(tables, chunks)):
+        lines.append(f'\t{{ aa_script_table_{n}, {len(table)}u, '
+                     f'{sum(r[1] for r in rows)}u, {len(rows)}u, '
+                     f'aa_script_chunk_{n} }},  // section {n}')
     lines += ['};', '']
 
     lines.append(f'static const uint8_t aa_script_packed[{len(blob)}] = {{')
@@ -162,9 +264,14 @@ def main(argv):
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write('\n'.join(lines))
-    print(f'{OUT}: {SECTIONS} sections, {sum(len(b) for b in raws)} raw -> '
-          f'{len(blob)} packed ({100.0 * len(blob) / sum(len(b) for b in raws):.1f}%), '
-          f'largest raw {max(len(b) for b in raws)}')
+    raw_total = sum(len(b) for b in raws)
+    table_total = sum(len(t) for t in tables)
+    print(f'{OUT}: {SECTIONS} sections, {raw_total} raw -> '
+          f'{len(blob)} packed + {table_total} of table '
+          f'({100.0 * (len(blob) + table_total) / raw_total:.1f}%), '
+          f'chunk {CHUNK}, at most {max(len(r) for r in chunks)} chunks a '
+          f'section')
+    print(f'  the port now holds {f'{2 * CHUNK * 2} bytes of script, against {raw_total and max(len(b) for b in raws) + len(raws[RESIDENT])} before'}')
     return 0
 
 

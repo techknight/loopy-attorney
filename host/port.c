@@ -10,7 +10,48 @@
 #include "aa_sound.h"
 #include "aa_anim.h"
 #include "aa_render.h"
+#include "aa_script_data.h"
 #include "port.h"
+
+// -- the script (aa_vm.h, AaPort_Script*) ------------------------------
+//
+// The harness reads whole sections out of build/sections/NN.bin, so its
+// answer to all three is arithmetic on one pointer. The cartridge's is a
+// two-chunk window over ROM (src/aa_script_data.c); the VM cannot tell,
+// which is the point of the calls existing.
+//
+// The files are the ROM's own little-endian dump and the host is
+// little-endian, so AaScript_Read32's native read is right here for the
+// same reason it is right on the big-endian cartridge over byte-swapped
+// data.
+
+static const uint8_t *host_section[2];
+
+void Port_SetSection(int current, const uint8_t *bytes)
+{
+	host_section[current & 1] = bytes;
+}
+
+unsigned AaPort_ScriptCount(int current)
+{
+	const uint8_t *s = host_section[current & 1];
+
+	return s ? (unsigned) AaScript_Read32(s) : 0u;
+}
+
+uint32_t AaPort_ScriptWord(int current, unsigned index)
+{
+	const uint8_t *s = host_section[current & 1];
+
+	return s ? AaScript_TableWord(s, index) : 0u;
+}
+
+const uint8_t *AaPort_ScriptBody(int current, uint32_t at)
+{
+	const uint8_t *s = host_section[current & 1];
+
+	return s ? s + at : 0;
+}
 
 PortTrace port_trace;
 

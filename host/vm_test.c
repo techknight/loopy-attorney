@@ -254,7 +254,8 @@ static void BuildSection(void)
 static void StartSection(AaCtx *ctx, AaGlobals *g)
 {
 	Start(ctx, g, Tokens());
-	g->resident = g->current = (const uint8_t *) section;
+	Port_SetSection(0, (const uint8_t *) section);
+	Port_SetSection(1, (const uint8_t *) section);
 }
 
 static void test_messages(void)
@@ -975,7 +976,8 @@ static void test_fx(void)
 
 		Start(&ctx, &g, t);
 		port_pair_animations = no_animations;
-		g.resident = (const uint8_t *) "\1\0\0\0\x08\0\0\0\0\0\0\0\0\0\0\0";
+		Port_SetSection(0, (const uint8_t *)
+		                "\1\0\0\0\x08\0\0\0\0\0\0\0\0\0\0\0");
 		g.flags1 = AA_GF1_SHAKING;
 		the_character.flags = AA_OF_LIVE;
 		the_character.id = 0xFF;

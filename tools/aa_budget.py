@@ -13,7 +13,10 @@ adds up what it can measure -- every asset the census names (tools/
 aa_census.py), packed as raw DEFLATE the way the cartridge will store it --
 and what it cannot yet, as reserves stated here in the open:
 
-  code        the program, the platform layer, the sound library, the decoder
+  code        the program, the platform layer, the sound library, the decoder.
+              **Measured, not guessed, since 2026-09-22**: the built ELF's
+              own sections, with a stated allowance on top and a tripwire
+              under it (see CODE_RESERVE)
   audio       note data for the music cases 1-4 play, and the instrument and
               gesture maps (no samples: the Loopy's synth plays notes only)
   interface   the fixed interface pieces the general code reads by constant
@@ -29,6 +32,7 @@ A reserve is replaced by a measurement as soon as the thing exists.  The
 ROM the build produces is checked too, when there is one.
 """
 import os
+import struct
 import sys
 import zlib
 
@@ -37,6 +41,117 @@ from aa_rom import Rom, RomError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
+
+
+# -- what the built ROM actually holds -------------------------------------
+
+ELF = 'LoopyAttorney.elf'
+# The two blobs in .rodata that are counted elsewhere in this table: the
+# asset pack is the pictures and pairs, and the packed script is the
+# "script sections" line.
+PACK_BIN = os.path.join('src', 'aa_gen', 'aa_pack.bin')
+
+
+def elf_sections(path):
+    """-> {name: size} from an ELF32's section headers.  Stdlib only.
+
+    **The byte order comes from the file, not from the host.**  This one is
+    big-endian, because the SH-1 is, and reading it the other way asks
+    struct for a three-gigabyte buffer -- which is at least a loud failure
+    rather than a plausible wrong number.
+    """
+    with open(path, 'rb') as fh:
+        data = fh.read()
+    if data[:4] != b'\x7fELF' or data[4] != 1:
+        return None                     # not a 32-bit ELF
+    end = '<' if data[5] == 1 else '>'
+    e_shoff, = struct.unpack_from(end + 'I', data, 0x20)
+    e_shentsize, e_shnum, e_shstrndx = struct.unpack_from(end + '3H', data, 0x2E)
+    if not e_shoff or not e_shnum:
+        return None
+
+    def header(n):
+        return struct.unpack_from(end + '10I', data, e_shoff + n * e_shentsize)
+
+    if e_shoff + e_shnum * e_shentsize > len(data):
+        return None                     # not the shape this expects
+    str_off = header(e_shstrndx)[4]
+    out = {}
+    for n in range(e_shnum):
+        h = header(n)
+        stop = data.index(b'\0', str_off + h[0])
+        out[data[str_off + h[0]:stop].decode('ascii', 'replace')] = h[5]
+    return out
+
+
+def elf_parts():
+    """-> (program bytes, generated-table bytes), or None without a build.
+
+    `program` is the code and the data it copies to RAM.  `tables` is
+    .rodata less the two blobs this table already counts as assets -- the
+    pack and the packed script -- so what is left is the aa_*_gen.h data
+    the build bakes in.
+    """
+    path = os.path.join(REPO, ELF)
+    if not os.path.exists(path):
+        return None
+    sec = elf_sections(path)
+    if not sec:
+        return None
+    program = sum(sec.get(n, 0)
+                  for n in ('.header', '.vectors', '.text', '.data', '.ctors'))
+    rodata = sec.get('.rodata', 0)
+    pack = 0
+    pack_path = os.path.join(REPO, PACK_BIN)
+    if os.path.exists(pack_path):
+        pack = os.path.getsize(pack_path)
+    script = script_packed_bytes()
+    tables = rodata - pack - script
+    if tables < 0:
+        return None                     # the build and the generators differ
+    return program, tables
+
+
+def script_as_built():
+    """What the generated script header holds: the packed chunks plus the
+    tables it keeps unpacked.  None without a generated header, in which
+    case the census's own figure stands."""
+    path = os.path.join(REPO, 'src', 'aa_gen', 'aa_script_gen.h')
+    if not os.path.exists(path):
+        return None
+    packed = script_packed_bytes()
+    tables = 0
+    with open(path, encoding='utf-8') as fh:
+        for line in fh:
+            # `static const uint8_t aa_script_table_N[LEN] = {`
+            if 'aa_script_table_' in line and '[' in line and '=' in line:
+                try:
+                    tables += int(line.split('[', 1)[1].split(']', 1)[0])
+                except (ValueError, IndexError):
+                    pass
+    if not packed:
+        return None
+    return packed + tables
+
+
+def script_packed_bytes():
+    """How much of .rodata is the packed script, from its generated header."""
+    path = os.path.join(REPO, 'src', 'aa_gen', 'aa_script_gen.h')
+    if not os.path.exists(path):
+        return 0
+    total = 0
+    with open(path, encoding='utf-8') as fh:
+        for line in fh:
+            # Each section's row is `{ at, packed, raw },`; the packed
+            # length is the second number, and summing them is the blob.
+            if line.lstrip().startswith('{') and line.count(',') >= 2:
+                bits = line.strip().strip('{},').split(',')
+                try:
+                    total += int(bits[1].strip().rstrip('u'))
+                except (ValueError, IndexError):
+                    pass
+    return total
+
 
 CARTRIDGE = 4 * 1024 * 1024
 
@@ -82,8 +197,36 @@ ZLIB_SPREAD = 1062
 # stands for which program, and how each phrase goes -- which is authoring
 # by ear, not counting.
 
+# **The code reserve, re-based on a measurement (2026-09-22).**
+#
+# It was 262,144, set before any of the port existed.  This file's own rule
+# is that "a reserve is replaced by a measurement as soon as the thing
+# exists", and the program exists: `elf_parts()` below reads the built
+# ELF's section headers and separates
+#
+#   program            .header + .vectors + .text + .data -- the code, and
+#                      the initialised data it copies to RAM
+#   generated tables   .rodata less the asset pack and the packed script,
+#                      which is every aa_*_gen.h the build bakes in
+#
+# Measured on the SCENE=message build of 2026-09-22: **51,988 program and
+# 47,311 tables, 99,299 together** -- against a reserve of 262,144.
+#
+# So the reserve becomes CODE_RESERVE below, which is the measurement plus
+# a stated allowance for the milestones still to be written (the interface
+# and status strip, the investigation, the audio driver, the save, the
+# options screen).  **It is a budget with a tripwire, not a new guess**:
+# `--check` fails if the measured total ever exceeds it, so it cannot be
+# outgrown quietly the way a reserve nobody measures can.
+#
+# The allowance is deliberately generous -- it is 65% above what four
+# milestones of port have cost so far, for five that are mostly interface
+# code over machinery that already exists (the platform layer, the VM, the
+# decoder and the sound library are all written and counted above).
+CODE_RESERVE = 163840           # 160 KB
+
 RESERVES = (
-    ('code (reserve)', 262144),
+    ('code (reserve, re-based; see above)', CODE_RESERVE),
     ('audio (note data, measured)', 99833),
     # Measured 2026-09-21 by tools/aa_sseq.py --maps, which was M7's open
     # number: 50 bytes of instrument map (the 25 programs the music
@@ -112,6 +255,15 @@ def main(argv):
         return 1
     rows = [(name, sum(deflate(b) for b in blobs))
             for name, blobs, _ds in aa_census.classes(rom)]
+    # **The script as the cartridge really stores it.**  The census
+    # deflates whole sections, which is what the port used to carry; it
+    # carries chunks now, with the tables unpacked, and that costs about
+    # 61 KB more (tools/aa_script_gen.py has the measurement that chose
+    # the chunk size).  Counting the model instead of the build would hide
+    # the whole trade this budget was re-based to pay for.
+    chunked = script_as_built()
+    if chunked:
+        rows = [(n, chunked if n == 'script sections' else v) for n, v in rows]
     rows += list(RESERVES)
     total = sum(size for _, size in rows)
     for name, size in rows:
@@ -148,6 +300,27 @@ def main(argv):
         size = os.path.getsize(built)
         print(f'  the ROM as built: {size} bytes')
         over = over or size > CARTRIDGE
+
+    # And what the code reserve is actually holding, which is the whole
+    # point of re-basing it: a reserve nobody measures is a guess that
+    # never changes, and this one was 2.6x the truth for four milestones.
+    parts = elf_parts()
+    if parts:
+        program, tables = parts
+        used = program + tables
+        print(f'\n  the code reserve, measured from the built ELF:')
+        print(f'    program (.header .vectors .text .data){program:12d}')
+        print(f'    generated tables (.rodata less the pack'
+              f' and script){tables:8d}')
+        print(f'    {"used of the reserve":38s}{used:10d}'
+              f'  ({100.0 * used / CODE_RESERVE:.1f}% of {CODE_RESERVE};'
+              f' {CODE_RESERVE - used:+d} to spare)')
+        if used > CODE_RESERVE:
+            print('aa_budget: the code has outgrown its reserve; re-base it '
+                  'again, deliberately', file=sys.stderr)
+            over = True
+    else:
+        print('\n  (no built ELF, so the code reserve is not checked)')
 
     if over:
         print('aa_budget: OVER the cartridge', file=sys.stderr)

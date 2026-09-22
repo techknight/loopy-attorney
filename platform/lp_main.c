@@ -32,6 +32,7 @@
 #include "lp_port.h"
 #include "lp_anim.h"
 #include "lp_fade.h"
+#include "lp_gavel.h"
 #include "lp_scene.h"
 #include "lp_window.h"
 #include "aa_vm.h"
@@ -329,6 +330,13 @@ int main(void)
 		      LP_AnimPiecesDrawn() ? C_HELD : C_DARK);
 		FbBox(48, AA_STRIP_Y + 8, 10, 10,
 		      LP_AnimPaletteClashes() ? C_FRAME : C_DARK);
+		// A fifth: the gavel's burst has been loaded at least once, and
+		// bright while it is actually on the screen. Without it "the
+		// flash did not happen" and "the run never got that far" look
+		// the same, which cost a capture to find out.
+		FbBox(62, AA_STRIP_Y + 8, 10, 10,
+		      LP_GavelLoaded() ? C_FRAME
+		                       : (LP_GavelLoads() ? C_HELD : C_DARK));
 		// And a ruler for what a frame costs: a pixel a millisecond
 		// from x = 70, with a tick at 16 -- one 60 Hz field -- so a bar
 		// reaching past it says the port has missed one. The dim bar
