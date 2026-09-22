@@ -60,6 +60,21 @@ entries are added as each part of the game is ported, and the ones marked
   are overlaid on the view and driven from the pad, the way the Game Boy
   Advance original did them on its single screen. Each merged function gets
   its own entry here as it is ported.
+- **The court record takes the whole view.** On the DS the record is the
+  entire bottom screen: an item's icon at (0, 24) 64x64, its name at
+  (96, 24) 128x16 and its detail at (96, 40) 128x64, over a panel, with
+  the scene still on the top screen behind it. The port gives the record
+  the **whole 256x192 view** while it is open and brings the scene back
+  after it, which is what the original does with its own screen --
+  `state7_sub2` is four instructions that put the interrupted game state
+  back. The layout is the original's to the pixel; nothing is redrawn or
+  rearranged.
+
+  The 32-line strip is the screen's controls, as everywhere else: it
+  names the buttons on offer, and **B leaves the screen**, which is the
+  DS's own `Back` plate. (Decided with the user 2026-09-22, D6, which
+  governs the Move and Talk screens the same way. No switch.)
+
 - **The choice screen is in the view, and its arrows are gone.** The DS
   puts the question text and the 256x24 "Select your answer" bar on the
   top screen -- the bar sliding up out of the bottom edge into lines
