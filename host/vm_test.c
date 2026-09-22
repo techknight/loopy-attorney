@@ -1816,10 +1816,92 @@ static void test_game_state(void)
 	CHECK(g.ui2_word4 == 0xB0);             // 0x100 down to 0xB0, four a frame
 
 	// A state the port has not got says so rather than doing nothing.
-	g.state = 6;
+	// **This used to be state 6**, which is now transcribed as far as
+	// its slides; state 4, the investigation, is M6's and has none of it.
+	g.state = 4;
 	g.state_trap = 0;
 	AaState_Run(&ctx, &g, &idle);
 	CHECK(g.state_trap == 1);
+
+	// **Game state 6, the cross-examination.** Its entry saves the
+	// message the testimony began on -- which is what makes the first
+	// statement the first -- and goes to the title card, `[3]`, which
+	// rides slides the port has not got and so traps.
+	StartSection(&ctx, &g);
+	g.state = 6;
+	g.sub_state = 0;
+	g.state_trap = 0;
+	ctx.message = 0x91;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.testimony_first == 0x91 && g.sub_state == 3);
+	CHECK(g.ui2_word4 == 0x100 && g.ui2_byte2 == 0xE0 && g.ui2_byte3 == 0xE0);
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state_trap == 1);               // [3]: the title card's slides
+
+	// The testimony: A steps to the next statement, B to the previous --
+	// **but not past the first**, which is the saved message's whole job.
+	{
+		static const AaPad a_key = { 0, AA_KEY_A };
+		static const AaPad b_key = { 0, AA_KEY_B };
+		static const AaPad l_key = { 0, AA_KEY_L };
+
+		g.state = 6;
+		g.sub_state = 1;
+		g.state_trap = 0;
+		ctx.flags |= AA_CF_IN_WAIT;
+		// The entry's message is the testimony's head, so **the first
+		// statement is the one after it** and the test the original
+		// makes is `message - 1 == testimony_first`.
+		ctx.message = 0x92;             // the first statement
+		touch.request = 0;
+		AaState_Run(&ctx, &g, &b_key);
+		CHECK(touch.request == 0);      // refused: there is no previous
+
+		// Each press starts from the same standing position: the go-to
+		// clears the wait flag and a request makes the touch screen
+		// busy, and **both guards are the original's**, so a test that
+		// does not put them back is testing the guards and not the key.
+		ctx.message = 0x93;
+		ctx.flags |= AA_CF_IN_WAIT;
+		touch.request = 0;
+		AaState_Run(&ctx, &g, &b_key);
+		CHECK(touch.request == 0x46 && ctx.message == 0x92);
+
+		ctx.message = 0x93;
+		ctx.flags |= AA_CF_IN_WAIT;
+		touch.request = 0;
+		AaState_Run(&ctx, &g, &a_key);
+		CHECK(touch.request == 0x47);
+
+		// **Press needs opcode 0F to have given the statement a
+		// message.** Without one, L does nothing at all.
+		ctx.flags |= AA_CF_IN_WAIT;
+		touch.request = 0;
+		ctx.word58 = 0;
+		AaState_Run(&ctx, &g, &l_key);
+		CHECK(touch.request == 0 && g.sub_state == 1);
+
+		ctx.word58 = 0xA0;
+		ctx.flags |= AA_CF_IN_WAIT;
+		touch.request = 0;
+		AaState_Run(&ctx, &g, &l_key);
+		CHECK(g.sub_state == 4 && g.state_b2 == 1);
+		// Kind 3 is the fade **from white**, a step of four every
+		// frame -- the original's sub_02017E54(3, 1, 4, 0x1F).
+		CHECK(g.fade_kind == 3 && g.fade_step == 4 && g.fade_period == 1);
+		CHECK(g.fade_layers == 0x1F && g.fade_counter == 0);
+		CHECK(g.script_on == 0 && ctx.window_shown == 0);
+		// The request it makes (0x0C) is not asserted: whether the
+		// touch machine takes one is its own rules' business, and this
+		// harness stands in touch state 3.
+
+		// And `[4]` takes 0F's pair: the window goes away when the
+		// flag is clear, and the go-to lands on word58.
+		g.ui2_word4 = 0;
+		ctx.byte5a = 0;
+		AaState_Run(&ctx, &g, &idle);
+		CHECK(ctx.message == 0xA0 && g.sub_state == 1 && g.state_b2 == 0);
+	}
 
 	// **state3_sub0, the scene's set-up**, which used to be the trap
 	// above it. A section has to be loaded, because it ends by going to

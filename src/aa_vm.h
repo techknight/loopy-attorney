@@ -47,6 +47,14 @@
 #define AA_KEY_X    0x0400u
 #define AA_KEY_START 0x0008u
 #define AA_KEY_R    0x0100u
+// The cross-examination wants four more of the DS's bits, and the
+// Loopy's pad has a button for every one of them (Start, L, R, A, B, C,
+// D and a d-pad against the DS's A, B, Start, L, R and its own): next
+// statement is **A or Right**, previous is **B or Left**, press is
+// **L**, present is **R**.
+#define AA_KEY_RIGHT 0x0010u
+#define AA_KEY_LEFT  0x0020u
+#define AA_KEY_L     0x0200u
 
 typedef struct AaPad {
 	uint16_t held;
@@ -88,7 +96,13 @@ typedef struct AaCtx {
 	uint8_t speaker;                // +0x60
 	uint8_t choice_hold;            // +0x61  frames the choice opcode ignores input
 	uint8_t selection;              // +0x65  the choice's cursor
-	uint16_t word58;                // +0x58  opcode 0F's two arguments; reader not yet found
+	// +0x58, +0x5A  **opcode 0F's two arguments, and their readers are
+	// game state 6's.** `word58` is the message a press leads to --
+	// `[1]` refuses to press a statement whose `word58` is 0, and `[4]`
+	// hands it to the go-to -- and `byte5a` says whether the text
+	// window stays up (set) or is put away through AaFrame_WindowStart
+	// kind 3 (clear). See notes\docs\frame.md, game state 6.
+	uint16_t word58;                // +0x58
 	uint8_t byte5a;                 // +0x5A
 	uint8_t halt;                   // +0x64  3: script_run returns before reading a token
 	uint8_t mode_index;             // +0x70  which per-run state function (table 0x020B3C1C)
@@ -289,6 +303,11 @@ typedef struct AaGlobals {
 	uint8_t byte23a;                // +0x23A read where a character is placed; not yet traced
 	uint8_t script_on;              // +0x24  zero: sub_0202513C does not run the script
 	uint8_t second_ctx;             // +0x25  which context go-to acts on; 1 also lets the wait take input
+	// +0x2C  **the message a cross-examination began on.** Game state
+	// 6's entry saves the context's +0x4A here, and its testimony state
+	// refuses "previous statement" when the message before the current
+	// one is this -- so it is what makes the first statement the first.
+	uint16_t testimony_first;
 	int16_t music_level;            // +0x3A  **signed**; game state 8 ducks
 	                                //   the music to (music_level >> 1)
 	uint16_t rng;                   // +0x3C  sub_0201A1C0's state

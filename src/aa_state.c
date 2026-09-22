@@ -607,6 +607,186 @@ static void Screen7Load(AaGlobals *g)
 	g->sub_state = SCREEN7_AFTER_LOAD;
 }
 
+// -- game state 6, the cross-examination -----------------------------------
+//
+// `state_06` (0x0202E9EC) is a bare dispatch on globals + 9 through the
+// six-entry table at 0x020B4598 (notes\docs\frame.md). Transcribed here:
+// the entry, the testimony, the stub and the statement's end. **`[3]`,
+// the "Cross" / "Examination" title card, and `[5]`, the testimony's
+// ending, are not**: both ride `sub_0202C154` and `sub_0202D16C` -- the
+// character slide's per-frame routine and the panel slide -- which the
+// port has not got, so they trap rather than half-run.
+#define XE_TITLE_LEFT   0x18u           // "Cross"
+#define XE_TITLE_RIGHT  0x19u           // "Examination"
+#define XE_PRESS_OBJECT 0x01u
+#define XE_EFFECT_MOVE  0x2Bu           // stepping between statements
+#define XE_EFFECT_PRESS 0x47u
+#define XE_EFFECT_KEY   0x31u           // the menu, and present
+#define XE_REQUEST_NEXT 0x47u
+#define XE_REQUEST_PREV 0x46u
+#define XE_REQUEST_PRESS 0x0Cu
+#define XE_FADE_WHITE   3u              // kind 3: from white
+#define XE_FADE_LAYERS  0x1Fu
+// The four the press sets on the block at 0x020CDEC4.
+#define XE_PANEL_TOP    0xE0u
+#define XE_PANEL_WIDE   0x100u
+#define XE_PRESS_COUNT  0x39u
+// The two 16 x 16 sprites the entry puts in the pair of OBJ slots the
+// court record's page arrows share (0x3A00 and 0x3A80).
+#define XE_ARROW_ART_1  0x01A8CE74u
+#define XE_ARROW_ART_2  0x01A8CFF4u
+
+// state6_sub0 (0x0202E910): the entry. Five transfers -- the penalty
+// mark's frames and palette re-armed, and two 16 x 16 sprites into the
+// pair of OBJ slots the court record's page arrows also use -- then the
+// message it began on is saved, the panel block is set up, and it goes
+// to `[3]`.
+static void Xe0(AaCtx *ctx, AaGlobals *g)
+{
+
+	AaPort_Transfer(SCENE_ART_3, 0x3E00, 0x80, 0x0F);
+	AaPort_Transfer(SCENE_ART_3, 0x3E00, 0x80, 0x0F);   // twice, as the DS does
+	AaPort_Transfer(SCENE_ART_4, 0x60, 0x20, 0x0E);
+	AaPort_Transfer(XE_ARROW_ART_1, 0x3A00, 0x80, 0x0F);
+	AaPort_Transfer(XE_ARROW_ART_2, 0x3A80, 0x80, 0x0F);
+	g->testimony_first = ctx->message;
+	g->screen->byte9 = 0;
+	g->screen->counter++;
+	g->ui2_word4 = XE_PANEL_WIDE;
+	g->ui2_byte2 = XE_PANEL_TOP;
+	g->ui2_byte0 = 0;
+	g->ui2_byte3 = g->ui2_byte2;
+	g->sub_state = 3;
+}
+
+// state6_sub4 case 1 (0x0202E424): **opcode 0F's consumer**. `byte5a`
+// decides whether the window stays up or is put away; `word58` is the
+// message to resume at. Then to the testimony, `[1]`.
+static void Xe4(AaCtx *ctx, AaGlobals *g)
+{
+	if (g->state_b2 != 1) {         // cases 0 and 2 are not transcribed
+		g->state_trap = 1;
+		return;
+	}
+	if (g->ui2_word4 != 0)
+		return;
+	if (ctx->byte5a != 0) {
+		g->script_on = 1;
+		ctx->window_shown = 1;
+		g->display->text_scroll_y = 0;
+		ctx->halt = 0;
+	} else {
+		AaFrame_WindowStart(ctx, g, 3);
+	}
+	AaVm_GoTo(ctx, g, ctx->word58);
+	g->ui2_byte2 = XE_PANEL_TOP;
+	g->ui2_byte3 = g->ui2_byte2;
+	g->ui2_word4 = XE_PANEL_WIDE;
+	g->ui2_byte0 = 0;
+	g->sub_state = 1;
+	g->state_b2 = 0;
+}
+
+// state6_sub1 (0x0202E4FC): the testimony. A is next and B previous --
+// with Right and Left doing the same -- L presses, R presents, and Start
+// is the menu. The guards are the original's: nothing happens while a
+// screen fade runs, while the script is not waiting, or while the touch
+// screen is busy.
+static void Xe1(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	unsigned pressed = pad->pressed;
+
+	if (g->fade_kind != 0)
+		return;
+	if (!(ctx->flags & (AA_CF_IN_WAIT | AA_CF_FIXED_SPEED | AA_CF_HALTED)))
+		return;
+	if (AaTouch_Busy(g->touch))
+		return;
+
+	if ((pressed & AA_KEY_START) && KeyAllowed(g, AA_GF1_BIT11)) {
+		AaState_Suspend(ctx, g);
+		AaSound_Effect(XE_EFFECT_KEY);
+		return;
+	}
+	if (pressed & (AA_KEY_A | AA_KEY_RIGHT)) {
+		AaTouch_Request(g->touch, XE_REQUEST_NEXT, g->lives);
+		AaSound_Effect(XE_EFFECT_MOVE);
+		AaVm_GoTo(ctx, g, ctx->next_message);
+		return;
+	}
+	if (pressed & (AA_KEY_B | AA_KEY_LEFT)) {
+		unsigned back = (unsigned) (ctx->message - 1);
+
+		// **The first statement has no previous**: the entry saved
+		// where the testimony began, and this is the test.
+		if (back == g->testimony_first)
+			return;
+		AaTouch_Request(g->touch, XE_REQUEST_PREV, g->lives);
+		AaSound_Effect(XE_EFFECT_MOVE);
+		AaVm_GoTo(ctx, g, back);
+		return;
+	}
+	if (pressed & AA_KEY_L) {
+		// **Only a statement opcode 0F gave a message to can be
+		// pressed.** The microphone shout reaches the same branch on
+		// the DS and the port has no microphone (docs\input.md: every
+		// shout site has a button beside it), so L alone does it.
+		if (ctx->word58 == 0)
+			return;
+		AaAnim_Object(g, XE_PRESS_OBJECT, 0);
+		AaSound_Effect(XE_EFFECT_PRESS);
+		g->fade_kind = XE_FADE_WHITE;
+		g->fade_period = 1;
+		g->fade_step = 4;
+		g->fade_counter = 0;
+		g->fade_layers = XE_FADE_LAYERS;
+		AaPort_Fade(XE_FADE_WHITE, XE_FADE_LAYERS);
+		g->ui2_word4 = XE_PANEL_WIDE;
+		g->ui2_byte2 = XE_PANEL_TOP;
+		g->ui2_byte1 = XE_PRESS_COUNT;
+		g->ui2_byte3 = g->ui2_byte2;
+		g->script_on = 0;
+		ctx->window_shown = 0;
+		AaPort_NameTag(0, 0);
+		g->sub_state = 4;
+		g->state_b2 = 1;
+		AaTouch_Request(g->touch, XE_REQUEST_PRESS, g->lives);
+		return;
+	}
+	if (pressed & AA_KEY_R) {
+		// Present: the court record, opened **to present**, which is
+		// what state_b3 = 1 tells it. The state to come back to goes
+		// where it always goes (globals + 0x0C).
+		AaSound_Effect(XE_EFFECT_KEY);
+		g->return_state = (uint32_t) (g->state | g->sub_state << 8 |
+		                              g->state_b2 << 16 | g->state_b3 << 24);
+		g->state = 7;
+		g->sub_state = 0;
+		g->state_b2 = 0;
+		g->state_b3 = 1;
+	}
+}
+
+static void State6(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	switch (g->sub_state) {
+	case 0:
+		Xe0(ctx, g);
+		break;
+	case 1:
+		Xe1(ctx, g, pad);
+		break;
+	case 2:
+		break;                  // 0x0202E4F8, a stub
+	case 4:
+		Xe4(ctx, g);
+		break;
+	default:
+		g->state_trap = 1;      // [3] and [5]: the slides are not ported
+		break;
+	}
+}
+
 // state7_sub7 (0x020311C0), **which was written off as a stub here and
 // is the record presenting an item**.
 //
@@ -972,6 +1152,9 @@ void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		break;
 	case 5:
 		State5(g);
+		break;
+	case 6:
+		State6(ctx, g, pad);
 		break;
 	case 7:
 		State7(g);
