@@ -1033,12 +1033,22 @@ static void test_fx(void)
 		CHECK(port_trace.dim_what == (AA_DIM_PICTURE | AA_DIM_CHARACTER | AA_DIM_EXTRA));
 		for (frames = 1; ctx.pc == t + 4 && frames < 100; ++frames) {
 			AaVm_Run(&ctx, &g, &idle);
+			// The bar, the window's slide and the dim are the
+			// original's own numbers; **the question's rise is
+			// not** -- decision D13 takes it to the top of the
+			// view instead of 24 lines, because the port's one
+			// screen also has to hold the answers
+			// (src/aa_fx.c, DIFFERENCES.md).
 			if (frames == 10)
-				CHECK(ctx.text_y == 0x86 - 10 && display.text_scroll_y == 10 &&
+				CHECK(ctx.text_y == 0x86 - 10 * 126 / 0x18 &&
+				      display.text_scroll_y == 10 &&
 				      banner->y == 0x78 - 10 && port_trace.dim_level == 10);
 		}
-		CHECK(frames == 26 && ctx.text_y == 0x86 - 0x18 && banner->y == 0x78 - 0x18);
-		CHECK(port_trace.dim_level == 0x12 && AaAnim_Find(&g, 0x46) != 0);
+		CHECK(frames == 26 && ctx.text_y == 0x86 - 126 && banner->y == 0x78 - 0x18);
+		// **And the arrows are never made** (D13): on the DS object
+		// 0x46 points off the bottom edge at the touch screen, which
+		// the port has not got.
+		CHECK(port_trace.dim_level == 0x12 && AaAnim_Find(&g, 0x46) == 0);
 		CHECK(ctx.mode_words[7] == 0xFFFC && ctx.mode == 0x63 && (ctx.mode_hi & 0x0F) == 0);
 
 		ctx.trap_op = 0;

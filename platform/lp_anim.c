@@ -209,6 +209,28 @@ unsigned LP_AnimArenaUsed(void) { return arena_used; }
 unsigned LP_AnimArenaSize(void) { return ARENA_BYTES; }
 unsigned LP_AnimPiecesDrawn(void) { return pieces_drawn; }
 unsigned LP_AnimPiecesHidden(void) { return hidden_pieces; }
+
+// The last bank kept back for a screen of its own (D13, lp_choice.c).
+// An object that then gets none is counted as a clash exactly as one that
+// loses out to two other objects is: the port does not draw anything in
+// the wrong sixteen colours.
+static int reserved;
+
+void LP_AnimReserveBank(int on)
+{
+	if (!!on == !!reserved)
+		return;
+	reserved = !!on;
+	// The save-under holds a rectangle of a frame drawn under the old
+	// arrangement; with a bank gone or back, what is on screen is not
+	// what it recorded.
+	LP_AnimBackdropChanged();
+}
+
+unsigned LP_AnimReservedBase(void)
+{
+	return PAL_BANK_FIRST + (PAL_BANKS - 1u) * PAL_BANK_SIZE;
+}
 unsigned LP_AnimPaletteClashes(void) { return palette_clashes; }
 int LP_AnimLastError(void) { return last_error; }
 
@@ -635,15 +657,16 @@ void LP_AnimDraw(AaGlobals *g)
 	// the decision D11 is about.
 	{
 		unsigned banks = 0;
+		unsigned pool = PAL_BANKS - (reserved ? 1u : 0u);
 		unsigned mine[AA_OBJECTS];
 		unsigned drawing = 0, only = 0;
 
 		for (i = 0; i < n; ++i)
 			mine[i] = 0xFFFFu;
-		for (i = 0; i < n && banks < PAL_BANKS; ++i)
+		for (i = 0; i < n && banks < pool; ++i)
 			if (list[i]->id == 0xFFu)
 				mine[i] = banks++;
-		for (i = 0; i < n && banks < PAL_BANKS; ++i)
+		for (i = 0; i < n && banks < pool; ++i)
 			if (mine[i] == 0xFFFFu)
 				mine[i] = banks++;
 		for (i = 0; i < n; ++i)

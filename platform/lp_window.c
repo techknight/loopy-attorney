@@ -222,9 +222,26 @@ void LP_WindowDraw(const AaDisplay *d)
 	unsigned r, c;
 	int top;
 
-	// The text goes with the box whether or not the box is up: on the DS
-	// they are one layer with one scroll register.
-	LP_TextScroll(dy);
+	// The text goes with the box **while there is a box**: on the DS the
+	// box is the BG layer, which this register scrolls, and the text is
+	// the 24 sprites, which `sub_020244D0` places from `ctx->text_y`
+	// (docs\text.md). Two movers, not one -- and the workaround of
+	// handing the layer's scroll to the canvas as well exists only to
+	// keep the sprites with the box when nothing else moves them
+	// (opcode 1C's slide, which changes this register and not text_y).
+	//
+	// **When the box is not up, applying both moves the text twice.**
+	// The answer banner does exactly that -- it clears the window flag
+	// and then changes text_y *and* this register by the same 24 -- so
+	// the question rose 48 lines and its first line went off the top of
+	// the view (screenshots\m5-choice-d13_3.png). The DS reference is
+	// the check: `ref-ds-touch-03.png` has the box still up during a
+	// choice, risen 24, with both lines of the question inside it.
+	// The test is the **box's own**, the one a few lines below: it is up
+	// only when it is shown and the text layer is on. Opcode 48's
+	// captioned line and the answer banner both clear that flag, and
+	// neither draws a box for the text to keep up with.
+	LP_TextScroll((shown && d && (d->flags & AA_DF_TEXT_LAYER)) ? dy : 0);
 	// **And the layer's own flag decides whether the box is there at
 	// all.** Opcode `48` moves the text somewhere of its own and clears
 	// `AA_DF_TEXT_LAYER` in the same breath (src/aa_vm.c) -- a line

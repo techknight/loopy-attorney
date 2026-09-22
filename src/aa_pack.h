@@ -97,6 +97,40 @@ int AaPack_ItemBlock(unsigned item, unsigned which, uint8_t *dst, unsigned cap);
 // How big that block is, in pixels.
 void AaPack_ItemShape(unsigned which, unsigned *w, unsigned *h);
 
+// -- the choice screen's answers ----------------------------------------
+//
+// Decision D13: the DS puts the answers on the touch screen and points at
+// them with two arrows off the bottom edge of the top screen; the port
+// puts them in the view above the bar and does not draw the arrows.
+//
+// Each answer is a flat 256 x 32 image at 4 bits a pixel, low nibble the
+// left pixel -- the same form platform/lp_layer2.c draws the gavel's
+// burst from -- with the answer's **words drawn into it**. There is no
+// text for them anywhere else in the game, so the port has none either.
+// Index 0 is transparent.
+//
+// All of them share one palette and one shape, both measured over the
+// 284 blocks cases 1-4 reach (tools/aa_pack_gen.py), so neither travels
+// per block.
+
+// The choice the script is in, by section and message, or -1 for none:
+// the same lookup sub_0203A7DC does, on the same two numbers. A choice
+// is referred to by that index afterwards, because the row's type lives
+// in the generated header and nothing but aa_pack.c may include it.
+int AaPack_ChoiceFind(unsigned section, unsigned message);
+// How many answers it offers: 2 or 3.
+unsigned AaPack_ChoiceAnswers(int choice);
+// One answer's image, 0x1000 bytes. Same returns as AaPack_Picture.
+int AaPack_ChoiceBlock(int choice, unsigned n, uint8_t *dst, unsigned cap);
+// Where answer `n` of a choice of `answers` sits in the view, or -1.
+int AaPack_ChoiceY(unsigned answers, unsigned n);
+// The sixteen colours every answer shares, as Loopy words.
+const uint16_t *AaPack_ChoicePalette(void);
+// The size of one answer's image, and what a buffer has to hold.
+unsigned AaPack_ChoiceWidth(void);
+unsigned AaPack_ChoiceHeight(void);
+unsigned AaPack_ChoiceRaw(void);
+
 // -- sprite pairs -----------------------------------------------------------
 //
 // A pair is two blobs (notes\docs\anim.md): the **graphics** (palettes and

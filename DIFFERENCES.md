@@ -60,6 +60,44 @@ entries are added as each part of the game is ported, and the ones marked
   are overlaid on the view and driven from the pad, the way the Game Boy
   Advance original did them on its single screen. Each merged function gets
   its own entry here as it is ported.
+- **The choice screen is in the view, and its arrows are gone.** The DS
+  puts the question text and the 256x24 "Select your answer" bar on the
+  top screen -- the bar sliding up out of the bottom edge into lines
+  168-192 as the text rises 24 lines -- and the two or three answers,
+  256x32 each, on the touch screen at y 57/119 or y 44/88/132. Two
+  16x16 arrows at either end of the bar (x 8-24 and x 240-256) bob
+  downward and clip off the bottom edge of the screen, pointing at the
+  panel below.
+
+  The port puts the answers in the view above the bar, in the original's
+  own art at full width: **y 57 and 119 for a two-answer choice, exactly
+  the original's**, and y 56, 96 and 136 for a three-answer one, which is
+  40 apart where the DS is 44. The question rises to the top of the view
+  rather than 24 lines, so the rise has a speed of its own; the bar's own
+  position, the dimming of the scene, and the blink-and-slide of the
+  chosen answer are the original's, frame for frame. Cases 1-4 hold 163
+  choices, 107 of two answers and 56 of three.
+
+  **The arrows are not drawn** -- object `0x46` is never created. They
+  exist on the DS to move the eye between two panels; with the answers in
+  the same view they would point at something already in front of the
+  player. (Decided with the user 2026-09-22, D13. No switch.)
+
+  **The cursor is a stand-in, and is meant to be replaced.** The DS marks
+  the chosen answer with interface element `0x1E`, placed at (x + 9,
+  y + 1) -- inside the 16-pixel transparent margin the plate leaves, its
+  art running x 16..239 of the 256x32 block -- and it is a gold frame
+  round the whole answer. That art belongs to the interface group the
+  port has not baked yet, so until it is there the port draws a triangle
+  in the same margin, in the answers' own white. No colour and no
+  position is invented; the shape is not the original's.
+
+  **No dialogue box behind the question.** The DS keeps the box up
+  through a choice, risen, with the question inside it and the speaker's
+  nameplate on it. The port draws the question as bare text over the
+  dimmed scene, because the box at its own risen position would cross
+  two of the three answers. This one is open rather than settled -- D14
+  in the project's notes -- and will be revisited before release.
 - **Colour.** The Loopy shows 256 colours at once, shared between the
   background, the characters and the interface. Art that cannot keep its
   exact colours within that is re-quantised per asset; the affected assets

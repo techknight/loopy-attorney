@@ -53,6 +53,20 @@ unsigned LP_AnimKept(void);
 unsigned LP_AnimSaved(void);
 unsigned LP_AnimTooBig(void);
 
+// **Keep the last bank back**, for a screen that needs sixteen colours of
+// its own over a scene that is still showing. The choice screen is the
+// one that does (D13): its answers share one palette, and the scene under
+// them is dimmed and paused rather than gone, so the background's range
+// is not free the way it is under the court record.
+//
+// One bank is the right price. While a choice is up the objects on screen
+// are the character, held on its idle frame, and the "Select your answer"
+// bar -- two -- and an object that gets no bank is already counted rather
+// than drawn in somebody else's colours (LP_AnimPaletteClashes).
+void LP_AnimReserveBank(int on);
+// Where the reserved bank starts, for whoever reserved it.
+unsigned LP_AnimReservedBase(void);
+
 // A background has arrived, so nothing kept is what it was.
 void LP_AnimBackdropChanged(void);
 unsigned LP_AnimPaletteClashes(void);

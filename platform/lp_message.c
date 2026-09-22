@@ -41,6 +41,7 @@
 #include "lp_clock.h"
 #include "lp_fade.h"
 #include "lp_layer2.h"
+#include "lp_choice.h"
 #include "lp_record.h"
 #include "lp_scene.h"
 #include "lp_text.h"
@@ -381,6 +382,19 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// layer 2 sits. It draws nothing unless the core has
 	// AA_DF_LAYER_2 on (platform/lp_layer2.c).
 	LP_Layer2Draw(&display);
+	// **The answers come up while the choice opcode waits** (D13). The
+	// VM parks on 08 or 09 -- the handler returns blocked without moving
+	// the pointer, so ctx.token stays that opcode -- and that is the
+	// window in which the DS has its choice state up. Looking the
+	// (section, message) pair up the moment the script *enters* the
+	// message would be wrong: the question's own text runs first.
+	if (ctx.token == 0x08u || ctx.token == 0x09u)
+		LP_ChoiceOpen(&ctx, &g);
+	// Over the scene and the objects and **under** the window -- which
+	// never coexists with them anyway, because opcode 65 puts the window
+	// away before the answers arrive.
+	if (LP_ChoiceUp())
+		LP_ChoiceDraw(ctx.selection);
 	// The court record has the **whole** view when it is up (D12), so it
 	// goes over everything the scene drew and under nothing.
 	if (g.state == 7)
@@ -445,23 +459,33 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	if (touch.request == 0x15) {            // the court record, going away
 		touch.request = 0;
 		AaVm_GoTo(&ctx, &g, ctx.next_message);
-	} else if (touch.request == 8) {        // a choice, taking the first answer
+	} else if (touch.request == 8) {        // a choice: the player has answered
+		// **The request is left standing** until the screen is done
+		// with it, not cleared the frame it arrives: opcode 08 raises
+		// it once, on the player's A, and clearing it early would
+		// lose the choice for ever. A pending request is what
+		// AaTouch_Busy() means, and the choice opcode waits on
+		// exactly that -- so the screen taking its time here is what
+		// the original also does, in sub_0203A070's four steps.
+		// LP_MESSAGE_CHOICE_HOLD leaves the answers standing for a
+		// while before the confirm is taken, so a capture can land
+		// in them: on the original the player decides, and the bar
+		// and the dimmed scene wait as long as they take. It changes
+		// nothing else, and 0 -- the walker's behaviour -- takes the
+		// answer in the frame it is given.
 		if (choice_held < LP_MESSAGE_CHOICE_HOLD) {
-			// **The request is left standing**, not cleared and
-			// counted: opcode 08 raises it once, on the player's
-			// A, and clearing it would lose the choice for ever.
-			// A pending request is what AaTouch_Busy() means, and
-			// the choice opcode waits on exactly that -- so this
-			// is the touch machine taking its time, which is the
-			// one thing the original can also do here.
 			choice_held++;
 		} else {
-			touch.request = 0;
-			choice_held = 0;
-			touch.depth = 1;
-			AaVm_ChoiceResolve(&ctx, &g);
-			touch.depth = 0;
-			choices_taken++;
+			LP_ChoiceConfirm(ctx.selection);
+			if (LP_ChoiceStep()) {
+				touch.request = 0;
+				choice_held = 0;
+				LP_ChoiceClose();
+				touch.depth = 1;
+				AaVm_ChoiceResolve(&ctx, &g);
+				touch.depth = 0;
+				choices_taken++;
+			}
 		}
 	} else {
 		touch.request = 0;

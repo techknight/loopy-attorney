@@ -288,6 +288,39 @@ ITEM_NAME_PAL = 0x01B0B0EC
 ITEM_ICON_W, ITEM_ICON_H = 64, 64
 ITEM_NAME_W, ITEM_NAME_H = 128, 16
 ITEM_DETAIL_W, ITEM_DETAIL_H = 128, 64
+
+# -- the choice screen's answers (D13) --------------------------------------
+#
+# sub_0203A7DC looks the current section and message up in CHOICE_RECORDS
+# (200 x 6) and takes three button numbers from CHOICE_BUTTONS; each
+# numbers an entry of the English archive at aa_census.CHOICE_ARCHIVE.
+# Every entry unpacks to 0x10B4 -- a 0x14 container header, 0x1000 of
+# 4-bit pixels and five 16-colour palettes -- and the answer's words are
+# drawn into the image, so there is no text table to find.
+#
+# Three things measured here rather than assumed, over all 284 blocks
+# cases 1-4 reach:
+#
+#   * every one has the **same** 0x14 header: format 3, 256 x 32.  So the
+#     shape is fixed and no block carries its own;
+#   * every one has the **same** 160 bytes of palette.  So it travels
+#     **once**, as sixteen constants in the header, not 284 times;
+#   * the pixels use all sixteen indices, and index 0 is the DS's
+#     transparent one (pure green, 0x03E0, the usual marker) -- which is
+#     what BM0 calls transparent too, so the corners show the dimmed
+#     scene through exactly as the original's do.
+#
+# The pixels are already plain rows at 4bpp, low nibble the left pixel:
+# the same form platform/lp_layer2.c draws the gavel from, so they go in
+# untouched and the port has one pixel loop for both.
+CHOICE_W, CHOICE_H = 256, 32
+CHOICE_PIXELS = 0x1000          # CHOICE_W * CHOICE_H / 2
+# Where the answers sit in the view. The DS puts them on the touch screen
+# at y 57/119 (two) and y 44/88/132 (three); the port has the bar at
+# 168..192 and the question text above the answers, so a three-answer
+# choice comes down to 40 apart from 44. Two answers keep the original's
+# own y exactly. Decision D13; DIFFERENCES.md carries it.
+CHOICE_Y = {2: (57, 119), 3: (56, 96, 136)}
 # Each block's sprite: how wide one is, and how many sit side by side.
 ITEM_SHAPES = {
     'icon': (64, 64, 1),
@@ -407,6 +440,91 @@ def item_blocks(rom):
             add('detail', lg, aa_codec.decode(large.entry(lg)), detail_cols),
         ))
     return blocks, rows
+
+
+def choice_blocks(rom):
+    """-> (blocks, rows, palette).
+
+    `blocks` is every distinct answer image cases 1-4 reach, 0x1000 bytes
+    of 4bpp pixels each; `rows` is
+    [(section, message, count, b0, b1, b2)] with block indices, sorted so
+    the port can search it; `palette` is the sixteen colours they all
+    share, as Loopy words.
+
+    The de-duplication is by **block number**, which is how the game
+    itself shares them: 163 choices name 284 distinct images between
+    them, and several choices offer the same words ("Yes" / "No" above
+    all).
+    """
+    data = rom.file('/data.bin')
+    arm9, base = rom.arm9(), rom.arm9_base
+    at = facts(rom)
+    entries = struct.unpack_from('<I', data, aa_census.CHOICE_ARCHIVE)[0]
+
+    blocks, index, rows = [], {}, []
+    palette = None
+    header = None
+
+    def add(b):
+        if b in index:
+            return index[b]
+        nonlocal palette, header
+        off, size = struct.unpack_from(
+            '<2I', data, aa_census.CHOICE_ARCHIVE + 4 + 8 * b)
+        u = aa_codec.decode(data[aa_census.CHOICE_ARCHIVE + off:
+                                 aa_census.CHOICE_ARCHIVE + off + size])
+        if len(u) != 0x10B4:
+            raise ValueError(f'choice block {b} unpacks to {len(u):#x}')
+        head = bytes(u[:aa_census.CHOICE_TILES])
+        pix = bytes(u[aa_census.CHOICE_TILES:
+                      aa_census.CHOICE_TILES + CHOICE_PIXELS])
+        pal = bytes(u[aa_census.CHOICE_TILES + CHOICE_PIXELS:])
+        # The two "every block is the same" measurements, asserted here
+        # so a block that is not comes out as an error rather than as a
+        # wrong picture on the console.
+        if header is None:
+            header, palette = head, pal
+        elif head != header or pal != palette:
+            raise ValueError(f'choice block {b} has a header or palette '
+                             f'of its own; the port stores neither')
+        index[b] = len(blocks)
+        blocks.append(pix)
+        return index[b]
+
+    for i in range(aa_census.CHOICE_COUNT):
+        rec = at['CHOICE_RECORDS'] - base + 6 * i
+        section = arm9[rec]
+        if section > aa_census.CASES_1_TO_4_PARTS:      # 0xFF is empty
+            continue
+        # The message is the halfword at **+2**, not +1: sub_0203A7DC
+        # reads it `ldrh r4, [r5, #2]` (0x0203A84C) and compares it with
+        # the script context's +0x4A. A record is
+        #     +0 section   +1 unused   +2 message   +4 answers - 2
+        # and reading the message one byte low turns 0x83 into 0x8300,
+        # which is what it did until this was checked against the
+        # listing.
+        message = struct.unpack_from('<H', arm9, rec + 2)[0]
+        count = arm9[rec + 4] + 2
+        bs = struct.unpack_from('<3H', arm9, at['CHOICE_BUTTONS'] - base + 6 * i)
+        if count not in CHOICE_Y:
+            raise ValueError(f'choice {i}: {count} answers, and the port '
+                             f'has a layout for {sorted(CHOICE_Y)}')
+        row = [section, message, count]
+        for n in range(3):
+            b = bs[n]
+            if n >= count:
+                row.append(0xFFFF)
+            elif b == aa_census.NO_BUTTON or b >= entries:
+                raise ValueError(f'choice {i}: answer {n} of {count} has '
+                                 f'no image ({b:#x})')
+            else:
+                row.append(add(b))
+        rows.append(tuple(row))
+
+    rows.sort(key=lambda r: (r[0], r[1]))
+    cols = [(w & 31, (w >> 5) & 31, (w >> 10) & 31)
+            for w in struct.unpack('<16H', palette[:32])]
+    return blocks, rows, loopy_words(cols)
 
 
 # -- the fixed pieces -------------------------------------------------------
@@ -652,6 +770,8 @@ def payloads(rom):
         out.append((f'overlay {w}', overlay_payload(rom, w)[0]))
     for n, (kind, payload) in enumerate(item_blocks(rom)[0]):
         out.append((f'item block {n} ({kind})', payload))
+    for n, payload in enumerate(choice_blocks(rom)[0]):
+        out.append((f'choice block {n}', payload))
     return out
 
 
@@ -748,6 +868,25 @@ def main(argv):
                   file=sys.stderr)
             return 1
         item_entries.append((len(blob), len(pk), len(payload)))
+        blob += pk
+
+    # The choice screen's answers, after the items: the distinct images
+    # once each, then a row a choice pointing into them. Their one shared
+    # palette does not go in the pack at all -- it is sixteen constants in
+    # the header (D13, choice_blocks).
+    try:
+        choice_blobs, choice_rows, choice_pal = choice_blocks(rom)
+    except ValueError as e:
+        print(f'aa_pack_gen: {e}', file=sys.stderr)
+        return 1
+    choice_entries = []
+    for n, payload in enumerate(choice_blobs):
+        pk = deflate(payload)
+        if zlib.decompress(pk, -15) != payload:
+            print(f'aa_pack_gen: choice block {n} does not round-trip',
+                  file=sys.stderr)
+            return 1
+        choice_entries.append((len(blob), len(pk), len(payload)))
         blob += pk
 
     os.makedirs(GEN, exist_ok=True)
@@ -898,6 +1037,67 @@ def main(argv):
     ]
     for item, icon, name, detail in item_rows:
         lines.append(f'\t{{ {item}u, {icon}u, {name}u, {detail}u }},')
+    lines += ['};', '']
+
+    lines += [
+        '// **The choice screen\'s answers** (decision D13). Each is a flat',
+        '// 256 x 32 image at 4 bits a pixel, low nibble the left pixel --',
+        '// the same form the gavel\'s burst takes -- with the answer\'s',
+        '// words drawn into it. Index 0 is transparent, so the corners',
+        '// show the dimmed scene through as the original\'s do.',
+        '//',
+        '// All 284 share one palette, so it is here rather than in the',
+        '// pack, and one shape, so no block carries its own.',
+        f'#define AA_PACK_CHOICE_W       {CHOICE_W}',
+        f'#define AA_PACK_CHOICE_H       {CHOICE_H}',
+        f'#define AA_PACK_CHOICE_RAW     {CHOICE_PIXELS}',
+        f'#define AA_PACK_CHOICE_BLOCKS  {len(choice_entries)}',
+        f'#define AA_PACK_CHOICES        {len(choice_rows)}',
+        '',
+        '// Where the answers go in the view. Two keep the original\'s own',
+        '// y; three come down to 40 apart from 44, because the port also',
+        '// carries the question text and the bar (DIFFERENCES.md).',
+    ]
+    for n, ys in sorted(CHOICE_Y.items()):
+        lines.append(f'#define AA_PACK_CHOICE_Y{n}     {{ '
+                     + ', '.join(str(y) for y in ys) + ' }')
+    lines += [
+        '',
+        '// The sixteen colours every answer shares, as Loopy words.',
+        'static const uint16_t aa_pack_choice_pal[16] = {',
+        '\t' + ', '.join(f'0x{w:04X}u' for w in
+                         struct.unpack('>16H', choice_pal)),
+        '};',
+        '',
+        'typedef struct AaPackChoiceBlock {',
+        '\tuint32_t at;',
+        '\tuint32_t packed;',
+        '\tuint32_t raw;',
+        '} AaPackChoiceBlock;',
+        '',
+        f'static const AaPackChoiceBlock aa_pack_choice_block'
+        f'[{len(choice_entries)}] = {{',
+    ]
+    for at_, pk, raw in choice_entries:
+        lines.append(f'\t{{ {at_}u, {pk}u, {raw}u }},')
+    lines += ['};', '']
+    lines += [
+        '// A choice, found by the section and the message the script is',
+        '// in -- which is how sub_0203A7DC finds it too. Sorted by both,',
+        '// so a lookup is a search. `answers` is 2 or 3; a slot past it',
+        '// is 0xFFFF.',
+        'typedef struct AaPackChoice {',
+        '\tuint8_t section;',
+        '\tuint16_t message;',
+        '\tuint8_t answers;',
+        '\tuint16_t block[3];',
+        '} AaPackChoice;',
+        '',
+        f'static const AaPackChoice aa_pack_choice[{len(choice_rows)}] = {{',
+    ]
+    for section, message, count, b0, b1, b2 in choice_rows:
+        lines.append(f'\t{{ {section}u, {message}u, {count}u, '
+                     f'{{ {b0}u, {b1}u, {b2}u }} }},')
     lines += ['};', '']
 
     live = [e for e in pair_entries if e]

@@ -202,6 +202,23 @@ static void GavelAway(AaCtx *ctx, AaGlobals *g)
 #define BANNER_ARROWS   0x46u           // the arrows pointing down at the touch screen
 #define TEXT_Y          0x86u           // the text's y in English (0x94 in Japanese)
 
+// **How far the question rises while the banner comes up** -- decision
+// D13, and one of the port's two one-screen deviations here
+// (DIFFERENCES.md, Screen).
+//
+// The DS raises it **24** lines, which is exactly the height of the bar
+// sliding up out of the bottom edge into lines 168-192; the answers are
+// on the touch screen and nothing else needs the room. The port has one
+// view and has to fit the question, two or three 32-line answers and the
+// bar into 192 lines -- 48 + 96 + 24 = 168 -- so the question goes to the
+// top of the view instead and the answers have the middle.
+//
+// It still takes the bar's own 24 frames, so the rise is quicker; the
+// bar, the dimming and every other number in this routine are the
+// original's untouched.
+#define BANNER_RISE     126u            // 0x86 - 126 = 8: the top of the view
+#define BANNER_FRAMES   0x18u
+
 // Opcode 6B's second argument names the banner; 5 is by language (English).
 static unsigned BannerId(const AaCtx *ctx)
 {
@@ -269,7 +286,16 @@ static void Banner(AaCtx *ctx, AaGlobals *g)
 	case 1:
 		if (++ctx->mode_words[STEP] > 0x17) {
 			ctx->mode_words[STEP] = 0x18;
-			AaAnim_Object(g, BANNER_ARROWS, 0);
+			// **The arrows are not created** (D13,
+			// DIFFERENCES.md). On the DS object 0x46 is two 16x16
+			// arrows at the ends of the bar, bobbing down and
+			// clipping off the bottom edge to send the eye to the
+			// touch screen. The port's answers are in the same
+			// view, so they would point at something already in
+			// front of the player -- and, drawn, they cost the
+			// bar its palette bank, which is how the first
+			// capture showed them: two white arrows in the
+			// corners and no bar at all.
 			ctx->word8e++;
 		}
 		break;
@@ -283,7 +309,8 @@ static void Banner(AaCtx *ctx, AaGlobals *g)
 		break;
 	}
 	d->text_scroll_y = ctx->mode_words[STEP];
-	ctx->text_y = (uint16_t) (TEXT_Y - ctx->mode_words[STEP]);
+	ctx->text_y = (uint16_t) (TEXT_Y - ctx->mode_words[STEP] *
+	                          BANNER_RISE / BANNER_FRAMES);
 	AaPort_TextPlace((unsigned) ctx->margin, ctx->text_y);    // sub_020244D0
 	banner = BannerId(ctx) ? AaAnim_Find(g, BannerId(ctx)) : 0;
 	if (banner)

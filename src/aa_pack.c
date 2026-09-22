@@ -223,6 +223,80 @@ int AaPack_PairAnim(unsigned pair, uint8_t *dst, unsigned cap)
 	return aa_inflate(&aa_pack[p->anim_at], p->anim_packed, dst, cap);
 }
 
+// -- the choice screen's answers (D13) ----------------------------------
+//
+// The rows are sorted by section and then message, the two numbers
+// sub_0203A7DC looks a choice up by, so this is a binary search over the
+// pair. The original walks all 200 records linearly; the port has 163 and
+// does it once when a choice opens, so either would do.
+
+int AaPack_ChoiceFind(unsigned section, unsigned message)
+{
+	unsigned lo = 0, hi = AA_PACK_CHOICES;
+
+	while (lo < hi) {
+		unsigned mid = (lo + hi) / 2;
+		const AaPackChoice *c = &aa_pack_choice[mid];
+
+		if (c->section == section && c->message == message)
+			return (int) mid;
+		if (c->section < section ||
+		    (c->section == section && c->message < message))
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	return -1;
+}
+
+unsigned AaPack_ChoiceAnswers(int choice)
+{
+	if (choice < 0 || (unsigned) choice >= AA_PACK_CHOICES)
+		return 0;
+	return aa_pack_choice[choice].answers;
+}
+
+int AaPack_ChoiceBlock(int choice, unsigned n, uint8_t *dst, unsigned cap)
+{
+	const AaPackChoice *c;
+	const AaPackChoiceBlock *b;
+	unsigned which;
+
+	if (choice < 0 || (unsigned) choice >= AA_PACK_CHOICES)
+		return AA_INFLATE_ERR_DATA;
+	c = &aa_pack_choice[choice];
+	if (n >= c->answers)
+		return AA_INFLATE_ERR_DATA;
+	which = c->block[n];
+	if (which >= AA_PACK_CHOICE_BLOCKS)
+		return AA_INFLATE_ERR_DATA;
+	b = &aa_pack_choice_block[which];
+	if (cap < b->raw)
+		return AA_INFLATE_ERR_OUTPUT;
+	return aa_inflate(&aa_pack[b->at], b->packed, dst, cap);
+}
+
+int AaPack_ChoiceY(unsigned answers, unsigned n)
+{
+	static const uint8_t two[2] = AA_PACK_CHOICE_Y2;
+	static const uint8_t three[3] = AA_PACK_CHOICE_Y3;
+
+	if (answers == 2u && n < 2u)
+		return two[n];
+	if (answers == 3u && n < 3u)
+		return three[n];
+	return -1;
+}
+
+const uint16_t *AaPack_ChoicePalette(void)
+{
+	return aa_pack_choice_pal;
+}
+
+unsigned AaPack_ChoiceWidth(void) { return AA_PACK_CHOICE_W; }
+unsigned AaPack_ChoiceHeight(void) { return AA_PACK_CHOICE_H; }
+unsigned AaPack_ChoiceRaw(void) { return AA_PACK_CHOICE_RAW; }
+
 void AaPack_Shape(unsigned shape, unsigned *w, unsigned *h, unsigned *bytes)
 {
 	const AaPackShape *s = &aa_pack_shape[shape & 15u];

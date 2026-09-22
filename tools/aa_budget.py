@@ -112,8 +112,12 @@ def elf_parts():
     return program, tables
 
 
-def items_as_built():
-    """The packed length of every distinct item block in the pack index."""
+def blocks_as_built(struct):
+    """The packed length of every block in one of the pack index's arrays.
+
+    `struct` is the generated type -- AaPackItemBlock, AaPackChoiceBlock
+    -- whose rows are (at, packed, raw).
+    """
     path = os.path.join(REPO, 'src', 'aa_gen', 'aa_pack_gen.h')
     if not os.path.exists(path):
         return None
@@ -121,7 +125,7 @@ def items_as_built():
     inside = False
     with open(path, encoding='utf-8') as fh:
         for line in fh:
-            if line.startswith('static const AaPackItemBlock'):
+            if line.startswith('static const ' + struct + ' '):
                 inside = True
                 continue
             if inside:
@@ -327,9 +331,17 @@ def main(argv):
     # the set) and shares the ones several items have in common (243
     # distinct blocks for 97 items), so the figure moves both ways and
     # only the built header knows where it lands.
-    items = items_as_built()
+    items = blocks_as_built('AaPackItemBlock')
     if items:
         rows = [(n, items if n == 'court-record graphics' else v)
+                for n, v in rows]
+    # **And the choice screen's answers the same way** (D13). The port
+    # stores the pixels only -- one shared palette for all 284 and one
+    # shared shape, both measured -- where the census counted the DS's
+    # own entries, so again only the built header knows the figure.
+    answers = blocks_as_built('AaPackChoiceBlock')
+    if answers:
+        rows = [(n, answers if n == 'choice buttons' else v)
                 for n, v in rows]
     rows += list(RESERVES)
     total = sum(size for _, size in rows)
