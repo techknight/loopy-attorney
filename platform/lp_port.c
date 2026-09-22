@@ -111,19 +111,9 @@ void AaPort_TransferPacked(uint32_t source, unsigned packed_len,
 	Trap(LP_TRAP_TRANSFER);
 }
 
-// The pack has no animation blobs yet, so a caller sets a stand-in here
-// -- one looping frame with no pieces -- exactly as host/walk.c does with
-// port_pair_animations. Returning null instead was a real bug: the object
-// pass has nothing to step, and the run went nowhere with no trap to show
-// for it.
-const uint8_t *lp_port_pair_animations;
-
-const uint8_t *AaPort_PairAnimations(unsigned pair)
-{
-	(void) pair;
-	Trap(LP_TRAP_PAIR);
-	return lp_port_pair_animations;
-}
+// AaPort_PairAnimations is real, and lives in platform/lp_anim.c: the pack
+// carries the sprite pairs cases 1-4 use, and that file caches them and
+// draws their layouts into BM0.
 
 void AaPort_SpriteArt(uint32_t offset, unsigned size, uint32_t dest)
 {

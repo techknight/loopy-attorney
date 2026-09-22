@@ -73,6 +73,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+import aa_anim                               # noqa: E402
 import aa_census                             # noqa: E402
 import aa_codec                              # noqa: E402
 import aa_gfx                                # noqa: E402
@@ -168,6 +169,91 @@ def bake(rom, data, record):
     return (pixels + loopy_palette(pal), w, h, 4 if four else 8, len(pal) // 2)
 
 
+# -- sprite pairs -----------------------------------------------------------
+#
+# A pair is two blobs (notes\docs\anim.md): entry 2p of the pair archive is
+# the **graphics** -- palettes and 4bpp tiles, some run-length packed -- and
+# 2p+1 the **animations**: frame records and layouts.
+#
+# They are carried differently, and the reason is worth stating because it
+# is the trap that cost a day on the script.
+#
+#   * The **animation** blob is read by the core through a struct pointer
+#     (`const AaFrameRecord *` in src/aa_anim.c), so its fields arrive in
+#     the machine's byte order and the cartridge's copy has to be
+#     **big-endian**. Only the fields something reads are swapped, and each
+#     exactly once -- several slots share frame records and layouts.
+#   * The **graphics** blob is read by code the port writes
+#     (platform/lp_anim.c), which can read it byte-wise, so it is carried
+#     **byte-identical to the DS's**. Its palettes are converted on the way
+#     into the hardware, where there are sixteen of them rather than a
+#     megabyte.
+
+
+def _anim_fields(blob, header, fields):
+    """Collect {offset: width} of every field the port reads in one
+    animation, so the swap can be applied once per field."""
+    fields[header] = 4                  # unread, but part of the header
+    fields[header + 4] = 4              # the graphics section's offset
+    at = header + 8
+    first = True
+    while True:
+        layout, duration, _flags, _effect, _cue = struct.unpack_from(
+            '<HBBHH', blob, at)
+        if not first and duration in aa_anim.ENDS:
+            return                      # a terminator: only its duration is read
+        fields[at] = 2                  # the layout's offset
+        fields[at + 4] = 2              # the effect
+        fields[at + 6] = 2              # the second cue
+        lo = header + layout
+        count = struct.unpack_from('<H', blob, lo)[0]
+        fields[lo] = 2
+        fields[lo + 2] = 2
+        for k in range(count):
+            fields[lo + 4 + 4 * k + 2] = 2      # the piece's attribute word
+        at += 8
+        first = False
+
+
+def _swap_fields(raw, fields):
+    out = bytearray(raw)
+    for at, width in fields.items():
+        out[at:at + width] = raw[at:at + width][::-1]
+    return bytes(out)
+
+
+def pair_blobs(rom, data):
+    """-> {pair: (graphics, animations big-endian)} for cases 1-4."""
+    script = Script(rom.file('/mes_all.bin'))
+    first, last = aa_census.CASES_1_TO_4
+    _pics, slots, objects, _items = aa_census.referenced(
+        script, range(first, last + 1))
+    pairs = aa_census.pair_numbers(rom, slots, objects)
+    pairs |= aa_census.pair_numbers(rom, (), aa_census.GENERAL_OBJECTS)
+
+    arc = Archive(data, aa_census.PAIR_ARCHIVE)
+    headers = {}
+    for pair, header in aa_anim.slots(rom):
+        if pair in pairs:
+            headers.setdefault(pair, set()).add(header)
+
+    out = {}
+    for pair in sorted(pairs):
+        gfx = arc.entry(2 * pair)
+        anim = arc.entry(2 * pair + 1)
+        fields = {}
+        for header in sorted(headers.get(pair, ())):
+            _anim_fields(anim, header, fields)
+        swapped = _swap_fields(anim, fields)
+        # The swap is its own inverse, so this proves no byte moved that
+        # should not have -- the check tools/aa_script_gen.py learnt to do.
+        if _swap_fields(swapped, fields) != anim:
+            raise ValueError(f'pair {pair}: the animation swap is not an '
+                             'involution')
+        out[pair] = (gfx, swapped)
+    return out
+
+
 def payloads(rom):
     """-> [(picture ID, the bytes the cartridge carries, unpacked)].
 
@@ -184,6 +270,9 @@ def payloads(rom):
         baked = bake(rom, data, records[i])
         if baked is not None:
             out.append((i, baked[0]))
+    for pair, (gfx, anim) in sorted(pair_blobs(rom, data).items()):
+        out.append((f'pair {pair} graphics', gfx))
+        out.append((f'pair {pair} animations', anim))
     return out
 
 
@@ -225,6 +314,28 @@ def main(argv):
     if not kept:
         print('aa_pack_gen: no picture could be baked', file=sys.stderr)
         return 1
+
+    # The sprite pairs, after the pictures.
+    pairs = pair_blobs(rom, data)
+    pair_entries = [None] * (aa_census.PAIR_COUNT if hasattr(
+        aa_census, 'PAIR_COUNT') else 281)
+    pair_raw = 0
+    for pair, (gfx, anim) in sorted(pairs.items()):
+        if pair >= len(pair_entries):
+            print(f'aa_pack_gen: pair {pair} is past the archive',
+                  file=sys.stderr)
+            return 1
+        row = []
+        for payload in (gfx, anim):
+            pk = deflate(payload)
+            if zlib.decompress(pk, -15) != payload:
+                print(f'aa_pack_gen: pair {pair} does not round-trip',
+                      file=sys.stderr)
+                return 1
+            row += [len(blob), len(pk), len(payload)]
+            blob += pk
+            pair_raw += len(payload)
+        pair_entries[pair] = row
 
     os.makedirs(GEN, exist_ok=True)
     with open(OUT_BIN, 'wb') as fh:
@@ -297,16 +408,66 @@ def main(argv):
             at, pk, raw, w, h, bpp, colours = e
             lines.append(f'\t{{ {at}u, {pk}u, {raw}u, {w}u, {h}u, {colours}u, '
                          f'{bpp}u }},  // picture 0x{i:02X}')
+    lines += ['};', '']
+
+    live = [e for e in pair_entries if e]
+    lines += [
+        '// A sprite pair: the graphics blob (palettes and 4bpp tiles, some',
+        '// run-length packed) and the animation blob (frame records and',
+        '// layouts, **big-endian**: the core reads them through a struct',
+        '// pointer). gfx_packed == 0 means the pack has no such pair.',
+        f'#define AA_PACK_PAIRS        {len(pair_entries)}',
+        f'#define AA_PACK_PAIR_MAX_GFX  {max(e[2] for e in live)}',
+        f'#define AA_PACK_PAIR_MAX_ANIM {max(e[5] for e in live)}',
+        '',
+        'typedef struct AaPackPair {',
+        '\tuint32_t gfx_at;',
+        '\tuint32_t gfx_packed;',
+        '\tuint32_t gfx_raw;',
+        '\tuint32_t anim_at;',
+        '\tuint32_t anim_packed;',
+        '\tuint32_t anim_raw;',
+        '} AaPackPair;',
+        '',
+        f'static const AaPackPair aa_pack_pair[{len(pair_entries)}] = {{',
+    ]
+    for i, e in enumerate(pair_entries):
+        if e is None:
+            lines.append('\t{ 0u, 0u, 0u, 0u, 0u, 0u },')
+        else:
+            lines.append('\t{ ' + ', '.join(f'{v}u' for v in e)
+                         + f' }},  // pair {i}')
+    lines += ['};', '']
+
+    # The shape table (ARM9 SHAPE_TABLE): a piece's top four bits pick one
+    # of the DS's twelve sprite sizes. Entries 3, 7, 11 and 15 are not
+    # sizes and come out as zeros, which is how the port tells them apart.
+    shapes = aa_anim.shapes(rom)
+    lines += [
+        '// The DS\'s sprite sizes, by a piece\'s top four bits',
+        '// (notes\\docs\\anim.md). A zero width is "not a size".',
+        'typedef struct AaPackShape {',
+        '\tuint8_t width;                  // in pixels',
+        '\tuint8_t height;',
+        '\tuint16_t bytes;                 // 4bpp tile bytes',
+        '} AaPackShape;',
+        '',
+        'static const AaPackShape aa_pack_shape[16] = {',
+    ]
+    for i in range(16):
+        w, h, n = shapes.get(i, (0, 0, 0))
+        lines.append(f'\t{{ {w}u, {h}u, {n}u }},')
     lines += ['};', '', '#endif', '']
     with open(OUT_HDR, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write('\n'.join(lines))
 
-    raw_total = sum(e[2] for e in kept)
+    raw_total = sum(e[2] for e in kept) + pair_raw
     four = sum(1 for e in kept if e[5] == 4)
     print(f'{OUT_BIN}: {len(kept)} pictures ({four} 4bpp, {len(kept) - four} '
-          f'8bpp), {raw_total} raw -> {len(blob)} packed '
-          f'({100.0 * len(blob) / raw_total:.1f}%), largest raw '
-          f'{max(e[2] for e in kept)}')
+          f'8bpp) and {len(live)} sprite pairs, {raw_total} raw -> '
+          f'{len(blob)} packed ({100.0 * len(blob) / raw_total:.1f}%); '
+          f'largest picture {max(e[2] for e in kept)}, largest pair '
+          f'{max(e[2] for e in live)} + {max(e[5] for e in live)}')
     if left_out:
         print(f'  left out (not {VIEW_W}x{VIEW_H}): '
               + ', '.join(f'0x{i:02X}' for i in left_out))

@@ -191,7 +191,8 @@ src/aa_gen/aa_script_gen.h: tools/aa_script_gen.py tools/aa_script.py tools/aa_r
 # as well as on its source.
 src/aa_gen/aa_pack_gen.h src/aa_gen/aa_pack.s src/aa_gen/aa_pack.bin &: \
 		tools/aa_pack_gen.py tools/aa_gfx.py tools/aa_census.py \
-		tools/aa_codec.py tools/aa_arc.py tools/aa_facts.py tools/aa_rom.py
+		tools/aa_codec.py tools/aa_arc.py tools/aa_facts.py \
+		tools/aa_anim.py tools/aa_mes.py tools/aa_rom.py
 	python3 tools/aa_pack_gen.py
 
 $(OBJDIR)/src/aa_gen/aa_pack.o: src/aa_gen/aa_pack.bin

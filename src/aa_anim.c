@@ -17,7 +17,7 @@
 #define OF_PALETTE      0x01000000u     // palette to upload
 #define OF_BLENDED      AA_OF_FADING
 #define OF_KEPT_8       AA_OF_KEPT
-#define OF_DRAWN        0x20000000u
+#define OF_DRAWN        AA_OF_DRAWN
 // What sub_020215E8 puts back in the blend registers when a blend ends.
 #define BLEND_IDLE_CONTROL 0x3942u
 #define BLEND_IDLE_ALPHA   0x071Fu

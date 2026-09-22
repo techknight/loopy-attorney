@@ -57,3 +57,65 @@ int AaPack_Picture(unsigned picture, uint8_t *dst, unsigned cap)
 		return AA_INFLATE_ERR_OUTPUT;
 	return aa_inflate(&aa_pack[p->at], p->packed, dst, cap);
 }
+
+unsigned AaPack_PairMaxGfx(void)
+{
+	return AA_PACK_PAIR_MAX_GFX;
+}
+
+unsigned AaPack_PairMaxAnim(void)
+{
+	return AA_PACK_PAIR_MAX_ANIM;
+}
+
+unsigned AaPack_PairCount(void)
+{
+	return AA_PACK_PAIRS;
+}
+
+int AaPack_PairInfo(unsigned pair, AaPackPairInfo *out)
+{
+	const AaPackPair *p;
+
+	if (pair >= AA_PACK_PAIRS)
+		return 0;
+	p = &aa_pack_pair[pair];
+	if (!p->gfx_packed)
+		return 0;
+	out->gfx = p->gfx_raw;
+	out->anim = p->anim_raw;
+	return 1;
+}
+
+int AaPack_PairGfx(unsigned pair, uint8_t *dst, unsigned cap)
+{
+	const AaPackPair *p;
+
+	if (pair >= AA_PACK_PAIRS || !aa_pack_pair[pair].gfx_packed)
+		return AA_INFLATE_ERR_DATA;
+	p = &aa_pack_pair[pair];
+	if (cap < p->gfx_raw)
+		return AA_INFLATE_ERR_OUTPUT;
+	return aa_inflate(&aa_pack[p->gfx_at], p->gfx_packed, dst, cap);
+}
+
+int AaPack_PairAnim(unsigned pair, uint8_t *dst, unsigned cap)
+{
+	const AaPackPair *p;
+
+	if (pair >= AA_PACK_PAIRS || !aa_pack_pair[pair].anim_packed)
+		return AA_INFLATE_ERR_DATA;
+	p = &aa_pack_pair[pair];
+	if (cap < p->anim_raw)
+		return AA_INFLATE_ERR_OUTPUT;
+	return aa_inflate(&aa_pack[p->anim_at], p->anim_packed, dst, cap);
+}
+
+void AaPack_Shape(unsigned shape, unsigned *w, unsigned *h, unsigned *bytes)
+{
+	const AaPackShape *s = &aa_pack_shape[shape & 15u];
+
+	*w = s->width;
+	*h = s->height;
+	*bytes = s->bytes;
+}

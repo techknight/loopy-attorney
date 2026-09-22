@@ -25,6 +25,7 @@
 #define AA_OF_FADE_HIDE  0x04000000u    // faded out, it is hidden, not removed
 #define AA_OF_KEPT       0x08000000u    // hidden, but its graphics are still loaded
 #define AA_OF_LIVE       0x10000000u
+#define AA_OF_DRAWN      0x20000000u    // on screen: what a host draws
 #define AA_OF_NEW_FRAME  0x40000000u    // the layout changed: redraw
 #define AA_OF_PLAYING    0x80000000u
 

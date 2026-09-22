@@ -57,4 +57,35 @@ int AaPack_PictureInfo(unsigned picture, AaPackInfo *out);
 // pack does not carry it).
 int AaPack_Picture(unsigned picture, uint8_t *dst, unsigned cap);
 
+// -- sprite pairs -----------------------------------------------------------
+//
+// A pair is two blobs (notes\docs\anim.md): the **graphics** (palettes and
+// 4bpp tiles, some run-length packed) and the **animations** (frame records
+// and layouts). The animation blob is carried big-endian, because the core
+// reads it through a struct pointer; the graphics blob is byte-identical to
+// the DS's, because the only thing that reads it is the port's own drawing.
+
+typedef struct AaPackPairInfo {
+	uint32_t gfx;                   // unpacked bytes
+	uint32_t anim;
+} AaPackPairInfo;
+
+// The biggest of each, for a cache that has to declare its arena.
+unsigned AaPack_PairMaxGfx(void);
+unsigned AaPack_PairMaxAnim(void);
+unsigned AaPack_PairCount(void);
+
+// -> 1 and fills `out` when the pack carries this pair, 0 when it does not.
+int AaPack_PairInfo(unsigned pair, AaPackPairInfo *out);
+
+// Unpack a pair's two blobs. Same returns as AaPack_Picture.
+int AaPack_PairGfx(unsigned pair, uint8_t *dst, unsigned cap);
+int AaPack_PairAnim(unsigned pair, uint8_t *dst, unsigned cap);
+
+// -- the DS's sprite sizes --------------------------------------------------
+//
+// A layout piece's top four bits index this. Four of the sixteen are not
+// sizes; those come back with a width of 0.
+void AaPack_Shape(unsigned shape, unsigned *w, unsigned *h, unsigned *bytes);
+
 #endif

@@ -27,6 +27,7 @@
 #include <string.h>
 
 #include "aa_anim.h"
+#include "aa_render.h"
 #include "aa_sound.h"
 #include "aa_vm.h"
 #include "aa_state.h"
@@ -34,6 +35,7 @@
 #include "aa_gen/aa_script_gen.h"
 #include "aa_ops_gen.h"
 
+#include "lp_anim.h"
 #include "lp_text.h"
 #include "lp_port.h"
 #include "lp_video.h"
@@ -61,11 +63,6 @@ static AaScene scene;
 static AaSlide slide;
 static AaDisplay display;
 static AaObject objects[AA_OBJECTS];
-
-// An animation blob that is one looping frame with no pieces. The pack
-// has no real ones yet (AaPort_PairAnimations traps and returns null), so
-// the object code is given something it can step without drawing.
-static uint8_t no_animations[0x40];
 
 // How far it got, for the report.
 static unsigned frames_run, messages_seen, traps_stepped;
@@ -103,14 +100,10 @@ void LP_MessageInit(void)
 		return;
 	}
 
-	for (i = 0; i + 4 <= sizeof no_animations; i += 4) {
-		no_animations[i] = 0;           // the layout, and
-		no_animations[i + 1] = 0;
-		no_animations[i + 2] = AA_FRAME_LOOP;
-		no_animations[i + 3] = 0;       // no cues
-	}
-
-	lp_port_pair_animations = no_animations;
+	// The pairs come out of the cartridge now (platform/lp_anim.c); the
+	// stand-in blob that stood here -- one looping frame with no pieces
+	// -- is gone with the trap it existed for.
+	LP_AnimReset();
 
 	memset(&ctx, 0, sizeof ctx);
 	memset(&g, 0, sizeof g);
@@ -205,6 +198,10 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 		scene.picture_changed = 0;
 	}
 	AaAnim_Pass(&g, scene.picture);
+	// The core has moved every object on; drawing them is the host's
+	// (src/aa_anim.h). Into the framebuffer, over the backdrop the clear
+	// has just put back.
+	LP_AnimDraw(&g);
 
 	// A halt whose next token is the unreachable 0x0D terminator ends a
 	// message; the scene code would turn the script back on and go to the

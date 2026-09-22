@@ -1,0 +1,420 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Characters and objects on the Loopy: the pair cache, and the draw.
+//
+// `docs\render.md` settled that a character **cannot be an OBJ sprite on
+// this hardware** -- over all 8,638 animation frames in the game, 5,093
+// (59%) put more than the Loopy's 128 sprite pixels on a scanline, the
+// worst 312 -- so a character composites into BM0 exactly as the
+// background does.
+//
+// The core does the animation and hands over a layout
+// (`src/aa_anim.h`: "Drawing a frame's layout is the host's"); this file
+// is that host. A layout is a piece count and then 4-byte pieces, each a
+// signed (x, y) from the object's position and an attribute word giving
+// the DS sprite shape, a palette and the first tile
+// (`notes\docs\anim.md`). The pieces come out of the pair's **graphics**
+// blob, 4bpp 8x8 tiles, sometimes run-length packed.
+//
+// ## Byte order
+//
+// The **animation** blob is big-endian in the cartridge, because the core
+// reads it through a struct pointer; so the layout words this file reads
+// are big-endian too. The **graphics** blob is byte-identical to the DS's
+// and is read here byte-wise (`Le16`, `Le32`), which is why it did not
+// have to be swapped. `tools/aa_pack_gen.py` has both halves of that.
+//
+// ## The one palette, and what is not answered yet
+//
+// The Loopy has **one 256-entry palette** for the bitmap, the tile layers
+// and the sprites together. Measured (`notes\docs\render.md`): the text
+// wants 16, a background wants 224, and a character's animation wants 16
+// in 436 of the 449 slots cases 1-4 use -- 13 want 32 and exactly one
+// wants more.
+//
+// 16 + 224 + 16 is 256 with nothing left over, so **this file gives the
+// one spare bank (entries 16..31) to the character** and counts every
+// other object that wanted a bank of its own instead of drawing it in
+// somebody else's colours. Giving objects real banks means taking entries
+// off the background, which is a reduction, which needs the user's
+// sign-off (`notes\decisions-needed.md`, D11) -- and the evidence that it
+// is nearly free is measured and drawn in
+// `screenshots\m4-palette-quantised.png`.
+//
+
+#include <stdint.h>
+#include <string.h>
+
+#include "aa_anim.h"
+#include "aa_pack.h"
+#include "aa_vm.h"
+
+#include "lp_anim.h"
+#include "lp_port.h"
+#include "lp_video.h"
+
+// The palette banks the characters and objects have. **One**, for now, and
+// the reason is at the top of this file: 16 (text) + 224 (background) + 16
+// is the whole 256-entry palette. Decision D11 decides whether the
+// background gives some back; if it does, this number grows and nothing
+// else here changes.
+#define PAL_BANK_FIRST  16u
+#define PAL_BANK_SIZE   16u
+#define PAL_BANKS       1u
+
+// The pair cache. A bump allocator over one arena: a scene's cast is small
+// and a scene change resets it, so nothing here needs to be cleverer yet.
+// The largest pair in the pack is 28,708 + 9,364 bytes
+// (tools/aa_pack_gen.py prints both), so this holds two of the big ones.
+//
+// **64 KB is what there is**, not what a scene wants: SCENE=message is at
+// 94% of the Loopy's 504 KB with it, and 272,462 of that is the script's
+// two section buffers. Growing this means shrinking those first
+// (notes\todo.md).
+#define ARENA_BYTES     (64u * 1024u)
+#define PAIRS_CACHED    8u
+
+static uint8_t arena[ARENA_BYTES];
+static struct {
+	uint16_t pair;
+	uint32_t gfx;                   // offsets into the arena
+	uint32_t anim;
+} cached[PAIRS_CACHED];
+static unsigned cached_n, arena_used;
+
+// A piece's tiles when they are run-length packed: the largest DS sprite
+// is 64x64, which is 2,048 bytes at 4bpp.
+static uint8_t tilebuf[2048];
+
+static unsigned pieces_drawn, palette_clashes;
+static int last_error;
+
+unsigned LP_AnimPairsLoaded(void) { return cached_n; }
+unsigned LP_AnimArenaUsed(void) { return arena_used; }
+unsigned LP_AnimArenaSize(void) { return ARENA_BYTES; }
+unsigned LP_AnimPiecesDrawn(void) { return pieces_drawn; }
+unsigned LP_AnimPaletteClashes(void) { return palette_clashes; }
+int LP_AnimLastError(void) { return last_error; }
+
+void LP_AnimReset(void)
+{
+	cached_n = 0;
+	arena_used = 0;
+}
+
+// The graphics blob keeps the DS's byte order (above).
+static unsigned Le16(const uint8_t *p)
+{
+	return (unsigned) p[0] | ((unsigned) p[1] << 8);
+}
+
+static uint32_t Le32(const uint8_t *p)
+{
+	return (uint32_t) p[0] | ((uint32_t) p[1] << 8) |
+	       ((uint32_t) p[2] << 16) | ((uint32_t) p[3] << 24);
+}
+
+// The animation blob is big-endian, so a layout's words are read straight.
+static unsigned Be16(const uint8_t *p)
+{
+	return ((unsigned) p[0] << 8) | (unsigned) p[1];
+}
+
+static int Find(unsigned pair)
+{
+	unsigned i;
+
+	for (i = 0; i < cached_n; ++i)
+		if (cached[i].pair == pair)
+			return (int) i;
+	return -1;
+}
+
+// Unpack a pair into the arena. -1 when the pack has not got it, or the
+// arena has no room -- both of which are traps rather than failures: the
+// core takes a null blob and leaves the object unloaded.
+static int Load(unsigned pair)
+{
+	AaPackPairInfo info;
+	unsigned gfx_at, anim_at;
+	int n;
+
+	if (cached_n >= PAIRS_CACHED)
+		return -1;
+	if (!AaPack_PairInfo(pair, &info))
+		return -1;
+	gfx_at = arena_used;
+	anim_at = gfx_at + info.gfx;
+	if (anim_at + info.anim > ARENA_BYTES)
+		return -1;
+
+	n = AaPack_PairGfx(pair, arena + gfx_at, info.gfx);
+	if (n < 0) {
+		last_error = n;
+		return -1;
+	}
+	n = AaPack_PairAnim(pair, arena + anim_at, info.anim);
+	if (n < 0) {
+		last_error = n;
+		return -1;
+	}
+	cached[cached_n].pair = (uint16_t) pair;
+	cached[cached_n].gfx = gfx_at;
+	cached[cached_n].anim = anim_at;
+	arena_used = anim_at + info.anim;
+	return (int) cached_n++;
+}
+
+const uint8_t *AaPort_PairAnimations(unsigned pair)
+{
+	int at = Find(pair);
+
+	if (at < 0)
+		at = Load(pair);
+	if (at < 0) {
+		LP_PortTrap(LP_TRAP_PAIR);
+		return 0;
+	}
+	return arena + cached[at].anim;
+}
+
+static const uint8_t *PairGfx(unsigned pair)
+{
+	int at = Find(pair);
+
+	return at < 0 ? 0 : arena + cached[at].gfx;
+}
+
+// -- the draw ---------------------------------------------------------------
+
+// A graphics section: u32 palette count (bit 31 = the tiles are packed),
+// that many 32-byte palettes, then the tile base (notes\docs\anim.md).
+#define SECTION_PACKED  0x80000000u
+
+// One piece's tiles, unpacking the run-length form into tilebuf if that is
+// what they are. `nbytes` comes from the shape table.
+static const uint8_t *PieceTiles(const uint8_t *base, int packed,
+                                 unsigned tile, unsigned nbytes)
+{
+	const uint8_t *at;
+	unsigned done = 0;
+
+	if (!packed)
+		return base + tile * 0x20u;
+	// Packed tiles are always numbered in nine bits, whatever the
+	// frame's wide-field flag says (sub_02020D24 masks with 0x1FF on
+	// this path; getting it wrong broke exactly two pairs).
+	tile &= 0x1FFu;
+	if (nbytes > sizeof tilebuf)
+		return 0;
+	at = base + Le32(base + tile * 4);
+	while (done < nbytes) {
+		unsigned word = Le16(at);
+
+		if (word & 0x8000u) {
+			unsigned n = word & 0x7FFFu;
+
+			while (n-- && done + 2 <= nbytes) {
+				tilebuf[done] = at[2];
+				tilebuf[done + 1] = at[3];
+				done += 2;
+			}
+			at += 4;
+		} else {
+			unsigned n = word;
+
+			at += 2;
+			while (n-- && done + 2 <= nbytes) {
+				tilebuf[done] = at[0];
+				tilebuf[done + 1] = at[1];
+				done += 2;
+				at += 2;
+			}
+		}
+	}
+	return tilebuf;
+}
+
+// 4bpp 8x8 cells, row-major over the sprite, into the framebuffer. Colour
+// 0 is transparent, as it is on the DS's sprites.
+static void Blit(const uint8_t *tiles, unsigned w, unsigned h, int x0, int y0,
+                 unsigned base, int mirror)
+{
+	uint8_t *fb = LP_Fb();
+	unsigned across = w >> 3;
+	unsigned cy, cx, row, b;
+
+	for (cy = 0; cy < (h >> 3); ++cy) {
+		for (cx = 0; cx < across; ++cx) {
+			const uint8_t *cell = tiles + (cy * across + cx) * 32u;
+
+			for (row = 0; row < 8; ++row) {
+				int y = y0 + (int) (cy * 8u + row);
+				const uint8_t *src = cell + row * 4u;
+
+				if (y < 0 || y >= LP_FB_H)
+					continue;
+				for (b = 0; b < 4; ++b) {
+					unsigned v = src[b];
+					unsigned k;
+
+					for (k = 0; k < 2; ++k) {
+						unsigned c = k ? (v >> 4) : (v & 15u);
+						int x = (int) (cx * 8u + b * 2u + k);
+
+						if (!c)
+							continue;
+						x = mirror ? x0 + (int) w - 1 - x : x0 + x;
+						if (x < 0 || x >= LP_FB_W)
+							continue;
+						fb[y * LP_FB_W + x] = (uint8_t) (base + c);
+					}
+				}
+			}
+		}
+	}
+	LP_FbTouch(x0, y0, (int) w, (int) h);
+}
+
+// A 16-colour palette into one of the banks, converted to the Loopy's
+// colour order (the DS packs b<<10|g<<5|r, the Loopy r<<10|g<<5|b).
+static void Palette(unsigned bank, const uint8_t *pal)
+{
+	unsigned base = PAL_BANK_FIRST + bank * PAL_BANK_SIZE;
+	unsigned i;
+
+	for (i = 0; i < PAL_BANK_SIZE; ++i) {
+		unsigned w = Le16(pal + 2 * i);
+
+		LP_PalSet(base + i,
+		          (uint16_t) (((w & 31u) << 10) | (((w >> 5) & 31u) << 5)
+		                      | ((w >> 10) & 31u)));
+	}
+}
+
+// The animation's header: +0 unread, +4 the offset of the graphics section
+// it uses. Big-endian, like the rest of that blob.
+static uint32_t Be32(const uint8_t *p)
+{
+	return ((uint32_t) p[0] << 24) | ((uint32_t) p[1] << 16) |
+	       ((uint32_t) p[2] << 8) | (uint32_t) p[3];
+}
+
+// One object's current layout, in one palette bank. Pieces are drawn
+// **last first**: the first piece is the one in front (it takes the lowest
+// hardware sprite number), and a bitmap has to lay the back down first.
+static void DrawObject(AaObject *obj, unsigned bank)
+{
+	const uint8_t *gfx = PairGfx(obj->pair);
+	const uint8_t *layout = obj->layout;
+	const uint8_t *section, *tilebase;
+	uint32_t count;
+	unsigned pals, n, k, first_pal = 0xFFFFu;
+	int packed;
+
+	if (!gfx || !layout || !obj->anim || !obj->record)
+		return;
+	section = gfx + Be32(obj->anim + 4);
+	count = Le32(section);
+	packed = (count & SECTION_PACKED) != 0;
+	pals = (unsigned) (count & ~SECTION_PACKED);
+	tilebase = section + 4 + 32u * pals;
+
+	n = Be16(layout);
+	for (k = n; k-- > 0;) {
+		const uint8_t *p = layout + 4 + 4 * k;
+		int px = (int8_t) p[0];
+		int py = (int8_t) p[1];
+		unsigned attr = Be16(p + 2);
+		unsigned shape = attr >> 12;
+		unsigned which, tile, w, h, bytes;
+		const uint8_t *tiles;
+
+		// The wide form is the frame record's flag bit 0; the port has
+		// the record, so it reads the same field the original does.
+		if (obj->record->flags & 1u) {
+			which = (attr >> 9) & 7u;
+			tile = attr & 0x7FFu;
+		} else {
+			which = (attr >> 11) & 1u;
+			tile = attr & 0x1FFu;
+		}
+		AaPack_Shape(shape, &w, &h, &bytes);
+		if (!w)
+			continue;               // one of the four that is not a size
+		if (which >= pals)
+			continue;
+		// One bank an object. 112 of the game's 5,035 frames want two,
+		// and those pieces come out in the first one's colours until
+		// there are banks to spare (D11).
+		if (first_pal == 0xFFFFu) {
+			first_pal = which;
+			Palette(bank, section + 4 + 32u * which);
+		} else if (which != first_pal) {
+			palette_clashes++;
+		}
+		tiles = PieceTiles(tilebase, packed, tile, bytes);
+		if (!tiles)
+			continue;
+		Blit(tiles, w, h, obj->x + px, obj->y + py,
+		     PAL_BANK_FIRST + bank * PAL_BANK_SIZE,
+		     (obj->flags & AA_OF_MIRRORED) != 0);
+		pieces_drawn++;
+	}
+}
+
+void LP_AnimDraw(AaGlobals *g)
+{
+	AaObject *list[AA_OBJECTS];
+	unsigned n = 0, i, j;
+
+	pieces_drawn = 0;
+	palette_clashes = 0;
+	for (i = 0; i < AA_OBJECTS; ++i) {
+		AaObject *obj = &g->objects[i];
+
+		if ((obj->flags & (AA_OF_LIVE | AA_OF_DRAWN))
+		    == (AA_OF_LIVE | AA_OF_DRAWN)
+		    && !(obj->flags & AA_OF_SECOND) && obj->layout)
+			list[n++] = obj;
+	}
+	// The core's pass sorts by priority **highest first** because that is
+	// the order the original's draw list is kept in and the order its
+	// random numbers come out in. A bitmap draws the other way round, so
+	// this sorts lowest first and leaves the core's order alone.
+	for (i = 1; i < n; ++i) {
+		AaObject *hold = list[i];
+
+		for (j = i; j > 0 && (list[j - 1]->prio > hold->prio ||
+		                      (list[j - 1]->prio == hold->prio &&
+		                       list[j - 1]->order < hold->order)); --j)
+			list[j] = list[j - 1];
+		list[j] = hold;
+	}
+	// Banks are handed out **character first**, then by the draw order,
+	// and an object that gets none is not drawn: somebody else's sixteen
+	// colours would be nonsense on screen, and a missing object is at
+	// least honest about what the port cannot do yet. The count is what
+	// the decision D11 is about.
+	{
+		unsigned banks = 0;
+		unsigned mine[AA_OBJECTS];
+
+		for (i = 0; i < n; ++i)
+			mine[i] = 0xFFFFu;
+		for (i = 0; i < n && banks < PAL_BANKS; ++i)
+			if (list[i]->id == 0xFFu)
+				mine[i] = banks++;
+		for (i = 0; i < n && banks < PAL_BANKS; ++i)
+			if (mine[i] == 0xFFFFu)
+				mine[i] = banks++;
+		for (i = 0; i < n; ++i) {
+			if (mine[i] == 0xFFFFu)
+				palette_clashes++;
+			else
+				DrawObject(list[i], mine[i]);
+		}
+	}
+}

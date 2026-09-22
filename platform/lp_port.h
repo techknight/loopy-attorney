@@ -32,10 +32,6 @@ enum {
 	LP_PORT_TRAPS
 };
 
-// A stand-in animation blob for AaPort_PairAnimations until the pack
-// carries real ones.
-extern const uint8_t *lp_port_pair_animations;
-
 // Record an unanswered call. Most of them are recorded by the stubs in
 // lp_port.c; a backend that is real for some of its arguments and not for
 // others -- lp_scene.c, which draws the 256x192 backgrounds and has
