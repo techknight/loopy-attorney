@@ -539,7 +539,24 @@ int AaTouch_Request(AaTouch *t, unsigned request, int lives);
 #define AA_WINDOW_AWAY    0x1AFu
 
 #define AA_GF1_SHAKING   0x00000001u    // +0x90 bit 0 (opcode 27)
-#define AA_GF1_BIT4      0x00000010u    // +0x90 bit 4 (opcode 26); meaning not yet read
+// +0x90 bit 4, set and cleared by opcode 26. **Still unnamed, and
+// deliberately** (notes\docs\input.md): four readings agree that when
+// it is set the interface does not appear, and they do not agree on
+// how wide "the interface" is.
+//
+//   * game state 4's [1], [6] and [8] refuse **both** the menu and the
+//     court record while it is set;
+//   * the talk state refuses the **record** on it and the menu on bit
+//     11 instead;
+//   * a piece's phase 0 makes piece 5 skip its whole entrance, mark the
+//     screen busy and land in its last phase.
+//
+// "The record is not offered" fits three of those and not the first;
+// "the interface is suppressed" fits all four and is broader than
+// anything proved. So it keeps the number until a fifth reading picks
+// between them -- the day's lesson, applied to a name rather than to a
+// field.
+#define AA_GF1_BIT4      0x00000010u
 #define AA_GF1_BIT10     0x00000400u    // +0x90 bit 10 (opcode 43); meaning not yet read
 #define AA_GF1_BIT11     0x00000800u    // +0x90 bit 11 (sub-command 3A); meaning not yet read
 #define AA_GF1_BITS89    0x00000300u    // +0x90 bits 8 and 9 (opcode 21); likewise
