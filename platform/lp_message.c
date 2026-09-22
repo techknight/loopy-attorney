@@ -57,6 +57,18 @@
 #ifndef LP_MESSAGE_FADE_PERIOD
 #define LP_MESSAGE_FADE_PERIOD 1
 #endif
+// Open the court record as soon as the scene is up, for a capture.
+//
+// The record is offered only when the game offers it -- `AA_GF1_BIT4` is
+// set right through the opening of case 1, and even in the trial the
+// window is the handful of frames a message waits in -- so photographing
+// it by playing to a moment that offers it costs a run per attempt and
+// usually misses. This is the same kind of switch as LP_MESSAGE_AUTO: it
+// does not change what the record *does*, only when it is entered, and
+// the state it enters is the one `state3_sub1`'s key would have set.
+#ifndef LP_MESSAGE_RECORD
+#define LP_MESSAGE_RECORD 0
+#endif
 // The level the scene fades in from: 0x10 is black, which is what
 // state3_sub0 does. A photograph of a fade wants it part way.
 #ifndef LP_MESSAGE_FADE_FROM
@@ -384,6 +396,18 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 		ctx.halt = 0;
 		messages_seen++;
 		AaVm_GoTo(&ctx, &g, ctx.next_message);
+	}
+
+	// The capture switch above: once the scene has had time to come up,
+	// go where state3_sub1's court-record key goes -- game state 7 from
+	// sub-state 0, with the state to come back to kept the way that key
+	// keeps it. Nothing else is short-circuited: the record then runs
+	// its own entry, load and draw.
+	if (LP_MESSAGE_RECORD && frames_run == LP_MESSAGE_RECORD
+			&& g.state == 3) {
+		g.return_state = (uint32_t) (g.state | (g.sub_state << 8));
+		g.state = 7;
+		g.sub_state = 0;
 	}
 
 	AaState_Run(&ctx, &g, &pad);
