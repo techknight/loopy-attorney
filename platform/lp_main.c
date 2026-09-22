@@ -26,6 +26,7 @@
 #include "lps.h"
 
 #include "aa_screen.h"
+#include "lp_text.h"
 
 void LP_SoundInit(void);
 int LP_SoundUp(void);
@@ -40,6 +41,49 @@ void LP_BenchInflate(void);
 #define C_STRIP  19
 #define C_GRID   20
 #define C_BAR0   24	// eight colour bars, C_BAR0..C_BAR0+7
+
+#ifdef LP_SCENE_text
+// SCENE=text: the game's own font on the Loopy, drawn through the same
+// AaPort_Glyph the core calls.
+//
+// The glyph numbering is the script's, not ASCII (tools/aa_script.py):
+// 0..9 are the digits, 0x0A..0x23 'A'..'Z', 0x24..0x3D 'a'..'z', and
+// 0xFF is the space. So this maps a C string onto the game's glyphs
+// rather than inventing a font of its own.
+#define GLYPH_SPACE 0xFF
+
+// Declared with the rest of the port interface in src/aa_vm.h; spelled
+// out here so a bring-up ROM does not pull the core's header in.
+void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line,
+                  unsigned colour, unsigned centre_mode);
+void AaPort_TextClear(void);
+void AaPort_TextPlace(unsigned margin, unsigned y);
+
+static unsigned GlyphOf(char c)
+{
+	if (c >= '0' && c <= '9')
+		return (unsigned) (c - '0');
+	if (c >= 'A' && c <= 'Z')
+		return 0x0Au + (unsigned) (c - 'A');
+	if (c >= 'a' && c <= 'z')
+		return 0x24u + (unsigned) (c - 'a');
+	return GLYPH_SPACE;
+}
+
+// Draw a line the way the core's text path does: a glyph at the pen, then
+// the pen moved on by the original's own advance.
+static void TextLine(const char *s, unsigned line, unsigned colour)
+{
+	unsigned pen = 0;
+
+	for (; *s; ++s) {
+		unsigned g = GlyphOf(*s);
+
+		AaPort_Glyph(g, pen, line, colour, 0);
+		pen += LP_TextAdvance(g);
+	}
+}
+#endif
 
 static void FbBox(int x, int y, int w, int h, uint8_t c)
 {
@@ -104,6 +148,14 @@ int main(void)
 	for (i = 0; i < 8; ++i)
 		LP_PalSet(C_BAR0 + i, bars[i]);
 
+#ifdef LP_SCENE_text
+	// The font's ink lands on colour number 3 + 3c of the text palette
+	// (docs\text.md), so those are the entries a text ROM has to make
+	// legible; the grey ramp above leaves 3 nearly black.
+	LP_PalSet(3, RGB555(31, 31, 31));
+	LP_PalSet(6, RGB555(31, 28, 8));
+#endif
+
 	if (LP_SoundUp())
 		LPS_Program(0, 0);
 
@@ -113,6 +165,22 @@ int main(void)
 		int x, y;
 
 		LP_FbClear();
+
+#ifdef LP_SCENE_text
+		// The font, at the place and pitch the original uses: the
+		// canvas at (9, 134), three lines sixteen pixels apart
+		// (docs\text.md). Colour 0 is ink 3; colour 1 is ink 6.
+		AaPort_TextClear();
+		AaPort_TextPlace(9, 0x86);
+		TextLine("Loopy Attorney", 0, 0);
+		TextLine("the game font, 1 bit", 1, 0);
+		TextLine("0123456789 colour 1", 2, 1);
+		FbFrame(AA_VIEW_X, AA_VIEW_Y, AA_VIEW_W, AA_VIEW_H, C_FRAME);
+		FbBox(AA_STRIP_X, AA_STRIP_Y, AA_STRIP_W, AA_STRIP_H, C_STRIP);
+		LP_TextBlit();
+		LP_VideoPresent();
+		continue;
+#endif
 
 		// The view: a 32 px grid, the ramp, the bars, and a frame on
 		// its outermost pixels.

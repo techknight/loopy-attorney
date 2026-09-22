@@ -1,0 +1,152 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The text canvas on the Loopy: the game's font, drawn the way the
+// original draws it.
+//
+// The original keeps a 256-wide 8-bit canvas at 0x020DCD80 and shows it
+// through 24 sprites -- 3 rows of 8, 32 x 16 pixels each, placed at
+// (+0x44, +0x46), which is (9, 134) with the English defaults
+// (docs\text.md, sub_020244D0). So the canvas is **256 x 48**.
+//
+// **The port cannot show it as sprites.** The Loopy draws at most 128
+// sprite pixels on a scanline (measured on real hardware,
+// LoopyPuzzleBobble/docs/perf.md pass 11), and a line of dialogue is 256
+// wide -- double the budget on every scanline it covers. The canvas is
+// composited instead, which is what docs\render.md settles and why this
+// file owns a surface rather than an OAM list.
+//
+// The font is **one bit a pixel** (tools/aa_font_gen.py proves it: every
+// nibble of all 273 glyphs is 0 or 3, and it fails the build if one is
+// not), 16 x 16, 16 rows of two bytes, most significant bit leftmost.
+//
+// Colour: the original turns every non-zero nibble `n` into `n + 3c` for
+// text colour `c`, and the only non-zero nibble is 3, so ink is colour
+// number 3, 6, 9 or 12 of the text palette (docs\text.md).
+//
+
+#include <stdint.h>
+#include <string.h>
+
+#include "lp_video.h"
+#include "aa_screen.h"
+#include "aa_font_gen.h"
+#include "aa_text_gen.h"
+
+// The canvas, exactly the original's geometry.
+#define CANVAS_W 256
+#define CANVAS_H 48
+
+static uint8_t canvas[CANVAS_W * CANVAS_H];
+static unsigned canvas_x = 9;           // +0x44, the English default
+static unsigned canvas_y = 0x86;        // +0x46, so the text starts at y 134
+
+// Glyphs below AA_FONT_GLYPHS - 1 are indexed directly; the one kanji
+// cases 1-4 use sits last rather than leaving a 634-entry hole.
+static const uint8_t *GlyphBits(unsigned glyph)
+{
+	if (glyph < AA_FONT_GLYPHS - 1u)
+		return aa_font_bits[glyph];
+	if (glyph == AA_FONT_KANJI)
+		return aa_font_bits[AA_FONT_GLYPHS - 1];
+	return 0;
+}
+
+// sub_0202424C: clear the text canvas.
+void AaPort_TextClear(void)
+{
+	memset(canvas, 0, sizeof canvas);
+}
+
+// sub_020243F0: where the canvas is shown from. The original moves its 24
+// sprites; the port moves the blit.
+void AaPort_TextPlace(unsigned margin, unsigned y)
+{
+	canvas_x = margin;
+	canvas_y = y;
+}
+
+// sub_020245B8: draw a glyph at (pen_x, line) in colour 0..3.
+//
+// Line pitch is 16 in English (y = line * 16); centre mode 2 draws at
+// y = 16 whatever the line (docs\text.md). Pixels at x >= 256 are
+// dropped, and a glyph whose column is >= 32 is not drawn at all -- both
+// the original's rules, kept so a line that overruns looks the same.
+void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line,
+                  unsigned colour, unsigned centre_mode)
+{
+	const uint8_t *bits = GlyphBits(glyph);
+	unsigned ink = 3u + 3u * colour;
+	unsigned y0 = (centre_mode == 2u) ? 16u : line * 16u;
+	unsigned row;
+
+	// "A glyph whose column is >= 32 is not drawn at all" -- a column is
+	// eight pixels, so that is pen_x >= 256, the canvas's width.
+	if (!bits || pen_x >= CANVAS_W)
+		return;
+	if (y0 + AA_FONT_H > CANVAS_H)
+		return;
+
+	for (row = 0; row < AA_FONT_H; ++row) {
+		uint8_t *dst = &canvas[(y0 + row) * CANVAS_W];
+		unsigned half;
+
+		for (half = 0; half < 2u; ++half) {
+			unsigned b = bits[row * 2u + half];
+			unsigned i;
+
+			for (i = 0; i < 8u; ++i) {
+				unsigned x = pen_x + half * 8u + i;
+
+				if (x >= CANVAS_W)
+					break;          // dropped, as the DS drops them
+				if (b & (0x80u >> i))
+					dst[x] = (uint8_t) ink;
+			}
+		}
+	}
+}
+
+// Composite the canvas into the frame. Index 0 is transparent, so the
+// background shows through exactly where the font leaves holes -- which
+// is what the DS gets from drawing the canvas on its own layer.
+void LP_TextBlit(void)
+{
+	unsigned row;
+
+	if (canvas_y >= (unsigned) AA_VIEW_H)
+		return;
+
+	for (row = 0; row < CANVAS_H; ++row) {
+		unsigned y = canvas_y + row;
+		const uint8_t *src = &canvas[row * CANVAS_W];
+		uint8_t *dst;
+		unsigned x;
+
+		if (y >= (unsigned) AA_VIEW_H)
+			break;
+		dst = LP_Fb() + y * LP_FB_W;
+		for (x = canvas_x; x < (unsigned) LP_FB_W; ++x) {
+			uint8_t p;
+
+			if (x - canvas_x >= CANVAS_W)
+				break;          // tested before the read, not after
+			p = src[x - canvas_x];
+			if (p)
+				dst[x] = p;
+		}
+	}
+	LP_FbTouch((int) canvas_x, (int) canvas_y, CANVAS_W, CANVAS_H);
+}
+
+// Where a glyph's pen lands next. The advance table is the original's
+// (0x020B3D08, tools/aa_text_gen.py); a glyph at or above its length
+// advances 14, English (docs\text.md). The space (0xFF) is in the table
+// already, so it needs no case of its own.
+unsigned LP_TextAdvance(unsigned glyph)
+{
+	if (glyph < AA_TEXT_ADVANCES)
+		return aa_text_advance[glyph];
+	return 14u;
+}

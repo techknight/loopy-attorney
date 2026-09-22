@@ -59,6 +59,13 @@ ARM9 = {
         'ITEM_TABLE': 0x020AB048,
         'SHAPE_TABLE': 0x020A89B0,
         'FONT_WIDTHS': 0x020B3D08,
+        # The glyph row-order table (16 rows x 8 source bytes) and the two
+        # font bases in /data.bin -- English below glyph 0x100, the
+        # Japanese font at and above it, indexed by the same number
+        # (docs\text.md, sub_020209F8).
+        'FONT_ROWS': 0x020B3C88,
+        'FONT_ENGLISH': 0x01BFC374,
+        'FONT_JAPANESE': 0x01BCB374,
         'GAME_OVER_TABLE': 0x020AAB0C,
         'SPRITE_TABLE': 0x020AAB9C,
         'SPRITE_VARIANTS': 0x020AAB54,
