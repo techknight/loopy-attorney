@@ -1108,6 +1108,56 @@ static void test_objects(void)
 }
 
 // Opcode 1D (the background's scroll) and 31 (blending an object in or out).
+// Opcode 46, the overlay. No walk reaches one -- they all park first --
+// so its whole transcription is pinned here instead: which of the two
+// overlays, the scroll, and the layers.
+//
+// The layers are the part that was wrong once. op_46 turns BG2 on
+// (AA_DF_LAYER_2) and **only bit 5 of its argument** turns BG3 off
+// (AA_DF_LAYER_1) -- which is what says an overlay's transparent middle
+// normally has the rest of the background behind it, and is why
+// platform/lp_layer2.c composites rather than replacing.
+static void test_overlay(void)
+{
+	// arg: low nibble picks the overlay, bit 4 stops the scroll,
+	// bit 5 takes the layer below away.
+	static const uint16_t right[] = { 0x46, 0x0002, 0x7F };
+	static const uint16_t left[] = { 0x46, 0x0001, 0x7F };
+	static const uint16_t still[] = { 0x46, 0x0012, 0x7F };
+	static const uint16_t alone[] = { 0x46, 0x0022, 0x7F };
+	AaCtx ctx;
+	AaGlobals g;
+
+	// Low nibble != 1: overlay 0, scrolling right (+14).
+	Start(&ctx, &g, right);
+	display.flags = AA_DF_LAYER_1;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(port_trace.overlays == 1 && port_trace.overlay == 0);
+	CHECK(scene.scroll_dx == 14 && (scene.flags15 & 2));
+	CHECK(ctx.pc == right + 2);
+	// BG2 on, BG3 left alone, and the layer's scroll zeroed.
+	CHECK((display.flags & AA_DF_LAYER_2) && (display.flags & AA_DF_LAYER_1));
+	CHECK(display.layer2_x == 0 && display.layer2_y == 0);
+
+	// Low nibble == 1: the other overlay, scrolling the other way.
+	Start(&ctx, &g, left);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(port_trace.overlays == 1 && port_trace.overlay == 1);
+	CHECK(scene.scroll_dx == -14);
+
+	// Bit 4: no scroll at all.
+	Start(&ctx, &g, still);
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(scene.scroll_dx == 0 && !(scene.flags15 & 2));
+
+	// Bit 5: **and the layer below goes**, which is the only time an
+	// overlay has nothing behind it.
+	Start(&ctx, &g, alone);
+	display.flags = AA_DF_LAYER_1;
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK((display.flags & AA_DF_LAYER_2) && !(display.flags & AA_DF_LAYER_1));
+}
+
 static void test_scroll_and_blend(void)
 {
 	static const uint8_t no_animations[0x10000];
@@ -1738,6 +1788,7 @@ void test_vm(void)
 	test_slide();
 	test_icon_window();
 	test_scroll_and_blend();
+	test_overlay();
 	test_objects();
 	test_fx();
 	test_window();
