@@ -1059,25 +1059,26 @@ static int Op31(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
-// 32, 0x02029784: byte 0 of topic record arg1 = arg2.
+// 32, 0x02029784: the scene of room arg1 = arg2.
 static int Op32(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	(void) pad;
-	if (ARG(1) < AA_TOPIC_RECORDS)          // the port's guard
-		g->topic[ARG(1)][0] = (uint8_t) ARG(2);
+	if (ARG(1) < AA_ROOM_RECORDS)           // the port's guard
+		g->room[ARG(1)][0] = (uint8_t) ARG(2);
 	ctx->pc += 3;
 	return 0;
 }
 
-// 33, 0x020296DC: bytes 4 to 7 of topic record arg1 = arg2 to arg5.
+// 33, 0x020296DC: the four exits of room arg1 = arg2 to arg5. This is
+// how the script opens a new place on the Move screen.
 static int Op33(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	unsigned i;
 
 	(void) pad;
-	if (ARG(1) < AA_TOPIC_RECORDS)
+	if (ARG(1) < AA_ROOM_RECORDS)
 		for (i = 0; i < 4; ++i)
-			g->topic[ARG(1)][4 + i] = (uint8_t) ARG(2 + i);
+			g->room[ARG(1)][4 + i] = (uint8_t) ARG(2 + i);
 	ctx->pc += 6;
 	return 0;
 }

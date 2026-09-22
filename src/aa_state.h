@@ -19,7 +19,8 @@ void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // key does from the talk state.
 void AaState_Suspend(AaCtx *ctx, AaGlobals *g);
 // sub_02025CE4: the part just started recorded as how far the player has
-// got (`progress`, `episode`), which is what the episode select reads.
+// got (`progress`, `place`), which the episode select and the Move screen
+// read.
 // Called by the scene's set-up; exposed so a test can reach it.
 void AaState_PartReached(AaGlobals *g);
 

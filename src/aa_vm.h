@@ -140,7 +140,11 @@ typedef struct AaCtx {
 // The game's global state (0x020CEB08), as far as the interpreter uses it.
 // Everything a script can change lives in this one block.
 #define AA_FLAG_GROUPS 4
-#define AA_TOPIC_RECORDS 21
+// The investigation's rooms at globals + 0x108, eight bytes each. Every
+// investigation section copies its own table in (tools/aa_room_gen.py);
+// the largest is 0xE0 bytes, so **28**, and a smaller guard would drop
+// the writes opcodes 32 and 33 make to the last seven.
+#define AA_ROOM_RECORDS 28
 
 struct AaTouch;
 struct AaSound;
@@ -211,10 +215,16 @@ typedef struct AaSlide {
 
 // The court record (the block at DAT_0203077C): two lists of item numbers,
 // 0xFF marking an empty slot, kept without gaps.
-// One byte an episode at globals + 0x28C: what the episode select offers.
-// sub_02025CE4 fills 0x15 of them with 1 as the player reaches the fifth
-// case's parts and all 0x3C once past them, so 0x3C is the whole array.
-#define AA_EPISODES 0x3C
+// One byte a **place** at globals + 0x28C, 0x3C of them: 0 a place never
+// offered, 2 one just chosen, 1 one seen. Every one of the eleven sites
+// that touches the array indexes it by a folded place id -- the Move
+// screen at 0x02056BC0, 0x02056CE8, 0x02056D28, 0x020579C0 and
+// 0x0205811C, game state 4's [5] at 0x02035998 -- and sub_02025CE4's
+// partial fill is 0x15, which is the place count of the 21-room
+// sections. It is the unlock the Move screen and the cartridge's
+// episode select share, not an episode list: the first 27 entries are
+// the places (notes/docs/frame.md).
+#define AA_PLACES 0x3C
 
 // The most letters a verdict has: "NotGuilty".
 #define AA_VERDICT_LETTERS 9
@@ -370,12 +380,12 @@ typedef struct AaGlobals {
 	uint8_t scene_start_partial;
 	uint8_t section;                // +0x69
 	// +0x6A, the furthest the player has got, as case * 16 + the part's
-	// index within it, and +0x28C, one byte an episode: what the episode
-	// select offers. sub_02025CE4 moves both forward and never back.
+	// index within it, and +0x28C, one byte a place. sub_02025CE4 moves
+	// both forward and never back.
 	// They are save state (M9); the scene's set-up is only where they are
 	// written (src/aa_state.c, AaState_PartReached).
 	uint8_t progress;               // +0x6A
-	uint8_t episode[AA_EPISODES];   // +0x28C
+	uint8_t place[AA_PLACES];       // +0x28C
 	int8_t lives;                   // +0x6B  the penalty count left
 	// The penalty's display (opcode 2B): what it counted down from, and two
 	// bytes the drawing reads. Not yet traced.
@@ -390,9 +400,16 @@ typedef struct AaGlobals {
 	uint16_t anim_talk;             // +0x6C  the character's animations, set by opcode 1E
 	uint16_t anim_idle;             // +0x6E
 	uint8_t bank_flag;              // +0x2A  non-zero: message numbers are offset by 0x100 when marked
-	// The section's topics, likewise the largest section's worth (0xA8
-	// bytes); opcodes 32 and 33 write bytes 0 and 4-7 of a record.
-	uint8_t topic[AA_TOPIC_RECORDS][8];             // +0x108
+	// **The investigation's rooms**, the largest section's worth. A
+	// record is the scene, three unused bytes and four exits, each a
+	// room index with 0xFF for none; game state 4's [5] reads it as
+	// `globals + 0x108 + globals[0x68] * 8` and the Move screen writes
+	// globals[0x68] from bytes 4-7 of one. The section's table is
+	// copied in on entry (tools/aa_room_gen.py) and opcodes 32 and 33
+	// edit bytes 0 and 4-7 afterwards, which is how the script opens a
+	// new place. The **talk** topics are a different table entirely
+	// (0x14-byte records; tools/aa_census.py).
+	uint8_t room[AA_ROOM_RECORDS][8];               // +0x108
 
 	// **The two script sections are the host's now**, not two pointers
 	// here. They are laid out as the game holds them -- a u32 count, u32

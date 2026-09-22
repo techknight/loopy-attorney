@@ -16,6 +16,7 @@
 #include "aa_picture_gen.h"
 #include "aa_slide_gen.h"
 #include "aa_sprite_gen.h"
+#include "aa_room_gen.h"
 
 #include "check.h"
 #include "port.h"
@@ -99,6 +100,75 @@ static void test_flags(void)
 	}
 	// Group 1 is the word handlers also set bits in directly.
 	CHECK(g.flags1 == 1);
+}
+
+static void test_rooms(void)
+{
+	// Opcodes 32 and 33 edit the investigation's map: the scene of a
+	// room, and its four exits. The largest section's table is 28
+	// records (0xE0 bytes, tools/aa_room_gen.py), and the guard used to
+	// stop at 21 -- so a script opening one of the last seven places
+	// wrote nothing at all. Room 27 is the case the old number dropped.
+	static const uint16_t s[] = {
+		0x32, 27, 0x75, 0x33, 27, 6, 2, 0xFF, 0xFF, 0x7F,
+	};
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned i, j, n;
+
+	Start(&ctx, &g, s);
+	RunTo(&ctx, &g, &idle, s + sizeof s / sizeof s[0] - 1);
+	CHECK(g.room[27][0] == 0x75);
+	CHECK(g.room[27][4] == 6 && g.room[27][5] == 2);
+	CHECK(g.room[27][6] == 0xFF && g.room[27][7] == 0xFF);
+
+	// And the guard still holds one past the end, without writing over
+	// whatever follows the array.
+	{
+		static const uint16_t t[] = { 0x32, AA_ROOM_RECORDS, 0x11, 0x7F };
+
+		Start(&ctx, &g, t);
+		memset(g.room, 0, sizeof g.room);
+		RunTo(&ctx, &g, &idle, t + 3);
+		for (i = 0; i < AA_ROOM_RECORDS; ++i)
+			for (j = 0; j < 8; ++j)
+				CHECK(g.room[i][j] == 0);
+	}
+
+	// The generated map: every exit names a room of the same section,
+	// and the Move screen's fold is one-to-one over the rooms that
+	// exist -- which is only true because room AA_ROOM_FOLD_HOLE never
+	// does (tools/aa_room_gen.py asserts that from the ROM; this asserts
+	// the consequence the port relies on).
+	for (n = 0; n < AA_ROOM_SECTIONS; ++n) {
+		const AaRoomSection *sec = &aa_room_sections[n];
+		unsigned seen[AA_ROOM_LOCATIONS];
+
+		if (sec->count == 0)
+			continue;
+		CHECK(sec->count <= AA_ROOM_MAX);
+		for (i = 0; i < AA_ROOM_LOCATIONS; ++i)
+			seen[i] = 0;
+		for (i = 0; i < sec->count; ++i) {
+			const AaRoom *room = &aa_rooms[sec->first + i];
+
+			if (room->scene == AA_ROOM_NONE)
+				continue;
+			CHECK(i != AA_ROOM_FOLD_HOLE);
+			CHECK(seen[AaRoom_Location(i)] == 0);
+			seen[AaRoom_Location(i)] = 1;
+			CHECK(room->pan <= 2);
+			for (j = 0; j < 4; ++j) {
+				unsigned e = room->exit[j];
+
+				if (e == AA_ROOM_NONE)
+					continue;
+				CHECK(e < sec->count);
+				CHECK(aa_rooms[sec->first + e].scene
+				      != AA_ROOM_NONE);
+			}
+		}
+	}
 }
 
 static void test_opcodes(void)
@@ -2167,21 +2237,21 @@ static void test_game_state(void)
 		AaState_PartReached(&g);
 		CHECK(g.progress == 0x42);
 
-		// The two episodes cases 1-4 unlock, and no others.
+		// The two places cases 1-4 unlock, and no others.
 		StartSection(&ctx, &g);
 		g.section = 3;
 		AaState_PartReached(&g);
-		CHECK(g.episode[2] == 1 && g.episode[3] == 0 && g.episode[4] == 0);
+		CHECK(g.place[2] == 1 && g.place[3] == 0 && g.place[4] == 0);
 		StartSection(&ctx, &g);
 		g.section = 0x0C;
 		AaState_PartReached(&g);
-		CHECK(g.episode[2] == 1 && g.episode[3] == 1 && g.episode[4] == 0);
+		CHECK(g.place[2] == 1 && g.place[3] == 1 && g.place[4] == 0);
 		// And part 0 unlocks neither, which is why the episode select
 		// offers Episode 1 alone at the start.
 		StartSection(&ctx, &g);
 		g.section = 0;
 		AaState_PartReached(&g);
-		CHECK(g.episode[2] == 0 && g.episode[3] == 0);
+		CHECK(g.place[2] == 0 && g.place[3] == 0);
 	}
 
 	// A part past cases 1-4 gets an empty record rather than whatever
@@ -2219,6 +2289,7 @@ void test_vm(void)
 	test_messages();
 	test_jumps();
 	test_flags();
+	test_rooms();
 	test_opcodes();
 	test_delay();
 	test_new_line();

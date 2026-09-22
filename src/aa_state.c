@@ -203,7 +203,7 @@ void AaState_Suspend(AaCtx *ctx, AaGlobals *g)
 
 // sub_02025CE4, which state3_sub0 reaches through sub_02025F18's tail
 // call: **how far the player has got**, which is what the episode select
-// reads. Two things come out of one switch.
+// and the Move screen both read. Two things come out of one switch.
 //
 // The switch maps the part (globals + 0x69) onto a **case number and an
 // index within it**, and the numbers are the game's own division of
@@ -223,20 +223,22 @@ void AaState_Suspend(AaCtx *ctx, AaGlobals *g)
 // returns without doing anything else if it is already at or past this
 // part. So reaching a part again does not un-finish anything.
 //
-// It also fills the episode array with 1 -- `0x15` of them once the
+// It also fills the **place** array with 1 -- `0x15` of them once the
 // progress byte is in the fifth case's range, all `0x3C` once past it --
-// which is the unlock the cartridge offers. Cases 1-4 never reach either,
-// so the port's episode select will offer episode 1 alone until the fifth
-// case's parts exist, which they never will here.
+// which is the unlock the cartridge offers. `0x15` is the place count of
+// the 21-room sections, which is what settles what the array is for.
+// Cases 1-4 never reach either, so the port's episode select will offer
+// episode 1 alone until the fifth case's parts exist, which they never
+// will here.
 #define PART_CASE5_FIRST 0x11u
 #define PROGRESS_CASE(p) ((unsigned) (p) >> 4)
 #define PROGRESS_INDEX(p) ((unsigned) (p) & 0x0Fu)
 
-#define EPISODE_CASE2_DAY2 2    /* +0x28E: any part above 2 */
-#define EPISODE_CASE4      3    /* +0x28F: the fourth case's parts */
+#define PLACE_CASE2_DAY2 2      /* +0x28E: any part above 2 */
+#define PLACE_CASE4      3      /* +0x28F: the fourth case's parts */
 #define PROGRESS_CASE5_LOW  0x50u
 #define PROGRESS_CASE5_DONE 0x5Fu
-#define EPISODES_CASE5      0x15u
+#define PLACES_CASE5        0x15u
 
 void AaState_PartReached(AaGlobals *g)
 {
@@ -244,21 +246,21 @@ void AaState_PartReached(AaGlobals *g)
 	unsigned which = 1, index = 1;
 	unsigned i;
 
-	// The two episodes cases 1-4 themselves unlock.
+	// The two places cases 1-4 themselves unlock.
 	if (part > 2u)
-		g->episode[EPISODE_CASE2_DAY2] = 1;
+		g->place[PLACE_CASE2_DAY2] = 1;
 	if (part >= 0x0Bu && part < PART_CASE5_FIRST)
-		g->episode[EPISODE_CASE4] = 1;
+		g->place[PLACE_CASE4] = 1;
 	// And the wholesale unlocks, which only the fifth case reaches -- so
 	// in this port they never fire. Transcribed anyway, because the test
 	// is on the progress byte and not on the part, and a saved game from
 	// somewhere else could carry one.
 	if (g->progress >= PROGRESS_CASE5_DONE) {
-		for (i = 0; i < AA_EPISODES; ++i)
-			g->episode[i] = 1;
+		for (i = 0; i < AA_PLACES; ++i)
+			g->place[i] = 1;
 	} else if (g->progress >= PROGRESS_CASE5_LOW) {
-		for (i = 0; i < EPISODES_CASE5; ++i)
-			g->episode[i] = 1;
+		for (i = 0; i < PLACES_CASE5; ++i)
+			g->place[i] = 1;
 	}
 
 	if (part >= PART_CASE5_FIRST)
@@ -379,7 +381,7 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	g->penalty_from = PENALTY_NONE; /* globals[0x66] = 0xFF */
 
 	// sub_02025F18's tail call: how far the player has got, which is what
-	// the episode select reads.
+	// the episode select and the Move screen read.
 	AaState_PartReached(g);
 
 	// sub_02017E54(1, 1, 1, 0x1F) with the screen starting black: kind 1,

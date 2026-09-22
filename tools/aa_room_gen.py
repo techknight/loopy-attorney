@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+# Loopy Attorney
+# Copyright (C) 2026 Derek Quenneville
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Write src/aa_gen/aa_room_gen.h: the investigation's map.
+
+    python3 tools/aa_room_gen.py
+
+Game state 4's `[0]` hands each section to a routine from the table at
+0x020B421C, and every investigation section's routine begins with
+
+    sub_02007498(<the section's rooms>, 0x020CEC10, n);
+
+where 0x020CEC10 is `globals + 0x108` -- the address `[5]` indexes as
+`globals + 0x108 + room * 8` to find the room it is about to load.
+**That destination is what identifies the table**, so this generator
+walks the routines and reads the argument rather than carrying a list of
+addresses: a ROM whose sections copied somewhere else would fail here
+instead of producing a plausible wrong map.
+
+`sub_02007498` is `(src, dst, n)`, not `memcpy(dst, src, n)`: it loads
+through r0 (`ldm r0!`) and stores through r1 (`stm r1!`).
+
+A record is eight bytes -- a scene, three unused, and **four exits, each
+a room index**, 0xFF for none.  An all-zero record is an unused slot
+padding the table to a fixed length; taken at face value it reads as
+"scene 0, four exits to room 0", so the generator drops it and says how
+many it dropped.
+
+Three things are asserted rather than assumed, and each would fail the
+build if the reading were wrong:
+
+  * bytes 1-3 are 0xFF in every real record;
+  * every exit names a room that exists in the same section;
+  * **room 21 is never a real room**, which is what makes the Move
+    screen's fold `(d < 0x15) ? d : d - 1` meet the data -- 27
+    locations, not 28.
+
+The scene's pan kind comes from the low two bits of the scene table at
+0x020A7A88 (docs\\render.md): 1 is a 512-px room, 2 a 384-px one, 0 a
+room that fits the screen.
+
+The output is derived from the user's ROM: it goes under src/aa_gen/,
+which is never committed, and carries the stamp the commit guard
+refuses.
+"""
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+
+from aa_rom import Rom, RomError            # noqa: E402
+
+OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_room_gen.h')
+
+A_TABLE = 0x020B421C        # state 4's [0] calls table_A[section]
+A_COUNT = 35                # the three per-section tables are 35 long
+A_STUB = 0x02028848         # the shared `bx lr` every other section uses
+COPY = 0x02007498           # sub_02007498(src, dst, n)
+ROOMS = 0x020CEC10          # = globals + 0x108
+SCENES = 0x020A7A88         # 16-byte records, docs\render.md
+STRIDE = 8
+NONE = 0xFF
+FOLD_HOLE = 0x15            # the Move screen's `(d < 0x15) ? d : d - 1`
+SCAN = 0x180                # far enough into a routine to find the copy
+
+
+def word(arm9, base, at):
+    return struct.unpack_from('<I', arm9, at - base)[0]
+
+
+def find_room_copy(arm9, base, at):
+    """Walk a section's A routine for its copy into globals + 0x108.
+
+    A three-register tracker is enough: the arguments are set by `mov
+    rD, #imm` and `ldr rD, [pc, #off]` in the handful of instructions
+    before the `bl`, which is what the compiler emits here.  Anything
+    it cannot follow leaves the register unknown and the call is
+    ignored, so a miss is a failure to find, never a wrong answer.
+    """
+    from capstone import Cs, CS_ARCH_ARM, CS_MODE_ARM
+    md = Cs(CS_ARCH_ARM, CS_MODE_ARM)
+    regs = {}
+    for ins in md.disasm(arm9[at - base:at - base + SCAN], at):
+        op = ins.op_str
+        if ins.mnemonic == 'ldr' and 'pc, #' in op:
+            dst = op.split(',')[0]
+            try:
+                off = int(op.split('pc, #')[1].split(']')[0], 0)
+            except ValueError:
+                continue
+            regs[dst] = word(arm9, base, ins.address + 8 + off)
+        elif ins.mnemonic == 'mov' and op.count(', #') == 1:
+            dst, val = op.split(', ')
+            try:
+                regs[dst] = int(val[1:], 0)
+            except ValueError:
+                regs.pop(dst, None)
+        elif ins.mnemonic == 'bl':
+            if int(op[1:], 0) == COPY and regs.get('r1') == ROOMS:
+                return regs.get('r0'), regs.get('r2')
+        elif ins.mnemonic in ('bx', 'pop', 'ldm'):
+            break
+    return None, None
+
+
+def read_table(arm9, base, at, size):
+    rooms, dropped = [], 0
+    for i in range(size // STRIDE):
+        rec = arm9[at - base + STRIDE * i:at - base + STRIDE * i + STRIDE]
+        if rec == b'\0' * STRIDE:
+            rooms.append(None)
+            dropped += 1
+            continue
+        rooms.append((rec[0], tuple(rec[4:8]), tuple(rec[1:4])))
+    return rooms, dropped
+
+
+def main(argv):
+    if argv:
+        print(__doc__.strip().split('\n\n')[1], file=sys.stderr)
+        return 2
+    try:
+        rom = Rom.open()
+        arm9, base = rom.arm9(), rom.arm9_base
+    except RomError as e:
+        print(f'aa_room_gen: {e}', file=sys.stderr)
+        return 1
+
+    tables, order, sections = {}, [], {}
+    for sec in range(A_COUNT):
+        entry = word(arm9, base, A_TABLE + 4 * sec)
+        if entry == A_STUB:
+            continue
+        at, size = find_room_copy(arm9, base, entry)
+        if at is None or size is None:
+            print(f'aa_room_gen: section {sec} ({entry:#010x}) has an A '
+                  f'routine but no copy into {ROOMS:#010x}', file=sys.stderr)
+            return 1
+        if at not in tables:
+            tables[at] = read_table(arm9, base, at, size)
+            order.append(at)
+        elif len(tables[at][0]) * STRIDE != size:
+            print(f'aa_room_gen: section {sec} copies {size:#x} bytes from '
+                  f'{at:#010x}, another copies '
+                  f'{len(tables[at][0]) * STRIDE:#x}', file=sys.stderr)
+            return 1
+        sections[sec] = at
+
+    # The three checks.
+    dropped_total = 0
+    for at in order:
+        rooms, dropped = tables[at]
+        dropped_total += dropped
+        for i, room in enumerate(rooms):
+            if room is None:
+                continue
+            scene, exits, pad = room
+            if pad != (NONE, NONE, NONE):
+                print(f'aa_room_gen: {at:#010x} room {i} has {pad} where '
+                      f'every other record has 0xFF thrice', file=sys.stderr)
+                return 1
+            for e in exits:
+                if e == NONE:
+                    continue
+                if e >= len(rooms) or rooms[e] is None:
+                    print(f'aa_room_gen: {at:#010x} room {i} exits to room '
+                          f'{e}, which is not a room of that section',
+                          file=sys.stderr)
+                    return 1
+        if len(rooms) > FOLD_HOLE and rooms[FOLD_HOLE] is not None:
+            print(f'aa_room_gen: {at:#010x} room {FOLD_HOLE} is a real room, '
+                  f"so the Move screen's fold would collide", file=sys.stderr)
+            return 1
+
+    def pan(scene):
+        return word(arm9, base, SCENES + 16 * scene) & 3
+
+    locations = max(len(r) for r, _ in tables.values())
+    stamp = 'DO NOT' + ' COMMIT:'
+    lines = [
+        f"// {stamp} generated from the user's ROM by tools/aa_room_gen.py.",
+        '',
+        '#ifndef __AA_ROOM_GEN_H__',
+        '#define __AA_ROOM_GEN_H__',
+        '',
+        '#include <stdint.h>',
+        '',
+        '// The investigation\'s map. A room names the scene it draws and up',
+        '// to four rooms it can move to; AA_ROOM_NONE is an empty slot, and',
+        '// so is a room whose scene is AA_ROOM_NONE.',
+        '//',
+        '// pan: 0 the room fits the screen, 1 it is 512 px wide, 2 it is',
+        '// 384 px wide, and the original slides the view 6 px a frame',
+        '// between two rest positions (docs\\frame.md, state 4\'s [1]/[3]).',
+        f'#define AA_ROOM_NONE {NONE}u',
+        f'#define AA_ROOM_MAX {locations}u',
+        f'#define AA_ROOM_LOCATIONS {locations - 1}u   '
+        f'// room {FOLD_HOLE} is never real',
+        f'#define AA_ROOM_FOLD_HOLE {FOLD_HOLE}u',
+        f'#define AA_ROOM_SECTIONS {A_COUNT}u',
+        '',
+        '// The Move screen folds a room index into a location id, closing',
+        '// the gap the unused room leaves: sub at 0x0205798C.',
+        '#define AaRoom_Location(room) \\',
+        '\t((uint8_t) ((room) < AA_ROOM_FOLD_HOLE ? (room) : (room) - 1u))',
+        '',
+        'typedef struct AaRoom {',
+        '\tuint8_t scene;',
+        '\tuint8_t pan;',
+        '\tuint8_t exit[4];',
+        '} AaRoom;',
+        '',
+    ]
+
+    first, flat = {}, []
+    for at in order:
+        rooms, _ = tables[at]
+        first[at] = len(flat)
+        flat.extend(rooms)
+    lines.append(f'static const AaRoom aa_rooms[{len(flat)}] = {{')
+    for room in flat:
+        if room is None:
+            lines.append('\t{ AA_ROOM_NONE, 0u, { AA_ROOM_NONE, AA_ROOM_NONE, '
+                         'AA_ROOM_NONE, AA_ROOM_NONE } },')
+        else:
+            scene, exits, _ = room
+            e = ', '.join('AA_ROOM_NONE' if x == NONE else f'{x}u'
+                          for x in exits)
+            lines.append(f'\t{{ {scene}u, {pan(scene)}u, {{ {e} }} }},')
+    lines += ['};', '']
+
+    lines += [
+        '// Which rooms a section uses. count 0 means the section has no',
+        '// investigation at all.',
+        'typedef struct AaRoomSection {',
+        '\tuint16_t first;',
+        '\tuint8_t count;',
+        '} AaRoomSection;',
+        '',
+        f'static const AaRoomSection aa_room_sections[AA_ROOM_SECTIONS] = {{',
+    ]
+    for sec in range(A_COUNT):
+        at = sections.get(sec)
+        if at is None:
+            lines.append('\t{ 0u, 0u },')
+        else:
+            lines.append(f'\t{{ {first[at]}u, {len(tables[at][0])}u }},'
+                         f'\t// section {sec}')
+    lines += ['};', '', '#endif', '']
+
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write('\n'.join(lines))
+    real = sum(1 for r in flat if r is not None)
+    pans = sum(1 for r in flat if r is not None and pan(r[0]))
+    print(f'{OUT}: {len(order)} tables, {len(sections)} sections, '
+          f'{real} rooms ({dropped_total} empty slots), {pans} of them pan')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
