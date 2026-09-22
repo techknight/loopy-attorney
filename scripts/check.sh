@@ -34,6 +34,10 @@ echo "== against the ROM"
 python3 tools/aa_script.py --check
 python3 tools/aa_anim.py --check
 python3 tools/aa_census.py --sound >/dev/null
+# Every examine hotspot is reachable by the game's own hit test, which
+# has a gap the port keeps (a hotspot inside the cursor's box). Empty in
+# cases 1-4, and this is what says so still.
+python3 tools/aa_spot_reach.py --check
 python3 tools/aa_golden.py --check
 python3 tools/aa_pack_check.py
 echo "== the 4 MB budget"
