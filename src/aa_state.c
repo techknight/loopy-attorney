@@ -533,9 +533,15 @@ void AaScreen_Hide(void)
 		AaPort_HideSprite(REC_PAIR_ENTRY + i);
 }
 
-// state7_sub0 (0x02031A2C): the court record's screen opens. The original
-// sets rec + 0x14 to rec + 0x18; here the items are the array itself, so
-// there is no pointer to keep.
+// state7_sub0 (0x02031A2C): the court record's screen opens.
+//
+//     rec[0x0C] = 0;  rec[0x0D] = 0;  rec[0x12] = 0;
+//     rec[0x0E] = rec[0x10];
+//     rec[0x14] = rec + 0x18;
+//
+// so it opens on the **evidence** list every time -- rec + 0x18 -- and
+// `shown` is a copy of the evidence count at +0x10. The cursor starts at
+// nought. Only the screens that own it move it off (see Screen7Load).
 #define RECORD_REQUEST  0x18            // the same request the pop-up makes
 
 static void Screen7Enter(AaGlobals *g)
@@ -545,7 +551,8 @@ static void Screen7Enter(AaGlobals *g)
 	rec->page = 0;
 	rec->selected = 0;
 	rec->flag12 = 0;
-	rec->shown = rec->count;
+	rec->shown = rec->evidence_count;
+	rec->profiles = 0;              // rec[0x14] = rec + 0x18
 	g->sub_state = 1;
 	AaTouch_Request(g->touch, RECORD_REQUEST, g->lives);
 }
@@ -556,16 +563,31 @@ static void Screen7Enter(AaGlobals *g)
 //     sub_02030A3C(item);
 //     globals[9] = 3;
 //
-// `rec + 0x14` points at `rec + 0x18`, the item numbers themselves, and
-// `+0x0D` is the cursor -- so it loads whatever the player is on.
+// `rec + 0x14` is whichever list is on show -- rec + 0x18, the evidence,
+// or rec + 0x38, the profiles -- and `+0x0D` is the cursor, so it loads
+// whatever the player is on.
+//
+// **Nothing in game state 7 moves that cursor.** The four sites that
+// write it are all in the screen above (0x02092370, 0x0209238C,
+// 0x02095948, 0x02095964) and all have the one shape:
+//
+//     rec[0x14] = cursor[8] ? rec + 0x38 : rec + 0x18;
+//     rec[0x0D] = cursor[col] + (cursor[row] << 3);
+//
+// -- a grid eight wide, with cursor[8] the tab. Game state 7 is the
+// presentation: it slides in, loads what is already chosen, and slides
+// out again. The list itself belongs to the screen that calls it, which
+// is M6's work.
 #define SCREEN7_AFTER_LOAD 3
 
 static void Screen7Load(AaGlobals *g)
 {
 	AaScreen *rec = g->screen;
+	const uint8_t *list = rec->profiles ? rec->profile : rec->evidence;
 
-	if (rec->selected < AA_RECORD_SLOTS)
-		AaPort_ItemArt(rec->item[rec->selected]);
+	if (rec->selected < AA_RECORD_SLOTS
+			&& list[rec->selected] != AA_RECORD_EMPTY)
+		AaPort_ItemArt(list[rec->selected]);
 	g->sub_state = SCREEN7_AFTER_LOAD;
 }
 

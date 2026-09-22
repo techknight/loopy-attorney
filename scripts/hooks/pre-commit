@@ -30,9 +30,15 @@ stamp="DO NOT"
 stamp="$stamp COMMIT:"
 
 # Files allowed to exceed 64 KB.
+#
+# host/vm_test.c is the exception the rule above did not expect: it is
+# hand-written, it grows by a few lines every time a routine is
+# transcribed, and it went past 64 KB honestly. It is listed rather than
+# split because the check is for extracted data, and a file of CHECK()s
+# is plainly not that -- the rest of the guard still reads it.
 big_ok() {
     case "$1" in
-        LICENSE|tools/programs.json) return 0;;
+        LICENSE|tools/programs.json|host/vm_test.c) return 0;;
     esac
     return 1
 }

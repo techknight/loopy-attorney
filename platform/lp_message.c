@@ -127,14 +127,16 @@ static AaGlobals g;
 static AaPad pad;
 static AaTouch touch;
 static AaSound sound;
-static AaRecord record;
 static AaScene scene;
 static AaSlide slide;
 static AaDisplay display;
 static AaObject objects[AA_OBJECTS];
-// The block game states 7 and 8 share -- the court record's screen
-// and the "added to the court record" pop-up are one mechanism
-// (notes\docs\frame.md), so one record serves both.
+// The block game states 7 and 8 share -- the court record's screen and
+// the "added to the court record" pop-up are one mechanism
+// (notes\docs\frame.md), so one record serves both. **And the lists live
+// in it too**: sub_02031AE8 seeds rec + 0x18 and rec + 0x38 in the same
+// block state7_sub6 reads them back out of, so `record` and `screen`
+// name the one object.
 static AaScreen screen;
 
 // How far it got, for the report, and what a frame costs. The cost is
@@ -191,12 +193,12 @@ void LP_MessageInit(void)
 
 	memset(&ctx, 0, sizeof ctx);
 	memset(&g, 0, sizeof g);
-	AaRecord_Clear(&record);
+	AaRecord_Clear(&screen);
 	sound.state = AA_MUS_STOP_PENDING;
 	sound.track = AA_NO_TRACK;
 	g.touch = &touch;
 	g.sound = &sound;
-	g.record = &record;
+	g.record = &screen;
 	g.screen = &screen;
 	AaScene_Clear(&scene);
 	scene.picture = LP_MESSAGE_PICTURE;

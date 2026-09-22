@@ -46,6 +46,7 @@ static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 	g->sound = &sound;
 	AaRecord_Clear(&record);
 	g->record = &record;
+	g->screen = &record;         // one block: the lists and the screen
 	memset(&scene, 0, sizeof scene);
 	AaScene_Clear(&scene);
 	g->scene = &scene;
@@ -679,6 +680,46 @@ static void test_record(void)
 		AaVm_Run(&ctx, &g, &idle);
 		CHECK(record.evidence_count == AA_RECORD_SLOTS && AaRecord_Find(&record, 0, 0x30) == -1);
 	}
+
+	// **The screen shows the list the record holds**, which is only true
+	// because they are one block. state7_sub0 opens on the evidence at
+	// rec + 0x18 and state7_sub6 loads rec[0x14][rec[0x0D]] out of it, so
+	// with part 0 seeded the record opens on item 23, the Attorney's
+	// Badge -- what every part in the game begins with.
+	//
+	// Declared as two structs, the seeding filled one object and the
+	// screen read another, and the screen loaded item 0 out of cleared
+	// memory. This is the check that fails if they are ever parted again.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	CHECK(AaRecord_Start(&record, 0) == 1);
+	CHECK(record.evidence_count == 2 && record.evidence[0] == 23);
+	CHECK(record.profile_count == 3 && record.profile[0] == 0
+			&& record.profile[1] == 2);
+	g.state = 7;
+	g.sub_state = 0;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 1 && record.selected == 0);
+	CHECK(record.profiles == 0);            // rec[0x14] = rec + 0x18
+	CHECK(record.shown == record.evidence_count);
+	port_trace.item_arts = 0;
+	g.sub_state = 6;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(port_trace.item_arts == 1 && port_trace.item_art == 23);
+	CHECK(g.sub_state == 3);
+
+	// And the profiles when those are the list on show: rec + 0x38, which
+	// is the other value the four sites that move the cursor write.
+	record.profiles = 1;
+	record.selected = 1;
+	g.sub_state = 6;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(port_trace.item_arts == 2 && port_trace.item_art == 2);
+
+	// An empty slot loads nothing rather than art for item 0xFF.
+	record.selected = 7;
+	g.sub_state = 6;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(port_trace.item_arts == 2);
 }
 
 static void test_scene_requests(void)

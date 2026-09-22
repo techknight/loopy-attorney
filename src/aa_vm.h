@@ -199,12 +199,44 @@ typedef struct AaSlide {
 #define AA_RECORD_SLOTS 32
 #define AA_RECORD_EMPTY 0xFFu
 
-typedef struct AaRecord {
-	uint8_t evidence_count;                 // +0x10
-	uint8_t profile_count;                  // +0x11
+// The lists and the screen that shows them are **one** block, not two
+// that resemble each other. sub_02031AE8 seeds the lists at 0x020CDF88,
+// and state7_sub6 reads them back out of the same block through the
+// pointer at +0x14; game state 8's pop-up rides on the same bytes. The
+// port declared the two halves as separate structs at first, so the
+// seeding filled one object and the record screen read another, which is
+// why it drew item 0 out of cleared memory (notes\docs\frame.md).
+//
+// Offsets are the original's throughout.
+typedef struct AaScreen {
+	int8_t pos;                     // +0x00 the slide's position, signed
+	int8_t step;                    // +0x01 its velocity; also the phase a wait tests
+	int8_t ring;                    // +0x02 the tilemap row index, 0 to 0x21
+	uint8_t slide;                  // +0x03 which slide runs (table 0x020B3B8C)
+	uint16_t x, x2;                 // +0x04, +0x06 the sprites' offsets
+	uint8_t counter;                // +0x08 game state 6's entry steps it
+	uint8_t byte9;                  // +0x09 and clears this
+	uint8_t flag;                   // +0x0B
+	uint8_t page;                   // +0x0C cleared on entry
+	uint8_t selected;               // +0x0D the item the cursor is on
+	uint8_t shown;                  // +0x0E a copy of the count taken on entry
+	uint8_t evidence_count;         // +0x10 how many evidence items
+	uint8_t profile_count;          // +0x11
+	uint8_t flag12;                 // +0x12 cleared on entry
+	// +0x14 is a pointer to whichever list is on show. Five sites write
+	// it and every one stores rec + 0x18 or rec + 0x38 and nothing else
+	// (state7_sub0 at 0x02031A48, and 0x0209235C / 0x02092378 /
+	// 0x02095934 / 0x02095950), so the port keeps the choice rather than
+	// the address.
+	uint8_t profiles;               // +0x14 non-zero: the profiles list
 	uint8_t evidence[AA_RECORD_SLOTS];      // +0x18
 	uint8_t profile[AA_RECORD_SLOTS];       // +0x38
-} AaRecord;
+} AaScreen;
+
+// The two names the original's code uses for the one block, kept because
+// the routines that seed it and the routines that show it are different
+// subsystems and read better apart.
+typedef AaScreen AaRecord;
 
 // An item as the script names it: bit 15 the profiles list, bit 14 "show
 // it", the number below.
@@ -318,7 +350,7 @@ typedef struct AaGlobals {
 	// (AaScreen, aa_state.h). state3_sub0 clears it at a scene's start,
 	// along with the cross-examination's at 0x020CDEC4 and the
 	// investigation's at 0x020CDF24.
-	struct AaScreen *screen;
+	AaScreen *screen;
 	AaScene *scene;
 	AaSlide *slide;
 	AaDisplay *display;

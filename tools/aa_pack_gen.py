@@ -354,6 +354,23 @@ def item_blocks(rom):
         sections = range(aa_census.CASES_1_TO_4[0],
                          aa_census.CASES_1_TO_4[1] + 1)
         wanted = sorted(aa_census.referenced(sc, sections)[3])
+
+    # **And the ones the record already holds.**  Those two sets are not
+    # the same: sub_02031AE8 *seeds* each part's record from
+    # RECORD_START_TABLE, and an item that is there from the first frame
+    # is never the subject of an opcode, so the script never names it.
+    # Five of them are in that position -- 2, 3, 6, 23 and 71 -- and item
+    # 23 is the Attorney's Badge, which **every part in the game starts
+    # with**.  Baking only what the script references left the court
+    # record opening on an item whose art was not in the ROM.
+    from aa_record_gen import starting_record
+    seeded = set()
+    for profiles, evidence in starting_record(rom):
+        if profiles:
+            seeded.update(profiles)
+        if evidence:
+            seeded.update(evidence)
+    wanted = sorted(set(wanted) | seeded)
     def fixed(at):
         pal = data[at:at + 0x20]
         return [(w & 31, (w >> 5) & 31, (w >> 10) & 31)

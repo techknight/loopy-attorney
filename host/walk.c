@@ -99,6 +99,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	g.touch = &touch;
 	g.sound = &sound;
 	g.record = &record;
+	g.screen = &record;          // one block: the lists and the screen
 	AaScene_Clear(&scene);
 	g.scene = &scene;
 	g.slide = &slide;
