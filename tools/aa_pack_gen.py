@@ -94,27 +94,37 @@ OUT_ASM = os.path.join(GEN, 'aa_pack.s')
 OUT_HDR = os.path.join(GEN, 'aa_pack_gen.h')
 
 VIEW_W, VIEW_H = 256, 192
-# The palette split, **decision D11, signed off 2026-09-21**
-# (notes\decisions-needed.md, DIFFERENCES.md):
+# The palette split, **decision D11 signed off 2026-09-21 and widened for
+# D15 on 2026-09-22** (notes\decisions-needed.md, DIFFERENCES.md):
 #
 #     0..15    the text layer, the dialogue box and its name tags
-#     16..63   three 16-colour banks for the characters and objects
-#     64..255  the background
+#     16..79   four 16-colour banks for the characters and objects
+#     80..255  the background
 #
 # The Loopy has one 256-entry palette for the bitmap, the tile layers and
 # the sprites together, and the parts add up to more than it holds: a
 # background wants 224 entries as the DS stores it, the text 16, and each
-# character or object 16 more. The background gives back 32 of its 224,
-# which is what pays for the second and third bank -- so a character can
-# have an object standing beside it.
+# character or object 16 more. The background gives back 48 of its 224,
+# which is what pays for the second, third and fourth bank -- so a
+# character can have three objects standing beside it.
+#
+# **Why four and not D11's three.** A choice puts four things on screen at
+# once that each want sixteen colours: the character opcode 65 freezes on
+# its idle frame, the answers' plain palette, the answers' **gold** one --
+# the original marks the chosen answer by palette swap, not by a cursor --
+# and the "Select your answer" bar, whose art resolves to eleven colours
+# of its own (measured; it shares nothing with the answers' greyscale
+# ramp). Three banks could hold three of the four, and the fourth was
+# counted as a clash and not drawn. This is D11's own option D, which the
+# user was shown at the time.
 #
 # The cost was measured before it was asked for: median cut in the
-# hardware's own five-bit space moves the worst single colour by 3 to 5
-# of 31 and the average by a fiftieth of that, and
+# hardware's own five-bit space moves the worst single colour by 3 to 8
+# of 31 at this count and the average by a small fraction of that, and
 # screenshots\m4-palette-quantised.png shows five backgrounds at 224, 208,
 # 192 and 176 colours side by side.
-PAL_BASE = 64
-PAL_COLOURS = 256 - PAL_BASE            # 192
+PAL_BASE = 80
+PAL_COLOURS = 256 - PAL_BASE            # 176
 
 
 def deflate(data):

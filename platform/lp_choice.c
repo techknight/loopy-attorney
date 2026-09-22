@@ -48,29 +48,31 @@
 //     the DS's own 57 and 119 for 107 of the 163 choices in cases 1-4.
 //     57 is inside the risen box, so it could not stay. The two counts
 //     share one grid, the pair taking its outer slots;
-//   * the **cursor**. What the DS draws round the answer the selection
-//     is on has not been found -- the reference shows a gold frame, and
-//     the call that looked like it placed one turned out to be the
-//     zoom-out that leaves the choice (see below). Until it is traced
-//     the port marks the selection with a triangle in the plate's own
-//     left margin, in **index 3 of the answers' palette**, which is
-//     their white: a stand-in that invents no colour and no art, and is
-//     marked here and in notes\todo.md so it is replaced rather than
-//     forgotten.
+// Nothing else is. **The cursor is the original's own again** (D15): the
+// selection is the gold palette, which is what `ref-ds-touch-03.png`
+// shows and what the pack has carried all along. The port's stand-in
+// triangle is gone.
 //
-// ## The palette
+// ## The palette, and the gold answer (D15)
 //
 // All 284 answer images in cases 1-4 share **one** 16-colour palette,
 // measured rather than assumed (tools/aa_pack_gen.py asserts it), so it
 // travels once and lands in one bank.
 //
-// Which bank: the **last of the cast's three**, kept back with
-// LP_AnimReserveBank while a choice is up. The scene under the answers is
-// dimmed and paused, not gone, so the background's range is not free the
-// way it is under the court record -- and the objects still on screen are
-// the character, held on its idle frame by opcode 65, and the bar. Two
-// objects, two banks left: it fits, and an object that did not get one
-// would be counted rather than drawn in the wrong colours.
+// **And the original marks the chosen answer by swapping that palette for
+// a second, gold one.** Every answer block carries five palettes and the
+// selection draws in palette 1; no sprite, no extra art, and all five are
+// already baked (AA_CHOICE_PAL_ON). So the port needs **two** banks
+// while a choice is up -- one plain, one gold, both on screen together --
+// and reserves the top two with LP_AnimReserveBanks(2).
+//
+// That is what took the cast's banks from three to four (decision D15,
+// lp_anim.h). The four things wanting sixteen colours during a choice are
+// the character, held on its idle frame by opcode 65; the answers plain;
+// the answers gold; and the "Select your answer" bar, whose art resolves
+// to eleven colours of its own and shares nothing with the answers'
+// greyscale ramp. With three banks the bar was counted as a clash and not
+// drawn at all.
 //
 
 #include <stdint.h>
@@ -98,37 +100,31 @@
 #define SLIDE_STEP     8                // pixels a frame, upward
 #define SLIDE_END    (-32)              // until y is at or above this
 
-// **The cursor's stand-in**, and where the original's goes.
+// **The cursor is a palette, and finding that retired two stand-ins.**
 //
-// **What the DS's cursor is has not been found.** This comment used to
-// say "interface element 0x1E, placed at (x + 9, y + 1)", from the call
-// `sub_02037124(x + 9, y + 1, 0xEE, 0x1E)` at the end of
-// `sub_0203A7DC`. Both halves of that were wrong:
+// This file used to mark the selection with a triangle of its own, under
+// a comment that said what the DS draws round the chosen answer "has not
+// been found". It had been found and not recognised: every answer block
+// in the pack carries **five palettes**, and the selection is drawn in
+// palette 1, which is gold. `ref-ds-touch-03.png` shows exactly that --
+// a gold plate, not a frame round a grey one -- and the pack has carried
+// all five since the blocks were first baked.
 //
-//   * `0xEE` and `0x1E` are a **width and a height** -- 238 x 30, which
-//     is the chosen plate's own size -- not an element number;
-//   * and `sub_02037124(x, y, w, h, snap)` is not a placer. It fills a
-//     rectangle record at `0x020D44E4` with that rect as the start, a
-//     full screen (0, 0, 0x100, 0xC0) as the target, and quarter-step
-//     deltas between them: a **zoom out from the chosen answer to the
-//     whole screen**, which belongs to leaving the choice, not to
-//     marking the selection.
+// Two earlier readings are retired with it, and both were wrong in the
+// same way, by naming a routine from the shape of its arguments:
 //
-// So what the original draws round the answer the cursor is on is still
-// unknown -- `ref-ds-touch-03.png` shows a gold frame, and where that
-// comes from has not been traced. Until it has, the selected answer
-// gets a solid triangle in the plate's left margin (the art's ink runs
-// x 16..239 of its 256 x 32 block, so x 0..15 is free), in **index 3 of
-// the answers' own palette**, which is their white. It invents no
-// colour and no art, and it is a stand-in, not a reading.
+//   * `sub_02037124(x + 9, y + 1, 0xEE, 0x1E)` at the end of
+//     `sub_0203A7DC` was read as placing interface element `0x1E` at
+//     (x + 9, y + 1). `0xEE` and `0x1E` are a **width and a height** --
+//     238 x 30, the chosen plate's own size -- and the routine fills a
+//     rectangle record at `0x020D44E4` with that rect as the start and a
+//     full screen as the target: a **zoom out from the chosen answer**,
+//     which belongs to leaving the choice.
+//   * before that, a two-pixel frame round the whole plate, which was
+//     invisible because the plate's own border is index 2, a near-white
+//     (screenshots\m5-choice-83_5.png).
 //
-// The first attempt was a two-pixel frame round the whole plate, and it
-// was invisible: the plate's own border is index 2, a near-white, so the
-// frame read as part of the art (screenshots\m5-choice-83_5.png).
-#define CURSOR_INK    3u
-#define CURSOR_X      4                 // inside the 16-pixel margin
-#define CURSOR_W      9
-#define CURSOR_H      15
+// The port now draws what the original draws, and invents nothing.
 
 // **A capture switch, for the leaving sequence only.** The blink, the
 // hidden frame and the slide come to 33 frames -- a little over half a
@@ -166,16 +162,21 @@ int LP_ChoiceLastResult(void) { return last_result; }
 unsigned LP_ChoiceAnswers(void) { return answers; }
 int LP_ChoiceUp(void) { return phase != PHASE_NONE; }
 
-// The sixteen colours into the reserved bank, through the fade, so the
-// answers are lit like the scene they are over.
+// The two sixteens into the reserved banks, through the fade, so the
+// answers are lit like the scene they are over. Plain in the first,
+// **gold in the second** -- the original's own mark for the answer the
+// selection is on (D15).
 static void Palette(void)
 {
-	const uint16_t *pal = AaPack_ChoicePalette(AA_CHOICE_PAL_PLAIN);
 	unsigned base = LP_AnimReservedBase();
 	unsigned i;
 
-	for (i = 0; i < 16u; ++i)
-		LP_PalSetFaded(base + i, pal[i]);
+	for (i = 0; i < 16u; ++i) {
+		LP_PalSetFaded(base + i,
+		               AaPack_ChoicePalette(AA_CHOICE_PAL_PLAIN)[i]);
+		LP_PalSetFaded(base + LP_PAL_BANK_SIZE + i,
+		               AaPack_ChoicePalette(AA_CHOICE_PAL_ON)[i]);
+	}
 }
 
 int LP_ChoiceOpen(const struct AaCtx *ctx, const struct AaGlobals *g)
@@ -207,7 +208,7 @@ int LP_ChoiceOpen(const struct AaCtx *ctx, const struct AaGlobals *g)
 	slide_y = 0;
 	chosen = 0;
 	loads++;
-	LP_AnimReserveBank(1);
+	LP_AnimReserveBanks(2);         // plain and gold (D15)
 	Palette();
 	return 1;
 }
@@ -219,7 +220,7 @@ void LP_ChoiceClose(void)
 	phase = PHASE_NONE;
 	choice = -1;
 	answers = 0;
-	LP_AnimReserveBank(0);
+	LP_AnimReserveBanks(0);
 	if (drew) {
 		// The answers were over the scene, so the whole of their band
 		// has to come back from the backdrop.
@@ -274,10 +275,15 @@ int LP_ChoiceStep(void)
 
 // One answer into the frame: 4bpp, low nibble the left pixel, index 0
 // transparent -- the same form platform/lp_layer2.c draws the gavel from.
-static void Blit(const uint8_t *block, int y0)
+//
+// `gold` picks the second reserved bank, which is the original's mark for
+// the answer the selection is on (D15). Same pixels either way: it is a
+// palette swap and nothing else, which is why it costs no art.
+static void Blit(const uint8_t *block, int y0, int gold)
 {
 	uint8_t *fb = LP_Fb();
-	unsigned base = LP_AnimReservedBase();
+	unsigned base = LP_AnimReservedBase() +
+	                (gold ? LP_PAL_BANK_SIZE : 0u);
 	unsigned y;
 
 	for (y = 0; y < H; ++y) {
@@ -297,34 +303,6 @@ static void Blit(const uint8_t *block, int y0)
 				fb[yy * LP_FB_W + x + 1u] =
 				        (uint8_t) (base + (b >> 4));
 		}
-	}
-}
-
-// The stand-in for whatever the DS draws: a solid triangle in the left
-// margin, pointing at the answer it marks. Replaced when the interface
-// transfer group is baked (notes\todo.md).
-static void Cursor(int y0)
-{
-	uint8_t *fb = LP_Fb();
-	uint8_t ink = (uint8_t) (LP_AnimReservedBase() + CURSOR_INK);
-	int top = y0 + ((int) H - CURSOR_H) / 2;
-	int row;
-
-	for (row = 0; row < CURSOR_H; ++row) {
-		// Widest in the middle, a pixel narrower each row away from
-		// it: |row - middle| taken off both the width and nothing
-		// else, so the point is on the right.
-		int from = row < CURSOR_H / 2 ? row : CURSOR_H - 1 - row;
-		int wide = (from * 2 * CURSOR_W) / (CURSOR_H - 1) + 1;
-		int yy = top + row;
-		int x;
-
-		if (yy < 0 || yy >= AA_VIEW_H)
-			continue;
-		if (wide > CURSOR_W)
-			wide = CURSOR_W;
-		for (x = 0; x < wide; ++x)
-			fb[yy * LP_FB_W + CURSOR_X + x] = ink;
 	}
 }
 
@@ -348,25 +326,28 @@ void LP_ChoiceDraw(unsigned selection)
 			continue;
 		switch (phase) {
 		case PHASE_UP:
-			Blit(art[i], y);
-			if (i == selection)
-				Cursor(y);
+			// **The gold is the cursor** (D15): the answer the
+			// selection is on draws in the second reserved bank
+			// and the others in the first.
+			Blit(art[i], y, i == selection);
 			break;
 		case PHASE_BLINK:
 			// sub_0203A070 step 1: only the chosen one blinks,
-			// and the others stay where they are.
+			// and the others stay where they are. The chosen one
+			// keeps its gold through the blink -- it is the one
+			// the player picked and it is still picked.
 			if (i == chosen &&
 			    counter % BLINK_PERIOD < BLINK_HIDDEN)
 				break;
-			Blit(art[i], y);
+			Blit(art[i], y, i == chosen);
 			break;
 		case PHASE_HIDE:
 			if (i == chosen)
-				Blit(art[i], y);
+				Blit(art[i], y, 1);
 			break;
 		case PHASE_SLIDE:
 			if (i == chosen)
-				Blit(art[i], slide_y);
+				Blit(art[i], slide_y, 1);
 			break;
 		default:
 			break;

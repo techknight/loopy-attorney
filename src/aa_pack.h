@@ -16,10 +16,12 @@
 // the image exactly where the bitmap wants it, and nothing has to move
 // 48 KB after a scene change.
 //
-// Palette indices below AA_PACK_PAL_BASE (32) belong to the text layer.
-// No 8bpp background in cases 1-4 uses one -- measured over all of them,
-// and the generator refuses a picture that would -- so the port's text
-// bank costs the picture nothing (notes\docs\render.md).
+// Palette indices below AA_PACK_PAL_BASE belong to the text layer and the
+// cast's banks -- 80 since decision D15 widened the banks to four, 64
+// before it, and the generator emits whichever it used. No 8bpp
+// background in cases 1-4 uses one -- measured over all of them, and the
+// generator refuses a picture that would -- so the port's text bank costs
+// the picture nothing (notes\docs\render.md).
 //
 
 #ifndef __AA_PACK_H__

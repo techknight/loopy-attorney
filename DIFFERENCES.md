@@ -117,13 +117,12 @@ entries are added as each part of the game is ported, and the ones marked
   the same view they would point at something already in front of the
   player. (Decided with the user 2026-09-22, D13. No switch.)
 
-  **The cursor is a stand-in, and is meant to be replaced.** What the DS
-  draws round the answer the selection is on has not been traced yet --
-  the reference photograph shows a gold frame. Until it is, the port
-  marks the selection with a triangle in the plate's own left margin
-  (the art's ink runs x 16..239 of its 256x32 block, so the margin is
-  free), in the answers' own white. No colour and no art is invented,
-  and the shape is not the original's.
+  **The chosen answer is gold, which is the original's own mark.** Every
+  answer block carries five palettes and the selection draws in palette
+  1; there is no cursor sprite and no extra art. The port does the same
+  (D15), which retired the triangle it used to draw in the plate's left
+  margin. What this cost is a fourth palette bank, and so the step from
+  192 background colours to 176 -- see **Colour** below.
 
   **The dialogue box rises with the question.** The DS keeps the box up
   through a choice -- opcode 65 clears display flag 0x2000, which is the
@@ -199,21 +198,33 @@ entries are added as each part of the game is ported, and the ones marked
   bytes** against the 157,286 the port had set aside, freeing **57,453**.
   This is a change of storage, not of content: see **Sound** above for what
   the synth itself cannot reproduce.
-- **Backgrounds have 192 colours, not 224.** The DS gives its bitmap, its
+- **Backgrounds have 176 colours, not 224.** The DS gives its bitmap, its
   tile layers and its sprites separate palettes; the Loopy has **one** of
   256 entries for all of them. The parts do not fit it: a background as the
   DS stores it uses 224 entries, the text and its window 16, and every
   character or object on screen 16 more. So each background is re-quantised
-  to **192 colours** by median cut -- in the five-bit colour space the
-  hardware itself has -- and the 32 entries that frees become two more
-  palette banks, which is what lets an object stand beside a character
-  instead of vanishing.
+  by median cut -- in the five-bit colour space the hardware itself has --
+  and the entries that frees become palette banks, which is what lets an
+  object stand beside a character instead of vanishing.
+
+      0..15    the text, the dialogue box and its name tags
+      16..79   four banks for the characters and objects
+      80..255  the background
+
+  It was taken in two steps. **192 first** (D11, 2026-09-21), which bought
+  the second and third bank. **176 second** (D15, 2026-09-22), which
+  bought the fourth, because a choice puts four things on screen that each
+  want sixteen colours: the character, the answers' plain palette, the
+  answers' gold one, and the "Select your answer" bar, whose art resolves
+  to eleven colours of its own. With three banks the bar was not drawn at
+  all.
 
   What you see: nothing, as far as can be measured. A colour moves by at
-  most 5 steps of 31 in the sum of its three channels, and on average by a
-  fiftieth of that; five backgrounds at 224, 208, 192 and 176 colours side
-  by side are not tellable apart. It also makes the cartridge **42 KB
-  smaller**, because a picture with fewer colours compresses better.
+  most 8 steps of 31 in the sum of its three channels, and on average by a
+  small fraction of that; five backgrounds at 224, 208, 192 and 176
+  colours side by side are not tellable apart. It also makes the cartridge
+  smaller -- **42 KB** at 192 and **20 KB** more at 176 -- because a
+  picture with fewer colours compresses better.
   (No switch. Decided with the user, September 2026, from that comparison.)
 - **The gavel's flash is masked, not added.** When the judge's gavel
   lands, a full-screen radial burst goes over the scene (203 times in

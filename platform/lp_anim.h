@@ -20,16 +20,23 @@ struct AaGlobals;
 // character can have objects standing beside it. The split is
 //
 //     0..15    the text, the dialogue box and its name tags
-//     16..63   these three banks
-//     64..255  the background
+//     16..79   these four banks
+//     80..255  the background
 //
 // and tools/aa_pack_gen.py is the other half of it. Banks are handed out
 // **character first** (LP_AnimDraw), so bank 0 is the character's whenever
 // there is one -- which is what platform/lp_fade.c dims for
 // AA_DIM_CHARACTER.
+//
+// **Four, not D11's three** (decision D15, 2026-09-22): a choice wants the
+// character, the answers' plain palette, the answers' gold one -- the
+// original marks the chosen answer by a palette swap -- and the "Select
+// your answer" bar, whose art resolves to eleven colours of its own. That
+// is four, and with three the bar was counted as a clash and not drawn.
+// The background pays for it, 192 colours to 176.
 #define LP_PAL_BANK_FIRST  16u
 #define LP_PAL_BANK_SIZE   16u
-#define LP_PAL_BANKS       3u
+#define LP_PAL_BANKS       4u
 
 // Empty the pair cache. A scene change wants this: the arena is a bump
 // allocator, which is honest about what it is and costs nothing to reset.
@@ -60,18 +67,25 @@ unsigned LP_AnimKept(void);
 unsigned LP_AnimSaved(void);
 unsigned LP_AnimTooBig(void);
 
-// **Keep the last bank back**, for a screen that needs sixteen colours of
-// its own over a scene that is still showing. The choice screen is the
-// one that does (D13): its answers share one palette, and the scene under
-// them is dimmed and paused rather than gone, so the background's range
-// is not free the way it is under the court record.
+// **Keep the last banks back**, for a screen that needs sixteen colours
+// of its own over a scene that is still showing. The choice screen is the
+// one that does (D13): the scene under the answers is dimmed and paused
+// rather than gone, so the background's range is not free the way it is
+// under the court record.
 //
-// One bank is the right price. While a choice is up the objects on screen
-// are the character, held on its idle frame, and the "Select your answer"
-// bar -- two -- and an object that gets no bank is already counted rather
-// than drawn in somebody else's colours (LP_AnimPaletteClashes).
-void LP_AnimReserveBank(int on);
-// Where the reserved bank starts, for whoever reserved it.
+// **Two is the price, not one** (D15). The answers' blocks all share one
+// palette, but the original marks the chosen answer by swapping it for a
+// second, gold one -- both are on screen at once, so both want a bank.
+// The other two go to the character, held on its idle frame by opcode 65,
+// and the "Select your answer" bar. Four things, which is why D11's three
+// banks became four.
+//
+// An object that gets no bank is counted rather than drawn in somebody
+// else's colours (LP_AnimPaletteClashes).
+void LP_AnimReserveBanks(unsigned banks);
+// Where the **first** reserved bank starts, for whoever reserved them.
+// They are the top of the pool, so a caller that reserved two has this
+// and this + LP_PAL_BANK_SIZE.
 unsigned LP_AnimReservedBase(void);
 
 // A background has arrived, so nothing kept is what it was.

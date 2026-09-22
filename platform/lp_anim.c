@@ -38,9 +38,16 @@
 // the background 192 instead of 224 and bought three banks with the
 // difference (`notes\decisions-needed.md`, signed off 2026-09-21;
 // `screenshots\m4-palette-quantised.png` is what it was judged by, and
-// the pack came out 42 KB *smaller* as well). A character and two objects
-// now fit; a fourth still goes without, and is counted rather than drawn
-// in somebody else's colours.
+// the pack came out 42 KB *smaller* as well).
+//
+// **And then four, for decision D15** (2026-09-22): a choice puts four
+// things on screen that each want sixteen colours -- the character, the
+// answers plain, the answers **gold**, which is how the original marks
+// the one the selection is on, and the "Select your answer" bar, whose
+// art resolves to eleven colours of its own. The background pays again,
+// 192 to 176, and the pack came out another 20 KB smaller.
+// A fifth object still goes without, and is counted rather than drawn in
+// somebody else's colours.
 //
 
 #include <stdint.h>
@@ -219,26 +226,36 @@ unsigned LP_AnimPiecesHidden(void) { return hidden_pieces; }
 unsigned LP_AnimListCount(void) { return list_count; }
 unsigned LP_AnimDrawnCount(void) { return drawn_count; }
 
-// The last bank kept back for a screen of its own (D13, lp_choice.c).
-// An object that then gets none is counted as a clash exactly as one that
-// loses out to two other objects is: the port does not draw anything in
-// the wrong sixteen colours.
-static int reserved;
+// The **last banks** kept back for a screen of its own (D13 and D15,
+// lp_choice.c). An object that then gets none is counted as a clash
+// exactly as one that loses out to other objects is: the port does not
+// draw anything in the wrong sixteen colours.
+//
+// A count rather than a flag, because a choice needs **two** -- the
+// answers' plain palette and the gold one the original marks the chosen
+// answer with, both on screen together (D15).
+static unsigned reserved;
 
-void LP_AnimReserveBank(int on)
+void LP_AnimReserveBanks(unsigned banks)
 {
-	if (!!on == !!reserved)
+	if (banks > PAL_BANKS)
+		banks = PAL_BANKS;
+	if (banks == reserved)
 		return;
-	reserved = !!on;
+	reserved = banks;
 	// The save-under holds a rectangle of a frame drawn under the old
 	// arrangement; with a bank gone or back, what is on screen is not
 	// what it recorded.
 	LP_AnimBackdropChanged();
 }
 
+// Where the first reserved bank starts. They are the **top** of the pool,
+// so reserving two gives the caller this base and this base plus 16.
 unsigned LP_AnimReservedBase(void)
 {
-	return PAL_BANK_FIRST + (PAL_BANKS - 1u) * PAL_BANK_SIZE;
+	unsigned n = reserved ? reserved : 1u;
+
+	return PAL_BANK_FIRST + (PAL_BANKS - n) * PAL_BANK_SIZE;
 }
 unsigned LP_AnimPaletteClashes(void) { return palette_clashes; }
 int LP_AnimLastError(void) { return last_error; }
@@ -668,7 +685,7 @@ void LP_AnimDraw(AaGlobals *g)
 	// the decision D11 is about.
 	{
 		unsigned banks = 0;
-		unsigned pool = PAL_BANKS - (reserved ? 1u : 0u);
+		unsigned pool = PAL_BANKS - reserved;
 		unsigned mine[AA_OBJECTS];
 		unsigned drawing = 0, only = 0;
 
