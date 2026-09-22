@@ -34,5 +34,7 @@ void test_anim(void);
 void test_pointer(void);
 // host/slots_test.c
 void test_slots(void);
+// host/spot_test.c
+void test_spot(void);
 
 #endif
