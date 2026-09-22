@@ -81,7 +81,14 @@ TALK_MAX = 24               # src/aa_vm.h's AA_TALK_RECORDS
 # The sections cases 1-4 reach. Case 5's allocate more Talk records than
 # they fill, and are out of scope (DIFFERENCES.md, Content).
 SCOPE = frozenset((1, 3, 5, 7, 9, 11, 13, 15))
-SCENES = 0x020A7A88         # 16-byte records, docs\render.md
+# **The flags word of the picture table**, not a table of its own:
+# aa_facts.py's PICTURE_TABLE is 0x020A7A80 with 16-byte records of
+# (offset, size, flags, variant), so 0x020A7A88 + scene * 16 is record
+# `scene`'s flags -- which is exactly what sub_0201C82C returns and what
+# the pan's low two bits live in. (Written first as "the scene table at
+# 0x020A7A88" with its own layout; see docs\render.md for the
+# correction. The number here was right; the story about it was not.)
+SCENES = 0x020A7A88
 STRIDE = 8
 NONE = 0xFF
 FOLD_HOLE = 0x15            # the Move screen's `(d < 0x15) ? d : d - 1`
