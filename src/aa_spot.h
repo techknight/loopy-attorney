@@ -72,4 +72,31 @@ void AaSpot_Box(int origin_x, int origin_y, int cursor_x, int cursor_y,
 // are.
 int AaSpot_PointIn(const AaSpot *s, int px, int py);
 
+// `sub_020228D0`: do the segments a0->a1 and b0->b1 cross? A parametric
+// intersection with both parameters tested **inclusively** against the
+// denominator, so touching at an endpoint counts.
+//
+// **Parallel is never a crossing**, even when the two are collinear and
+// overlap: the denominator is zero and the routine answers 0 at once.
+// That matters here more than it looks, because an upright hotspot and
+// an upright cursor box have parallel edges everywhere -- the corner
+// test is what catches those.
+int AaSpot_SegCross(int a0x, int a0y, int a1x, int a1y,
+                    int b0x, int b0y, int b1x, int b1y);
+
+// `sub_02022748`: does the cursor's box touch the hotspot? The whole
+// test, and it is two things and no more:
+//
+//   * the box's **top-left corner** inside the quad (AaSpot_PointIn),
+//     which answers at once when it hits;
+//   * otherwise every one of the quad's four edges against every one of
+//     the box's four -- sixteen pairs.
+//
+// **There is no third case, and the gap is the original's.** A hotspot
+// lying wholly inside the cursor's box crosses no edge and does not
+// contain the box's corner, so the original does not find it. Nothing
+// in cases 1-4 is that small as far as `notes\spot-report.md` shows,
+// and the port keeps the behaviour rather than improving on it.
+int AaSpot_BoxIn(const AaSpot *s, int x, int y, int w, int h);
+
 #endif

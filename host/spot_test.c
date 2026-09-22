@@ -119,6 +119,47 @@ void test_spot(void)
 	// judged against it rather than against a clip.
 	AaSpot_Box(0, 0, 4, 100, &x, &y, &w, &h);
 	CHECK(x == 0 && w == 12);
+	AaSpot_Box(0, 0, 4, 100, &x, &y, &w, &h);
+	CHECK(x == 0 && w == 12);
 	AaSpot_Box(0, 0, 0, 0, &x, &y, &w, &h);
 	CHECK(x == 0 && y == 0 && w == AA_SPOT_BOX && h == AA_SPOT_BOX);
+
+	// -- the segments (sub_020228D0)
+	// A plain crossing, and the same pair pulled apart.
+	CHECK(AaSpot_SegCross(0, 0, 10, 10, 0, 10, 10, 0) == 1);
+	CHECK(AaSpot_SegCross(0, 0, 4, 4, 6, 10, 10, 6) == 0);
+	// **Touching at an endpoint counts**: both parameters are tested
+	// inclusively.
+	CHECK(AaSpot_SegCross(0, 0, 10, 10, 10, 10, 20, 0) == 1);
+	CHECK(AaSpot_SegCross(0, 0, 10, 10, 5, 5, 20, 0) == 1);
+	// **Parallel is never a crossing, even collinear and overlapping**
+	// -- the denominator is zero and it leaves at once. This is the one
+	// that matters for upright hotspots against an upright box.
+	CHECK(AaSpot_SegCross(0, 0, 10, 0, 0, 5, 10, 5) == 0);
+	CHECK(AaSpot_SegCross(0, 0, 10, 0, 5, 0, 20, 0) == 0);
+
+	// -- the whole test (sub_02022748)
+	Upright(&s, 8, 146, 62, 176);
+	// The box's own corner inside, which is the cheap accept.
+	CHECK(AaSpot_BoxIn(&s, 20, 150, 16, 16) == 1);
+	// Well away.
+	CHECK(AaSpot_BoxIn(&s, 100, 20, 16, 16) == 0);
+	// **A box overlapping a corner without its own top-left inside**:
+	// the corner test fails and the edges are what catch it.
+	CHECK(AaSpot_PointIn(&s, 0, 140) == 0);
+	CHECK(AaSpot_BoxIn(&s, 0, 140, 16, 16) == 1);
+	// Just short of the same corner, on both axes.
+	CHECK(AaSpot_BoxIn(&s, 0, 120, 16, 16) == 0);
+
+	// **The gap the original has, kept**: a hotspot wholly inside the
+	// cursor's box crosses no edge and does not hold the box's corner,
+	// so it is not found. Nothing in cases 1-4 is this small, and the
+	// port does not improve on it.
+	{
+		AaSpot tiny;
+
+		Upright(&tiny, 20, 20, 24, 24);
+		CHECK(AaSpot_PointIn(&tiny, 16, 16) == 0);
+		CHECK(AaSpot_BoxIn(&tiny, 16, 16, 16, 16) == 0);
+	}
 }
