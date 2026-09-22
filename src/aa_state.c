@@ -1368,9 +1368,19 @@ static void Screen7Present(AaGlobals *g)
 // all four `globals[9] = 2` writes in the ARM9 are gated on
 // `globals[8] == 8` -- game state 8, the pop-up -- and the record's own
 // Back plate sets `globals[9] = 1` and pops the **touch screen stack**
-// (sub_02091B18, notes\docs\frame.md). The DS ends the screen by that
-// stack emptying; the port has no stack, so it reaches the right
-// routine by a door the original leaves shut. DIFFERENCES.md.
+// (sub_02091B18, notes\docs\frame.md).
+//
+// The reason is that **the original never restores the saved word: it
+// writes where it is going.** sub_02031514 leaves with `globals[8] =
+// 0x0707` to present, or `0x104` -- state 4, sub-state 1 -- to go back
+// to the investigation, each chosen by which way the record was
+// entered. state7_sub2 is the general answer to a question the DS
+// always knows the answer to.
+//
+// So the port's B is a *more general* exit than the original has, and
+// from the investigation it lands in the same place: `return_state`
+// holds state 4's own packed word, which is what 0x104 spells.
+// DIFFERENCES.md.
 #define SCREEN7_LEAVE  2
 #define SCREEN7_STATE_INVESTIGATION 4
 
