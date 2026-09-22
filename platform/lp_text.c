@@ -39,6 +39,7 @@
 #define CANVAS_H 48
 
 static uint8_t canvas[CANVAS_W * CANVAS_H];
+static unsigned glyphs_drawn;
 static unsigned canvas_x = 9;           // +0x44, the English default
 static unsigned canvas_y = 0x86;        // +0x46, so the text starts at y 134
 
@@ -77,6 +78,8 @@ void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line,
                   unsigned colour, unsigned centre_mode)
 {
 	const uint8_t *bits = GlyphBits(glyph);
+
+	glyphs_drawn++;
 	unsigned ink = 3u + 3u * colour;
 	unsigned y0 = (centre_mode == 2u) ? 16u : line * 16u;
 	unsigned row;
@@ -106,6 +109,20 @@ void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line,
 			}
 		}
 	}
+}
+
+unsigned LP_TextGlyphs(void) { return glyphs_drawn; }
+
+// Clear one 16-pixel line of the canvas. A caller that redraws a line
+// every frame -- a readout, say -- needs this rather than TextClear,
+// which would take the other two lines with it.
+void LP_TextClearLine(unsigned line)
+{
+	unsigned y0 = line * 16u;
+
+	if (y0 + 16u > CANVAS_H)
+		return;
+	memset(&canvas[y0 * CANVAS_W], 0, 16u * CANVAS_W);
 }
 
 // Composite the canvas into the frame. Index 0 is transparent, so the

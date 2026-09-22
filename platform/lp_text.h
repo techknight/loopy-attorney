@@ -10,6 +10,12 @@
 #ifndef __LP_TEXT_H__
 #define __LP_TEXT_H__
 
+// How many times AaPort_Glyph has been called.
+unsigned LP_TextGlyphs(void);
+
+// Clear one 16-pixel line of the canvas.
+void LP_TextClearLine(unsigned line);
+
 // Composite the canvas into the frame, index 0 transparent. Between
 // LP_FbClear() and LP_VideoPresent(), like any other writer.
 void LP_TextBlit(void);

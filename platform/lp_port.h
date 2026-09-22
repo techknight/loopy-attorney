@@ -1,0 +1,44 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// What the Loopy backend could not answer (platform/lp_port.c).
+//
+// The port interface itself is declared with the core, in src/aa_vm.h,
+// src/aa_sound.h and src/aa_render.h. This header is only the trap
+// counters, so a bring-up ROM can run to its end and then say what the
+// game asked for that this backend does not do yet.
+
+#ifndef __LP_PORT_H__
+#define __LP_PORT_H__
+
+#include <stdint.h>
+
+enum {
+	LP_TRAP_MUSIC,          // the uPD937 has no equivalent yet (M7)
+	LP_TRAP_SOUND,
+	LP_TRAP_TRANSFER,       // art, which the asset pack has to supply
+	LP_TRAP_PAIR,
+	LP_TRAP_BACKGROUND,
+	LP_TRAP_SECOND_SCREEN,  // the DS's second screen: the port has one
+	LP_TRAP_OBJECT,
+	LP_TRAP_WINDOW,
+	LP_TRAP_EFFECT,
+	LP_TRAP_TILEMAP,
+	LP_TRAP_ICON,
+	LP_TRAP_CONTROL,        // status-strip widgets (M5)
+	LP_TRAP_PENALTY,
+	LP_TRAP_SAVE,
+	LP_PORT_TRAPS
+};
+
+// A stand-in animation blob for AaPort_PairAnimations until the pack
+// carries real ones.
+extern const uint8_t *lp_port_pair_animations;
+
+// Every unanswered call since the last reset, and per kind.
+uint32_t LP_PortTraps(void);
+unsigned LP_PortTrapCount(unsigned which);
+void LP_PortTrapsReset(void);
+
+#endif

@@ -27,6 +27,10 @@
 
 #include "aa_screen.h"
 #include "lp_text.h"
+#ifdef LP_SCENE_message
+#include "lp_message.h"
+#include "lp_port.h"
+#endif
 
 void LP_SoundInit(void);
 int LP_SoundUp(void);
@@ -42,7 +46,7 @@ void LP_BenchInflate(void);
 #define C_GRID   20
 #define C_BAR0   24	// eight colour bars, C_BAR0..C_BAR0+7
 
-#ifdef LP_SCENE_text
+#if defined(LP_SCENE_text) || defined(LP_SCENE_message)
 // SCENE=text: the game's own font on the Loopy, drawn through the same
 // AaPort_Glyph the core calls.
 //
@@ -82,6 +86,25 @@ static void TextLine(const char *s, unsigned line, unsigned colour)
 		AaPort_Glyph(g, pen, line, colour, 0);
 		pen += LP_TextAdvance(g);
 	}
+}
+
+// An unsigned decimal, appended into a caller's buffer.
+static unsigned Num(char *out, unsigned at, long v)
+{
+	char tmp[12];
+	unsigned n = 0;
+
+	if (v < 0) {
+		out[at++] = '-';
+		v = -v;
+	}
+	do {
+		tmp[n++] = (char) ('0' + (v % 10));
+		v /= 10;
+	} while (v && n < sizeof tmp);
+	while (n)
+		out[at++] = tmp[--n];
+	return at;
 }
 #endif
 
@@ -148,12 +171,17 @@ int main(void)
 	for (i = 0; i < 8; ++i)
 		LP_PalSet(C_BAR0 + i, bars[i]);
 
-#ifdef LP_SCENE_text
+#if defined(LP_SCENE_text) || defined(LP_SCENE_message)
 	// The font's ink lands on colour number 3 + 3c of the text palette
 	// (docs\text.md), so those are the entries a text ROM has to make
 	// legible; the grey ramp above leaves 3 nearly black.
 	LP_PalSet(3, RGB555(31, 31, 31));
 	LP_PalSet(6, RGB555(31, 28, 8));
+	LP_PalSet(9, RGB555(12, 31, 12));
+	LP_PalSet(12, RGB555(31, 16, 16));
+#endif
+#ifdef LP_SCENE_message
+	LP_MessageInit();
 #endif
 
 	if (LP_SoundUp())
@@ -165,6 +193,63 @@ int main(void)
 		int x, y;
 
 		LP_FbClear();
+
+#ifdef LP_SCENE_message
+		// The VM writes into the canvas through AaPort_Glyph; all this
+		// has to do is step it and show the result.
+		// One VM frame a display frame, which is what the original
+		// runs at: the text types at the game's own speed. Stepping
+		// eight at a time was a diagnostic and it typed a whole line
+		// and cleared it inside one frame, so nothing was ever on
+		// screen when a capture landed.
+		LP_MessageStep();
+		// The readout fought the VM for the canvas -- it cleared the
+		// lines the game was typing into, which is why the first runs
+		// looked blank while 7,585 glyphs had in fact been drawn. The
+		// counters are still there (LP_Message*, LP_TextGlyphs); a ROM
+		// that wants them needs a surface of its own, not this one.
+#ifdef LP_MESSAGE_READOUT
+		{
+			// A readout on the third line, in the game's own digits,
+			// because a blank screen says nothing about *why*: the
+			// unpack result, frames, messages finished, opcodes
+			// stepped over, and calls this backend could not answer.
+			char buf[64];
+			unsigned n = 0;
+
+			LP_TextClearLine(2);
+
+			buf[n++] = 'e'; n = Num(buf, n, LP_MessageUnpackError());
+			buf[n++] = ' ';
+			buf[n++] = 'f'; n = Num(buf, n, LP_MessageFrames());
+			buf[n++] = ' ';
+			buf[n++] = 'm'; n = Num(buf, n, LP_MessageMessages());
+			buf[n++] = ' ';
+			buf[n++] = 'o'; n = Num(buf, n, LP_MessageTrapsStepped());
+			buf[n++] = ' ';
+			buf[n++] = 'p'; n = Num(buf, n, (long) LP_PortTraps());
+			buf[n] = 0;
+			TextLine(buf, 2, 1);
+
+			LP_TextClearLine(1);
+			n = 0;
+			buf[n++] = 'g'; n = Num(buf, n, LP_TextGlyphs());
+			buf[n++] = ' ';
+			buf[n++] = 'w'; n = Num(buf, n, LP_MessageWhere());
+			buf[n++] = ' ';
+			buf[n++] = 'x'; n = Num(buf, n, LP_MessageFlags());
+			buf[n++] = ' ';
+			buf[n++] = 's'; n = Num(buf, n, LP_MessageState());
+			buf[n] = 0;
+			TextLine(buf, 1, 1);
+		}
+#endif
+		FbFrame(AA_VIEW_X, AA_VIEW_Y, AA_VIEW_W, AA_VIEW_H, C_FRAME);
+		FbBox(AA_STRIP_X, AA_STRIP_Y, AA_STRIP_W, AA_STRIP_H, C_STRIP);
+		LP_TextBlit();
+		LP_VideoPresent();
+		continue;
+#endif
 
 #ifdef LP_SCENE_text
 		// The font, at the place and pitch the original uses: the

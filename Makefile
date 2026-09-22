@@ -154,7 +154,8 @@ GEN_HEADERS = src/aa_gen/aa_text_gen.h src/aa_gen/aa_anim_gen.h \
               src/aa_gen/aa_over_gen.h src/aa_gen/aa_slide_gen.h \
               src/aa_gen/aa_sprite_gen.h src/aa_gen/aa_item_gen.h \
               src/aa_gen/aa_scene_gen.h \
-              src/aa_gen/aa_font_gen.h
+              src/aa_gen/aa_font_gen.h \
+              src/aa_gen/aa_script_gen.h
 ifeq ($(BENCH),inflate)
 GEN_HEADERS += src/aa_gen/aa_bench.h
 endif
@@ -176,6 +177,9 @@ src/aa_gen/aa_scene_gen.h: tools/aa_scene_gen.py tools/aa_codec.py tools/aa_rom.
 
 src/aa_gen/aa_font_gen.h: tools/aa_font_gen.py tools/aa_facts.py tools/aa_rom.py
 	python3 tools/aa_font_gen.py
+
+src/aa_gen/aa_script_gen.h: tools/aa_script_gen.py tools/aa_script.py tools/aa_rom.py
+	python3 tools/aa_script_gen.py
 
 src/aa_gen/aa_ops_gen.h: tools/aa_ops_gen.py tools/aa_script.py
 	python3 tools/aa_ops_gen.py
