@@ -14,6 +14,23 @@
 
 struct AaGlobals;
 
+// The palette banks the characters and objects have. **Three**, since
+// decision D11 was signed off (2026-09-21): the background gave back 32 of
+// its 224 entries, which pays for the second and third bank, so a
+// character can have objects standing beside it. The split is
+//
+//     0..15    the text, the dialogue box and its name tags
+//     16..63   these three banks
+//     64..255  the background
+//
+// and tools/aa_pack_gen.py is the other half of it. Banks are handed out
+// **character first** (LP_AnimDraw), so bank 0 is the character's whenever
+// there is one -- which is what platform/lp_fade.c dims for
+// AA_DIM_CHARACTER.
+#define LP_PAL_BANK_FIRST  16u
+#define LP_PAL_BANK_SIZE   16u
+#define LP_PAL_BANKS       3u
+
 // Empty the pair cache. A scene change wants this: the arena is a bump
 // allocator, which is honest about what it is and costs nothing to reset.
 void LP_AnimReset(void);

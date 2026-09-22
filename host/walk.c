@@ -80,6 +80,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	uint8_t *current = Load(section_path, &csize);
 	unsigned frame, last_progress = 0, last_new = 0;
 	unsigned messages = 0, choices = 0, resumed = 0;
+	unsigned dim_message = 0, dim_picture = 0, dim_frame = 0;
 	unsigned skipped[0x80], skipped_subs[0x100], wanted[0x10];
 	unsigned op;
 	const uint16_t *last_pc = 0;
@@ -215,6 +216,15 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			touch.request = 0;      // any other request is "done" at once
 		}
 		AaFrame_Fade(&g);
+		AaFrame_PaletteFx(&g);          // 0x02000F08, right after it
+		// Where the banner first darkens the scene, and over what.
+		// A bring-up ROM has to be pointed at a message to show an
+		// effect, and guessing one wastes an emulator run.
+		if (port_trace.dims && !dim_message) {
+			dim_message = ctx.message;
+			dim_picture = scene.picture;
+			dim_frame = frame;
+		}
 
 		if (ctx.message >= 0x80 && ctx.message < 0x80 + 0x200) {
 			unsigned bit = ctx.message - 0x80u;
@@ -244,6 +254,19 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	       "%u halts resumed, %u glyphs typed, %u effects\n",
 	       frame, messages, ctx.message_count, choices, resumed,
 	       port_trace.glyphs, port_trace.effects);
+	// What a scene asks the screen for, which is what the Loopy backend
+	// has to answer one call at a time (platform/lp_port.c's tally is
+	// the same question asked on the hardware).
+	printf("walk: screen: %u backgrounds, %u fades, %u dims (deepest %u, "
+	       "what %u), %u banners, %u gavels, %u transfers, %u presets\n",
+	       port_trace.backgrounds, port_trace.fades, port_trace.dims,
+	       port_trace.dim_level_max, port_trace.dim_what_seen,
+	       port_trace.banner_arts, port_trace.gavel_loads,
+	       port_trace.transfers, port_trace.display_presets);
+	if (port_trace.dims)
+		printf("walk: the first dim was in message 0x%X, over picture "
+		       "0x%X, at frame %u\n", dim_message, dim_picture,
+		       dim_frame);
 	{
 		unsigned total = 0;
 

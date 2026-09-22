@@ -11,6 +11,7 @@
 // 0x02000E40): the script, then the shake and the game state, then the fade.
 
 #include "aa_vm.h"
+#include "aa_anim.h"                    // the character's flags, for the dim
 
 // sub_0201A1C0. The multiply is a signed 16 x 16 in the original and the
 // high byte is read back signed, but only the low 8 bits of each are kept.
@@ -233,6 +234,73 @@ void AaFrame_Fade(AaGlobals *g)
 	default:
 		break;
 	}
+}
+
+// The palette effect machine, sub_02016F04: kinds 4 and 8 -------------
+//
+// The answer banner darkens the scene as it rises by calling AaPort_Dim
+// once a frame itself (src/aa_fx.c), and puts it back by **starting this
+// machine** -- sub_02016E5C(4, 1, 1, 3), which is kind 4, a level every
+// frame, from level 1, in sub_0201C088's mode 3.
+//
+// Kind 4 and kind 8 share one body in the original. Once a frame:
+//
+//     counter += 1
+//     if counter >= period:
+//         counter = 0;  level -= 1
+//         the picture's palette re-dimmed at the new level
+//         (kind 4 only, and only while the character is live) the
+//             display's AA_DF_LAYER_2 cleared and the character's
+//             palette re-dimmed
+//         (pictures 3, 4 and 5 only) the fixed sixteen re-dimmed
+//     if level == 0: the machine stops
+//
+// and because sub_0201C088 returns a colour untouched at level 0, the last
+// step is what puts the scene back. Kinds 3 and 7 are the same counting
+// up to 0x20; 1, 2 and 5 upward walk the mosaic register or fix the mode,
+// and 9 to 12 drive a routine of their own.
+//
+// **Only kind 4 is ever started.** All three calls of sub_02016E5C in the
+// ARM9 pass 4, and all three are below 0x02068000 -- the two in game state
+// 8's area and the banner's tear-down. So the others set the trap rather
+// than being written from a reading nothing exercises.
+void AaFrame_PaletteFx(AaGlobals *g)
+{
+	unsigned what = 0;
+
+	switch (g->palfx_kind) {
+	case 0:
+		return;
+	case 4:
+	case 8:
+		break;
+	default:
+		// Not ported, and stopped rather than stepped wrongly: the
+		// kind is kept so a bring-up ROM can name it, the way
+		// `state_trap` names a game state.
+		g->palfx_trap = (uint8_t) g->palfx_kind;
+		g->palfx_kind = 0;
+		return;
+	}
+	if (++g->palfx_counter < g->palfx_period)
+		return;
+	g->palfx_counter = 0;
+	if (g->palfx_level)
+		g->palfx_level--;
+
+	// The same three targets AaPort_Dim names, under the same tests.
+	what |= AA_DIM_PICTURE;
+	if (g->palfx_kind == 4 &&
+	    (g->character->flags & (AA_OF_LIVE | 0x01000000u))) {
+		g->display->flags &= ~AA_DF_LAYER_2;
+		what |= AA_DIM_CHARACTER;
+	}
+	if (g->scene->picture >= 3 && g->scene->picture <= 5)
+		what |= AA_DIM_EXTRA;
+	AaPort_Dim(g->palfx_level, what);
+
+	if (g->palfx_level == 0)
+		g->palfx_kind = 0;
 }
 
 // sub_0201C4B0. The "put away" kinds have a second branch in the original

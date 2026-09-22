@@ -58,6 +58,31 @@
 #ifndef LP_MESSAGE_FADE_FROM
 #define LP_MESSAGE_FADE_FROM 0x10
 #endif
+// The background this ROM stands the scene on. Starting in the middle of a
+// section means the opcode that asked for the picture has already gone by,
+// so without this the scene is black -- and an effect that works *on* the
+// picture (the answer banner's dim) cannot be seen at all. 0xFFF is the
+// game's own "no picture", which is what the opening of case 1 really is.
+#ifndef LP_MESSAGE_PICTURE
+#define LP_MESSAGE_PICTURE 0xFFF
+#endif
+// The typing speed's index into aa_text_speed (src/aa_text.c), which the
+// original takes from the player's setting and this ROM has to stand in
+// for -- see the note where it is used. 5 is three frames a glyph, which
+// reads like the game; 1 is quick, for getting to a later moment.
+#ifndef LP_MESSAGE_SPEED
+#define LP_MESSAGE_SPEED 5
+#endif
+// Frames to leave a choice standing before this ROM takes the first
+// answer. On the original the player decides, and the answer banner --
+// with the scene dimmed behind it -- stays up until they do; taking the
+// answer in the frame it is offered means the whole effect is over in
+// twenty-five frames and no capture can land in it. Same purpose as
+// LP_MESSAGE_FADE_PERIOD, and it changes nothing else: 0 is the walker's
+// behaviour, which is what an unattended run wants.
+#ifndef LP_MESSAGE_CHOICE_HOLD
+#define LP_MESSAGE_CHOICE_HOLD 0
+#endif
 
 // The VM's world. Static because the Loopy has no heap worth the name and
 // these are large; the sizes come from the generator so the buffers are
@@ -82,7 +107,7 @@ static AaObject objects[AA_OBJECTS];
 // notes\docs\render.md says plainly that this will not stay affordable.
 static unsigned step_ms, step_ms_max;
 static unsigned frames_run, messages_seen, traps_stepped;
-static unsigned states_wanted, choices_taken;
+static unsigned states_wanted, choices_taken, choice_held;
 static int unpack_error;
 
 unsigned LP_MessageStepMS(void) { return step_ms; }
@@ -132,6 +157,10 @@ void LP_MessageInit(void)
 	g.sound = &sound;
 	g.record = &record;
 	AaScene_Clear(&scene);
+	scene.picture = LP_MESSAGE_PICTURE;
+	// Loaded in the first step, at the point in the frame the scene code
+	// would have done it (below), not here.
+	scene.picture_changed = (LP_MESSAGE_PICTURE != 0xFFF);
 	g.scene = &scene;
 	g.slide = &slide;
 	g.display = &display;
@@ -159,8 +188,10 @@ void LP_MessageInit(void)
 	// handful of frames and the canvas looks empty whenever a capture
 	// lands. The original takes this from the player's text-speed
 	// setting; the port has no options screen yet (M9), so this is a
-	// **stand-in**, not a traced value: index 5 is three frames a glyph.
-	ctx.speed = 5;
+	// **stand-in**, not a traced value: index 5 is three frames a glyph,
+	// and LP_MESSAGE_SPEED above moves it for a capture that has to get
+	// somewhere before it can photograph anything.
+	ctx.speed = LP_MESSAGE_SPEED;
 	ctx.speed_saved = ctx.speed;
 	AaPort_TextClear();
 	AaPort_TextPlace(9, 0x86);
@@ -285,15 +316,32 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 		touch.request = 0;
 		AaVm_GoTo(&ctx, &g, ctx.next_message);
 	} else if (touch.request == 8) {        // a choice, taking the first answer
-		touch.request = 0;
-		touch.depth = 1;
-		AaVm_ChoiceResolve(&ctx, &g);
-		touch.depth = 0;
-		choices_taken++;
+		if (choice_held < LP_MESSAGE_CHOICE_HOLD) {
+			// **The request is left standing**, not cleared and
+			// counted: opcode 08 raises it once, on the player's
+			// A, and clearing it would lose the choice for ever.
+			// A pending request is what AaTouch_Busy() means, and
+			// the choice opcode waits on exactly that -- so this
+			// is the touch machine taking its time, which is the
+			// one thing the original can also do here.
+			choice_held++;
+		} else {
+			touch.request = 0;
+			choice_held = 0;
+			touch.depth = 1;
+			AaVm_ChoiceResolve(&ctx, &g);
+			touch.depth = 0;
+			choices_taken++;
+		}
 	} else {
 		touch.request = 0;
 	}
 	AaFrame_Fade(&g);
+	// The palette effect machine, immediately after the fade because that
+	// is where the original's loop has it (`sub_02017ADC` at 0x02000F04,
+	// `sub_02016F04` at 0x02000F08). It is what puts the scene back after
+	// the answer banner has darkened it.
+	AaFrame_PaletteFx(&g);
 	// ...and the fade the core has just stepped, put on the palette: the
 	// Loopy has no brightness register (platform/lp_fade.c). Last, after
 	// every other palette writer this frame.

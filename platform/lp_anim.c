@@ -51,24 +51,18 @@
 #include "aa_vm.h"
 
 #include "lp_anim.h"
+#include "lp_fade.h"
 #include "lp_port.h"
 #include "lp_scene.h"
 #include "lp_video.h"
 #include "lp_window.h"
 
-// The palette banks the characters and objects have. **Three**, since
-// decision D11 was signed off (2026-09-21): the background gave back 32 of
-// its 224 entries, which pays for the second and third bank, so a
-// character can have objects standing beside it. The split is
-//
-//     0..15    the text, the dialogue box and its name tags
-//     16..63   these three banks
-//     64..255  the background
-//
-// and tools/aa_pack_gen.py is the other half of it.
-#define PAL_BANK_FIRST  16u
-#define PAL_BANK_SIZE   16u
-#define PAL_BANKS       3u
+// The palette banks the characters and objects have; the split and the
+// reasoning are in lp_anim.h, beside the numbers, because the fade needs
+// them too.
+#define PAL_BANK_FIRST  LP_PAL_BANK_FIRST
+#define PAL_BANK_SIZE   LP_PAL_BANK_SIZE
+#define PAL_BANKS       LP_PAL_BANKS
 
 // The pair cache. A bump allocator over one arena: a scene's cast is small
 // and a scene change resets it, so nothing here needs to be cleverer yet.
@@ -458,9 +452,13 @@ static void Palette(unsigned bank, const uint8_t *pal)
 	for (i = 0; i < PAL_BANK_SIZE; ++i) {
 		unsigned w = Le16(pal + 2 * i);
 
-		LP_PalSet(base + i,
-		          (uint16_t) (((w & 31u) << 10) | (((w >> 5) & 31u) << 5)
-		                      | ((w >> 10) & 31u)));
+		// Through the fade, not straight at the palette: a character
+		// arriving during a fade or under the banner's dim has to be
+		// lit like the scene it is standing in (platform/lp_fade.c).
+		LP_PalSetFaded(base + i,
+		               (uint16_t) (((w & 31u) << 10)
+		                           | (((w >> 5) & 31u) << 5)
+		                           | ((w >> 10) & 31u)));
 	}
 }
 

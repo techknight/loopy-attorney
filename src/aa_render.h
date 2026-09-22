@@ -88,11 +88,12 @@ void AaPort_SceneSprite(unsigned id, int on);
 // table (`cmp r0, #0x24`, `addls pc, pc, r0 lsl #2`), not a switch the
 // decompiler might have grouped wrongly.
 //
-// Only the presets the port reaches need transcribing; `AaDisplay` in
-// aa_vm.h already models the fields the fade and the layers use, so a
-// preset that writes one of those can set it directly. n = 3 is the odd
-// one out -- it writes 0x4404 into the halfword at +4, which nothing else
-// touches and `AaDisplay` does not carry.
+// **Read in full** (notes\docs\render.md): every one of the 37 writes a
+// BGxCNT and nothing else -- +0, +2, +4, +6 are the main engine's
+// BG0..BG3 control registers and +0x54..+0x5A the sub engine's. None of
+// them touches a field `AaDisplay` carries, because `AaDisplay` holds the
+// scroll, blend and brightness registers and these are the layer
+// configuration.
 void AaPort_DisplayPreset(unsigned n);
 
 // sub_02018694(0x020D0054): every one of the **128** OAM entries hidden,

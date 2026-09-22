@@ -20,8 +20,18 @@ void LP_FadeApply(const struct AaDisplay *d);
 // load, a fade starting. Free when no fade is running.
 void LP_FadeResync(void);
 
+// **One palette entry, from one of the game's own writers.** It goes into
+// the snapshot *and* reaches the screen with whatever fade or dim is
+// running already on it, so art whose palette arrives mid-effect looks
+// like the art beside it instead of standing at full brightness. Every
+// writer of the game's colours goes through this; LP_PalSet is for the
+// bring-up ROM's own instruments, which must not fade with the scene.
+void LP_PalSetFaded(unsigned idx, uint16_t rgb);
+
 unsigned LP_FadeResyncs(void);
 unsigned LP_FadeCount(void);
 unsigned LP_FadeLevel(void);
+// The dim's level, 0 when none is running (AaPort_Dim).
+unsigned LP_FadeDimLevel(void);
 
 #endif

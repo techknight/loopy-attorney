@@ -249,11 +249,12 @@ typedef struct AaGlobals {
 	uint16_t fade2_counter;         // +0x50
 	uint8_t fade2_period;           // +0x52
 	uint8_t fade2_step;             // +0x53
-	uint16_t palfx_kind;            // +0x54  the palette effect (sub_02016E5C starts one;
-	uint16_t palfx_mode;            // +0x56  its frame, sub_02016F04, is not ported)
-	uint16_t palfx_counter;         // +0x58
+	uint16_t palfx_kind;            // +0x54  the palette effect: sub_02016E5C starts one and
+	uint16_t palfx_mode;            // +0x56  AaFrame_PaletteFx is sub_02016F04's kinds 4 and 8,
+	uint16_t palfx_counter;         // +0x58  the only ones anything starts (src/aa_frame.c)
 	uint8_t palfx_period;           // +0x5A
 	uint8_t palfx_level;            // +0x5B
+	uint8_t palfx_trap;             // the port's: a palette-effect kind it has not got
 	uint8_t byte37;                 // +0x37  bit 0 gates the object pass, bit 2 asks it to tidy
 	uint8_t byte68;                 // +0x68  the room objects are made in; not yet traced
 	uint16_t obj_order;             // the port's: the next object's place in the draw list
@@ -383,6 +384,9 @@ unsigned AaFrame_Random(AaGlobals *g);
 void AaFrame_Shake(AaGlobals *g);
 // sub_02017ADC's fade: call once a frame, after the script and game state.
 void AaFrame_Fade(AaGlobals *g);
+// sub_02016F04's kinds 4 and 8: the banner's dim stepped back off, a level
+// every `palfx_period` frames. In the frame beside the fade.
+void AaFrame_PaletteFx(AaGlobals *g);
 // sub_02017E88, at the end of the frame's update: step the slide's counter
 // and end the slide when it runs out.
 void AaFrame_SlideStep(AaCtx *ctx, AaGlobals *g);

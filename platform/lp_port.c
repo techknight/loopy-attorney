@@ -173,7 +173,31 @@ void AaPort_Arrow(unsigned x, unsigned y)
 {
 	(void) x; (void) y; Trap(LP_TRAP_WINDOW);
 }
-void AaPort_TextLayer(void) { Trap(LP_TRAP_WINDOW); }
+
+// **Not a trap: a compositing port has nothing to build here.**
+//
+// sub_02020878 (notes\docs\frame.md) does three things: it clears the text
+// layer's tiles with two blank 0x800 uploads, it clears the tilemap buffer,
+// and it writes a 32 x 24 map in which cell *n* shows tile *n*. That map is
+// the DS's way of making a **tile layer behave like a bitmap**, so that
+// writing a glyph's tiles paints it at a fixed place on screen.
+//
+// The port's text layer is a bitmap already: platform/lp_text.c owns a
+// 256 x 48 canvas and composites it, because 256 pixels of dialogue is
+// double the Loopy's per-scanline sprite budget and a tile layer cannot
+// hold the shape either (notes\docs\render.md). So the identity map has
+// nothing to be identical to.
+//
+// What does survive is the **clear**. The two blank uploads take the
+// layer's tiles away, and on the DS the name tag lives in those same tiles
+// -- which is why opcode 1C's clear takes the tag down with the box
+// (platform/lp_window.c). Both are done here, which is why this no-op has
+// a body rather than being empty.
+void AaPort_TextLayer(void)
+{
+	AaPort_TextClear();
+	AaPort_NameTag(0, 0);           /* speaker 0 is "no tag" */
+}
 
 // -- effects ----------------------------------------------------------
 
@@ -185,22 +209,94 @@ void AaPort_TextLayer(void) { Trap(LP_TRAP_WINDOW); }
 // never touches a pixel.
 void AaPort_ShakeBegin(void) { }
 void AaPort_ShakeEnd(void) { }
-// AaPort_Fade is real, and lives in platform/lp_fade.c: the Loopy has no
-// brightness register, so the fade is done in the palette once a frame.
-void AaPort_Dim(unsigned level, unsigned what)
+// AaPort_Fade and AaPort_Dim are real, and live in platform/lp_fade.c:
+// the Loopy has no brightness register, so the fade is done in the
+// palette once a frame -- and so, in the same machine, is the dim the
+// answer banner darkens the scene with.
+
+// **Not a trap: the port has no registers for this to write.**
+//
+// sub_02018708 is 37 presets and every one of them writes a **BGxCNT**
+// -- the DS's four background-control registers -- into the display
+// shadow at 0x020CE23C: +0, +2, +4, +6 are the main engine's BG0..BG3 and
+// +0x54, +0x56, +0x58, +0x5A the **sub** engine's. The whole table, and
+// how the record's offsets were pinned to the DS's registers, is in
+// notes\docs\render.md; every value cases 1-4 can ask for is listed there
+// beside the preset that writes it.
+//
+// A BGxCNT says where a tile layer reads its map and its tiles, at what
+// size, at 16 or 256 colours, and at which of four priorities. **The port
+// has no tile layers**: the background and the characters composite into
+// BM0, the text canvas and the dialogue box composite over them
+// (notes\docs\render.md), and the second engine is a screen the Loopy has
+// not got. Whether a layer is *shown* is not in these registers either --
+// that is DISPCNT, which the core carries as `AaDisplay.flags` and the
+// port already reads.
+//
+// The one field that could ever matter to a compositing port is
+// **priority**, because a fixed draw order is what stands in for it. The
+// presets do move priorities about -- BG2's runs 0, 1 and 2 across the
+// ones cases 1-4 reach -- and which of the port's four things each DS
+// layer holds is only **partly** read (BG1 is the text and window layer,
+// BG2 and BG3 are the background module's pair and the gavel's). So this
+// is a no-op because there is nothing to write it into, **not** because
+// the reordering has been shown to be harmless: render.md carries that as
+// an Open question with the whole table beside it.
+void AaPort_DisplayPreset(unsigned n)
 {
-	(void) level; (void) what; Trap(LP_TRAP_EFFECT);
+	(void) n;
 }
-void AaPort_DisplayPreset(unsigned n) { (void) n; Trap(LP_TRAP_EFFECT); }
+
+// The gavel's full-screen picture (16 colours, 32 x 24 tiles) into the
+// layer AA_DF_LAYER_2 shows. **When this becomes real it must draw only
+// while that flag is set**, because AaPort_Layer2Clear below is a no-op on
+// exactly that ground.
 void AaPort_GavelLoad(void) { Trap(LP_TRAP_EFFECT); }
 void AaPort_GavelClear(void) { Trap(LP_TRAP_EFFECT); }
-void AaPort_BannerArt(int english) { (void) english; Trap(LP_TRAP_EFFECT); }
+
+// Opcode 44's two paths, read at sub_0202BC78. `english` is the opcode's
+// own argument being non-zero, and that path loads the single 0x1000 block
+// **only when globals + 4 is 0** -- Japanese. This port is English, so the
+// original loads nothing there and neither does this.
+//
+// The zero path is three plain transfers (0x800 and 0x800 of tiles to
+// 0x3E00 and 0x4600 in slot 0x0F, 0x20 of palette to 0xA0 in slot 0x0E),
+// so it belongs to the transfer group and is counted there rather than as
+// an effect.
+void AaPort_BannerArt(int english)
+{
+	if (english)
+		return;
+	Trap(LP_TRAP_TRANSFER);
+}
+
+// sub_0204EBC4, read: not an effect either. It picks one of six 0x20-byte
+// groups by the part (globals + 0x69) and by opcode 44's argument, and
+// queues **four resource loads** through sub_02042FE8 -- a file name, a
+// destination and a length each, through the touch screen's own interface
+// module's loader (notes\docs\archive.md). So it is art, and the transfer
+// group is where it is counted.
 void AaPort_BannerReady(unsigned a, unsigned b)
 {
-	(void) a; (void) b; Trap(LP_TRAP_EFFECT);
+	(void) a; (void) b; Trap(LP_TRAP_TRANSFER);
 }
+
 void AaPort_Overlay(unsigned which) { (void) which; Trap(LP_TRAP_EFFECT); }
-void AaPort_Layer2Clear(void) { Trap(LP_TRAP_EFFECT); }
+
+// **Not a trap: there is no map to clear.**
+//
+// Opcode 1F zeroes 21 rows of the map at 0x020D5580 -- the layer the gavel
+// uses -- and it clears AA_DF_LAYER_2 in the same breath (src/aa_vm.c,
+// Op1F). The port composites, so what that layer shows is decided by the
+// flag every frame and by nothing else; emptying a map it does not have
+// would be emptying nothing.
+//
+// This holds only while the gavel is drawn **under the flag**. When
+// AaPort_GavelLoad becomes real it has to stay that way, and the comment
+// on it says so.
+void AaPort_Layer2Clear(void)
+{
+}
 
 // -- the court record's screen ----------------------------------------
 //

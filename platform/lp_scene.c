@@ -92,7 +92,7 @@ static void Palette(const uint8_t *at, unsigned colours, unsigned base)
 	// the pixels to match (tools/aa_pack_gen.py). Everything below is
 	// the text layer's and the cast's.
 	for (i = 0; i < colours; ++i)
-		LP_PalSet(base + i, pal[i]);
+		LP_PalSetFaded(base + i, pal[i]);
 }
 
 // 4bpp rows -> one byte a pixel, low nibble first (the order the DS packs
@@ -167,8 +167,10 @@ void AaPort_Background(unsigned picture)
 	// Every pixel moved, so whatever the object draw was keeping under
 	// the character is not what is there now.
 	LP_AnimBackdropChanged();
-	// The palette just changed wholesale, so it is what any fade should
-	// be fading from -- otherwise a scene arriving during a fade out
-	// would fade the picture it replaced.
-	LP_FadeResync();
+	// The picture's own colours went in through LP_PalSetFaded above, so
+	// the fade's snapshot already holds them and the screen already has
+	// them scaled by whatever is running -- which is what a scene
+	// arriving during a fade out needs, and what the wholesale resync
+	// that used to stand here could not do once the banner's dim existed
+	// (it would have snapshotted the dimmed cast and compounded it).
 }

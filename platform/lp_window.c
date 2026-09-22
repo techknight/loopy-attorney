@@ -35,6 +35,7 @@
 
 #include "aa_vm.h"
 
+#include "lp_fade.h"
 #include "lp_text.h"
 #include "lp_video.h"
 #include "lp_window.h"
@@ -68,8 +69,11 @@ void AaPort_WindowShow(void)
 	unsigned i;
 
 	shown = 1;
+	// Through the fade: opcode 1C shows the window mid-scene, and on the
+	// DS its palette lands in VRAM where the brightness register is
+	// already scaling everything (platform/lp_fade.c).
 	for (i = 0; i < AA_WINDOW_COLOURS; ++i)
-		LP_PalSet(aa_window_colour[i].at, aa_window_colour[i].rgb);
+		LP_PalSetFaded(aa_window_colour[i].at, aa_window_colour[i].rgb);
 }
 
 void AaPort_WindowClear(void)

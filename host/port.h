@@ -62,7 +62,11 @@ typedef struct PortTrace {
 	unsigned arrows;
 	unsigned arrow_x, arrow_y;
 	unsigned gavel_loads, box_clears, gavel_clears;
+	// The dim is stepped every frame the banner rises, so the last call
+	// says little: the deepest level and the union of the `what` bits
+	// are what a walk wants to report.
 	unsigned dims, dim_level, dim_what;
+	unsigned dim_level_max, dim_what_seen;
 	unsigned icon_loads, icon_item, icon_style;
 	unsigned icon_boxes, icon_level, icon_box_style;
 	unsigned icon_box_clears, icon_corners;

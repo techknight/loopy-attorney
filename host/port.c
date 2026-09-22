@@ -272,6 +272,9 @@ void AaPort_Dim(unsigned level, unsigned what)
 	port_trace.dims++;
 	port_trace.dim_level = level;
 	port_trace.dim_what = what;
+	if (level > port_trace.dim_level_max)
+		port_trace.dim_level_max = level;
+	port_trace.dim_what_seen |= what;
 }
 
 void AaPort_GavelClear(void)

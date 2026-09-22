@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Derek Quenneville
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The screen fade.
+// The screen fade, and the banner's dim.
 //
 // On the DS this is hardware: `sub_02017E54` sets a kind and the display
 // record's **brightness** (`+0x4C`) runs 0..0x10 while `blend_control`
@@ -21,31 +21,60 @@
 // writers left it -- scaling the live palette would compound, and two
 // frames in the picture would be black.
 //
-// The snapshot is taken when the palette is known good: whenever the
-// fade is idle (every frame at brightness 0), when a fade starts, and
-// when a background is loaded. What that leaves is a character or window
-// palette uploaded *during* a fade, which keeps the colours it had when
-// the fade began until the fade ends -- for the sixteen frames of a fade,
-// over art that is on its way to black or white, and it goes right again
-// the moment the fade is over.
+// The snapshot is taken when the palette is known good: whenever nothing
+// is running (every frame at brightness 0 with no dim), and when a fade
+// starts. In between, a writer that puts the game's colours up goes
+// through LP_PalSetFaded, which keeps the snapshot and the screen in step
+// -- so art whose palette arrives mid-effect is dimmed and faded like the
+// art beside it rather than standing at full brightness.
+//
+// ## And the banner's dim, which is the same machine
+//
+// Sub-command 65 darkens the scene while the "Select your answer" banner
+// rises over it (src/aa_fx.c). On the DS that is three routines scaling
+// three palettes into VRAM -- the picture's 256 colours
+// (`sub_0201BD98`), the character's one to three banks (`sub_0201BCD0`)
+// and a fixed sixteen at sprite palette 4 (`sub_0201BC30`,
+// `sub_0201BB4C`) -- all through `sub_0201C088` kind 3, which is
+//
+//     c' = (c * (0x1F - level)) >> 5      per 5-bit channel
+//
+// and returns the colour untouched at level 0. The level runs 0 to 0x12,
+// so the deepest dim keeps 13/32 of each channel: a darkening, not a
+// blackout.
+//
+// The port has one palette for everything, so a dim is a range of it:
+// D11's split puts the background at AaPack_PaletteBase() and up and the
+// character in the first of the cast's banks (platform/lp_anim.h). The
+// fixed sixteen at sprite palette 4 belong to art this port does not load
+// yet, and platform/lp_port.c counts that rather than dimming something
+// else in its place.
 //
 
 #include <stdint.h>
 
+#include "aa_pack.h"
 #include "aa_vm.h"
 
+#include "lp_anim.h"
 #include "lp_fade.h"
+#include "lp_port.h"
 #include "lp_video.h"
 
 #define LEVELS 0x10u
+#define DIM_MAX 0x1Fu                   // sub_0201C088 clamps there itself
 
 static uint16_t base[256];
 static unsigned applied;                // the level the palette carries
+static int white_applied;               // and which way it was going
+static unsigned dim_applied, dim_what_applied;
+static unsigned dim_level, dim_what;
 static unsigned resyncs, fades;
 
 unsigned LP_FadeResyncs(void) { return resyncs; }
 unsigned LP_FadeCount(void) { return fades; }
 unsigned LP_FadeLevel(void) { return applied; }
+unsigned LP_FadeDimLevel(void) { return dim_level; }
 
 void LP_FadeResync(void)
 {
@@ -67,6 +96,42 @@ void AaPort_Fade(unsigned kind, unsigned layers)
 	fades++;
 }
 
+// sub_0201C088 kind 3, on one colour.
+static uint16_t DimOne(uint16_t rgb, unsigned level)
+{
+	unsigned keep = DIM_MAX - level;
+	unsigned r = (((rgb >> 10) & 31u) * keep) >> 5;
+	unsigned g = (((rgb >> 5) & 31u) * keep) >> 5;
+	unsigned b = ((rgb & 31u) * keep) >> 5;
+
+	return (uint16_t) ((r << 10) | (g << 5) | b);
+}
+
+// Which entries this frame's `what` names. The character's bank is the
+// first of the cast's, because LP_AnimDraw hands that one out first.
+static int Dimmed(unsigned idx)
+{
+	if ((dim_what & AA_DIM_CHARACTER) && idx >= LP_PAL_BANK_FIRST
+	    && idx < LP_PAL_BANK_FIRST + LP_PAL_BANK_SIZE)
+		return 1;
+	if ((dim_what & AA_DIM_PICTURE) && idx >= AaPack_PaletteBase())
+		return 1;
+	return 0;
+}
+
+// Sub-command 65, once a frame while the banner rises.
+void AaPort_Dim(unsigned level, unsigned what)
+{
+	// The fixed sixteen at the DS's sprite palette 4 (offset 0x80):
+	// whichever prop wears them is art the pack does not carry, so this
+	// is counted rather than answered with somebody else's colours --
+	// the same rule the object banks are handed out under.
+	if (what & AA_DIM_EXTRA)
+		LP_PortTrap(LP_TRAP_EFFECT);
+	dim_level = level > DIM_MAX ? DIM_MAX : level;
+	dim_what = what;
+}
+
 static uint16_t Scale(uint16_t rgb, unsigned level, int white)
 {
 	unsigned r = (rgb >> 10) & 31u, g = (rgb >> 5) & 31u, b = rgb & 31u;
@@ -85,6 +150,29 @@ static uint16_t Scale(uint16_t rgb, unsigned level, int white)
 	return (uint16_t) ((r << 10) | (g << 5) | b);
 }
 
+// One entry as this frame's effects leave it: the dim first, because on
+// the DS it is done to the palette the picture and the character own and
+// the fade is the hardware scaling whatever is in VRAM afterwards.
+static uint16_t Compose(unsigned idx, unsigned level, int white)
+{
+	uint16_t c = base[idx];
+
+	if (dim_level && Dimmed(idx))
+		c = DimOne(c, dim_level);
+	if (level)
+		c = Scale(c, level, white);
+	return c;
+}
+
+// A writer putting the game's own colours up while an effect is running.
+void LP_PalSetFaded(unsigned idx, uint16_t rgb)
+{
+	if (idx >= 256u)
+		return;
+	base[idx] = rgb;
+	LP_PalSet(idx, Compose(idx, applied, white_applied));
+}
+
 void LP_FadeApply(const AaDisplay *d)
 {
 	unsigned level = d ? d->brightness : 0u;
@@ -93,19 +181,26 @@ void LP_FadeApply(const AaDisplay *d)
 
 	if (level > LEVELS)
 		level = LEVELS;
-	if (!level) {
-		// Idle: the palette on the screen is the truth, so keep it.
-		if (applied) {
+	if (!level && !dim_level) {
+		// Nothing running: the palette on the screen is the truth.
+		if (applied || dim_applied) {
 			for (i = 0; i < 256; ++i)
 				LP_PalSet(i, base[i]);
 			applied = 0;
+			dim_applied = 0;
+			dim_what_applied = 0;
 		}
+		white_applied = 0;
 		LP_FadeResync();
 		return;
 	}
-	if (level == applied)
+	if (level == applied && white == white_applied
+	    && dim_level == dim_applied && dim_what == dim_what_applied)
 		return;                         // already on the screen
 	for (i = 0; i < 256; ++i)
-		LP_PalSet(i, Scale(base[i], level, white));
+		LP_PalSet(i, Compose(i, level, white));
 	applied = level;
+	white_applied = white;
+	dim_applied = dim_level;
+	dim_what_applied = dim_what;
 }

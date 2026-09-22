@@ -338,7 +338,12 @@ int main(void)
 		FbBox(70 + 16, AA_STRIP_Y + 8, 1, 10, C_FRAME);
 		// The fade, told by difference rather than by eye: the level
 		// on the palette, the backgrounds loaded, and the resyncs.
+		// The short bar on the right is the **banner's dim** (0..0x12),
+		// which shares the palette machine with the fade and would
+		// otherwise be indistinguishable from it by eye.
 		FbBox(180, AA_STRIP_Y + 8, (int) LP_FadeLevel() * 2, 4, C_HELD);
+		FbBox(220, AA_STRIP_Y + 8, (int) LP_FadeDimLevel() * 2, 4,
+		      C_FRAME);
 		FbBox(180, AA_STRIP_Y + 14, (int) LP_SceneLoads() * 4, 4, C_FRAME);
 		FbBox(180, AA_STRIP_Y + 20, (int) (LP_FadeResyncs() & 31u), 3,
 		      C_DARK);
