@@ -38,14 +38,15 @@
 //     where the DS is 44 -- because the port's one view also carries the
 //     question text and the bar, and 48 + 96 + 24 leaves no more room
 //     than that;
-//   * the **cursor**. The DS marks the selected answer with interface
-//     element 0x1E, a sub-screen sprite whose art comes out of the
-//     interface transfer group the port has not baked yet -- the same
-//     group that owes the court record its panel. Until it is there the
-//     port frames the selected answer in **index 3 of the answers' own
-//     palette**, which is their white: a stand-in that invents no colour
-//     and no art, and is marked here and in notes\todo.md so it is
-//     replaced rather than forgotten.
+//   * the **cursor**. What the DS draws round the answer the selection
+//     is on has not been found -- the reference shows a gold frame, and
+//     the call that looked like it placed one turned out to be the
+//     zoom-out that leaves the choice (see below). Until it is traced
+//     the port marks the selection with a triangle in the plate's own
+//     left margin, in **index 3 of the answers' palette**, which is
+//     their white: a stand-in that invents no colour and no art, and is
+//     marked here and in notes\todo.md so it is replaced rather than
+//     forgotten.
 //
 // ## The palette
 //
@@ -89,17 +90,27 @@
 
 // **The cursor's stand-in**, and where the original's goes.
 //
-// sub_0203A7DC ends by placing interface element 0x1E at
-// (table x + 9, table y + 1) -- x 9, because every entry's x is 0. The
-// plate itself is **inset** in its 256 x 32 block: measured over the
-// art, the ink runs x 16..239 and y 3..28, so x 0..15 is transparent and
-// the DS's cursor sits in that margin, to the left of the words.
+// **What the DS's cursor is has not been found.** This comment used to
+// say "interface element 0x1E, placed at (x + 9, y + 1)", from the call
+// `sub_02037124(x + 9, y + 1, 0xEE, 0x1E)` at the end of
+// `sub_0203A7DC`. Both halves of that were wrong:
 //
-// The port has not baked element 0x1E -- its art is in the interface
-// transfer group that still owes the court record its panel -- so until
-// it is there the selected answer gets a solid triangle in the same
-// margin, pointing at it, in **index 3 of the answers' own palette**,
-// which is their white (0x7FFF). It invents no colour and no position.
+//   * `0xEE` and `0x1E` are a **width and a height** -- 238 x 30, which
+//     is the chosen plate's own size -- not an element number;
+//   * and `sub_02037124(x, y, w, h, snap)` is not a placer. It fills a
+//     rectangle record at `0x020D44E4` with that rect as the start, a
+//     full screen (0, 0, 0x100, 0xC0) as the target, and quarter-step
+//     deltas between them: a **zoom out from the chosen answer to the
+//     whole screen**, which belongs to leaving the choice, not to
+//     marking the selection.
+//
+// So what the original draws round the answer the cursor is on is still
+// unknown -- `ref-ds-touch-03.png` shows a gold frame, and where that
+// comes from has not been traced. Until it has, the selected answer
+// gets a solid triangle in the plate's left margin (the art's ink runs
+// x 16..239 of its 256 x 32 block, so x 0..15 is free), in **index 3 of
+// the answers' own palette**, which is their white. It invents no
+// colour and no art, and it is a stand-in, not a reading.
 //
 // The first attempt was a two-pixel frame round the whole plate, and it
 // was invisible: the plate's own border is index 2, a near-white, so the
@@ -279,7 +290,7 @@ static void Blit(const uint8_t *block, int y0)
 	}
 }
 
-// The stand-in for element 0x1E: a solid triangle in the plate's left
+// The stand-in for whatever the DS draws: a solid triangle in the left
 // margin, pointing at the answer it marks. Replaced when the interface
 // transfer group is baked (notes\todo.md).
 static void Cursor(int y0)

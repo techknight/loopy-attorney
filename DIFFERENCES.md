@@ -83,14 +83,13 @@ entries are added as each part of the game is ported, and the ones marked
   the same view they would point at something already in front of the
   player. (Decided with the user 2026-09-22, D13. No switch.)
 
-  **The cursor is a stand-in, and is meant to be replaced.** The DS marks
-  the chosen answer with interface element `0x1E`, placed at (x + 9,
-  y + 1) -- inside the 16-pixel transparent margin the plate leaves, its
-  art running x 16..239 of the 256x32 block -- and it is a gold frame
-  round the whole answer. That art belongs to the interface group the
-  port has not baked yet, so until it is there the port draws a triangle
-  in the same margin, in the answers' own white. No colour and no
-  position is invented; the shape is not the original's.
+  **The cursor is a stand-in, and is meant to be replaced.** What the DS
+  draws round the answer the selection is on has not been traced yet --
+  the reference photograph shows a gold frame. Until it is, the port
+  marks the selection with a triangle in the plate's own left margin
+  (the art's ink runs x 16..239 of its 256x32 block, so the margin is
+  free), in the answers' own white. No colour and no art is invented,
+  and the shape is not the original's.
 
   **No dialogue box behind the question.** The DS keeps the box up
   through a choice, risen, with the question inside it and the speaker's
