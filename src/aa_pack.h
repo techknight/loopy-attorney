@@ -230,10 +230,14 @@ unsigned AaPack_LabelRaw(void);
 // its own pixels: sixteen colours chosen for one room are wrong for the
 // next. `dst` must hold AA_PACK_THUMB_RAW.
 //
-// The three fixed thumbnails (thumb1d/e/f) are **not** here: their
-// containers report a different bit depth from the table's and the
-// census reads them a third way, so they wait until the format is read
-// rather than inferred (notes\todo.md).
+// The three fixed thumbnails (thumb1d/e/f) are **not** here, and the
+// reason is now narrower than it was: their **depth is settled** --
+// format 3, four bits, 8,192 texel bytes for 128 x 128 -- and their
+// **pixel order is not**. Baked as linear rows they render as noise
+// (screenshots\m6-thumbnails.png); de-tiled at 16 tiles across, the way
+// every other 4bpp picture here is stored, they render as noise again
+// (m6-fixed-tiled.png). Two formats tried, so they wait for the order
+// to be read rather than guessed a third time (notes\todo.md).
 int AaPack_Thumb(unsigned place, uint8_t *dst, unsigned cap,
                  const uint16_t **palette);
 unsigned AaPack_Thumbs(void);
