@@ -1083,13 +1083,15 @@ static int Op33(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
-// 37, 0x0202942C: byte 3 of spot record arg1 = arg2. The eight records the
+// 37, 0x0202942C: byte 3 of Talk record arg1 = arg2 -- it writes
+// *(u8 *) (0x020CE60B + arg1 * 0x14), which is byte 3 of the record at
+// 0x020CE608 + arg1 * 0x14. The eight records the
 // original resets at every message start are these same ones (text.md).
 static int Op37(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	(void) pad;
-	if (ARG(1) < AA_SPOT_RECORDS)
-		g->scene->spot[ARG(1)][3] = (uint8_t) ARG(2);
+	if (ARG(1) < AA_TALK_RECORDS)
+		g->scene->talk[ARG(1)][3] = (uint8_t) ARG(2);
 	ctx->pc += 3;
 	return 0;
 }

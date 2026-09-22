@@ -163,9 +163,14 @@ typedef struct AaDisplay {
 
 // The scene block (0x020CE060): what the script asks to be on screen. The
 // scene code polls it, as in the original; no handler loads a picture.
-// The investigation's spots, as many as the largest section needs (section
-// 11 copies 0x1E0 bytes in; section 1, 0x118). What the fields mean is the
-// per-section code's (M6); the script only pokes byte 3 of a record.
+// **The Talk screen's table** at scene + 0x5A8 = 0x020CE608, as many
+// records as the largest section needs (section 11 copies 0x1E0 bytes in;
+// section 1, 0x118). Each section's entry routine copies its own in, right
+// after the room table (tools/aa_room_gen.py), and sub_0205548C -- the
+// Talk screen, which loads it at 0x0205549C -- reads it: bytes 4-7 of a
+// record are **four topic numbers**, the same shape as a room's four
+// exits. The script only pokes byte 3, a flag, so it can enable a topic
+// but never name a new one (tools/aa_census.py).
 // The script's own sprites: eight records of 0x14 bytes at scene + 0x98,
 // searched by ID (sub_0202899C). Opcode 39 puts one up, the rest move it.
 #define AA_SCRIPT_SPRITES 8
@@ -185,8 +190,10 @@ typedef struct AaSprite {
 	uint32_t tiles;                 // +0x10  where its tiles were put
 } AaSprite;
 
-#define AA_SPOT_RECORDS 24
-#define AA_SPOT_SIZE    0x14
+// 0x1E0 / 0x14 = 24, section 11's, the largest of cases 1-4. Case 5's
+// sections copy 0x280, which is 32; they are out of scope.
+#define AA_TALK_RECORDS 24
+#define AA_TALK_SIZE    0x14
 
 typedef struct AaScene {
 	uint8_t flags;                  // +0x00
@@ -197,7 +204,7 @@ typedef struct AaScene {
 	uint8_t scrolling;              // +0x16  opcode 1D: the picture is a wide one
 	int8_t scroll_dx, scroll_dy;    // +0x24, +0x25  its speed; the scene code scrolls
 	uint16_t flags22;               // +0x22  bits 0x10, 0x20: the picture is wide to the left, to the right
-	uint8_t spot[AA_SPOT_RECORDS][AA_SPOT_SIZE];    // +0x5A8 (opcode 37)
+	uint8_t talk[AA_TALK_RECORDS][AA_TALK_SIZE];    // +0x5A8 (opcode 37)
 	AaSprite sprite[AA_SCRIPT_SPRITES];             // +0x98
 } AaScene;
 

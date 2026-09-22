@@ -147,6 +147,8 @@ static void test_rooms(void)
 		if (sec->count == 0)
 			continue;
 		CHECK(sec->count <= AA_ROOM_MAX);
+		CHECK(sec->start < sec->count);
+		CHECK(aa_rooms[sec->first + sec->start].scene != AA_ROOM_NONE);
 		for (i = 0; i < AA_ROOM_LOCATIONS; ++i)
 			seen[i] = 0;
 		for (i = 0; i < sec->count; ++i) {

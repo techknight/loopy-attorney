@@ -21,6 +21,11 @@ instead of producing a plausible wrong map.
 `sub_02007498` is `(src, dst, n)`, not `memcpy(dst, src, n)`: it loads
 through r0 (`ldm r0!`) and stores through r1 (`stm r1!`).
 
+The same routine then sets `globals[0x68]`, the room the section starts
+in, which the generator takes as well.  The copy right after the room
+table is the **Talk** screen's (0x020CE608, 0x14-byte records), not part
+of the map.
+
 A record is eight bytes -- a scene, three unused, and **four exits, each
 a room index**, 0xFF for none.  An all-zero record is an unused slot
 padding the table to a fixed length; taken at face value it reads as
@@ -73,7 +78,10 @@ def word(arm9, base, at):
 
 
 def find_room_copy(arm9, base, at):
-    """Walk a section's A routine for its copy into globals + 0x108.
+    """-> (table, size, start room) from a section's A routine.
+
+    It copies its room table into globals + 0x108 and then sets
+    globals[0x68], the room it starts in: `strb rX, [rN, #0x68]`.
 
     A three-register tracker is enough: the arguments are set by `mov
     rD, #imm` and `ldr rD, [pc, #off]` in the handful of instructions
@@ -83,10 +91,14 @@ def find_room_copy(arm9, base, at):
     """
     from capstone import Cs, CS_ARCH_ARM, CS_MODE_ARM
     md = Cs(CS_ARCH_ARM, CS_MODE_ARM)
-    regs = {}
+    regs, found = {}, None
     for ins in md.disasm(arm9[at - base:at - base + SCAN], at):
         op = ins.op_str
-        if ins.mnemonic == 'ldr' and 'pc, #' in op:
+        if ins.mnemonic == 'strb' and op.endswith(', #0x68]'):
+            src = op.split(',')[0]
+            if found is not None and src in regs:
+                return found[0], found[1], regs[src]
+        elif ins.mnemonic == 'ldr' and 'pc, #' in op:
             dst = op.split(',')[0]
             try:
                 off = int(op.split('pc, #')[1].split(']')[0], 0)
@@ -101,10 +113,10 @@ def find_room_copy(arm9, base, at):
                 regs.pop(dst, None)
         elif ins.mnemonic == 'bl':
             if int(op[1:], 0) == COPY and regs.get('r1') == ROOMS:
-                return regs.get('r0'), regs.get('r2')
+                found = (regs.get('r0'), regs.get('r2'))
         elif ins.mnemonic in ('bx', 'pop', 'ldm'):
             break
-    return None, None
+    return None, None, None
 
 
 def read_table(arm9, base, at, size):
@@ -135,10 +147,11 @@ def main(argv):
         entry = word(arm9, base, A_TABLE + 4 * sec)
         if entry == A_STUB:
             continue
-        at, size = find_room_copy(arm9, base, entry)
-        if at is None or size is None:
+        at, size, start = find_room_copy(arm9, base, entry)
+        if at is None or size is None or start is None:
             print(f'aa_room_gen: section {sec} ({entry:#010x}) has an A '
-                  f'routine but no copy into {ROOMS:#010x}', file=sys.stderr)
+                  f'routine but no copy into {ROOMS:#010x} followed by a '
+                  f'start room', file=sys.stderr)
             return 1
         if at not in tables:
             tables[at] = read_table(arm9, base, at, size)
@@ -148,7 +161,7 @@ def main(argv):
                   f'{at:#010x}, another copies '
                   f'{len(tables[at][0]) * STRIDE:#x}', file=sys.stderr)
             return 1
-        sections[sec] = at
+        sections[sec] = (at, start)
 
     # The three checks.
     dropped_total = 0
@@ -174,6 +187,12 @@ def main(argv):
         if len(rooms) > FOLD_HOLE and rooms[FOLD_HOLE] is not None:
             print(f'aa_room_gen: {at:#010x} room {FOLD_HOLE} is a real room, '
                   f"so the Move screen's fold would collide", file=sys.stderr)
+            return 1
+    for sec, (at, start) in sections.items():
+        rooms = tables[at][0]
+        if start >= len(rooms) or rooms[start] is None:
+            print(f'aa_room_gen: section {sec} starts in room {start}, which '
+                  f'is not a room of its table {at:#010x}', file=sys.stderr)
             return 1
 
     def pan(scene):
@@ -239,17 +258,18 @@ def main(argv):
         'typedef struct AaRoomSection {',
         '\tuint16_t first;',
         '\tuint8_t count;',
+        '\tuint8_t start;                 // the room the section begins in',
         '} AaRoomSection;',
         '',
         f'static const AaRoomSection aa_room_sections[AA_ROOM_SECTIONS] = {{',
     ]
     for sec in range(A_COUNT):
-        at = sections.get(sec)
-        if at is None:
-            lines.append('\t{ 0u, 0u },')
+        if sec not in sections:
+            lines.append('\t{ 0u, 0u, 0u },')
         else:
-            lines.append(f'\t{{ {first[at]}u, {len(tables[at][0])}u }},'
-                         f'\t// section {sec}')
+            at, start = sections[sec]
+            lines.append(f'\t{{ {first[at]}u, {len(tables[at][0])}u, '
+                         f'{start}u }},\t// section {sec}')
     lines += ['};', '', '#endif', '']
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
