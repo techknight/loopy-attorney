@@ -53,6 +53,7 @@ sys.path.insert(0, HERE)
 
 import aa_script                             # noqa: E402
 from aa_mes import Script                    # noqa: E402
+from aa_room_gen import find_room_copy        # noqa: E402
 from aa_rom import Rom, RomError             # noqa: E402
 
 COPY = 0x02007498               # sub_02007498(src, dst, n)
@@ -83,7 +84,7 @@ def section_blocks(arm9, base):
         return struct.unpack_from('<I', arm9, a - base)[0]
 
     # **Sections share blocks**: 17 and 18 have the same entry, so do
-    # 22-24 and 28-30 (docsrame.md). Group them, or the first of
+    # 22-24 and 28-30 (docs\frame.md). Group them, or the first of
     # each pair gets a zero-length range and the table is labelled with
     # the wrong one -- which is what the first run did, reporting
     # section 18 and never 17.
@@ -130,6 +131,107 @@ def first_line(script, section, message):
         if line and not line.startswith('{'):
             return line[:64]
     return None
+
+
+# Each section's "enter a room" routine -- table B, notes\docs\frame.md
+# -- begins by clearing the hotspot list and then switching on
+# globals[0x68], the room:
+#
+#     sub_0200744C(-1, 0x020CE888, 0x280);
+#     switch (globals[0x68]) { case 0: ...; case 1: ...; }
+#
+# and the switch is a real jump table: `ldrb rX, [rY, #0x68]`,
+# `cmp rX, #n`, `addls pc, pc, rX, lsl #2`, then n + 1 branches. So the
+# room a hotspot table belongs to is **readable**, not guessable: walk
+# the branches, and whichever case's body makes the copy owns it.
+A_TABLE = 0x020B421C            # state 4 [0] calls it; aa_room_gen walks it
+B_TABLE = 0x020B444C
+ROOM_BYTE = 0x68
+CASE_SCAN = 0x400               # a case body is a few hundred bytes
+
+
+def room_cases(arm9, base, entry):
+    """-> {room: (start, end)} from a B routine's jump table."""
+    from capstone import Cs, CS_ARCH_ARM, CS_MODE_ARM
+    md = Cs(CS_ARCH_ARM, CS_MODE_ARM)
+
+    seen_room, limit, table_at = None, None, None
+    for ins in md.disasm(arm9[entry - base:entry - base + 0x80], entry):
+        op = ins.op_str
+        if ins.mnemonic == 'ldrb' and op.endswith(f', #{ROOM_BYTE:#x}]'):
+            seen_room = op.split(',')[0]
+        elif ins.mnemonic == 'cmp' and seen_room and op.startswith(seen_room):
+            try:
+                limit = int(op.split('#')[1], 0)
+            except (IndexError, ValueError):
+                limit = None
+        # `addls`, not `add`: the jump table is only taken when the room
+        # is in range, and capstone keeps the condition in the mnemonic.
+        elif (ins.mnemonic.startswith('add') and 'pc, pc,' in op
+                and limit is not None):
+            table_at = ins.address + 8
+            break
+    if table_at is None or limit is None:
+        return {}
+
+    import struct
+    out, targets = {}, []
+    for i in range(limit + 1):
+        w = struct.unpack_from('<I', arm9, table_at + 4 * i - base)[0]
+        if (w & 0x0F000000) != 0x0A000000:
+            return {}
+        off = w & 0xFFFFFF
+        if off & 0x800000:
+            off -= 0x1000000
+        targets.append(table_at + 4 * i + 8 + off * 4)
+    # A case runs until the next case's body starts, or CASE_SCAN.
+    order = sorted(set(targets))
+    for room, t in enumerate(targets):
+        after = [x for x in order if x > t]
+        out[room] = (t, min(after[0] if after else t + CASE_SCAN,
+                            t + CASE_SCAN))
+    return out
+
+
+def scene_of(arm9, base, sec, room):
+    """-> the picture the room draws, from the section's room table.
+
+    tools/aa_room_gen.py already walks a section's entry routine for
+    that table; this asks it rather than reading the table again, so
+    the two cannot drift.
+    """
+    import struct
+
+    if sec is None or room is None:
+        return None
+    entry = struct.unpack_from('<I', arm9, A_TABLE + 4 * sec - base)[0]
+    if entry == C_STUB:
+        return None
+    at, size, _start, _talk = find_room_copy(arm9, base, entry)
+    if at is None or size is None or room * 8 >= size:
+        return None
+    return arm9[at - base + room * 8]
+
+
+def room_of(arm9, base, site):
+    """-> (section, room) for a copy site, or (None, None).
+
+    The section's B routine is found from the table at 0x020B444C, and
+    the case whose body contains the site is the room. Several rooms can
+    share a case body -- the default, mostly -- and then the lowest is
+    answered, which is what the switch itself would do.
+    """
+    import struct
+
+    for sec in range(C_COUNT):
+        entry = struct.unpack_from('<I', arm9, B_TABLE + 4 * sec - base)[0]
+        if entry == C_STUB or not (base <= entry < base + len(arm9)):
+            continue
+        for room, (start, end) in sorted(room_cases(arm9, base,
+                                                    entry).items()):
+            if start <= site < end:
+                return sec, room
+    return None, None
 
 
 def tables(arm9, base):
@@ -226,6 +328,8 @@ def main(argv):
         if not recs:
             continue
         sec = section_of(blocks, site)
+        b_sec, room = room_of(arm9, base, site)
+        scene = scene_of(arm9, base, b_sec, room)
         wide = max(max(x for x, _y in q) for _m, _k, _c, q in recs) > VIEW_W
         w = WIDE_W if wide else VIEW_W
         rows = []
@@ -255,6 +359,12 @@ def main(argv):
             continue
         where = ('section ' + ', '.join(str(x) for x in sec)
                  if sec else 'no section')
+        if room is not None:
+            where += f', **room {room}**'
+            if scene is not None:
+                where += f' (scene {scene:#04x})'
+            if b_sec is not None and sec and b_sec not in sec:
+                where += f' (B routine says section {b_sec})'
         print(f'## {at:#010x} -- {len(recs)} hotspots, {where}, '
               f'{"a panning room" if wide else "one screen wide"}')
         print()
