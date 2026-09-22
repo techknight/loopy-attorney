@@ -1957,10 +1957,18 @@ static void test_game_state(void)
 		g.ui2_word4 = 0;
 		AaState_Run(&ctx, &g, &idle);
 		CHECK(g.state_b2 == 3 && g.ui2_byte1 == 0x14);
+		// Case 3: the panel numbers go back, the window is slid in
+		// when ctx + 0x5F is clear, and **the state the
+		// cross-examination interrupted comes back** out of
+		// globals + 0x0C.
 		g.state_trap = 0;
+		ctx.byte5f = 0;
+		g.return_state = 0x0203;        // state 3, sub-state 2
+		for (; g.ui2_byte1 != 0; )
+			AaState_Run(&ctx, &g, &idle);
 		AaState_Run(&ctx, &g, &idle);
-		CHECK(g.state_trap == 1);       // case 3's unread tail
-		g.state_trap = 0;
+		CHECK(!g.state_trap && g.state == 3 && g.sub_state == 2);
+		CHECK(g.ui2_word4 == 0x100 && g.ui2_byte0 == 0);
 	}
 
 	// **state3_sub0, the scene's set-up**, which used to be the trap

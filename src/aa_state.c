@@ -976,9 +976,36 @@ static void Xe5(AaCtx *ctx, AaGlobals *g)
 		g->ui2_byte1 = XE_END_WAIT_2;
 		g->state_b2++;
 		break;
+	case 3:
+		if (g->ui2_byte1 != 0) {
+			g->ui2_byte1--;
+			break;
+		}
+		g->ui2_byte2 = XE_PANEL_TOP;
+		g->ui2_byte3 = g->ui2_byte2;
+		g->ui2_word4 = XE_PANEL_WIDE;
+		g->ui2_byte0 = 0;
+		// **`ctx + 0x5F` is `+0x5A` again**, for the ending: set, the
+		// window stays up; clear, it is slid in.
+		if (ctx->byte5f != 0) {
+			g->script_on = 1;
+			ctx->window_shown = 1;
+			g->display->text_scroll_y = 0;
+			ctx->halt = 0;
+		} else {
+			AaFrame_WindowStart(ctx, g, 3);
+		}
+		// And **the state the cross-examination interrupted comes
+		// back**, out of globals + 0x0C -- the fourth place that word
+		// is seen doing this job: the evidence opcode saves there
+		// going into state 8, state 7's `[2]` restores from it, the
+		// testimony saves there to present, and this puts it back.
+		g->state = (uint8_t) (g->return_state & 0xFFu);
+		g->sub_state = (uint8_t) ((g->return_state >> 8) & 0xFFu);
+		g->state_b2 = (uint8_t) ((g->return_state >> 16) & 0xFFu);
+		g->state_b3 = (uint8_t) ((g->return_state >> 24) & 0xFFu);
+		break;
 	default:
-		// Case 3 puts the panel numbers back and then branches on
-		// ctx + 0x5F, which is unread.
 		g->state_trap = 1;
 		break;
 	}

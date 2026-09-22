@@ -104,6 +104,12 @@ typedef struct AaCtx {
 	// kind 3 (clear). See notes\docs\frame.md, game state 6.
 	uint16_t word58;                // +0x58
 	uint8_t byte5a;                 // +0x5A
+	// +0x5F  **the same flag again, for the testimony's ending.** Game
+	// state 6's `[5]` reads it exactly as `[4]` reads `byte5a`: set, the
+	// window stays up (script on, window shown, the layer's scroll
+	// zeroed, the halt cleared); clear, it is slid in through
+	// AaFrame_WindowStart kind 3. Who writes it is not found yet.
+	uint8_t byte5f;
 	uint8_t halt;                   // +0x64  3: script_run returns before reading a token
 	uint8_t mode_index;             // +0x70  which per-run state function (table 0x020B3C1C)
 	uint8_t mode;                   // +0x71  the per-run state function's switch (0x63: idle)
