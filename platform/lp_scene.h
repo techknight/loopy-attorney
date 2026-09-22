@@ -21,4 +21,8 @@ uint32_t LP_SceneLastMS(void);
 // The backdrop image itself, for a ROM that wants to look at it.
 const uint8_t *LP_SceneBackdrop(void);
 
+// This frame's shake offsets, which the core has already worked out
+// (opcode 27). Vertical only on this hardware; see the note at the call.
+void LP_SceneShake(int dx, int dy);
+
 #endif

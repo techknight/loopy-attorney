@@ -177,8 +177,14 @@ void AaPort_TextLayer(void) { Trap(LP_TRAP_WINDOW); }
 
 // -- effects ----------------------------------------------------------
 
-void AaPort_ShakeBegin(void) { Trap(LP_TRAP_EFFECT); }
-void AaPort_ShakeEnd(void) { Trap(LP_TRAP_EFFECT); }
+// The shake is the core's: it puts this frame's offsets in `shake_dx` and
+// `shake_dy` every frame (src/aa_frame.c), and the backend applies them
+// (platform/lp_scene.c, LP_SceneShake). These two only bracket it -- the
+// DS remembers where its layers were and puts them back, and the port has
+// nothing to remember, because the offset is applied at display time and
+// never touches a pixel.
+void AaPort_ShakeBegin(void) { }
+void AaPort_ShakeEnd(void) { }
 // AaPort_Fade is real, and lives in platform/lp_fade.c: the Loopy has no
 // brightness register, so the fade is done in the palette once a frame.
 void AaPort_Dim(unsigned level, unsigned what)

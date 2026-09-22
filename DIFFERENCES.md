@@ -29,6 +29,14 @@ entries are added as each part of the game is ported, and the ones marked
   expose in the current mode (button hints, the court record tab, the
   penalty state), and nothing else. (Decided 2026-09-20. The alternative,
   centring the view with blank borders, left the spare lines unused.)
+- **The screen shake is vertical.** Opcode 27 shudders the screen by up to
+  1, 3 or 7 pixels in both axes, a fresh offset every frame. The Loopy's
+  bitmap layer has a display shift register for rows, so the vertical half
+  costs nothing at all; it has none for columns, and the only way to move
+  the picture sideways is to redraw the whole 57,344-byte surface every
+  frame -- about 25 ms on the console, half again the frame it is shaking.
+  So the port shakes up and down, at the original's own sizes, timing and
+  random offsets. (No switch.)
 - **One fade, not two.** The DS fades its two screens separately, and
   parts of the game wait for both to finish before going on (game state 12
   does exactly that). The port has one screen and one fade, so it waits for

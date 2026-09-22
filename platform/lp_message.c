@@ -38,6 +38,7 @@
 #include "lp_anim.h"
 #include "lp_clock.h"
 #include "lp_fade.h"
+#include "lp_scene.h"
 #include "lp_text.h"
 #include "lp_window.h"
 #include "lp_port.h"
@@ -236,6 +237,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	AaFrame_Window(&ctx, &g);
 	AaFrame_IconWindow(&ctx, &g);
 	AaFrame_Shake(&g);
+	LP_SceneShake(g.shake_dx, g.shake_dy);
 	AaFrame_SlideStep(&ctx, &g);
 	// The script asks for a background with opcode 1B or 4D and the
 	// scene's set-up is what loads it (docs\frame.md, state 3 sub-state

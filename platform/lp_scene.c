@@ -63,6 +63,22 @@ uint32_t LP_SceneLastMS(void) { return last_ms; }
 unsigned LP_ScenePicture(void) { return last_picture; }
 const uint8_t *LP_SceneBackdrop(void) { return backdrop; }
 
+// The shake (opcode 27), which the core has already worked out for this
+// frame: `shake_dx` and `shake_dy`, up to 1, 3 or 7 pixels by the size.
+//
+// **The vertical half is free** -- the Loopy's bitmap has a display shift
+// register, so nothing is drawn twice and no pixel moves. The horizontal
+// half has no register behind it: the only way to shift the bitmap
+// sideways is `LP_FbBackdropScroll`, which restores the whole 57,344-byte
+// surface every frame (about 25 ms on the console) and would cost more
+// than the shake is worth. So **the port's shake is vertical**, and
+// DIFFERENCES.md says so.
+void LP_SceneShake(int dx, int dy)
+{
+	(void) dx;
+	LP_FbDisplayShift(dy);
+}
+
 // The palette sits immediately after the pixels, in the Loopy's own colour
 // order and the SH-1's byte order (tools/aa_pack_gen.py), so this is a
 // plain read.
