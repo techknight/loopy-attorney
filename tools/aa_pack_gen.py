@@ -502,6 +502,80 @@ def record_panel(rom):
     return bytes(out) + loopy_words(cols), w, h
 
 
+# -- the verdict's word (game state 9) --------------------------------------
+#
+# "Guilty" is six letters and "NotGuilty" nine, from the tables at
+# 0x020B45B0 and 0x020B4640 (notes\docs\frame.md). A record is 0x18
+# bytes:
+#
+#     +0x00 delay   +0x04,+0x06 x, y at the start
+#     +0x08,+0x0A x, y at the end     +0x0C,+0x0E scale, start and end
+#     +0x10 the /data.bin source      +0x14 its length
+#
+# x and y are the same at both ends in every record of both tables; only
+# the scale moves, 0x200 to 0x100, so **the letters zoom** from double
+# size over five steps after their own delay.
+#
+# Nine distinct pieces between the two words -- the nine-record table's
+# last six are the six-record table's -- 12,288 bytes, at 4bpp in the
+# DS's 1D sprite order. The **palette is 0x01AB1034**: four sixteen-colour
+# sets that land at palette 5, and the letters draw in the first of them
+# (the OAM constant 0x507C has palette 5). Rendered, that first one is
+# **white**, and the other three -- magenta, green, cyan -- are the
+# confetti's, which picks `(rng & 3) + 5`.
+VERDICT_TABLES = ((0x020B45B0, 6), (0x020B4640, 9))
+VERDICT_STRIDE = 0x18
+VERDICT_PAL = 0x01AB1034
+VERDICT_PALS = 4
+
+
+def verdict_word(rom):
+    """-> (pieces, words, palettes).
+
+    `pieces` is every distinct letter, flattened to its own width; each
+    is (payload, width, height). `words` is
+    [(which, [(delay, x, y, scale0, scale1, piece)])] for the six- and
+    nine-letter tables. `palettes` is the four sets, as Loopy words.
+    """
+    data = rom.file('/data.bin')
+    arm9, base = rom.arm9(), rom.arm9_base
+
+    pieces, index, words = [], {}, []
+    for at, n in VERDICT_TABLES:
+        letters = []
+        for i in range(n):
+            o = at - base + VERDICT_STRIDE * i
+            delay = struct.unpack_from('<I', arm9, o)[0]
+            x0, y0, x1, y1 = struct.unpack_from('<4h', arm9, o + 4)
+            s0, s1 = struct.unpack_from('<2h', arm9, o + 0x0C)
+            src, length = struct.unpack_from('<2I', arm9, o + 0x10)
+            if (x0, y0) != (x1, y1):
+                raise ValueError(f'verdict {at:#x}[{i}] moves as well as '
+                                 f'scaling: ({x0},{y0}) -> ({x1},{y1})')
+            if (src, length) not in index:
+                w = 64 if length == 0x800 else 32
+                h = 64
+                flat = bytearray(w * h // 2)
+                blob = data[src:src + length]
+                for t in range(length // 32):
+                    tx, ty = (t % (w // 8)) * 8, (t // (w // 8)) * 8
+                    for row in range(8):
+                        at2 = (ty + row) * (w // 2) + tx // 2
+                        flat[at2:at2 + 4] = blob[t * 32 + row * 4:
+                                                 t * 32 + row * 4 + 4]
+                index[(src, length)] = len(pieces)
+                pieces.append((bytes(flat), w, h))
+            letters.append((delay, x0, y0, s0, s1, index[(src, length)]))
+        words.append((n, letters))
+
+    pals = []
+    for p in range(VERDICT_PALS):
+        cols = [(c & 31, (c >> 5) & 31, (c >> 10) & 31)
+                for c in struct.unpack_from('<16H', data, VERDICT_PAL + 32 * p)]
+        pals.append(loopy_words(cols))
+    return pieces, words, pals
+
+
 def choice_blocks(rom):
     """-> (blocks, rows, palette).
 
@@ -850,6 +924,8 @@ def payloads(rom):
     for n, payload in enumerate(choice_blocks(rom)[0]):
         out.append((f'choice block {n}', payload))
     out.append(('record panel', record_panel(rom)[0]))
+    for n, (payload, w, h) in enumerate(verdict_word(rom)[0]):
+        out.append((f'verdict letter {n} ({w}x{h})', payload))
     return out
 
 
@@ -982,6 +1058,22 @@ def main(argv):
         return 1
     panel_entry = (len(blob), len(panel_pk), len(panel_payload))
     blob += panel_pk
+
+    # The verdict's letters, last.
+    try:
+        verdict_pieces, verdict_words, verdict_pals = verdict_word(rom)
+    except ValueError as e:
+        print(f'aa_pack_gen: {e}', file=sys.stderr)
+        return 1
+    verdict_entries = []
+    for n, (payload, vw, vh) in enumerate(verdict_pieces):
+        pk = deflate(payload)
+        if zlib.decompress(pk, -15) != payload:
+            print(f'aa_pack_gen: verdict letter {n} does not round-trip',
+                  file=sys.stderr)
+            return 1
+        verdict_entries.append((len(blob), len(pk), len(payload), vw, vh))
+        blob += pk
 
     os.makedirs(GEN, exist_ok=True)
     with open(OUT_BIN, 'wb') as fh:
@@ -1223,6 +1315,61 @@ def main(argv):
         f'#define AA_PACK_RECORD_PANEL_X      ({RECORD_PANEL_X})',
         '',
     ]
+
+    lines += [
+        '// **The verdict\'s word** (game state 9). Nine distinct letters',
+        '// between "Guilty" (six) and "NotGuilty" (nine) -- the nine-letter',
+        '// table\'s last six *are* the six-letter table\'s -- each flat 4bpp',
+        '// like every other picture here.',
+        '//',
+        '// A letter arrives after its own delay and **zooms**: its scale',
+        '// runs 0x200 to 0x100 (two to one in 8.8) over five steps, while',
+        '// its x and y are the same at both ends. The generator refuses a',
+        '// record that moves as well, so a table that is not like this',
+        '// fails the build rather than the screen.',
+        '//',
+        '// The palettes are the confetti\'s four, at palette 5 upward; the',
+        '// letters draw in the **first**, which is white.',
+        f'#define AA_PACK_VERDICT_PIECES  {len(verdict_entries)}',
+        f'#define AA_PACK_VERDICT_PALS    {VERDICT_PALS}',
+        '#define AA_PACK_VERDICT_STEPS   5u      // the zoom, in frames',
+        '',
+        f'static const uint16_t aa_pack_verdict_pal[{VERDICT_PALS}][16] = {{',
+    ] + [
+        '\t{ ' + ', '.join(f'0x{w:04X}u' for w in struct.unpack('>16H', p))
+        + ' },' for p in verdict_pals
+    ] + [
+        '};',
+        '',
+        'typedef struct AaPackVerdictPiece {',
+        '\tuint32_t at, packed, raw;',
+        '\tuint16_t width, height;',
+        '} AaPackVerdictPiece;',
+        '',
+        f'static const AaPackVerdictPiece aa_pack_verdict_piece'
+        f'[{len(verdict_entries)}] = {{',
+    ] + [
+        f'\t{{ {a}u, {p}u, {r}u, {w}u, {h}u }},'
+        for a, p, r, w, h in verdict_entries
+    ] + [
+        '};',
+        '',
+        '// A letter: when it starts, where it sits, the scale it runs',
+        '// between, and which piece it is.',
+        'typedef struct AaPackVerdictLetter {',
+        '\tuint16_t delay;',
+        '\tint16_t x, y;',
+        '\tuint16_t scale0, scale1;',
+        '\tuint8_t piece;',
+        '} AaPackVerdictLetter;',
+        '',
+    ]
+    for n, letters in verdict_words:
+        lines.append(f'static const AaPackVerdictLetter '
+                     f'aa_pack_verdict_{n}[{len(letters)}] = {{')
+        for delay, x, y, s0, s1, piece in letters:
+            lines.append(f'\t{{ {delay}u, {x}, {y}, {s0}u, {s1}u, {piece}u }},')
+        lines += ['};', '']
 
     live = [e for e in pair_entries if e]
     lines += [
