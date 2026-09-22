@@ -37,16 +37,15 @@ stamp="$stamp COMMIT:"
 # split because the check is for extracted data, and a file of CHECK()s
 # is plainly not that -- the rest of the guard still reads it.
 #
-# tools/aa_pack_gen.py went the same way, and for the same reason: it
-# gains a function and a block of commentary each time another screen's
-# art is traced. Unlike vm_test.c it *would* read better split -- the
-# pictures, the sprite pairs, the choice blocks, the record's panel and
-# marks and the verdict's letters are five unrelated jobs sharing one
-# file -- so this entry is a holding measure, not a blessing.
+# tools/aa_pack_gen.py went the same way when the record's marks went in,
+# and was listed here for an hour. It is not listed any more: the record's
+# panel, the record's marks and the verdict's word moved to
+# tools/aa_pack_screens.py and it came back under the limit on its own.
+# The pack it writes is byte for byte the same, which is what said the
+# move was a move.
 big_ok() {
     case "$1" in
         LICENSE|tools/programs.json|host/vm_test.c) return 0;;
-        tools/aa_pack_gen.py) return 0;;
     esac
     return 1
 }
