@@ -218,10 +218,9 @@ void AaPort_SceneText(unsigned part)
 // AaPort_WindowShow, AaPort_WindowClear and AaPort_BoxClear are real, and
 // live in platform/lp_window.c: the dialogue box is a nine-patch the port
 // lays down under the text.
-void AaPort_Arrow(unsigned x, unsigned y)
-{
-	(void) x; (void) y; Trap(LP_TRAP_WINDOW);
-}
+// AaPort_Arrow is real, and lives in platform/lp_window.c with the box it
+// sits on: the advance arrow is the font's own ink, so it costs the
+// palette nothing either.
 
 // **Not a trap: a compositing port has nothing to build here.**
 //

@@ -27,4 +27,8 @@ int LP_WindowTag(void);
 int LP_WindowSolid(const struct AaDisplay *d, int *top, int *bottom,
                    int *left, int *right);
 
+// How many advance arrows have been drawn. AaPort_Arrow is
+// declared with the rest of the port interface in src/aa_vm.h.
+unsigned LP_WindowArrows(void);
+
 #endif

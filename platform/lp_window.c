@@ -41,9 +41,13 @@
 #include "lp_window.h"
 
 #include "aa_window_gen.h"
+#include "aa_arrow_gen.h"
 
 static int shown;
 static unsigned draws;
+
+// Defined with the rest of the arrow at the end of this file.
+static void ArrowDraw(int dy);
 
 // The name tag: which of the 37 the pack carries, and which side. The DS
 // keeps it in the same tilemap as the box, so opcode 1C's clear takes it
@@ -228,11 +232,19 @@ void LP_WindowDraw(const AaDisplay *d)
 	// game shows a thought. Reading only opcode `1C`'s "shown" left the
 	// box up under one of those: `screenshots\m4-scroll_4.png`, the
 	// text above a box that should not have been there.
-	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER))
+	// **The arrow shows whether or not the box does.** A line captioned
+	// on the scene with no box (opcode 48) still waits for the player,
+	// and the original still draws the arrow for it -- sub_02023A08 is
+	// called from the wait, not from the window.
+	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER)) {
+		ArrowDraw(dy);
 		return;
+	}
 	top = AA_WINDOW_ROW0 * 8 + dy;
-	if (top >= LP_FB_H)
+	if (top >= LP_FB_H) {
+		ArrowDraw(dy);
 		return;
+	}
 
 	if (!flat_known)
 		Flat();
@@ -291,4 +303,59 @@ void LP_WindowDraw(const AaDisplay *d)
 		LP_FbTouch(col * 8, ty, AA_TAG_COLS * 8, 3 * 8);
 	}
 	draws++;
+	ArrowDraw(dy);
+}
+// -- the advance arrow --------------------------------------------------
+//
+// The little triangle that says "press A". `sub_02023A08` puts it up on
+// **every frame the script is waiting**, so the port records where it
+// was asked for and draws it with the box; a frame that does not ask
+// simply does not draw one.
+//
+// Its art was the last piece of interface furniture to be found, and it
+// took the OBJ tile boundary to find it: tile `0x73` is `0x3980` at the
+// 128-byte spacing `DISPCNT` asks for, not `0xE60` at 32
+// (tools/aa_arrow_gen.py). Every pixel is the font's own ink, so it
+// costs the palette nothing -- the third thing in this file of which
+// that is true, after the box and the name tags.
+static int arrow_x, arrow_y, arrow_wanted;
+static unsigned arrow_draws;
+
+unsigned LP_WindowArrows(void) { return arrow_draws; }
+
+// sub_02023A08(ctx, 0). The x already carries the bob (src/aa_vm.c) and
+// the y is the text's, 0x24 below it.
+void AaPort_Arrow(unsigned x, unsigned y)
+{
+	arrow_x = (int) x;
+	arrow_y = (int) y;
+	arrow_wanted = 1;
+}
+
+static void ArrowDraw(int dy)
+{
+	uint8_t *fb = LP_Fb();
+	unsigned row;
+
+	if (!arrow_wanted)
+		return;
+	arrow_wanted = 0;               // one frame, one arrow
+	arrow_draws++;
+	for (row = 0; row < AA_ARROW_SIZE; ++row) {
+		unsigned bits = aa_arrow_bits[row];
+		int yy = arrow_y + dy + (int) row;
+		unsigned col;
+
+		if (!bits || yy < 0 || yy >= LP_FB_H)
+			continue;
+		for (col = 0; col < AA_ARROW_SIZE; ++col) {
+			int xx = arrow_x + (int) col;
+
+			if (xx < 0 || xx >= LP_FB_W)
+				continue;
+			if (bits & (0x8000u >> col))
+				fb[yy * LP_FB_W + xx] = AA_ARROW_INK;
+		}
+	}
+	LP_FbTouch(arrow_x, arrow_y + dy, AA_ARROW_SIZE, AA_ARROW_SIZE);
 }
