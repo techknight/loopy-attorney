@@ -44,6 +44,15 @@ void LP_PortTrap(unsigned which);
 // and saying so needs somebody to have said which. Unset until it is.
 void LP_PortSectionLoaded(unsigned section);
 
+// The last art transfer the game asked for, and a bit a slot for every
+// distinct slot asked for since boot. A scene asks for four before it
+// draws anything, and knowing *which* is what tells the next person
+// whether the port is missing one block or a whole family.
+uint32_t LP_PortTransferSource(void);
+unsigned LP_PortTransferLen(void);
+unsigned LP_PortTransferSlot(void);
+uint32_t LP_PortTransferSlots(void);
+
 // Every unanswered call since the last reset, and per kind.
 uint32_t LP_PortTraps(void);
 unsigned LP_PortTrapCount(unsigned which);

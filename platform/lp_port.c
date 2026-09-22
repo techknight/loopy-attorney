@@ -88,10 +88,32 @@ void AaPort_EffectStop(unsigned number) { (void) number; Trap(LP_TRAP_SOUND); }
 
 // -- art the pack has to supply ---------------------------------------
 
+// **What it was asked for, not just that it was asked.** The slot table is
+// read (notes\docs\render.md) and the blocks are counted -- 43 of them,
+// 34,368 bytes for the top screen -- but *what each block is* has not
+// been, and where a port with no VRAM should put one is an M5 design
+// question rather than a reading. So this keeps the last request and the
+// distinct slots seen, which is what the next person needs and is free.
+static struct {
+	uint32_t source;
+	unsigned dest, len, slot;
+	uint32_t slots_seen;            // a bit a slot, 0..31
+} last_transfer;
+
+uint32_t LP_PortTransferSource(void) { return last_transfer.source; }
+unsigned LP_PortTransferLen(void) { return last_transfer.len; }
+unsigned LP_PortTransferSlot(void) { return last_transfer.slot; }
+uint32_t LP_PortTransferSlots(void) { return last_transfer.slots_seen; }
+
 void AaPort_Transfer(uint32_t source, unsigned dest, unsigned len,
                      unsigned slot)
 {
-	(void) source; (void) dest; (void) len; (void) slot;
+	last_transfer.source = source;
+	last_transfer.dest = dest;
+	last_transfer.len = len;
+	last_transfer.slot = slot;
+	if (slot < 32u)
+		last_transfer.slots_seen |= (uint32_t) 1 << slot;
 	Trap(LP_TRAP_TRANSFER);
 }
 
