@@ -1934,6 +1934,33 @@ static void test_game_state(void)
 		ctx.byte5a = 0;
 		AaState_Run(&ctx, &g, &idle);
 		CHECK(ctx.message == 0xA0 && g.sub_state == 1 && g.state_b2 == 0);
+
+		// **`[5]`, the testimony's ending**: a fade, then 0x2E frames
+		// counted off the block's byte 1, then the character slide is
+		// set up and the window put away. Case 3 branches on a field
+		// that has not been read, so it traps rather than guess.
+		g.sub_state = 5;
+		g.state_b2 = 0;
+		g.ui2_byte1 = 2;
+		g.fade_kind = 0;
+		AaState_Run(&ctx, &g, &idle);
+		CHECK(g.ui2_byte1 == 1 && g.state_b2 == 0);     // still counting
+		AaState_Run(&ctx, &g, &idle);
+		AaState_Run(&ctx, &g, &idle);
+		CHECK(g.state_b2 == 1 && g.ui2_byte1 == 0x2E);
+		CHECK(g.fade_kind == 3 && g.fade_step == 4);
+		for (; g.ui2_byte1 != 0; )
+			AaState_Run(&ctx, &g, &idle);
+		AaState_Run(&ctx, &g, &idle);
+		CHECK(g.state_b2 == 2 && slide.kind == 1);
+		CHECK(slide.character == 2 && slide.slot == 0x0B);
+		g.ui2_word4 = 0;
+		AaState_Run(&ctx, &g, &idle);
+		CHECK(g.state_b2 == 3 && g.ui2_byte1 == 0x14);
+		g.state_trap = 0;
+		AaState_Run(&ctx, &g, &idle);
+		CHECK(g.state_trap == 1);       // case 3's unread tail
+		g.state_trap = 0;
 	}
 
 	// **state3_sub0, the scene's set-up**, which used to be the trap

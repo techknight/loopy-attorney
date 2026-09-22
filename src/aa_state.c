@@ -80,6 +80,40 @@ static void PenaltyBar(AaGlobals *g, unsigned bar_x)
 	}
 }
 
+// sub_0202D16C(globals, ui2, force): **the penalty bar's slide and
+// draw**, which game state 6 calls at the end of two of its sub-states.
+// It is the general form of what the talk state does inline:
+//
+//     if (!((ctx->word58 && force) || (flags1 & bit 10))) {
+//             hide the five marks;  return;
+//     }
+//     if (ui2[0] == 1)       { if (ui2[4] < 0x100) ui2[4] += 8; }
+//     else if (ui2[0] == 0)  { if (ui2[4] > 0xB0)  ui2[4] -= 4; }
+//     sub_0202CF70(...);              // PenaltyBar, below
+//
+// -- so the bar slides **up** toward 0x100 at eight a frame while
+// `ui2[0]` is 1 and **down** toward 0xB0 at four while it is 0, and the
+// talk state only ever sees the second of those.
+static void PenaltyPanel(AaCtx *ctx, AaGlobals *g, int force)
+{
+	unsigned slot;
+
+	if (!((ctx->word58 != 0 && force) || (g->flags1 & AA_GF1_BIT10))) {
+		for (slot = 0; slot < PENALTY_MARKS; ++slot)
+			AaPort_SpriteOam(PENALTY_FIRST_SLOT + slot,
+			                 MARK_HIDDEN, 0, 0);
+		return;
+	}
+	if (g->ui2_byte0 == 1) {
+		if (g->ui2_word4 < 0x100)
+			g->ui2_word4 = (uint16_t) (g->ui2_word4 + 8);
+	} else if (g->ui2_byte0 == 0) {
+		if (g->ui2_word4 > 0xB0)
+			g->ui2_word4 = (uint16_t) (g->ui2_word4 - 4);
+	}
+	PenaltyBar(g, g->ui2_word4);
+}
+
 // sub_0202FA04 and sub_0202F9BC: whether the two keys are allowed just now.
 // Each is off while its own flag is set, and both are off while the
 // background is scrolling unless the scene says otherwise.
@@ -891,6 +925,66 @@ static void Xe3(AaGlobals *g)
 	}
 }
 
+// state6_sub5 (0x0202E110): **the testimony's ending.** A timed
+// sequence, counted down on the block's byte 1: a fade, forty-six
+// frames, the character sliding off, the window away, twenty more.
+//
+// Case 3's tail branches on `ctx[0x5F]`, which has **not been read**, so
+// it traps there rather than guessing what comes after.
+#define XE_END_WAIT_1   0x2Eu
+#define XE_END_WAIT_2   0x14u
+#define XE_SLIDE_CHAR   2u              // sub_0202C154(0, 1, 2, 0x0B)
+#define XE_SLIDE_SLOT   0x0Bu
+#define XE_SLIDE_ART    0x021F2F00u     // the character slide's graphics
+
+static void Xe5(AaCtx *ctx, AaGlobals *g)
+{
+	switch (g->state_b2) {
+	case 0:
+		if (g->ui2_byte1 != 0) {
+			g->ui2_byte1--;
+			break;
+		}
+		g->fade_kind = XE_FADE_WHITE;
+		g->fade_period = 1;
+		g->fade_step = 4;
+		g->fade_counter = 0;
+		g->fade_layers = XE_FADE_LAYERS;
+		AaPort_Fade(XE_FADE_WHITE, XE_FADE_LAYERS);
+		g->ui2_byte1 = XE_END_WAIT_1;
+		g->state_b2++;
+		break;
+	case 1:
+		if (g->ui2_byte1 != 0) {
+			g->ui2_byte1--;
+			break;
+		}
+		// sub_0202C154(0, 1, 2, 0x0B): the **slide's setter**, which
+		// writes what opcode 1A writes -- kind = (0 << 1) | 1.
+		g->slide->kind = 1;
+		g->slide->character = XE_SLIDE_CHAR;
+		g->slide->slot = XE_SLIDE_SLOT;
+		// sub_02017F44 here where [4] sends the same block through
+		// sub_02019878: two copy routines, one piece of art.
+		AaPort_Transfer(XE_SLIDE_ART, 0x1E, 0x1F, 1);
+		AaFrame_WindowStart(ctx, g, 4);
+		g->state_b2++;
+		break;
+	case 2:
+		if (g->ui2_word4 != 0)
+			return;
+		g->ui2_byte1 = XE_END_WAIT_2;
+		g->state_b2++;
+		break;
+	default:
+		// Case 3 puts the panel numbers back and then branches on
+		// ctx + 0x5F, which is unread.
+		g->state_trap = 1;
+		break;
+	}
+	PenaltyPanel(ctx, g, 0);
+}
+
 static void State6(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	switch (g->sub_state) {
@@ -907,6 +1001,9 @@ static void State6(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		break;
 	case 4:
 		Xe4(ctx, g);
+		break;
+	case 5:
+		Xe5(ctx, g);
 		break;
 	default:
 		// [3] and [5]; what each wants is listed above this routine.
