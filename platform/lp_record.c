@@ -176,9 +176,22 @@ void LP_RecordDraw(const AaScreen *rec)
 	// showing. Leaving the backdrop under them painted the office in the
 	// record's sixteen colours -- `screenshots\m5-record-clash.png`.
 	//
-	// The DS has a panel behind all this, one of the interface blocks
-	// the transfer group still owes (notes\docs\render.md), so the fill
-	// is black until that arrives rather than a colour invented here.
+	// **The panel behind all this is animation object 4** -- pair 164, a
+	// full 256 x 192 -- created by state 7's sub-state 7, which
+	// `src/aa_state.c` now transcribes. It is *not* an interface
+	// transfer, which is what this comment used to say. The object pass
+	// draws it **before** this runs, so this fill wipes it, and it is
+	// still black here.
+	//
+	// Moving the fill before the object pass does not work on its own:
+	// tried twice, and both times the record's blocks came up over the
+	// courtroom instead of over black
+	// (`screenshots\m5-record-panel2_8.png`,
+	// `m5-record-panel3_5.png`). Whatever puts the backdrop back is not
+	// only `LP_FbClear()` at the top of the frame and not only the
+	// save-under, and the next attempt should read the frame's restore
+	// path end to end before changing anything -- not patch a third
+	// time.
 	memset(LP_Fb(), 0, (size_t) LP_FB_W * AA_VIEW_H);
 	LP_FbTouch(0, 0, LP_FB_W, AA_VIEW_H);
 

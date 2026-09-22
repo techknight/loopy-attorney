@@ -29,6 +29,7 @@
 
 #include "aa_anim.h"
 #include "aa_render.h"
+#include "aa_screen.h"                  // AA_VIEW_H, for the record's clear
 #include "aa_sound.h"
 #include "aa_vm.h"
 #include "aa_state.h"
@@ -434,6 +435,12 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 
 	AaState_Run(&ctx, &g, &pad);
 
+	// Sub-state 7 does not name what comes next -- on the DS the list
+	// screen does -- so the stand-in moves it on to 6, the item's art,
+	// the frame after the panel is made.
+	if (g.state == 7 && g.sub_state == 7)
+		g.sub_state = 6;
+
 	// Stand-ins for the states and screens the port has none of yet --
 	// the same ones host/walk.c uses. Whatever the script hands the
 	// screen over to is handed straight back, in the talk state.
@@ -454,8 +461,18 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 			// showed the record for exactly one frame while its
 			// palettes wrecked the scene behind it
 			// (`screenshots\m5-record-clash.png`).
-			if (g.sub_state != 3)
-				g.sub_state = 6;
+			// **Sub-state 7 first, then 6**, which is the order
+			// the screen above uses: `0x02047480` -- the
+			// record's list screen -- answers B with
+			// `globals[9] = 7` and `globals[0x0A] = 0`, case 0
+			// of sub-state 7, which makes the panel and takes
+			// the answer banner down; the item's art is
+			// sub-state 6. The port has no list screen yet, so
+			// this stand-in does both in that order.
+			if (g.sub_state != 3) {
+				g.state_b2 = 0;
+				g.sub_state = 7;
+			}
 		} else {
 			g.state = 3;
 			g.sub_state = 1;
