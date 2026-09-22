@@ -40,6 +40,7 @@
 #include "aa_inflate.h"
 #include "aa_render.h"
 
+#include "lp_anim.h"
 #include "lp_clock.h"
 #include "lp_fade.h"
 #include "lp_port.h"
@@ -143,6 +144,17 @@ void AaPort_Background(unsigned picture)
 	}
 	loads++;
 	LP_FbBackdrop(backdrop);
+	// **The same pointer every time**, because the picture is unpacked
+	// into the same buffer -- so lp_video cannot tell the image changed
+	// and the next clear would be a partial one, leaving whatever was on
+	// the screen where nothing declared itself. It showed up the moment
+	// the character stopped declaring itself: the judge in a black box
+	// the size of his own bounding rectangle
+	// (`screenshots\m4-under_2.png`).
+	LP_FbTouchAll();
+	// Every pixel moved, so whatever the object draw was keeping under
+	// the character is not what is there now.
+	LP_AnimBackdropChanged();
 	// The palette just changed wholesale, so it is what any fade should
 	// be fading from -- otherwise a scene arriving during a fade out
 	// would fade the picture it replaced.

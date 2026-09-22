@@ -53,6 +53,7 @@
 
 #include "lp_anim.h"
 #include "lp_port.h"
+#include "lp_scene.h"
 #include "lp_video.h"
 #include "lp_window.h"
 
@@ -96,6 +97,98 @@ static int last_error;
 // piece wholly inside it cannot show, and skipping one saves its
 // run-length unpacking as well as its blit.
 static int solid_on, solid_top, solid_bottom, solid_left, solid_right;
+
+// -- the save-under, which is what stops the blit happening every frame --
+//
+// The framebuffer keeps what is written into it; what takes a drawing
+// away again is LP_FbClear(), and it restores exactly the spans that
+// declared themselves with LP_FbTouch(). A touch is also what marks a
+// band for the blit into VRAM, so a writer cannot simply stop declaring
+// itself -- except through LP_FbBackdropMark(), which marks the bands for
+// both pages and arms no restore at all. That is the whole trick: draw
+// the character, mark it, and it stays on the screen until something
+// takes it away.
+//
+// What takes it away is the backdrop image -- the background picture
+// itself, which is what LP_FbClear() restores from and therefore, by
+// definition, what is under the character. So nothing has to be kept:
+// undrawing is copying that rectangle back out of the backdrop.
+//
+// **A buffer was written first and thrown away**, 24 KB of it, holding
+// the framebuffer as it was before the draw. It carried anything that had
+// been left on the screen before -- including, on the first frames, black
+// -- and then fed its own black back in: `screenshots\m4-under_2.png` is
+// the judge in a black box the size of his own bounding rectangle. The
+// backdrop cannot do that, because it is the picture and nothing else.
+//
+// A frame that does not change now costs **nothing** -- no unpacking, no
+// blit, no restore -- which is the difference between 24 ms and 8
+// (docs\render.md).
+static int under_x, under_y, under_w, under_h;
+static int under_valid;
+// What was drawn there, so an unchanged frame can be left alone.
+static const uint8_t *drawn_layout;
+static int drawn_x, drawn_y, drawn_mirror;
+static unsigned kept_frames, saved_frames, too_big;
+
+unsigned LP_AnimKept(void) { return kept_frames; }
+unsigned LP_AnimSaved(void) { return saved_frames; }
+unsigned LP_AnimTooBig(void) { return too_big; }
+
+static void UnderForget(void)
+{
+	under_valid = 0;
+	drawn_layout = 0;
+}
+
+// Put the picture back where the character stood, and tell the blit.
+static void UnderRestore(void)
+{
+	const uint8_t *bg = LP_SceneBackdrop();
+	uint8_t *fb = LP_Fb();
+	int r;
+
+	if (!under_valid)
+		return;
+	under_valid = 0;
+	if (!bg)
+		return;
+	for (r = 0; r < under_h; ++r) {
+		unsigned at = (unsigned) (under_y + r) * LP_FB_W
+		              + (unsigned) under_x;
+
+		LP_CopyEq(fb + at, bg + at, (unsigned) under_w);
+	}
+	LP_FbBackdropMark(under_x, under_y, under_w, under_h);
+}
+
+// Remember where the character is about to be drawn, so it can be
+// undrawn. Only worth it once there is a picture to undraw it against.
+static int UnderMark(int x, int y, int w, int h)
+{
+	if (!LP_SceneBackdrop())
+		return 0;
+	if (x < 0) { w += x; x = 0; }
+	if (y < 0) { h += y; y = 0; }
+	if (x + w > LP_FB_W) w = LP_FB_W - x;
+	if (y + h > LP_FB_H) h = LP_FB_H - y;
+	if (w <= 0 || h <= 0)
+		return 0;
+	under_x = x;
+	under_y = y;
+	under_w = w;
+	under_h = h;
+	under_valid = 1;
+	saved_frames++;
+	return 1;
+}
+
+// A scene change moves every pixel, so nothing under the character is
+// what it was. lp_scene.c calls this when a background arrives.
+void LP_AnimBackdropChanged(void)
+{
+	UnderForget();
+}
 
 // **What a frame costs, measured on LoopyMSE** (the strip's ruler in
 // SCENE=message): 24 ms, of which the blit below is 16 -- taking it out
@@ -317,6 +410,12 @@ static void CellSlow(const uint8_t *src, int x0, int y0, unsigned base,
 	}
 }
 
+// Whether a blit declares itself to the clear. It does when the port is
+// redrawing every frame; it does not when the save-under is carrying the
+// character, because then the whole rectangle is marked once and must NOT
+// be restored.
+static int blit_touch = 1;
+
 // 4bpp 8x8 cells, row-major over the sprite, into the framebuffer. Colour
 // 0 is transparent, as it is on the DS's sprites.
 static void Blit(const uint8_t *tiles, unsigned w, unsigned h, int x0, int y0,
@@ -341,7 +440,8 @@ static void Blit(const uint8_t *tiles, unsigned w, unsigned h, int x0, int y0,
 				         2 * x0 + (int) w - 1);
 		}
 	}
-	LP_FbTouch(x0, y0, (int) w, (int) h);
+	if (blit_touch)
+		LP_FbTouch(x0, y0, (int) w, (int) h);
 }
 
 // A 16-colour palette into one of the banks, converted to the Loopy's
@@ -444,6 +544,57 @@ static void DrawObject(AaObject *obj, unsigned bank)
 	}
 }
 
+// The rectangle DrawObject would cover, by the same rules it draws by --
+// the shapes that are sizes, the palettes that exist, and the pieces the
+// dialogue box does not hide. No tiles are touched, so this costs nothing
+// beside the draw it decides about.
+static int ObjectBox(AaObject *obj, int *ox, int *oy, int *ow, int *oh)
+{
+	const uint8_t *gfx = PairGfx(obj->pair);
+	const uint8_t *layout = obj->layout;
+	const uint8_t *section;
+	unsigned pals, n, k;
+	int x0 = LP_FB_W, y0 = LP_FB_H, x1 = 0, y1 = 0;
+
+	if (!gfx || !layout || !obj->anim || !obj->record)
+		return 0;
+	section = gfx + Be32(obj->anim + 4);
+	pals = (unsigned) (Le32(section) & ~SECTION_PACKED);
+
+	n = Be16(layout);
+	for (k = 0; k < n; ++k) {
+		const uint8_t *p = layout + 4 + 4 * k;
+		int px = obj->x + (int8_t) p[0];
+		int py = obj->y + (int8_t) p[1];
+		unsigned attr = Be16(p + 2);
+		unsigned which, w, h, bytes;
+
+		which = (obj->record->flags & 1u) ? (attr >> 9) & 7u
+		                                  : (attr >> 11) & 1u;
+		AaPack_Shape(attr >> 12, &w, &h, &bytes);
+		if (!w || which >= pals)
+			continue;
+		if (solid_on && py >= solid_top && py + (int) h <= solid_bottom
+		    && px >= solid_left && px + (int) w <= solid_right)
+			continue;
+		if (px < x0) x0 = px;
+		if (py < y0) y0 = py;
+		if (px + (int) w > x1) x1 = px + (int) w;
+		if (py + (int) h > y1) y1 = py + (int) h;
+	}
+	if (x1 <= x0 || y1 <= y0)
+		return 0;
+	if (x0 < 0) x0 = 0;
+	if (y0 < 0) y0 = 0;
+	if (x1 > LP_FB_W) x1 = LP_FB_W;
+	if (y1 > LP_FB_H) y1 = LP_FB_H;
+	*ox = x0;
+	*oy = y0;
+	*ow = x1 - x0;
+	*oh = y1 - y0;
+	return *ow > 0 && *oh > 0;
+}
+
 void LP_AnimDraw(AaGlobals *g)
 {
 	AaObject *list[AA_OBJECTS];
@@ -483,6 +634,7 @@ void LP_AnimDraw(AaGlobals *g)
 	{
 		unsigned banks = 0;
 		unsigned mine[AA_OBJECTS];
+		unsigned drawing = 0, only = 0;
 
 		for (i = 0; i < n; ++i)
 			mine[i] = 0xFFFFu;
@@ -492,11 +644,55 @@ void LP_AnimDraw(AaGlobals *g)
 		for (i = 0; i < n && banks < PAL_BANKS; ++i)
 			if (mine[i] == 0xFFFFu)
 				mine[i] = banks++;
-		for (i = 0; i < n; ++i) {
+		for (i = 0; i < n; ++i)
 			if (mine[i] == 0xFFFFu)
 				palette_clashes++;
-			else
-				DrawObject(list[i], mine[i]);
+			else {
+				only = i;
+				drawing++;
+			}
+
+		// **The save-under path**, and the only one it is safe on: one
+		// object drawn, and it the character. With more than one the
+		// rectangles overlap and putting one back would take a bite
+		// out of another; that wants a second buffer and a reason to
+		// have it, and today PAL_BANKS is 1 so it cannot arise.
+		if (drawing == 1 && list[only]->id == 0xFFu) {
+			AaObject *obj = list[only];
+			int mirror = (obj->flags & AA_OF_MIRRORED) != 0;
+			int bx, by, bw, bh;
+
+			if (under_valid && drawn_layout == obj->layout
+			    && drawn_x == obj->x && drawn_y == obj->y
+			    && drawn_mirror == mirror) {
+				kept_frames++;          // nothing to do at all
+				return;
+			}
+			UnderRestore();
+			if (ObjectBox(obj, &bx, &by, &bw, &bh)
+			    && UnderMark(bx, by, bw, bh)) {
+				blit_touch = 0;
+				DrawObject(obj, mine[only]);
+				blit_touch = 1;
+				LP_FbBackdropMark(under_x, under_y, under_w,
+				                  under_h);
+				drawn_layout = obj->layout;
+				drawn_x = obj->x;
+				drawn_y = obj->y;
+				drawn_mirror = mirror;
+			} else {
+				// Too big to keep, so the old way: declared,
+				// restored and drawn again every frame.
+				DrawObject(obj, mine[only]);
+				UnderForget();
+			}
+			return;
 		}
+
+		UnderRestore();
+		UnderForget();
+		for (i = 0; i < n; ++i)
+			if (mine[i] != 0xFFFFu)
+				DrawObject(list[i], mine[i]);
 	}
 }

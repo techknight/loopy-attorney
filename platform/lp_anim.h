@@ -30,6 +30,14 @@ unsigned LP_AnimArenaSize(void);
 unsigned LP_AnimPiecesDrawn(void);
 // Pieces skipped because the dialogue box covers them solidly.
 unsigned LP_AnimPiecesHidden(void);
+// Frames that cost nothing because nothing about the character changed,
+// frames whose ground was kept, and frames too big to keep.
+unsigned LP_AnimKept(void);
+unsigned LP_AnimSaved(void);
+unsigned LP_AnimTooBig(void);
+
+// A background has arrived, so nothing kept is what it was.
+void LP_AnimBackdropChanged(void);
 unsigned LP_AnimPaletteClashes(void);
 int LP_AnimLastError(void);
 
