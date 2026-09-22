@@ -611,11 +611,24 @@ static void Screen7Load(AaGlobals *g)
 //
 // `state_06` (0x0202E9EC) is a bare dispatch on globals + 9 through the
 // six-entry table at 0x020B4598 (notes\docs\frame.md). Transcribed here:
-// the entry, the testimony, the stub and the statement's end. **`[3]`,
-// the "Cross" / "Examination" title card, and `[5]`, the testimony's
-// ending, are not**: both ride `sub_0202C154` and `sub_0202D16C` -- the
-// character slide's per-frame routine and the panel slide -- which the
-// port has not got, so they trap rather than half-run.
+// the entry, the testimony, the stub and the statement's end. `[3]`, the
+// "Cross" / "Examination" title card, and `[5]`, the testimony's ending,
+// are not, and **what each of them actually wants was got wrong once**,
+// so it is written out:
+//
+//   `[3]`  `sub_02017AA8`, the **second screen's** fade, which is
+//          deliberately unported (src\aa_render.h, DIFFERENCES.md);
+//          `sub_0203ADD0(7)`, the touch screen's VRAM set-up, which the
+//          status strip stands in for; and `sub_0202219C(id, x, y)`,
+//          which is `sub_02022038` with a position -- the creator
+//          AaAnim_Object already is, wanting only the two coordinates.
+//          **Nothing to do with the slides.**
+//   `[5]`  `sub_0202D16C`, the panel slide, which the port has not got,
+//          and `sub_02017F44`, the *other* copy routine.
+//
+// `sub_0202C154` is neither: it is the **slide's setter**, and it writes
+// exactly what Op1A writes into AaSlide (kind = (a << 1) | (b & 1),
+// character, slot). The port has had those fields all along.
 #define XE_TITLE_LEFT   0x18u           // "Cross"
 #define XE_TITLE_RIGHT  0x19u           // "Examination"
 #define XE_PRESS_OBJECT 0x01u
@@ -782,7 +795,8 @@ static void State6(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		Xe4(ctx, g);
 		break;
 	default:
-		g->state_trap = 1;      // [3] and [5]: the slides are not ported
+		// [3] and [5]; what each wants is listed above this routine.
+		g->state_trap = 1;
 		break;
 	}
 }
