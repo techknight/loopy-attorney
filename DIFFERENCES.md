@@ -101,6 +101,22 @@ entries are added as each part of the game is ported, and the ones marked
   bytes** against the 157,286 the port had set aside, freeing **57,453**.
   This is a change of storage, not of content: see **Sound** above for what
   the synth itself cannot reproduce.
+- **Backgrounds have 192 colours, not 224.** The DS gives its bitmap, its
+  tile layers and its sprites separate palettes; the Loopy has **one** of
+  256 entries for all of them. The parts do not fit it: a background as the
+  DS stores it uses 224 entries, the text and its window 16, and every
+  character or object on screen 16 more. So each background is re-quantised
+  to **192 colours** by median cut -- in the five-bit colour space the
+  hardware itself has -- and the 32 entries that frees become two more
+  palette banks, which is what lets an object stand beside a character
+  instead of vanishing.
+
+  What you see: nothing, as far as can be measured. A colour moves by at
+  most 5 steps of 31 in the sum of its three channels, and on average by a
+  fiftieth of that; five backgrounds at 224, 208, 192 and 176 colours side
+  by side are not tellable apart. It also makes the cartridge **42 KB
+  smaller**, because a picture with fewer colours compresses better.
+  (No switch. Decided with the user, September 2026, from that comparison.)
 - **Loading pauses.** Where unpacking a scene takes longer than the
   original's own transition, the extra pause is to be listed here with its
   length as measured on the console.

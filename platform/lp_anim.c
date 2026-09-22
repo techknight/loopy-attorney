@@ -26,22 +26,21 @@
 // and is read here byte-wise (`Le16`, `Le32`), which is why it did not
 // have to be swapped. `tools/aa_pack_gen.py` has both halves of that.
 //
-// ## The one palette, and what is not answered yet
+// ## The one palette, and how it was divided
 //
 // The Loopy has **one 256-entry palette** for the bitmap, the tile layers
 // and the sprites together. Measured (`notes\docs\render.md`): the text
-// wants 16, a background wants 224, and a character's animation wants 16
-// in 436 of the 449 slots cases 1-4 use -- 13 want 32 and exactly one
-// wants more.
+// and the window want 16 between them, a background wants 224 as the DS
+// stores it, and a character's animation wants 16 in 436 of the 449 slots
+// cases 1-4 use -- 13 want 32 and exactly one wants more.
 //
-// 16 + 224 + 16 is 256 with nothing left over, so **this file gives the
-// one spare bank (entries 16..31) to the character** and counts every
-// other object that wanted a bank of its own instead of drawing it in
-// somebody else's colours. Giving objects real banks means taking entries
-// off the background, which is a reduction, which needs the user's
-// sign-off (`notes\decisions-needed.md`, D11) -- and the evidence that it
-// is nearly free is measured and drawn in
-// `screenshots\m4-palette-quantised.png`.
+// 16 + 224 + 16 is 256 with nothing left over, so **decision D11** gave
+// the background 192 instead of 224 and bought three banks with the
+// difference (`notes\decisions-needed.md`, signed off 2026-09-21;
+// `screenshots\m4-palette-quantised.png` is what it was judged by, and
+// the pack came out 42 KB *smaller* as well). A character and two objects
+// now fit; a fourth still goes without, and is counted rather than drawn
+// in somebody else's colours.
 //
 
 #include <stdint.h>
@@ -57,14 +56,19 @@
 #include "lp_video.h"
 #include "lp_window.h"
 
-// The palette banks the characters and objects have. **One**, for now, and
-// the reason is at the top of this file: 16 (text) + 224 (background) + 16
-// is the whole 256-entry palette. Decision D11 decides whether the
-// background gives some back; if it does, this number grows and nothing
-// else here changes.
+// The palette banks the characters and objects have. **Three**, since
+// decision D11 was signed off (2026-09-21): the background gave back 32 of
+// its 224 entries, which pays for the second and third bank, so a
+// character can have objects standing beside it. The split is
+//
+//     0..15    the text, the dialogue box and its name tags
+//     16..63   these three banks
+//     64..255  the background
+//
+// and tools/aa_pack_gen.py is the other half of it.
 #define PAL_BANK_FIRST  16u
 #define PAL_BANK_SIZE   16u
-#define PAL_BANKS       1u
+#define PAL_BANKS       3u
 
 // The pair cache. A bump allocator over one arena: a scene's cast is small
 // and a scene change resets it, so nothing here needs to be cleverer yet.

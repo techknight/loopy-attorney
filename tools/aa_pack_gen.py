@@ -88,8 +88,27 @@ OUT_ASM = os.path.join(GEN, 'aa_pack.s')
 OUT_HDR = os.path.join(GEN, 'aa_pack_gen.h')
 
 VIEW_W, VIEW_H = 256, 192
-# Palette indices below this belong to the text layer and its furniture.
-PAL_BASE = 32
+# The palette split, **decision D11, signed off 2026-09-21**
+# (notes\decisions-needed.md, DIFFERENCES.md):
+#
+#     0..15    the text layer, the dialogue box and its name tags
+#     16..63   three 16-colour banks for the characters and objects
+#     64..255  the background
+#
+# The Loopy has one 256-entry palette for the bitmap, the tile layers and
+# the sprites together, and the parts add up to more than it holds: a
+# background wants 224 entries as the DS stores it, the text 16, and each
+# character or object 16 more. The background gives back 32 of its 224,
+# which is what pays for the second and third bank -- so a character can
+# have an object standing beside it.
+#
+# The cost was measured before it was asked for: median cut in the
+# hardware's own five-bit space moves the worst single colour by 3 to 5
+# of 31 and the average by a fiftieth of that, and
+# screenshots\m4-palette-quantised.png shows five backgrounds at 224, 208,
+# 192 and 176 colours side by side.
+PAL_BASE = 64
+PAL_COLOURS = 256 - PAL_BASE            # 192
 
 
 def deflate(data):
@@ -97,13 +116,84 @@ def deflate(data):
     return c.compress(data) + c.flush()
 
 
-def loopy_palette(raw):
-    """A DS palette (b<<10|g<<5|r, little-endian) -> the Loopy's colours
-    (r<<10|g<<5|b), as big-endian halfwords for the SH-1."""
+def median_cut(hist, want):
+    """{(r, g, b): how many pixels} in the hardware's 0..31 -> at most
+    `want` colours, by median cut weighted by how often each appears.
+
+    Stdlib, because every tool here is (workspace CLAUDE.md), and in the
+    five-bit space the hardware has rather than in eight, so what is
+    measured is what the console shows.
+    """
+    boxes = [list(hist.items())]
+    while len(boxes) < want:
+        best, best_score = -1, 0
+        for i, box in enumerate(boxes):
+            if len(box) < 2:
+                continue
+            weight = sum(c for _k, c in box)
+            spread = max(max(k[a] for k, _c in box) - min(k[a] for k, _c in box)
+                         for a in range(3))
+            if spread * weight > best_score:
+                best, best_score = i, spread * weight
+        if best < 0:
+            break                       # every box is one colour already
+        box = boxes.pop(best)
+        axis = max(range(3),
+                   key=lambda a: max(k[a] for k, _c in box)
+                   - min(k[a] for k, _c in box))
+        box.sort(key=lambda kc: kc[0][axis])
+        half = sum(c for _k, c in box) // 2
+        run, cut = 0, 1
+        for j, (_k, c) in enumerate(box):
+            run += c
+            if run >= half:
+                cut = max(1, min(j, len(box) - 1))
+                break
+        boxes.append(box[:cut])
+        boxes.append(box[cut:])
+    out = []
+    for box in boxes:
+        weight = sum(c for _k, c in box)
+        out.append(tuple(int(round(sum(k[a] * c for k, c in box) / weight))
+                         for a in range(3)))
+    return out
+
+
+def nearest(palette, colour):
+    best, best_d = 0, 1 << 30
+    for i, p in enumerate(palette):
+        # Green weighted as the eye weighs it, which is what the
+        # comparison sheet was judged by.
+        d = (3 * (p[0] - colour[0]) ** 2 + 6 * (p[1] - colour[1]) ** 2
+             + (p[2] - colour[2]) ** 2)
+        if d < best_d:
+            best, best_d = i, d
+    return best
+
+
+def quantise(pixels, pal):
+    """An 8bpp picture and its DS palette -> (pixels re-indexed from
+    PAL_BASE, that many Loopy colours). Untouched when it already fits."""
+    rgb = [(w & 31, (w >> 5) & 31, (w >> 10) & 31)
+           for w in struct.unpack(f'<{len(pal) // 2}H', pal)]
+    hist = {}
+    for b in pixels:
+        k = rgb[b]
+        hist[k] = hist.get(k, 0) + 1
+    if len(hist) <= PAL_COLOURS:
+        colours = sorted(hist)
+    else:
+        colours = median_cut(dict(hist), PAL_COLOURS)
+    where = {k: nearest(colours, k) for k in hist}
+    out = bytes(PAL_BASE + where[rgb[b]] for b in pixels)
+    return out, colours
+
+
+def loopy_words(colours):
+    """(r, g, b) in 0..31 -> the Loopy's r<<10|g<<5|b, as big-endian
+    halfwords: the SH-1's own order, so the port reads them straight."""
     out = bytearray()
-    for i in range(len(raw) // 2):
-        w = raw[2 * i] | (raw[2 * i + 1] << 8)
-        r, g, b = w & 31, (w >> 5) & 31, (w >> 10) & 31
+    for r, g, b in colours:
         out += struct.pack('>H', (r << 10) | (g << 5) | b)
     return bytes(out)
 
@@ -136,6 +226,7 @@ def bake(rom, data, record):
     if (w, h) != (VIEW_W, VIEW_H):
         return None                     # the wide ones: geometry still open
     pal = arc.entry(0)
+    colours = None
     if four:
         # Index 0 is the DS's transparent one, and exactly one background
         # in cases 1-4 uses it: picture 0x17, over 61% of its area. Its
@@ -159,14 +250,14 @@ def bake(rom, data, record):
         for i in range(0, len(px), 2):
             packedpx[i // 2] = (px[i] & 15) | ((px[i + 1] & 15) << 4)
         pixels = bytes(packedpx)
+        colours = [(w2 & 31, (w2 >> 5) & 31, (w2 >> 10) & 31)
+                   for w2 in struct.unpack(f'<{len(pal) // 2}H', pal)]
     else:
-        low = min(px)
-        if low < PAL_BASE:
-            raise ValueError(
-                f'8bpp picture uses palette index {low}, below {PAL_BASE}: '
-                'it would collide with the text layer')
-        pixels = px
-    return (pixels + loopy_palette(pal), w, h, 4 if four else 8, len(pal) // 2)
+        # D11: down to PAL_COLOURS and re-indexed from PAL_BASE, so the
+        # entries below belong to the text and to the cast.
+        pixels, colours = quantise(px, pal)
+    return (pixels + loopy_words(colours), w, h, 4 if four else 8,
+            len(colours))
 
 
 # -- sprite pairs -----------------------------------------------------------
@@ -377,9 +468,11 @@ def main(argv):
         '',
         f'#define AA_PACK_PICTURES   {len(records)}',
         f'#define AA_PACK_BYTES      {len(blob)}',
-        '// The palette entries below this belong to the text layer: no 8bpp',
-        '// background in cases 1-4 uses one (tools/aa_pack_gen.py checks).',
+        '// The first palette entry a background may use: below it are the',
+        '// text layer (0..15) and the cast\'s three banks (16..63).',
+        '// Decision D11 (notes\\decisions-needed.md, DIFFERENCES.md).',
         f'#define AA_PACK_PAL_BASE   {PAL_BASE}',
+        f'#define AA_PACK_PAL_COLOURS {PAL_COLOURS}',
         '// The largest asset here, unpacked: pixels + palette.',
         f'#define AA_PACK_MAX_RAW    {max(e[2] for e in kept)}',
         f'#define AA_PACK_PICTURE_W  {VIEW_W}',

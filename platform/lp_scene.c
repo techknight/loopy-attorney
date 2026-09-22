@@ -71,16 +71,12 @@ static void Palette(const uint8_t *at, unsigned colours, unsigned base)
 	const uint16_t *pal = (const uint16_t *) (const void *) at;
 	unsigned i;
 
-	if (colours > 16) {
-		// An 8bpp picture's palette is the whole 256 entries, but only
-		// 32.. are its own: leaving 0..31 alone is what keeps the text
-		// legible over it.
-		for (i = base; i < colours; ++i)
-			LP_PalSet(i, pal[i]);
-	} else {
-		for (i = 0; i < colours; ++i)
-			LP_PalSet(base + i, pal[i]);
-	}
+	// Since D11 a picture's palette is exactly its own colours, however
+	// many it has, and they start at `base`: the generator re-indexed
+	// the pixels to match (tools/aa_pack_gen.py). Everything below is
+	// the text layer's and the cast's.
+	for (i = 0; i < colours; ++i)
+		LP_PalSet(base + i, pal[i]);
 }
 
 // 4bpp rows -> one byte a pixel, low nibble first (the order the DS packs
