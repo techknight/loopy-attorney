@@ -32,5 +32,7 @@ void test_frame(void);
 void test_anim(void);
 // host/pointer_test.c
 void test_pointer(void);
+// host/slots_test.c
+void test_slots(void);
 
 #endif

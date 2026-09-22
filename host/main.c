@@ -171,6 +171,7 @@ static int selftest(void)
 	test_frame();
 	test_anim();
 	test_pointer();
+	test_slots();
 	test_vm();
 	decoder = aa_inflate;
 	test_inflate();
