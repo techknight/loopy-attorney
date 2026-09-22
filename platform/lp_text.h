@@ -12,6 +12,20 @@
 
 // How many times AaPort_Glyph has been called.
 unsigned LP_TextGlyphs(void);
+// How many times the canvas has been cleared.
+unsigned LP_TextClears(void);
+// Glyphs refused for being off the canvas, and where the canvas sits.
+unsigned LP_TextDropped(void);
+unsigned LP_TextPainted(void);
+unsigned LP_TextLastGlyph(void);
+unsigned LP_TextLastInk(void);
+
+// Sample the counters at the end of a VM step.
+void LP_TextMark(void);
+unsigned LP_TextVmPainted(void);
+unsigned LP_TextVmGlyphs(void);
+unsigned LP_TextVmLast(void);
+unsigned LP_TextWhereY(void);
 
 // Clear one 16-pixel line of the canvas.
 void LP_TextClearLine(unsigned line);

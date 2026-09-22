@@ -39,7 +39,10 @@
 #define CANVAS_H 48
 
 static uint8_t canvas[CANVAS_W * CANVAS_H];
-static unsigned glyphs_drawn;
+static unsigned glyphs_drawn, clears, dropped, painted, last_glyph, last_ink;
+// Sampled at the end of a VM step, so a readout drawn afterwards
+// through the same path cannot be mistaken for the game's own ink.
+static unsigned vm_painted, vm_glyphs, vm_last;
 static unsigned canvas_x = 9;           // +0x44, the English default
 static unsigned canvas_y = 0x86;        // +0x46, so the text starts at y 134
 
@@ -57,6 +60,7 @@ static const uint8_t *GlyphBits(unsigned glyph)
 // sub_0202424C: clear the text canvas.
 void AaPort_TextClear(void)
 {
+	clears++;
 	memset(canvas, 0, sizeof canvas);
 }
 
@@ -78,18 +82,24 @@ void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line,
                   unsigned colour, unsigned centre_mode)
 {
 	const uint8_t *bits = GlyphBits(glyph);
-
-	glyphs_drawn++;
 	unsigned ink = 3u + 3u * colour;
 	unsigned y0 = (centre_mode == 2u) ? 16u : line * 16u;
 	unsigned row;
 
+	glyphs_drawn++;
+	last_glyph = glyph;
+	last_ink = ink;
+
 	// "A glyph whose column is >= 32 is not drawn at all" -- a column is
 	// eight pixels, so that is pen_x >= 256, the canvas's width.
-	if (!bits || pen_x >= CANVAS_W)
+	if (!bits || pen_x >= CANVAS_W) {
+		dropped++;
 		return;
-	if (y0 + AA_FONT_H > CANVAS_H)
+	}
+	if (y0 + AA_FONT_H > CANVAS_H) {
+		dropped++;
 		return;
+	}
 
 	for (row = 0; row < AA_FONT_H; ++row) {
 		uint8_t *dst = &canvas[(y0 + row) * CANVAS_W];
@@ -104,14 +114,33 @@ void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line,
 
 				if (x >= CANVAS_W)
 					break;          // dropped, as the DS drops them
-				if (b & (0x80u >> i))
+				if (b & (0x80u >> i)) {
 					dst[x] = (uint8_t) ink;
+					painted++;
+				}
 			}
 		}
 	}
 }
 
 unsigned LP_TextGlyphs(void) { return glyphs_drawn; }
+unsigned LP_TextClears(void) { return clears; }
+unsigned LP_TextDropped(void) { return dropped; }
+unsigned LP_TextPainted(void) { return painted; }
+unsigned LP_TextLastGlyph(void) { return last_glyph; }
+unsigned LP_TextLastInk(void) { return last_ink; }
+
+void LP_TextMark(void)
+{
+	vm_painted = painted;
+	vm_glyphs = glyphs_drawn;
+	vm_last = last_glyph;
+}
+
+unsigned LP_TextVmPainted(void) { return vm_painted; }
+unsigned LP_TextVmGlyphs(void) { return vm_glyphs; }
+unsigned LP_TextVmLast(void) { return vm_last; }
+unsigned LP_TextWhereY(void) { return canvas_y; }
 
 // Clear one 16-pixel line of the canvas. A caller that redraws a line
 // every frame -- a readout, say -- needs this rather than TextClear,

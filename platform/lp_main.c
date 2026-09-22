@@ -30,6 +30,7 @@
 #ifdef LP_SCENE_message
 #include "lp_message.h"
 #include "lp_port.h"
+#include "aa_vm.h"
 #endif
 
 void LP_SoundInit(void);
@@ -202,7 +203,18 @@ int main(void)
 		// eight at a time was a diagnostic and it typed a whole line
 		// and cleared it inside one frame, so nothing was ever on
 		// screen when a capture landed.
-		LP_MessageStep();
+		{
+			// The Loopy's pad, in the core's own bits: A advances
+			// the text, B is the skip the wait honours while held.
+			unsigned aheld = 0, apressed = 0;
+
+			if (held & GAMEPAD_BTN_A) aheld |= AA_KEY_A;
+			if (held & GAMEPAD_BTN_B) aheld |= AA_KEY_B;
+			if (edges & GAMEPAD_BTN_A) apressed |= AA_KEY_A;
+			if (edges & GAMEPAD_BTN_B) apressed |= AA_KEY_B;
+			if (edges & GAMEPAD_BTN_START) apressed |= AA_KEY_START;
+			LP_MessageStep(aheld, apressed);
+		}
 		// The readout fought the VM for the canvas -- it cleared the
 		// lines the game was typing into, which is why the first runs
 		// looked blank while 7,585 glyphs had in fact been drawn. The
@@ -217,31 +229,18 @@ int main(void)
 			char buf[64];
 			unsigned n = 0;
 
+			// Short on purpose: a readout wider than 256 px is
+			// dropped by the same rule the game's text obeys, and
+			// it was inflating the drop counter it was there to
+			// report.
 			LP_TextClearLine(2);
-
-			buf[n++] = 'e'; n = Num(buf, n, LP_MessageUnpackError());
+			buf[n++] = 'i'; n = Num(buf, n, LP_TextVmPainted());
 			buf[n++] = ' ';
-			buf[n++] = 'f'; n = Num(buf, n, LP_MessageFrames());
+			buf[n++] = 'g'; n = Num(buf, n, LP_TextVmGlyphs());
 			buf[n++] = ' ';
-			buf[n++] = 'm'; n = Num(buf, n, LP_MessageMessages());
-			buf[n++] = ' ';
-			buf[n++] = 'o'; n = Num(buf, n, LP_MessageTrapsStepped());
-			buf[n++] = ' ';
-			buf[n++] = 'p'; n = Num(buf, n, (long) LP_PortTraps());
+			buf[n++] = 'q'; n = Num(buf, n, LP_TextVmLast());
 			buf[n] = 0;
 			TextLine(buf, 2, 1);
-
-			LP_TextClearLine(1);
-			n = 0;
-			buf[n++] = 'g'; n = Num(buf, n, LP_TextGlyphs());
-			buf[n++] = ' ';
-			buf[n++] = 'w'; n = Num(buf, n, LP_MessageWhere());
-			buf[n++] = ' ';
-			buf[n++] = 'x'; n = Num(buf, n, LP_MessageFlags());
-			buf[n++] = ' ';
-			buf[n++] = 's'; n = Num(buf, n, LP_MessageState());
-			buf[n] = 0;
-			TextLine(buf, 1, 1);
 		}
 #endif
 		FbFrame(AA_VIEW_X, AA_VIEW_Y, AA_VIEW_W, AA_VIEW_H, C_FRAME);

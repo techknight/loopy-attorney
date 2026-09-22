@@ -81,6 +81,8 @@ int LP_MessageUnpackError(void) { return unpack_error; }
 unsigned LP_MessageWhere(void) { return ctx.message; }
 unsigned LP_MessageFlags(void) { return ctx.flags; }
 unsigned LP_MessageState(void) { return (unsigned) g.state * 16u + g.sub_state; }
+unsigned LP_MessageLine(void) { return ctx.line; }
+unsigned LP_MessagePen(void) { return ctx.pen_x; }
 
 void LP_MessageInit(void)
 {
@@ -140,6 +142,15 @@ void LP_MessageInit(void)
 
 	ctx.message = 0xFFFF;
 	AaVm_GoTo(&ctx, &g, LP_MESSAGE_FIRST);
+	// **A typing speed, because zero is not one.** The delay a glyph
+	// waits is aa_text_speed[ctx.speed] (src/aa_text.c), and entry 0 of
+	// that table is 0 -- so a zeroed context types the whole message in a
+	// handful of frames and the canvas looks empty whenever a capture
+	// lands. The original takes this from the player's text-speed
+	// setting; the port has no options screen yet (M9), so this is a
+	// **stand-in**, not a traced value: index 5 is three frames a glyph.
+	ctx.speed = 5;
+	ctx.speed_saved = ctx.speed;
 	AaPort_TextClear();
 	AaPort_TextPlace(9, 0x86);
 }
@@ -147,14 +158,21 @@ void LP_MessageInit(void)
 // One frame of the VM. Traps are stepped over exactly as the walker steps
 // them, so an opcode this backend cannot answer costs a word count rather
 // than the run.
-void LP_MessageStep(void)
+void LP_MessageStep(unsigned held, unsigned pressed)
 {
 	if (unpack_error)
 		return;
 
+	// **The pad is the player's, not a mash.** host/walk.c presses A
+	// every other frame because it is a coverage walk and wants to blow
+	// through everything; copying that here meant the wait opcode cleared
+	// the canvas the frame after the text reached it (src/aa_vm.c: the
+	// wait clears column, pen and line and calls AaPort_TextClear the
+	// moment `pad->pressed & AA_KEY_A`). So the text typed and vanished,
+	// thousands of glyphs at a time, and the screen looked dead.
 	g.frames = frames_run;
-	pad.held = 0;
-	pad.pressed = (frames_run & 1u) ? AA_KEY_A : 0;   // keep the text moving
+	pad.held = held;
+	pad.pressed = pressed;
 
 	if (g.script_on)
 		AaVm_Run(&ctx, &g, &pad);
@@ -218,5 +236,6 @@ void LP_MessageStep(void)
 	}
 	AaFrame_Fade(&g);
 
+	LP_TextMark();
 	frames_run++;
 }
