@@ -34,10 +34,20 @@
 //
 // Changed, and in DIFFERENCES.md:
 //
-//   * a choice of **three** comes down to y 56, 96, 136 -- 40 apart
-//     where the DS is 44 -- because the port's one view also carries the
-//     question text and the bar, and 48 + 96 + 24 leaves no more room
-//     than that;
+//   * **the whole grid, which is decision D14.** The DS keeps the
+//     dialogue box up through a choice -- ref-ds-touch-03.png, the
+//     nameplate and both lines of the question inside it -- and on one
+//     screen the box, the answers and the bar share 192 lines:
+//
+//         8..71     the box, the question inside it
+//         72..168   the answers
+//         168..192  "Select your answer"
+//
+//     So a choice of **three** is y 72, 104, 136, 32 apart where the DS
+//     is 44; and a choice of **two** is y 72 and 136, where D13 had kept
+//     the DS's own 57 and 119 for 107 of the 163 choices in cases 1-4.
+//     57 is inside the risen box, so it could not stay. The two counts
+//     share one grid, the pair taking its outer slots;
 //   * the **cursor**. What the DS draws round the answer the selection
 //     is on has not been found -- the reference shows a gold frame, and
 //     the call that looked like it placed one turned out to be the

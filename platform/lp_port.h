@@ -29,6 +29,7 @@ enum {
 	LP_TRAP_CONTROL,        // status-strip widgets (M5)
 	LP_TRAP_PENALTY,
 	LP_TRAP_SAVE,
+	LP_TRAP_VERDICT,        // the verdict letters: read and baked, not drawn
 	LP_PORT_TRAPS
 };
 

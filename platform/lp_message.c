@@ -273,8 +273,20 @@ void LP_MessageInit(void)
 	// only asks for a name tag when the window is shown** (src/aa_vm.c),
 	// so a zeroed context means the speaker's tag never appears -- which
 	// is exactly how it looked before this line.
+	//
+	// **And it stands in for all of opcode 1C mode 0, not three fifths of
+	// it** (src/aa_vm.c, Op1C). That opcode sets `window_shown`, places
+	// the name tag, sets `AA_DF_TEXT_LAYER`, zeroes `text_scroll_y` and
+	// shows the window; this had the first and the last. The missing flag
+	// is the one platform/lp_window.c gates the box on, so every ROM
+	// pointed at a later message ran with **no dialogue box at all** --
+	// which is how D13 came to be built and photographed against a layout
+	// that had no box in it, and how the collision D14 fixes went unseen
+	// (notes\decisions-needed.md).
 	if (!LP_MESSAGE_SCENE_START) {
 		ctx.window_shown = 1;
+		display.flags |= AA_DF_TEXT_LAYER;
+		display.text_scroll_y = 0;
 		AaPort_WindowShow();
 	}
 
@@ -399,9 +411,12 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// message would be wrong: the question's own text runs first.
 	if (ctx.token == 0x08u || ctx.token == 0x09u)
 		LP_ChoiceOpen(&ctx, &g);
-	// Over the scene and the objects and **under** the window -- which
-	// never coexists with them anyway, because opcode 65 puts the window
-	// away before the answers arrive.
+	// Over the scene and the objects and **under** the box, which **does**
+	// coexist with them (D14): opcode 65 clears display flag 0x2000, and
+	// that is the DS's window *registers*, not the dialogue box --
+	// ref-ds-touch-03.png has the box up through the whole choice. The box
+	// rises to 8..71 and the answers start at 72, so under is the right
+	// order and nothing overlaps.
 	if (LP_ChoiceUp())
 		LP_ChoiceDraw(ctx.selection);
 	// The court record has the **whole** view when it is up (D12), so it

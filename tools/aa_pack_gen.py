@@ -313,11 +313,51 @@ ITEM_DETAIL_W, ITEM_DETAIL_H = 128, 64
 CHOICE_W, CHOICE_H = 256, 32
 CHOICE_PIXELS = 0x1000          # CHOICE_W * CHOICE_H / 2
 # Where the answers sit in the view. The DS puts them on the touch screen
-# at y 57/119 (two) and y 44/88/132 (three); the port has the bar at
-# 168..192 and the question text above the answers, so a three-answer
-# choice comes down to 40 apart from 44. Two answers keep the original's
-# own y exactly. Decision D13; DIFFERENCES.md carries it.
-CHOICE_Y = {2: (57, 119), 3: (56, 96, 136)}
+# at y 57/119 (two) and y 44/88/132 (three).
+#
+# **Decision D14 fixes the whole view, and the answers get what is left.**
+# The DS keeps the dialogue box up through a choice (ref-ds-touch-03.png:
+# the nameplate and both lines of the question inside it, risen), and on
+# one screen the box, the answers and the bar have to share 192 lines:
+#
+#     8..71     the box, the question inside it
+#     72..168   the answers
+#     168..192  "Select your answer"
+#
+# So a three-answer choice is 32 apart where the DS is 44, and **two
+# answers no longer keep the original's own y** -- 57 is inside the box.
+# They take the outer two slots of the same grid, so one grid serves both
+# counts and the pair stays as far apart as the view allows.
+#
+# Decisions D13 and D14; DIFFERENCES.md carries both.
+CHOICE_Y = {2: (72, 136), 3: (72, 104, 136)}
+# The two edges the grid has to live between: the risen box's foot and the
+# top of the bar. The box is drawn at 128 + dy and the banner's rise takes
+# dy to -120 (src/aa_fx.c's BANNER_RISE), so it is 8..71; the bar is the
+# original's own 168..192. Asserted rather than commented, because these
+# are three numbers in three files and D13 already moved them once.
+CHOICE_BOX_FOOT, CHOICE_BAR_TOP = 72, 168
+
+
+def _check_choice_grid():
+    for count, ys in sorted(CHOICE_Y.items()):
+        if len(ys) != count:
+            raise ValueError(f'CHOICE_Y[{count}] has {len(ys)} positions')
+        if ys[0] < CHOICE_BOX_FOOT:
+            raise ValueError(f'CHOICE_Y[{count}]: answer 0 at y {ys[0]} is '
+                             f'under the box, which ends at '
+                             f'{CHOICE_BOX_FOOT}')
+        if ys[-1] + CHOICE_H > CHOICE_BAR_TOP:
+            raise ValueError(f'CHOICE_Y[{count}]: answer {count - 1} ends at '
+                             f'y {ys[-1] + CHOICE_H}, under the bar at '
+                             f'{CHOICE_BAR_TOP}')
+        for n in range(count - 1):
+            if ys[n + 1] - ys[n] < CHOICE_H:
+                raise ValueError(f'CHOICE_Y[{count}]: answers {n} and '
+                                 f'{n + 1} overlap ({ys[n]}, {ys[n + 1]})')
+
+
+_check_choice_grid()
 # Each block's sprite: how wide one is, and how many sit side by side.
 ITEM_SHAPES = {
     'icon': (64, 64, 1),

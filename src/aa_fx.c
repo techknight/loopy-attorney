@@ -202,21 +202,36 @@ static void GavelAway(AaCtx *ctx, AaGlobals *g)
 #define BANNER_ARROWS   0x46u           // the arrows pointing down at the touch screen
 #define TEXT_Y          0x86u           // the text's y in English (0x94 in Japanese)
 
-// **How far the question rises while the banner comes up** -- decision
-// D13, and one of the port's two one-screen deviations here
+// **How far the dialogue box and its text rise while the banner comes
+// up** -- decisions D13 and D14, and the port's one-screen deviation here
 // (DIFFERENCES.md, Screen).
 //
-// The DS raises it **24** lines, which is exactly the height of the bar
+// The DS raises them **24** lines, which is exactly the height of the bar
 // sliding up out of the bottom edge into lines 168-192; the answers are
 // on the touch screen and nothing else needs the room. The port has one
-// view and has to fit the question, two or three 32-line answers and the
-// bar into 192 lines -- 48 + 96 + 24 = 168 -- so the question goes to the
-// top of the view instead and the answers have the middle.
+// view and has to fit the box, two or three 32-line answers and the bar
+// into 192 lines -- 64 + 96 + 24 = 184 -- so the box goes to the top of
+// the view and the answers have the middle (tools/aa_pack_gen.py's
+// CHOICE_Y).
 //
-// It still takes the bar's own 24 frames, so the rise is quicker; the
-// bar, the dimming and every other number in this routine are the
-// original's untouched.
-#define BANNER_RISE     126u            // 0x86 - 126 = 8: the top of the view
+// **The box goes with it, which D14 is** (ref-ds-touch-03.png: the DS
+// keeps the box up through a choice, nameplate and both lines of the
+// question inside it). The box is drawn at 128 + dy from this register
+// (platform/lp_window.c), so 120 puts its top at 8 and its foot at 71,
+// just above the first answer.
+//
+// **And the register is the only mover.** The DS raises the text's own y
+// by the same 24 as the layer, because there the box is the BG layer and
+// the text is sprites; the port's canvas already takes the layer's offset
+// while the box is up, so moving `text_y` as well would move the question
+// twice -- which is what put its first line off the top of the view in
+// screenshots\m5-choice-d13_3.png. The text keeps its 6-line place inside
+// the box by doing nothing: 0x86 + -120 = 14, against a box top of 8.
+//
+// It still takes the bar's own 24 frames, so the rise is five lines a
+// frame where the DS's is one; the bar, the dimming and every other
+// number in this routine are the original's untouched.
+#define BANNER_RISE     120u            // 128 - 120 = 8: the box's top
 #define BANNER_FRAMES   0x18u
 
 // Opcode 6B's second argument names the banner; 5 is by language (English).
@@ -308,9 +323,9 @@ static void Banner(AaCtx *ctx, AaGlobals *g)
 	default:
 		break;
 	}
-	d->text_scroll_y = ctx->mode_words[STEP];
-	ctx->text_y = (uint16_t) (TEXT_Y - ctx->mode_words[STEP] *
-	                          BANNER_RISE / BANNER_FRAMES);
+	d->text_scroll_y = (uint16_t) (ctx->mode_words[STEP] *
+	                               BANNER_RISE / BANNER_FRAMES);
+	ctx->text_y = TEXT_Y;
 	AaPort_TextPlace((unsigned) ctx->margin, ctx->text_y);    // sub_020244D0
 	banner = BannerId(ctx) ? AaAnim_Find(g, BannerId(ctx)) : 0;
 	if (banner)

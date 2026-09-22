@@ -391,3 +391,24 @@ void AaPort_PenaltySpin(void) { Trap(LP_TRAP_PENALTY); }
 // The cartridge has 8 KB of battery-backed SRAM (Makefile) and
 // platform/lp_save.c drives it; wiring the game's own save to it is M9.
 void AaPort_SaveState(void) { Trap(LP_TRAP_SAVE); }
+
+// -- the verdict letters ----------------------------------------------
+//
+// **The core calls these and no backend answered them**, so any cartridge
+// build that links AaState_Run failed to link at all -- which is every
+// SCENE= ROM, and was found by building one. The default ROM hid it:
+// nothing there reaches AaState_Run, so --gc-sections dropped the calls
+// before the linker could miss their targets.
+//
+// The reading is done and the art is baked -- src/aa_state.c drives the
+// letters and the pack carries their table -- so this is a backend that
+// has not been written rather than a behaviour that is unknown. It traps,
+// like the rest of this file, so a ROM says what it could not draw
+// instead of drawing nothing quietly.
+void AaPort_VerdictLetter(unsigned piece, int x, int y, unsigned scale)
+{
+	(void) piece; (void) x; (void) y; (void) scale;
+	Trap(LP_TRAP_VERDICT);
+}
+
+void AaPort_VerdictClear(void) { Trap(LP_TRAP_VERDICT); }

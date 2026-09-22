@@ -1675,18 +1675,31 @@ static void test_fx(void)
 		CHECK(port_trace.dim_what == (AA_DIM_PICTURE | AA_DIM_CHARACTER | AA_DIM_EXTRA));
 		for (frames = 1; ctx.pc == t + 4 && frames < 100; ++frames) {
 			AaVm_Run(&ctx, &g, &idle);
-			// The bar, the window's slide and the dim are the
-			// original's own numbers; **the question's rise is
-			// not** -- decision D13 takes it to the top of the
-			// view instead of 24 lines, because the port's one
-			// screen also has to hold the answers
-			// (src/aa_fx.c, DIFFERENCES.md).
+			// The bar and the dim are the original's own numbers;
+			// **the rise is not** -- decisions D13 and D14 take
+			// the box and its text 120 lines instead of 24,
+			// because the port's one screen also has to hold the
+			// answers (src/aa_fx.c, DIFFERENCES.md).
+			//
+			// **And the register is the only mover**: `text_y`
+			// does not move at all, because the port's canvas
+			// already takes the layer's offset while the box is
+			// up. Moving both put the question's first line off
+			// the top of the view (m5-choice-d13_3.png).
 			if (frames == 10)
-				CHECK(ctx.text_y == 0x86 - 10 * 126 / 0x18 &&
-				      display.text_scroll_y == 10 &&
+				CHECK(ctx.text_y == 0x86 &&
+				      display.text_scroll_y == 10 * 120 / 0x18 &&
 				      banner->y == 0x78 - 10 && port_trace.dim_level == 10);
 		}
-		CHECK(frames == 26 && ctx.text_y == 0x86 - 126 && banner->y == 0x78 - 0x18);
+		CHECK(frames == 26 && ctx.text_y == 0x86 && banner->y == 0x78 - 0x18);
+		// **D14, stated as the screen sees it.** The box is drawn at
+		// 128 + dy and dy is -text_scroll_y, so a full rise puts its
+		// top at 8 and its foot at 71; the text keeps its six lines
+		// inside the box at 0x86 - 120 = 14; and the first answer
+		// starts at 72, clear of both.
+		CHECK(display.text_scroll_y == 120);
+		CHECK(128 - (int) display.text_scroll_y == 8);
+		CHECK((int) ctx.text_y - (int) display.text_scroll_y == 14);
 		// **And the arrows are never made** (D13): on the DS object
 		// 0x46 points off the bottom edge at the touch screen, which
 		// the port has not got.
