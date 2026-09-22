@@ -1731,6 +1731,33 @@ static void test_game_state(void)
 	AaState_Run(&ctx, &g, &r_key);
 	CHECK(g.state == 7 && g.return_state == 0x0103 && port_trace.effect[0] == 0x31);
 
+	// **Game state 12 starts a real fade.** `sub_02017E54` is
+	// `(kind, period, step, layers)` -- it writes globals +0x46, +0x4A,
+	// +0x4B and +0x44 and zeroes the counter -- and the original here is
+	// `sub_02017E54(2, 0, 1, 0x1F)`. `AaPort_Fade` is only the backend's
+	// notice, so calling it without setting those left `fade_kind` at 0:
+	// `AaFrame_Fade` did nothing, the screen never went to black, and
+	// sub-state 1's wait fell straight through. This is what fails if
+	// the five lines go missing again.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
+	g.state = 12;
+	g.sub_state = 0;
+	display.brightness = 0;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 1);
+	CHECK(g.fade_kind == 2 && g.fade_period == 0 && g.fade_step == 1);
+	CHECK(g.fade_counter == 0 && g.fade_layers == 0x1F);
+	// And the wait is a wait: it does not ask the touch screen until the
+	// fade has run its course.
+	touch.request = 0;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(touch.request == 0);
+	for (frames = 0; g.fade_kind != 0 && frames < 200; ++frames)
+		AaFrame_Fade(&g);
+	CHECK(frames > 0 && frames < 200 && display.brightness == 0x10);
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(touch.request == 0x36);           // REQUEST_AFTER
+
 	// Its own flag, and a scrolling background, hold it off.
 	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
 	g.state = 3;

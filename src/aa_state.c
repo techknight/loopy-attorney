@@ -414,6 +414,22 @@ static void State12(AaGlobals *g)
 {
 	switch (g->sub_state) {
 	case 0:
+		// **sub_02017E54 is `(kind, period, step, layers)`** -- it
+		// writes globals `+0x46`, `+0x4A`, `+0x4B`, `+0x44` and zeroes
+		// the counter at `+0x48`, and `AaPort_Fade` is only the
+		// backend's notice. The original here is
+		// `sub_02017E54(2, 0, 1, 0x1F)`.
+		//
+		// **These five lines were missing**, so `fade_kind` stayed 0:
+		// `AaFrame_Fade` did nothing, the screen never went to black,
+		// and sub-state 1's wait fell straight through. Found while
+		// transcribing game state 6, which uses the same call with a
+		// period and a step that matter (kind 3, from white).
+		g->fade_kind = FADE_OUT;
+		g->fade_period = 0;
+		g->fade_step = 1;
+		g->fade_counter = 0;
+		g->fade_layers = FADE_LAYERS;
 		AaPort_Fade(FADE_OUT, FADE_LAYERS);
 		g->sub_state++;
 		break;
