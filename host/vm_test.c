@@ -388,6 +388,36 @@ static void test_elements(void)
 		pieces.flags[7] = AA_PIECE_ARRIVED;
 		CHECK(AaPiece_Settled(&pieces) == 1);
 
+		// **The other settle test**, sub_02037B00: a piece that was
+		// wanted, is not now, and has not gone holds it back. That is
+		// what stops anything arriving while anything is still
+		// leaving.
+		memset(&pieces, 0, sizeof pieces);
+		CHECK(AaPiece_Cleared(&pieces) == 1);
+		pieces.flags[3] = AA_PIECE_WANTED;
+		AaPiece_Remember(&pieces);              // BEFORE now set
+		CHECK(AaPiece_Cleared(&pieces) == 1);   // still wanted: fine
+		AaPiece_WantNone(&pieces);
+		CHECK(AaPiece_Cleared(&pieces) == 0);   // leaving, not gone
+		pieces.flags[3] |= AA_PIECE_GONE;
+		CHECK(AaPiece_Cleared(&pieces) == 1);
+		// And the two tests are independent: one direction settling
+		// says nothing about the other.
+		memset(&pieces, 0, sizeof pieces);
+		pieces.flags[9] = AA_PIECE_BEFORE;      // leaving, not gone
+		pieces.flags[10] = AA_PIECE_WANTED;     // coming, not arrived
+		CHECK(AaPiece_Cleared(&pieces) == 0);
+		CHECK(AaPiece_Settled(&pieces) == 0);
+		pieces.flags[9] |= AA_PIECE_GONE;
+		CHECK(AaPiece_Cleared(&pieces) == 1);
+		CHECK(AaPiece_Settled(&pieces) == 0);
+		pieces.flags[10] |= AA_PIECE_ARRIVED;
+		CHECK(AaPiece_Settled(&pieces) == 1);
+
+		memset(&pieces, 0, sizeof pieces);
+		AaPiece_Want(&pieces, 68);
+		pieces.flags[68] |= AA_PIECE_ARRIVED;
+		pieces.flags[7] = AA_PIECE_ARRIVED;
 		// Clearing bits, which layouts 6, 7, 23 and 24 do.
 		AaPiece_Bits(&pieces, 68, AA_PIECE_ARRIVED, 1);
 		CHECK(!(pieces.flags[68] & AA_PIECE_ARRIVED));

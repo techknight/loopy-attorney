@@ -72,9 +72,12 @@ typedef struct AaPointer {
 // waits on.
 #define AA_PIECES 69
 
-#define AA_PIECE_WANTED  0x01u          // bit 0
+// The four bits, and they are a pair of pairs: two for what is wanted
+// and two for what has happened.
+#define AA_PIECE_WANTED  0x01u          // bit 0: wanted now
 #define AA_PIECE_BEFORE  0x02u          // bit 1: wanted last frame
-#define AA_PIECE_ARRIVED 0x08u          // bit 3
+#define AA_PIECE_GONE    0x04u          // bit 2: has finished leaving
+#define AA_PIECE_ARRIVED 0x08u          // bit 3: has finished arriving
 
 typedef struct AaPieces {
 	uint8_t flags[AA_PIECES];
@@ -91,8 +94,17 @@ void AaPiece_WantNone(AaPieces *p);
 void AaPiece_Bits(AaPieces *p, unsigned n, unsigned bits, int clear);
 // The common case, AaPiece_Bits(p, n, AA_PIECE_WANTED, 0).
 void AaPiece_Want(AaPieces *p, unsigned n);
-// sub_02037AB8: 0 while any piece is wanted and has not arrived.
+// sub_02037AB8: 0 while any piece is **wanted and has not arrived**.
 int AaPiece_Settled(const AaPieces *p);
+// sub_02037B00: 0 while any piece **was wanted, is not now, and has not
+// gone**. The mirror of AaPiece_Settled, and the two together are why
+// there are four bits: coming in is tested against ARRIVED, going out
+// against GONE.
+//
+// A piece's phase 0 consults this before letting anything in, so
+// **nothing arrives while anything is still leaving** -- except five
+// pieces (0x33, 0x34, 0x36, 0x37, 0x38) which are exempt.
+int AaPiece_Cleared(const AaPieces *p);
 
 typedef struct AaElements {
 	AaElement slot[AA_ELEMENTS];

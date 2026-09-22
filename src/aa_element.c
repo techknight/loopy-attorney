@@ -94,6 +94,21 @@ int AaPiece_Settled(const AaPieces *p)
 	return 1;
 }
 
+int AaPiece_Cleared(const AaPieces *p)
+{
+	unsigned n;
+
+	// sub_02037B00: was wanted, is not now, and has not gone.
+	for (n = 0; n < AA_PIECES; ++n) {
+		unsigned f = p->flags[n];
+
+		if ((f & AA_PIECE_BEFORE) && !(f & AA_PIECE_WANTED)
+				&& !(f & AA_PIECE_GONE))
+			return 0;
+	}
+	return 1;
+}
+
 // -- the pool -----------------------------------------------------------
 
 int AaElement_Take(AaElements *e, unsigned n, unsigned b1, unsigned b2,
