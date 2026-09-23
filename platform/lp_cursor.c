@@ -41,20 +41,35 @@
 #include "lp_fade.h"
 #include "lp_video.h"
 
-// Char cells 0..15. A 16 x 16 sprite with tile N is cells N, N+1, N+8,
-// N+9 (lp_video.h), so the two sprites take tiles 2 and 4 and the BG
-// row's cell sits between them at 6. Cell 0 stays empty: it is what an
-// untouched BG map cell shows.
-#define CELL_BLOCK   16u
+// Char cells 0..31. A 16 x 16 sprite with tile N is cells N, N+1, N+8,
+// N+9 (lp_video.h), so the two cursor sprites take tiles 2 and 4 and
+// the BG row's cell sits between them at 6; the menus' frame corners
+// (below) are tiles 16, 18, 20 and 22. Cell 0 stays empty: it is what
+// an untouched BG map cell shows.
+#define CELL_BLOCK   32u
 #define TILE_BOX     2u
 #define TILE_VLINE   4u
 #define CELL_HLINE   6u
+#define TILE_FRAME   16u            // + 2 per corner
 
 #define OAM_BOX      0u
 #define OAM_VLINE    1u             // ten of them, 1..10
 #define VLINES       10u
 #define VLINE_Y0     16
+#define OAM_FRAME    11u            // four corners, 11..14
 #define PALSLOT      3u             // the slot both layers point at the bank
+#define PALSLOT_FRAME 2u            // the frame's own bank
+
+// **The menus' highlight frame**, sub_0203721C: four 16 x 16 quads at
+// the corners of the highlight rectangle -- (x + 5, y), (x + w - 21,
+// y), (x + 5, y + h - 16), (x + w - 21, y + h - 16) -- textured with
+// the quarters of `sai_1f` (tools/aa_cursor_gen.py). The DS draws it
+// round the Talk and Move labels and the command menu's plates; the
+// port's plates are the strip's words, so platform/lp_menu.c asks for
+// it only while a label row is up.
+#define FRAME_INSET_X 5
+#define FRAME_INSET_R 21
+#define FRAME_SIZE    16
 
 #define OFFSET       8              // (x - 8, y - 8): the box's top-left
 
@@ -62,6 +77,15 @@ static uint8_t cells[CELL_BLOCK][32];
 static int cursor_x, cursor_y, examinable, shown, wanted;
 static int up;
 static unsigned pulse_applied = 0xFFu;
+static unsigned bank_cursor, bank_frame;
+static int frame_up;
+
+// One register holds both sprites' banks (LP_ObjSubpal sets all four
+// slots), so whichever of the two changes writes both.
+static void Subpal(void)
+{
+	LP_ObjSubpal(0, 0, 1, bank_frame, bank_cursor);
+}
 
 int LP_CursorUp(void) { return up; }
 int LP_CursorExaminable(void) { return up && examinable; }
@@ -78,6 +102,18 @@ void LP_CursorInit(void)
 	memcpy(cells[TILE_VLINE + 8], aa_cursor_vline[2], 32);
 	memcpy(cells[TILE_VLINE + 9], aa_cursor_vline[3], 32);
 	memcpy(cells[CELL_HLINE], aa_cursor_hline, 32);
+	{
+		unsigned k;
+
+		for (k = 0; k < 4u; ++k) {
+			unsigned t = TILE_FRAME + 2u * k;
+
+			memcpy(cells[t], aa_frame_cells[k][0], 32);
+			memcpy(cells[t + 1], aa_frame_cells[k][1], 32);
+			memcpy(cells[t + 8], aa_frame_cells[k][2], 32);
+			memcpy(cells[t + 9], aa_frame_cells[k][3], 32);
+		}
+	}
 	// The layers are up by now, so the copy waits for a blanking.
 	LP_TileUploadLater(0, cells, CELL_BLOCK);
 	up = 0;
@@ -143,7 +179,8 @@ void LP_CursorDraw(const AaGlobals *g)
 	}
 	base = LP_AnimReservedBase();
 	bank = base / LP_PAL_BANK_SIZE;
-	LP_ObjSubpal(0, 0, 1, 2, bank);
+	bank_cursor = bank;
+	Subpal();
 	LP_BgSubpal(0, 0, 1, 2, bank);
 	pulse = Pulse(g);
 	if (pulse != pulse_applied) {
@@ -162,4 +199,38 @@ void LP_CursorDraw(const AaGlobals *g)
 	// row y - 8 + AA_CURSOR_LINE when the layer is scrolled up by the
 	// difference.
 	LP_Bg0Scroll(0, (uint16_t) ((AA_CURSOR_LINE - by) & 0xFF));
+}
+
+void LP_FrameShow(int x, int y, int w, int h, unsigned bank)
+{
+	static const int dx[4] = { FRAME_INSET_X, -FRAME_INSET_R, FRAME_INSET_X, -FRAME_INSET_R };
+	static const int dy[4] = { 0, 0, -FRAME_SIZE, -FRAME_SIZE };
+	unsigned k;
+
+	if (!frame_up || bank != bank_frame) {
+		bank_frame = bank;
+		Subpal();
+		for (k = 1; k < 16u; ++k)
+			LP_PalSetFaded(bank * LP_PAL_BANK_SIZE + k, aa_frame_pal[k]);
+		frame_up = 1;
+	}
+	for (k = 0; k < 4u; ++k) {
+		int cx = x + (dx[k] < 0 ? w + dx[k] : dx[k]);
+		int cy = y + (dy[k] < 0 ? h + dy[k] : dy[k]);
+
+		LP_OamSet(OAM_FRAME + k,
+		          LP_OAM_ENTRY(cx, cy, LP_OBJ_16X16, PALSLOT_FRAME, 0, 0,
+		                       TILE_FRAME + 2u * k));
+	}
+}
+
+void LP_FrameHide(void)
+{
+	unsigned k;
+
+	if (!frame_up)
+		return;
+	frame_up = 0;
+	for (k = 0; k < 4u; ++k)
+		LP_OamHide(OAM_FRAME + k);
 }

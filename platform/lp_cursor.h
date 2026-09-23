@@ -21,4 +21,10 @@ int LP_CursorUp(void);
 // Whether something examinable is under it this frame, for the strip.
 int LP_CursorExaminable(void);
 
+// The menus' highlight frame (sub_0203721C's four corners of `sai_1f`),
+// as four sprites round the rectangle, in palette bank `bank`; and
+// down again. platform/lp_menu.c drives it from AaPort_Highlight.
+void LP_FrameShow(int x, int y, int w, int h, unsigned bank);
+void LP_FrameHide(void);
+
 #endif

@@ -6,22 +6,26 @@
 // the Move screen's place labels.
 //
 // They are one screen twice. The DS draws both from the same 128 x 32
-// 4bpp container at two bases, tests both with the same rectangle out of
-// the same sixteen-record table, and **marks the selected one the same
-// way** -- by swapping its palette, not by drawing a cursor on it. That
-// last is the third place this port has found that mechanism, after the
-// choice answers (D15) and before it expected to.
+// 4bpp container at two bases and tests both with the same rectangle out
+// of the same sixteen-record table. **The highlighted one is marked by a
+// frame**, not by its palette: the highlight block (+0xE10) follows the
+// label's rectangle and sub_0203721C draws four orange corners round it
+// (platform/lp_cursor.c, LP_FrameShow) -- ref-ds-inv-move.png has
+// "Office" on a white plate inside that frame. The labels' second, gold
+// palette is not the highlight (a first version of this file drew it
+// as one, by analogy with the choice answers' D15); what it is for is
+// still to be read (notes\todo.md).
 //
 // So this file takes which menu it is and does the rest identically:
 //
 //     src\aa_slots.h    where a label sits, by how many there are
-//     src\aa_pack.h     the label's pixels and the menu's five palettes
-//     this              the blit, and which one is gold
+//     src\aa_pack.h     the label's pixels and the menu's palettes
+//     this              the blit, the thumbnail and the frame
 //
 // What it does **not** do is decide anything. The list, the cursor and
-// the outcome are the core's (src\aa_move.c, src\aa_talk.c), and where
-// the cursor goes is the pointer's (src\aa_pointer.h). This is the
-// pixels only.
+// the outcome are the core's (src\aa_move.c, src\aa_talk.c, and the
+// machine in src\aa_touch_inv.c that moves the cursor, slides the
+// thumbnail and places the highlight). This is the pixels only.
 
 #include <stdint.h>
 #include <string.h>
@@ -34,9 +38,11 @@
 #include "aa_screen.h"
 #include "aa_slots.h"
 #include "aa_talk.h"
+#include "aa_touch.h"
 #include "aa_vm.h"
 
 #include "lp_anim.h"
+#include "lp_cursor.h"
 #include "lp_fade.h"
 #include "lp_menu.h"
 #include "lp_video.h"
@@ -53,13 +59,39 @@
 // The Move screen's thumbnail: 128 x 128 at four bits (decision D10),
 // with **a palette of its own** -- each was quantised on its own pixels,
 // so it cannot share the labels'.
+//
+// **How much of it shows, and where.** sub_020569FC draws it as one
+// textured quad: `sub_02040A74(x, y, 0x80, 0x60, ...)` with texture
+// record 0x76 + slot, whose (u, v, w, h) is (0, 0, 126, 94) -- the top
+// left 126 x 94 of the texture stretched to 128 x 96, the rest (a green
+// key) never seen. x and y are the record's +0x8C and +0x8E, which the
+// machine slides from 0x100 to its rest at 4 with y 0x30
+// (src\aa_touch_inv.c, AaTouchScreen.word8c/word8e). The stretch is by
+// nearest texel, which is what the DS's engine does without filtering.
+//
+// **A place never visited shows no thumbnail of its own**: the DS cycles
+// three fixed pictures (thumb1d/e/f, records 0xC6..0xC8) there, and
+// those are not baked yet (tools/aa_pack_menus.py says why), so the port
+// draws nothing in their place for now (notes\todo.md).
 #define THUMB_W 128u
 #define THUMB_H 128u
 #define THUMB_BYTES (THUMB_W * THUMB_H / 2u)    // 0x2000
+#define THUMB_SHOW_W 128
+#define THUMB_SHOW_H 96
+#define THUMB_TEX_W  126
+#define THUMB_TEX_H  94
+
+// The banks a menu keeps back: the labels' palette, the frame's, and
+// -- Move only -- the thumbnail's.
+#define BANK_LABELS 0u
+#define BANK_FRAME  1u
+#define BANK_THUMB  2u
 
 static uint8_t art[AA_SLOTS_MAX][BYTES];
 static uint8_t thumb[THUMB_BYTES];
 static int thumb_place = -1;
+static int thumb_x, thumb_y, thumb_shown;
+static int frame_x, frame_y, frame_w, frame_h, frame_wanted;
 static unsigned loaded;
 static int is_talk;
 static int last_result;
@@ -69,21 +101,18 @@ unsigned LP_MenuLoaded(void) { return loaded; }
 int LP_MenuLastResult(void) { return last_result; }
 int LP_MenuUp(void) { return loaded != 0; }
 
-// The two palettes a menu needs at once: plain, and **the selected
-// one**. Same shape as the choice screen's, and for the same reason --
-// both are on screen together, so both want a bank (D15).
+// The labels' palette, into the first reserved bank. (The frame's
+// colours go into the second when the frame is shown, by
+// platform/lp_cursor.c.)
 static void Palette(void)
 {
 	const uint16_t *(*pal)(unsigned) = is_talk ? AaPack_TalkPalette
 	                                           : AaPack_MovePalette;
-	unsigned base = LP_AnimReservedBase();
+	unsigned base = LP_AnimReservedBase() + BANK_LABELS * LP_PAL_BANK_SIZE;
 	unsigned i;
 
-	for (i = 0; i < 16u; ++i) {
+	for (i = 0; i < 16u; ++i)
 		LP_PalSetFaded(base + i, pal(AA_LABEL_PAL_PLAIN)[i]);
-		LP_PalSetFaded(base + LP_PAL_BANK_SIZE + i,
-		               pal(AA_LABEL_PAL_ON)[i]);
-	}
 }
 
 int LP_MenuOpen(int talk, const uint8_t *numbers, unsigned count)
@@ -107,7 +136,7 @@ int LP_MenuOpen(int talk, const uint8_t *numbers, unsigned count)
 			return 0;       // a number the pack does not carry
 	}
 	loaded = count;
-	LP_AnimReserveBanks(2);         // plain and selected
+	LP_AnimReserveBanks(2);         // the labels and the frame
 	Palette();
 	return 1;
 }
@@ -118,6 +147,8 @@ void LP_MenuClose(void)
 		return;
 	loaded = 0;
 	thumb_place = -1;
+	thumb_shown = 0;
+	LP_FrameHide();
 	LP_AnimReserveBanks(0);
 	if (drew) {
 		LP_FbTouch(0, 0, AA_VIEW_W, AA_VIEW_H);
@@ -129,8 +160,8 @@ void LP_MenuClose(void)
 // because its sixteen colours are its own.
 //
 // D11 gave the cast four banks; a Move screen spends three of them --
-// the labels plain, the labels selected, and this -- which leaves one,
-// and the investigation's menus have no character up.
+// the labels, the frame, and this -- which leaves one, and the
+// investigation's menus have no character up.
 int LP_MenuThumb(unsigned place)
 {
 	const uint16_t *pal = 0;
@@ -142,8 +173,9 @@ int LP_MenuThumb(unsigned place)
 	if (last_result < 0 || !pal)
 		return 0;
 	LP_AnimReserveBanks(3);
-	Palette();                      // the two label banks again, moved
-	base = LP_AnimReservedBase() + 2u * LP_PAL_BANK_SIZE;
+	Palette();                      // the label bank again, moved
+	LP_FrameHide();                 // and the frame's, re-shown by the sync
+	base = LP_AnimReservedBase() + BANK_THUMB * LP_PAL_BANK_SIZE;
 	for (i = 0; i < 16u; ++i)
 		LP_PalSetFaded(base + i, pal[i]);
 	thumb_place = (int) place;
@@ -181,10 +213,38 @@ static void BlitAt(const uint8_t *block, unsigned bw, unsigned bh,
 	}
 }
 
+// The thumbnail's quad: the texture's top-left THUMB_TEX_W x
+// THUMB_TEX_H stretched to THUMB_SHOW_W x THUMB_SHOW_H, nearest texel.
+static void BlitThumb(int x0, int y0, unsigned base)
+{
+	uint8_t *fb = LP_Fb();
+	int y;
+
+	for (y = 0; y < THUMB_SHOW_H; ++y) {
+		int yy = y0 + y;
+		int ty = y * THUMB_TEX_H / THUMB_SHOW_H;
+		const uint8_t *src = &thumb[(unsigned) ty * (THUMB_W / 2u)];
+		int x;
+
+		if (yy < 0 || yy >= AA_VIEW_H)
+			continue;
+		for (x = 0; x < THUMB_SHOW_W; ++x) {
+			int xx = x0 + x;
+			int tx = x * THUMB_TEX_W / THUMB_SHOW_W;
+			uint8_t v = (uint8_t) ((src[tx >> 1] >> ((tx & 1) * 4)) & 15u);
+
+			if (xx < 0 || xx >= AA_VIEW_W || !v)
+				continue;
+			fb[yy * LP_FB_W + xx] = (uint8_t) (base + v);
+		}
+	}
+}
+
 void LP_MenuDraw(unsigned selected)
 {
 	unsigned i;
 
+	(void) selected;                // the frame marks it, not a palette
 	if (!loaded)
 		return;
 	// Whatever the labels covered last frame comes back first, the rule
@@ -193,19 +253,10 @@ void LP_MenuDraw(unsigned selected)
 		LP_FbTouch(0, 0, AA_VIEW_W, AA_VIEW_H);
 	// The thumbnail first, so a label overlapping it wins -- which is
 	// the order the DS's layers have it in, the labels being sprites
-	// over the picture.
-	//
-	// **Where it goes is a stand-in and says so.** The labels' own x
-	// and y are the ROM's (src\aa_slots.c); the thumbnail's have not
-	// been read yet, and 128 wide beside a label at 110 leaves exactly
-	// the screen's left-hand 110 for it, centred in the 192. That is an
-	// inference from the two numbers either side of it, not a reading,
-	// and notes\todo.md carries it as one.
-	if (thumb_place >= 0)
-		BlitAt(thumb, THUMB_W, THUMB_H,
-		       (AA_SLOT_MOVE_X + AA_SLOT_X_BIAS - (int) THUMB_W) / 2,
-		       (AA_VIEW_H - (int) THUMB_H) / 2,
-		       LP_AnimReservedBase() + 2u * LP_PAL_BANK_SIZE);
+	// over the picture. Where it goes is the machine's +0x8C/+0x8E.
+	if (thumb_place >= 0 && thumb_shown)
+		BlitThumb(thumb_x, thumb_y,
+		          LP_AnimReservedBase() + BANK_THUMB * LP_PAL_BANK_SIZE);
 	for (i = 0; i < loaded; ++i) {
 		int16_t x, y, w, h;
 
@@ -217,11 +268,24 @@ void LP_MenuDraw(unsigned selected)
 		                  loaded, i, &x, &y, &w, &h))
 			continue;
 		BlitAt(art[i], LABEL_W, LABEL_H, x, y,
-		       LP_AnimReservedBase()
-		       + (i == selected ? LP_PAL_BANK_SIZE : 0u));
+		       LP_AnimReservedBase() + BANK_LABELS * LP_PAL_BANK_SIZE);
 	}
 	LP_FbTouch(0, 0, AA_VIEW_W, AA_VIEW_H);
 	drew = 1;
+}
+
+// sub_02037124's rectangle, as the highlight block moves it each frame
+// (src/aa_touch.c, HighlightFrame): drawn by the sync below while a
+// label row is up, because the command menu's plates get the same call
+// and the port has no plates to frame there.
+void AaPort_Highlight(int x, int y, int w, int h, unsigned kind)
+{
+	(void) kind;
+	frame_x = x;
+	frame_y = y;
+	frame_w = w;
+	frame_h = h;
+	frame_wanted = 1;
 }
 
 // -- driven by the touch machine ----------------------------------------
@@ -284,6 +348,7 @@ void LP_MenuSync(const AaGlobals *g)
 
 	if (!g || (!talk && !move)) {
 		LP_MenuClose();
+		frame_wanted = 0;
 		return;
 	}
 	if (!loaded || (is_talk != 0) != talk) {
@@ -295,8 +360,26 @@ void LP_MenuSync(const AaGlobals *g)
 	selected = talk ? g->menu_cursor : (g->move ? g->move->cursor : 0u);
 	if (selected >= loaded)
 		selected = 0;
-	// The thumbnail follows the highlighted place (the DS slides a
-	// new one in at +0x8C when the cursor moves).
-	if (move && thumb_place != (int) numbers[selected])
-		LP_MenuThumb(numbers[selected]);
+	// The thumbnail follows the highlighted place, at the machine's
+	// slide position, and only for a place already visited (globals +
+	// 0x28C is 1 there: sub_020569FC draws record 0x76 + slot for those
+	// and the three fixed pictures for the rest).
+	if (move) {
+		const AaTouchScreen *s = &g->touch->scr[g->touch->depth];
+		unsigned place = numbers[selected];
+
+		if (thumb_place != (int) place)
+			LP_MenuThumb(place);
+		thumb_x = s->word8c;
+		thumb_y = s->word8e;
+		thumb_shown = place < AA_PLACES && g->place[place] == 1u;
+	} else {
+		thumb_shown = 0;
+	}
+	if (frame_wanted && loaded)
+		LP_FrameShow(frame_x, frame_y, frame_w, frame_h,
+		             LP_AnimReservedBase() / LP_PAL_BANK_SIZE + BANK_FRAME);
+	else
+		LP_FrameHide();
+	frame_wanted = 0;
 }

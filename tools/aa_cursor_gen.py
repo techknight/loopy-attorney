@@ -48,6 +48,20 @@ horizontal line is exactly row 7 in colour 1 and nothing else, the
 vertical line exactly column 7, the box uses colours 1..4 only, and the
 four palettes use entries 0..4 only.
 
+## And the menus' highlight frame
+
+The Talk and Move screens mark the highlighted label with an orange
+frame, and the command menu its plate: `sub_0203721C` draws four 16 x 16
+quads through the 3D engine (`sub_02040ED0`) at (x + 5, y),
+(x + w - 21, y), (x + 5, y + h - 16) and (x + w - 21, y + h - 16) of
+the highlight block's rectangle, with texture records 0x71..0x74 of the
+table at 0x020B990C -- the four 16 x 16 quarters of the 32 x 32 texture
+**`sai_1f`**, a rounded frame with bracket corners. The texture is a
+format-3 container in /data.bin, found through the load list that pairs
+its name with its offset and size (the ARM9 word after the string's
+address). Baked here as four Loopy 16 x 16 sprites and its own sixteen
+colours.
+
 The output is derived from the user's ROM: it goes under src/aa_gen/,
 which is never committed, and carries the stamp the commit guard refuses.
 """
@@ -73,6 +87,10 @@ PALETTES = 0x02F513A8           # /data.bin: four palettes of sixteen
 PALETTE_COUNT = 4
 PALETTE_USED = 5                # colours 0..4
 LINE = 7                        # the row (column) the line is on
+FRAME_NAME = b'sai_1f\0'        # the frame's texture, records 0x71..0x74
+FRAME_W = FRAME_H = 32
+# The four records' (u, v): top-left, top-right, bottom-left, bottom-right.
+FRAME_CORNERS = ((0, 0), (16, 0), (0, 16), (16, 16))
 
 
 class Refuse(Exception):
@@ -147,8 +165,51 @@ def loopy_colour(w):
     return (r << 10) | (g << 5) | b
 
 
+def frame(rom, data):
+    """The `sai_1f` texture -> (four corners as [tl, tr, bl, br] cells,
+    its sixteen colours in the Loopy's order)."""
+    import aa_census
+    arm9, base = rom.arm9(), rom.arm9_base
+    at = arm9.find(FRAME_NAME)
+    entry = None
+    while at != -1 and entry is None:
+        want = struct.pack('<I', base + at)
+        i = arm9.find(want)
+        while i != -1:
+            if i % 4 == 0:
+                off, size = struct.unpack_from('<II', arm9, i + 4)
+                if 0 < off < len(data) and 0 < size < 0x10000:
+                    entry = (off, size)
+                    break
+            i = arm9.find(want, i + 1)
+        at = arm9.find(FRAME_NAME, at + 1)
+    if entry is None:
+        raise Refuse('no load-list entry names sai_1f')
+    off, size = entry
+    fmt, w, h, bits, px, pal = aa_census.container(data, off)
+    if (w, h, bits) != (FRAME_W, FRAME_H, 4):
+        raise Refuse(f'sai_1f is {w}x{h} at {bits} bits, not 32x32 at 4')
+    corners = []
+    for (u, v) in FRAME_CORNERS:
+        cells = []
+        for (cx, cy) in ((0, 0), (8, 0), (0, 8), (8, 8)):
+            cell = bytearray()
+            for row in range(8):
+                y = v + cy + row
+                for bx in range(0, 8, 2):
+                    x = u + cx + bx
+                    left = (px[(y * w + x) // 2] >> (4 * (x & 1))) & 15
+                    right = (px[(y * w + x + 1) // 2] >> (4 * ((x + 1) & 1))) & 15
+                    cell.append((left << 4) | right)
+            cells.append(bytes(cell))
+        corners.append(cells)
+    cols = struct.unpack('<16H', pal)
+    return corners, [loopy_colour(c) for c in cols]
+
+
 def build(rom):
     data = rom.file('/data.bin')
+    frame_cells, frame_pal = frame(rom, data)
     hline, vline, box = (art(rom, data, k)
                          for k in (KIND_HLINE, KIND_VLINE, KIND_BOX))
     check_line(pixels(hline), KIND_HLINE, True)
@@ -159,6 +220,8 @@ def build(rom):
         'vline': [swap_nibbles(vline[t * 32:(t + 1) * 32]) for t in range(4)],
         'box': [swap_nibbles(box[t * 32:(t + 1) * 32]) for t in range(4)],
         'pal': palettes(data),
+        'frame': frame_cells,
+        'frame_pal': frame_pal,
     }
 
 
@@ -203,7 +266,21 @@ def render(b):
               f'static const uint16_t aa_cursor_pal[{PALETTE_COUNT}][{PALETTE_USED}] = {{']
     for p in b['pal']:
         lines.append('\t{ ' + ', '.join(f'{v:#06x}' for v in p) + ' },')
-    lines += ['};', '', '#endif', '']
+    lines += ['};', '',
+              "// The menus' highlight frame (sai_1f): four 16 x 16 corners,",
+              '// each four cells in Loopy sprite order, and its palette.',
+              'static const uint8_t aa_frame_cells[4][4][32] = {']
+    for corner in b['frame']:
+        lines.append('\t{')
+        for c in corner:
+            lines.append('\t\t{ ' + ', '.join(f'{v:#04x}' for v in c[:16]) + ',')
+            lines.append('\t\t  ' + ', '.join(f'{v:#04x}' for v in c[16:]) + ' },')
+        lines.append('\t},')
+    lines += ['};', '',
+              'static const uint16_t aa_frame_pal[16] = {',
+              '\t' + ', '.join(f'{v:#06x}' for v in b['frame_pal'][:8]) + ',',
+              '\t' + ', '.join(f'{v:#06x}' for v in b['frame_pal'][8:]) + ',',
+              '};', '', '#endif', '']
     return '\n'.join(lines)
 
 

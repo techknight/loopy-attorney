@@ -414,10 +414,9 @@ void AaPort_SaveGlobals(void) { Trap(LP_TRAP_SAVE); }
 //   * the art sets and button sets: the plates' art the strip does not
 //     draw, and the button sets are the pad keys the pieces' rows
 //     already carry (tools/aa_piece_gen.py);
-//   * the highlight: on the DS a rectangle round the chosen plate or
-//     label. The Talk and Move rows mark their selection by the gold
-//     palette, which is the original's own mark (LP_MenuDraw), and the
-//     command menu's row by ink (platform/lp_strip.c);
+//   * the highlight -> the frame round the highlighted label
+//     (platform/lp_menu.c, platform/lp_cursor.c); the command menu's
+//     row marks its plate by ink instead (platform/lp_strip.c);
 //   * the Examine cursor -> platform/lp_cursor.c;
 //   * the command menu -> platform/lp_strip.c (decision D18);
 //   * the touch screen's VRAM backdrop: the strip is not a picture.
@@ -428,10 +427,6 @@ void AaPort_TouchLayout(unsigned layout) { LP_MenuLayout(layout); }
 void AaPort_TouchVram(unsigned mode) { (void) mode; }
 void AaPort_TouchArt(unsigned set) { (void) set; }
 void AaPort_TouchButtons(unsigned set) { (void) set; }
-void AaPort_Highlight(int x, int y, int w, int h, unsigned kind)
-{
-	(void) x; (void) y; (void) w; (void) h; (void) kind;
-}
 void AaPort_Piece(unsigned n, unsigned kind, int x, int y, int pressed)
 {
 	(void) n; (void) kind; (void) x; (void) y; (void) pressed;
