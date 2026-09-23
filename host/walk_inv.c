@@ -82,6 +82,7 @@ static struct {
 	unsigned pans_left;
 	unsigned rights;                // the list's cursor index, by Rights pressed
 	uint8_t rights_valid;           // read off the cursor since the list came up
+	unsigned stuck, last_cursor_item; // steps that moved the cursor nowhere
 	uint8_t list_seen_entry;
 	unsigned hold;
 	unsigned request_age;
@@ -630,6 +631,11 @@ unsigned WalkInvest_Pad(AaCtx *ctx, AaGlobals *g, unsigned frame)
 			for (k = 0; k < g->screen->evidence_count; ++k)
 				if (g->screen->evidence[k] == item)
 					break;
+			if (k >= g->screen->evidence_count)
+				printf("walk: room %u: the record's cursor is on item %u, not "
+				       "in the evidence list (profiles %u, row %u col %u)\n",
+				       room, item, t->cursor.profiles, t->cursor.row,
+				       t->cursor.col);
 			inv.rights = k < g->screen->evidence_count ? k : 0;
 			inv.rights_valid = 1;
 		}
@@ -650,14 +656,32 @@ unsigned WalkInvest_Pad(AaCtx *ctx, AaGlobals *g, unsigned frame)
 			unsigned cur = inv.rights, want = (unsigned) i;
 			unsigned cp = cur % 8u, wp = want % 8u, key;
 
+			// The column first, then the row: Down from a column the
+			// lower row has not got does nothing (the grid is filled
+			// left to right), and a Right off column 3 turns the page.
 			if (want / 8u > cur / 8u)
 				key = AA_KEY_RIGHT;
 			else if (want / 8u < cur / 8u)
 				key = AA_KEY_LEFT;
-			else if ((wp >> 2) != (cp >> 2))
-				key = (wp >> 2) > (cp >> 2) ? AA_KEY_DOWN : AA_KEY_UP;
-			else
+			else if ((wp & 3u) != (cp & 3u))
 				key = (wp & 3u) > (cp & 3u) ? AA_KEY_RIGHT : AA_KEY_LEFT;
+			else
+				key = (wp >> 2) > (cp >> 2) ? AA_KEY_DOWN : AA_KEY_UP;
+			// A key the list ignores would be pressed for ever: after
+			// four that moved nothing, the item is given up.
+			if (AaRecord_CursorItem(g) == inv.last_cursor_item) {
+				if (++inv.stuck >= 4u) {
+					printf("walk: room %u: item %u out of the cursor's reach; skipped\n",
+					       room, g->screen->evidence[i]);
+					MarkTried(KIND_PRESENT, room, CharacterKey(g),
+					          g->screen->evidence[i], 0);
+					inv.stuck = 0;
+					return 0;
+				}
+			} else {
+				inv.stuck = 0;
+			}
+			inv.last_cursor_item = AaRecord_CursorItem(g);
 			inv.rights_valid = 0;
 			inv.hold = KEY_HOLD;
 			return key;
