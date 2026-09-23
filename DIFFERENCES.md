@@ -233,6 +233,17 @@ entries are added as each part of the game is ported, and the ones marked
   background, the characters and the interface. Art that cannot keep its
   exact colours within that is re-quantised per asset; the affected assets
   are to be listed here.
+- **The dialogue box is opaque.** On the DS the box's layer is blended
+  with what lies under it: the blend control every fade leaves behind
+  (`0x1D42`, alpha `0x071F`; `sub_02016F04`) adds seven sixteenths of
+  the scene to the box's dark blue, so the benches and a character's
+  hands show faintly through it. The Loopy composites the box into a
+  palette-indexed bitmap with no blending of its own, and a blended box
+  would need a palette entry for every scene colour it covers; the port
+  draws the box solid. One thing goes with it: the sprites the DS puts
+  *under* the box (OBJ priority 3 -- opcode 65's witness stand at
+  Sahwit's breakdown) are drawn under it here too, and so are hidden
+  where the DS would show them dimly. (No switch.)
 
 ## Input
 
