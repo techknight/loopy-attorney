@@ -350,6 +350,9 @@ void LP_MessageInit(void)
 		touch.state[0] = AA_TS_REST2;
 		touch.mode[0] = 1;
 		AaTouch_Request(&touch, 0x05, g.lives);
+		// And the text's inks, which the scene's font set-up would
+		// have put on the palette (sub_020251E8; lp_window.c).
+		LP_WindowTextPalette();
 	}
 
 	// **State 3, and which sub-state.** Sub-state 0 is the scene's own
@@ -564,8 +567,6 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// has just put back -- then the dialogue box over them, which is the
 	// order the DS's layers have it in.
 	LP_AnimDraw(&g);
-	LP_SpriteDraw();                // the interface sprites, over the objects
-	LP_VerdictDraw();               // the verdict's letters, game state 9
 	// The layer-2 picture -- the gavel's burst or an overlay -- goes
 	// over the scene and **under** the window, which is where the DS's
 	// layer 2 sits. It draws nothing unless the core has
@@ -630,6 +631,12 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	}
 	LP_WindowDraw(&display);
 	LP_IconDraw();                  // the item icon window, on the same layer
+	// The interface sprites and the verdict's letters are OBJs, above
+	// every BG on the DS -- above the box (the caption's bracket sits
+	// on it) and below the text, which is OAM 0-23 (platform/lp_text.c
+	// blits it after the step).
+	LP_SpriteDraw();
+	LP_VerdictDraw();
 
 	// A halt whose next token is the unreachable 0x0D terminator ends a
 	// message; the scene code would turn the script back on and go to the

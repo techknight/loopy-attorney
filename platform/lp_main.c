@@ -57,6 +57,7 @@
 #include "lp_cursor.h"
 #include "lp_record.h"
 #include "lp_scene.h"
+#include "lp_sprite.h"
 #include "lp_window.h"
 #include "aa_vm.h"
 #endif
@@ -409,8 +410,9 @@ int main(void)
 			db[0] = hex[dt->state[dd] & 15];
 			db[1] = hex[dt->mode[dd] & 15]; db[2] = hex[dt->phase[dd] & 15];
 			db[3] = hex[loads & 15];
-			db[4] = hex[(ps >> 8) & 15];
-			db[5] = hex[(fill >> 12) & 15];
+			db[4] = hex[LP_SpriteDrawn() & 15];   /* the sprites drawn this frame */
+			db[5] = hex[LP_SpriteMissing() & 15]; /* and those with no art */
+			(void) ps; (void) fill;
 			// Then the pending request's two nibbles and the busy
 			// word's low one: what AaTouch_Busy is made of.
 			db[6] = hex[(dt->request >> 4) & 15];

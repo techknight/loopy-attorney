@@ -166,10 +166,10 @@ void LP_SpriteHide(unsigned slot)
 		oam[slot].live = 0;
 }
 
+// sub_02018694 hides the 128 entries; the art in VRAM stays.
 void LP_SpriteClear(void)
 {
 	memset(oam, 0, sizeof oam);
-	regions = 0;
 }
 
 // The DS's shape (attr0 bits 14-15) and size (attr1 bits 14-15).

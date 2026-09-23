@@ -448,17 +448,18 @@ void AaPort_TilemapRow(unsigned buffer, unsigned row, uint32_t source)
 // AaPort_IconLoad, IconBox, IconBoxClear, IconShown, IconCorners: the
 // item icon window, platform/lp_icon.c.
 
-// -- opcode 5D's ornaments ---------------------------------------------
+// -- opcode 65's three groups of four sprites ----------------------------
 //
-// Not controls at all, whatever the plan once called them: **the
-// caption's bracket**, four sprites on the main screen at y 0x90 that
-// opcode 5D puts round the date and place ({5D 0001} before "August 3,
-// 9:47 AM", {5D 0000} after). Group 0 (sub_0202CD98) is OAM entries 30
-// to 33: a 64x64 piece at x, its mirror at x + 0x80, and between them
-// a 32x64 piece and its mirror, tiles 0x1CE and 0x1DE in palette 4 --
-// the art sub_0202CEE4 transfers to 0xE700 (0xC00 bytes) with its
-// palette to 0x80. Groups 1 and 2 (sub_0202CBDC, sub_0202CAA4, art
-// sub_0202CD08) are still to be read: counted.
+// Not the strip's controls, whatever the plan once called them: four
+// sprites on the **main** screen at y 0x90 (aa_vm.h). Case 1 shows
+// group 0 three times in message 0xDF, at Sahwit's breakdown ("I...
+// that day... the clock..."), between the {1B 0029} / {1B 0022}
+// picture flashes. Group 0 (sub_0202CD98) is OAM entries 30 to 33: a
+// 64x64 piece at x, its mirror at x + 0x80, and between them a 32x64
+// piece and its mirror, tiles 0x1CE and 0x1DE in palette 4 -- the art
+// sub_0202CEE4 transfers to 0xE700 (0xC00 bytes) with its palette to
+// 0x80. Groups 1 and 2 (sub_0202CBDC, sub_0202CAA4, art sub_0202CD08)
+// are still to be read: counted.
 #define CONTROL0_ART     0x01A9A674u
 #define CONTROL0_ART_LEN 0xC00u
 #define CONTROL0_PAL     0x01AB10F4u

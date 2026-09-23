@@ -318,8 +318,6 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// pop-up (the whole view, D12), the investigation's menus, the
 	// dialogue box, the Examine cursor.
 	LP_AnimDraw(&g);
-	LP_SpriteDraw();                // the interface sprites, over the objects
-	LP_VerdictDraw();               // the verdict's letters, game state 9
 	LP_Layer2Draw(&display);
 	if (ctx.token == 0x08u || ctx.token == 0x09u)
 		LP_ChoiceOpen(&ctx, &g);
@@ -335,6 +333,12 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		LP_MenuDraw(LP_MenuSelected());
 	LP_WindowDraw(&display);
 	LP_IconDraw();                  // the item icon window, on the same layer
+	// The interface sprites and the verdict's letters are OBJs, above
+	// every BG on the DS -- above the box (the caption's bracket sits
+	// on it) and below the text, which is OAM 0-23 (platform/lp_text.c
+	// blits it after the step).
+	LP_SpriteDraw();
+	LP_VerdictDraw();
 	LP_CursorDraw(&g);
 	LP_MenuSync(&g);
 	LP_RecordSync(&g);
