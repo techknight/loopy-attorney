@@ -2,9 +2,10 @@
 // Copyright (C) 2026 Derek Quenneville
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The game loop on the Loopy: boot into the part's card (game state 13,
-// part 0) and run the original's frame from there, with the game's own
-// states, screens and script.
+// The game loop on the Loopy: boot as the DS does (game state 0, the
+// CAPCOM logo, the title, the episode select; src/aa_title.c) and run the
+// original's frame from there, with the game's own states, screens and
+// script.
 //
 // The frame is the ARM9 main loop's tail (0x02000E40-0x02000F20,
 // notes\docs\frame.md "The order of a frame"), in its order:
@@ -52,6 +53,7 @@
 #include "aa_move.h"
 #include "aa_inflate.h"
 #include "aa_script_data.h"
+#include "aa_title.h"
 #include "aa_gen/aa_script_gen.h"
 #include "aa_ops_gen.h"
 
@@ -72,12 +74,11 @@
 #include "lp_port.h"
 #include "lp_video.h"
 
-// The part the ROM boots into: 0 is case 1's trial. The title and the
-// episode select (game states 0-2, Phase E) will choose it; until then
-// the boot goes straight to the part's card, as the probe's
-// start_game.lua does (13 with the part in the globals).
+// For a capture: a part to boot straight into, past the title -- game
+// state 13 with the part in the globals, as the probe's start_game.lua
+// does. -1, the default, boots the title.
 #ifndef LP_GAME_PART
-#define LP_GAME_PART 0
+#define LP_GAME_PART (-1)
 #endif
 
 
@@ -161,14 +162,19 @@ void LP_GameInit(void)
 	g.rng = AA_RNG_SEED;
 	g.lives = 5;
 
-	// **The boot: game state 13, sub-state 0, the part in the globals**
-	// (notes\docs\frame.md, "Who enters 13"). The part's card comes up,
-	// A takes the part table's state, which does the section's whole
-	// set-up (state3_sub0 / state 4's [0]) -- the record seeded, the
-	// object pass switched on, message 0x80. Nothing is stood in for
-	// here that those do.
-	g.section = LP_GAME_PART;
-	g.state = 13;
+	// **The boot: game state 0** (src/aa_title.c; notes\docs\title.md):
+	// the CAPCOM logo, the title, New Game or Continue, the episode
+	// select, and the part the player chose. LP_GAME_PART names a part to
+	// go straight to instead, for a capture: game state 13, sub-state 0,
+	// the part in the globals -- its card comes up and A takes the part
+	// table's state (the resume path, notes\docs\frame.md).
+	if (LP_GAME_PART >= 0) {
+		g.section = (uint8_t) LP_GAME_PART;
+		g.state = 13;
+	} else {
+		g.section = 0;
+		g.state = 0;
+	}
 	g.sub_state = 0;
 	g.script_on = 0;
 	touch.state[0] = 0;
@@ -208,8 +214,26 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	pad.held = (uint16_t) held;
 	pad.pressed = (uint16_t) pressed;
 	if (LP_GAME_AUTO && (frames_run % (unsigned) (LP_GAME_AUTO + 0)) == 0u
-	    && !AaTouch_Busy(&touch))
-		pad.pressed |= AA_KEY_A;
+	    && !AaTouch_Busy(&touch)) {
+		// A choice goes round its answers, one more each time one is
+		// confirmed, so an unattended run gets past a question whose
+		// first answer is wrong (the judge's, in case 1) instead of
+		// looping on it. Down moves the choice's cursor (opcodes 08/09).
+		static unsigned auto_choices;
+
+		if (LP_ChoiceUp()) {
+			unsigned options = ctx.token == 0x08u ? 2u : 3u;
+
+			if (ctx.selection != auto_choices % options) {
+				pad.pressed |= AA_KEY_DOWN;
+			} else {
+				pad.pressed |= AA_KEY_A;
+				auto_choices++;
+			}
+		} else {
+			pad.pressed |= AA_KEY_A;
+		}
+	}
 
 	if (scene.picture_changed) {
 		// 0x02000EA8-0x02000F0C: the loader's frame. The original's

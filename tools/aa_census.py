@@ -76,7 +76,10 @@ ITEM_SMALL = 0x01B14878         # archive of LZ10 blocks unpacking to 0x400
 # **Dropped with the user's sign-off, 2026-09-21 (decision D10), worth
 # 55,040 packed** -- see DIFFERENCES.md.  They are listed here, commented
 # out, so the next reader knows they were considered rather than missed.
-GENERAL_PICTURES = (0x01, 0x0C, 0x43, 0x48, 0x6F, 0x70, 0x74, 0xF1)
+# 0x2F, the CAPCOM / Licensed by Nintendo logo, is game state 0's
+# (state_00's sub-state 4, 0x0201A784; notes\docs\title.md): the sweep
+# above missed it, and the port shows it at power-on as the DS does.
+GENERAL_PICTURES = (0x01, 0x0C, 0x2F, 0x43, 0x48, 0x6F, 0x70, 0x74, 0xF1)
 GBA_CARTRIDGE_PICTURES = (0xDA, 0xDB)
 # Objects the general code creates by constant animation ID (the call sites
 # of sub_02022328, the tail call into sub_020221AC, below 0x02068000).  Six

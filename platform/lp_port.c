@@ -45,6 +45,9 @@
 #include "lp_scene.h"
 #include "aa_script_data.h"
 #include "lp_menu.h"
+#include "lp_save.h"
+#include "lp_strip.h"
+#include "aa_title.h"
 
 // What the backend was asked for and could not do. Counted rather than
 // fatal: a bring-up ROM wants to reach its end and then report.
@@ -530,12 +533,16 @@ void AaPort_PenaltySpin(void) { }
 // The cartridge has 8 KB of battery-backed SRAM (Makefile) and
 // platform/lp_save.c drives it; wiring the game's own save to it is M9.
 void AaPort_SaveState(void) { Trap(LP_TRAP_SAVE); }
-// The section ending's three (src/aa_state.h): the backup is not written
-// yet (M9), and the prompt answers "done" at once, which is the prompt
-// declined. The write is what the tally counts as unanswered.
-void AaPort_SaveProgress(void) { Trap(LP_TRAP_SAVE); }
+// The section ending's three (src/aa_state.h): the lock, the header's
+// write -- where the port writes its record, the part the story goes on
+// to, the progress and the places (decision D24) -- and the release.
+void AaPort_SaveProgress(void) {}
 void AaPort_SaveDone(void) {}
-int AaPort_SavePrompt(void) { return 1; }
+int AaPort_SavePrompt(const AaGlobals *g)
+{
+	LP_PortSaveWrite(g, g->section);
+	return 1;
+}
 // The part's start (game state 13): the backup always "loaded", and
 // never holds a suspended game, until M9 writes one.
 int AaPort_SaveLoaded(void) { return 1; }
@@ -588,3 +595,123 @@ void AaPort_Piece(unsigned n, unsigned kind, int x, int y, int pressed)
 // instead of drawing nothing quietly.
 // AaPort_VerdictLetter, AaPort_VerdictClear: platform/lp_sprite.c, which
 // draws the letters as the affine OBJs they are.
+
+// -- the title and the save (src/aa_title.c; docs\title.md, save.md) ---
+
+// The title's top screen: the Ace Attorney logo is the closing card's
+// picture (docs\title.md, state_01's sub-state 3), or nothing.
+void AaPort_TitleArt(unsigned art)
+{
+	if (art == AA_TITLE_ART_LOGO) {
+		LP_SceneCard();
+	} else {
+		// The backdrop goes black and the frame is cleared from it now,
+		// in the step: this frame's clear came before the step, and
+		// the part's first fade-in frame lit the logo's old pixels.
+		AaPort_PictureShow(AA_PICTURE_NONE);
+		LP_FbTouchAll();
+		LP_FbClear();
+	}
+}
+
+void AaPort_TitleMenu(unsigned what, unsigned cursor, unsigned count)
+{
+	LP_StripTitle(what, cursor, count);
+}
+
+// **The save** (decision D24, option A): what a section-end save keeps
+// -- the part, the progress byte and the 30 places -- in one block of
+// the cartridge's SRAM, checked as the DS checks its header (the sum of
+// the words after the first, plus 0x927, sub_020282F0). The DS's
+// mid-part suspend is a snapshot of the whole game, 21,896 bytes; the
+// port has 8 KB and does not keep one (DIFFERENCES.md).
+#define SAVE_SUM_SEED 0x927u
+#define SAVE_PLACES   0x1Eu
+
+typedef struct PortSaveBlock {
+	uint32_t sum;
+	uint8_t part, progress, version, pad;
+	uint8_t place[SAVE_PLACES];
+	uint8_t pad2[2];
+} PortSaveBlock;
+
+static uint32_t SaveSum(const PortSaveBlock *b)
+{
+	const uint8_t *p = (const uint8_t *) b + 4;
+	uint32_t sum = SAVE_SUM_SEED;
+	unsigned i;
+
+	for (i = 0; i + 4 <= sizeof *b - 4; i += 4)
+		sum += (uint32_t) p[i] | (uint32_t) p[i + 1] << 8
+		       | (uint32_t) p[i + 2] << 16 | (uint32_t) p[i + 3] << 24;
+	return sum;
+}
+
+static int SaveLoad(PortSaveBlock *b)
+{
+	if (!LP_SaveRead(LP_SAVE_OFF_RECORD, b, (uint16_t) sizeof *b))
+		return 0;
+	return b->version == 1 && b->sum == SaveSum(b);
+}
+
+int AaPort_SaveHeader(uint8_t *progress)
+{
+	PortSaveBlock b;
+
+	if (!SaveLoad(&b))
+		return 0;
+	*progress = b.progress;
+	return 1;
+}
+
+int AaPort_SaveExists(void)
+{
+	PortSaveBlock b;
+
+	return SaveLoad(&b);
+}
+
+int AaPort_SaveRead(unsigned *part, uint8_t *progress)
+{
+	PortSaveBlock b;
+
+	if (!SaveLoad(&b))
+		return -1;
+	*part = b.part;
+	*progress = b.progress;
+	return 1;
+}
+
+void AaPort_SavePlaces(AaGlobals *g)
+{
+	PortSaveBlock b;
+	unsigned i;
+
+	if (!SaveLoad(&b))
+		return;
+	// 0x022738AA, the section end's copy, to both halves (+0x28C and
+	// +0x2AA), as the DS's Continue does.
+	for (i = 0; i < SAVE_PLACES && SAVE_PLACES + i < AA_PLACES; ++i) {
+		g->place[i] = b.place[i];
+		g->place[SAVE_PLACES + i] = b.place[i];
+	}
+}
+
+// Write the record: the part the player will continue from, the
+// progress, the places.
+void LP_PortSaveWrite(const AaGlobals *g, unsigned part)
+{
+	PortSaveBlock b;
+	unsigned i;
+
+	memset(&b, 0, sizeof b);
+	b.part = (uint8_t) part;
+	b.progress = g->progress;
+	b.version = 1;
+	// The places as the section's end left them: its copy at +0x2AA,
+	// the half state3_sub2 has just filled.
+	for (i = 0; i < SAVE_PLACES && SAVE_PLACES + i < AA_PLACES; ++i)
+		b.place[i] = g->place[SAVE_PLACES + i];
+	b.sum = SaveSum(&b);
+	LP_SaveWrite(LP_SAVE_OFF_RECORD, &b, (uint16_t) sizeof b);
+}

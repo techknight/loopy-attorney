@@ -13,7 +13,7 @@
 
 #define SRAM_BASE ((volatile uint8_t *) 0x02000000)
 
-#define SAVE_MAGIC 0x53485454u /* "SHTT" */
+#define SAVE_MAGIC 0x50574141u /* "PWAA" */
 
 struct block_header {
 	uint32_t magic;

@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "aa_vm.h"
+#include "aa_title.h"
 #include "aa_touch.h"
 #include "aa_element.h"
 
@@ -274,10 +275,13 @@ void AaTouch_State1B(AaGlobals *g)
 }
 
 // State 0F (0x02047EFC), the system menu, and 19 (0x02046B90), its
-// twin for the save prompt: **a stand-in.** The menu itself -- its
-// plates loaded by language in mode 0 (0x02047D38), layout 0x23, Save
-// and Options -- is Phase E's, and DIFFERENCES.md ("Until the save
-// exists") says the port draws none of it. What the port needs of it
+// twin: **a stand-in.** The menu itself -- its five containers loaded
+// by language in mode 0 (0x02047D38): Yes (sai_1d), No (sai_1e), the
+// hint "Press START at any time during the game to save your data."
+// (sai_0a), a panel (conti2) and "Saving..." (sai_20); layout 0x23 --
+// asks the resident questions "Save cleared stage data up to this
+// point?" and "Save game and suspend play?". There is no options screen.
+// DIFFERENCES.md ("Saving") says the port draws none of it yet. What the port needs of it
 // now is mode 3's phase 3 (0x02047250; 0x02046E80 in 19), which
 // answers game state 10 once the player has chosen:
 //   0x23  the choice taken: the highlight's word 0xB44, [+0xE28] = 1,
@@ -403,6 +407,7 @@ void AaTouch_Frame(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 
 	switch (kind) {
 	case AA_TS_REST:     AaTouch_State00(g); break;
+	case AA_TS_TITLE:    AaTouch_State01(ctx, g, pad); break;
 	case AA_TS_REST2:    AaTouch_State1B(g); break;
 	case AA_TS_PANEL:    AaTouch_State05(ctx, g, pad); break;
 	case AA_TS_EXAMINE:  AaTouch_State06(ctx, g, pad); break;

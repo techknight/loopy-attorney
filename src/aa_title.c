@@ -1,0 +1,583 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// **Power-on to the first line**: game state 0 (the boot and the CAPCOM
+// logo), game state 1 (the title) and touch state 01 (New Game /
+// Continue and the episode select). Read from the ARM9 in
+// notes\docs\title.md; every routine cited below is there with its
+// literals.
+//
+// What the port keeps and what it does not:
+//
+//   * the order, the keys, the effects and the timing are the DS's. The
+//     plates' motion is not drawn -- the DS's touch screen is the status
+//     strip (D12, D18) and the plates are its words -- but where a plate's
+//     motion decides *when* something happens, its frames are counted
+//     here from the routine's own numbers, and each count says how;
+//   * the console check, the backup lock and the header read are the
+//     platform's (AaPort_Save*); the GBA cartridge offer (state 0's
+//     sub-states 6-8) is unreachable in the reading and not here;
+//   * the episode select's top-screen art is decision D23's; until it is
+//     settled the title's logo stays up behind it (AaPort_TitleArt).
+
+#include "aa_title.h"
+#include "aa_sound.h"
+#include "aa_state.h"
+#include "aa_touch.h"
+
+// -- game state 0, state_00 (0x0201A5E4) ------------------------------------
+
+#define BOOT_LOGO          0x2Fu        // CAPCOM / Licensed by Nintendo
+#define BOOT_HOLD          0x78u        // 120 frames, sub-state 4's b2
+#define BOOT_CHORD         (AA_KEY_B | AA_KEY_R)
+#define BOOT_ERASE_REQUEST 0x43u
+#define BOOT_ERASE_STATE   0x0Eu        // game state 14: the erase prompt
+#define BOOT_FADE_LAYERS   0x1Fu
+
+// sub_02017E54(kind, 1, 1, 0x1F): the fade every boot and title step uses.
+static void Fade(AaGlobals *g, unsigned kind, unsigned step, unsigned layers)
+{
+	g->fade_kind = (uint16_t) kind;
+	g->fade_period = 1;
+	g->fade_step = (uint8_t) step;
+	g->fade_counter = 0;
+	g->fade_layers = (uint16_t) layers;
+	AaPort_Fade(kind, layers);
+}
+
+void AaState_Boot(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	(void) ctx;
+	switch (g->sub_state) {
+	case 0:         /* 0x0201A62C: the console type; a DS takes the backup */
+	case 1:         /* 0x0201A6BC: one byte read, the backup released */
+		// The port's backup is the cartridge's SRAM, always there: the
+		// read that would hang on "Failed to read data" (sub_02025AB0)
+		// cannot fail, so both steps pass at once to sub-state 3.
+		g->sub_state = 3;
+		return;
+	case 3:         /* 0x0201A738: the erase chord */
+		if ((pad->held & BOOT_CHORD) == BOOT_CHORD) {
+			AaTouch_Request(g->touch, BOOT_ERASE_REQUEST, g->lives);
+			g->state = BOOT_ERASE_STATE;
+			g->sub_state = 0;
+			g->state_b2 = 0;
+			g->state_b3 = 0;
+			return;
+		}
+		g->sub_state = 4;
+		return;
+	case 4:         /* 0x0201A784: the logo, faded in from black */
+		AaPort_PictureNow(BOOT_LOGO);
+		AaPort_PictureShow(BOOT_LOGO);
+		g->scene->picture = BOOT_LOGO;
+		Fade(g, 1, 1, BOOT_FADE_LAYERS);
+		g->state_b2 = BOOT_HOLD;
+		g->sub_state = 5;
+		return;
+	case 5:         /* 0x0201A7F0: held 120 frames, both screens out */
+		if (g->fade_kind != 0)
+			return;
+		if (g->state_b2 != 0) {
+			g->state_b2--;
+			return;
+		}
+		Fade(g, 2, 1, BOOT_FADE_LAYERS);
+		/* sub_02017AA8(2, 1, 1, 0x1F): the second screen's, none here */
+		g->sub_state = 9;
+		return;
+	case 9:         /* 0x0201A930: faded out, the title */
+		if (g->fade_kind != 0)
+			return;
+		AaPort_PictureShow(AA_PICTURE_NONE);    /* [0x020CE060] = 0 */
+		g->scene->picture = AA_PICTURE_NONE;
+		g->state = 1;
+		g->sub_state = 0;
+		g->state_b2 = 0;
+		g->state_b3 = 0;
+		return;
+	default:
+		g->state_trap = 1;      /* 2, 6-8: unreachable as read */
+		return;
+	}
+}
+
+// -- game state 1, state_01 (0x0201A394) ------------------------------------
+
+#define TITLE_PROGRESS_FRESH 0x10u      // case 1, one episode (sub_02018A84)
+#define TITLE_REQUEST        0x02u      // touch 00 -> 01
+
+void AaState_Title(AaCtx *ctx, AaGlobals *g)
+{
+	(void) ctx;
+	switch (g->sub_state) {
+	case 0:         /* 0x0201A3C8: sub_02018A84, the whole reset */
+		// The part and the progress a fresh cartridge starts with. The
+		// rest of the DS's reset (the OAM, the palettes, the contexts,
+		// the display defaults) is the platform's own start-up; the
+		// language byte it keeps is English here, always.
+		g->section = 0;
+		g->progress = TITLE_PROGRESS_FRESH;
+		g->card_option = 0;
+		g->sub_state = 1;
+		return;
+	case 1:         /* 0x0201A3E0: the backup taken */
+		g->sub_state = 2;
+		return;
+	case 2:         /* 0x0201A3FC: the header read and checked */
+		// sub_02028460: a valid header puts its progress at +0x6A; a
+		// fresh or bad one is accepted, zeroed (docs\save.md).
+		if (AaPort_SaveHeader(&g->progress) <= 0)
+			g->progress = TITLE_PROGRESS_FRESH;
+		AaTouch_Request(g->touch, TITLE_REQUEST, g->lives);
+		g->sub_state = 3;
+		return;
+	case 3:         /* 0x0201A434: the logo, both screens in */
+		AaPort_TitleArt(AA_TITLE_ART_LOGO);
+		g->card_option = 0;
+		Fade(g, 1, 1, BOOT_FADE_LAYERS);
+		g->sub_state = 4;
+		return;
+	case 4:         /* nothing: touch state 01 drives from here */
+		return;
+	default:
+		g->state_trap = 1;
+		return;
+	}
+}
+
+// -- touch state 01, sub_0204DA1C ---------------------------------------------
+//
+// Modes through 0x020BBC54: 0 load the plates, 1 New Game / Continue,
+// 3 the episode select, 4 Continue, 5 the end-of-case reveal.
+
+#define T_MODE_LOAD     0u
+#define T_MODE_MENU     1u
+#define T_MODE_SELECT   3u
+#define T_MODE_CONTINUE 4u
+#define T_MODE_REVEAL   5u
+
+#define EFFECT_MOVE     0x2Au           // a cursor moved
+#define EFFECT_TITLE_A  0x3Au           // New Game / Continue taken
+#define EFFECT_SLIDE    0x36u           // the select's plates slide
+#define EFFECT_OK       0x2Bu
+#define EFFECT_BACK     0x2Cu
+#define EFFECT_ARRIVE   0x31u           // the select's plates arrive
+
+// Mode 1's plates: three, their delays 5, 10, 15, each turning 24
+// degrees a frame from 90 to square -- four frames (90, 66, 42, 18, 0).
+// Phase 1 ends when the third is square: 15 + 4 frames. Phase 4: the
+// chosen plate blinks 20 frames, then the three turn away with delays
+// 10, 20, 30, four frames each: the last is gone at 34.
+#define MENU_TURN_IN    (15u + 4u)
+#define MENU_BLINK      20u
+#define MENU_TURN_AWAY  (30u + 4u)
+
+// Mode 3's phase 0: 4 frames, then the plates slide left 8 a frame from
+// "now" at x 0x128 until x < 0x29: 32 frames. Phase 2: one plate's
+// spacing, 0xF9 - 0x28 = 0xD1, at 8 a frame: 27 frames. Phase 3: "now"
+// rises 8 a frame from y 0x38 until the banner below it (y + 0xC0) is
+// above 0x41 -- y < -0x7F, 23 frames -- then 20, 60 of the banner's
+// blink, 20, and the fade. Phase 4 (back): 20 frames.
+#define SELECT_DELAY    4u
+#define SELECT_SLIDE_IN 32u
+#define SELECT_STEP     27u
+#define SELECT_RISE     23u
+#define SELECT_WAIT     20u
+#define SELECT_BLINK    60u
+#define SELECT_BACK     20u
+#define SELECT_FADE_LAYERS 0x08u        // sub_02017E54(2, 1, 2, 8): BG3 alone
+
+// The episodes and the parts they start (0x0204BA44), and the game state
+// each part begins in (0x020AAAE8: 3 for part 0, 4 for the others).
+static const uint8_t episode_part[AA_TITLE_EPISODES] = { 0x00, 0x01, 0x05, 0x0B };
+
+// The machine's own counters, one screen's worth: a frame count and the
+// select's slide direction. The DS keeps them in the plates' records.
+static struct {
+	unsigned count;
+} tm;
+
+// sub_02025CCC: how many episodes the select offers, the progress byte's
+// case half -- capped at four, since the fifth case is not in the port.
+unsigned AaTitle_Episodes(const AaGlobals *g)
+{
+	unsigned n = (unsigned) g->progress >> 4;
+
+	if (n < 1u)
+		n = 1u;
+	if (n > AA_TITLE_EPISODES)
+		n = AA_TITLE_EPISODES;
+	return n;
+}
+
+static void Goto(AaTouch *t, unsigned mode, unsigned phase)
+{
+	unsigned d = t->depth;
+
+	t->mode[d] = (uint8_t) mode;
+	t->phase[d] = (uint8_t) phase;
+	t->state_b3[d] = 0;
+	tm.count = 0;
+}
+
+static void MenuMode(AaGlobals *g, const AaPad *pad)
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+	int save = AaPort_SaveExists();
+
+	switch (t->phase[d]) {
+	case 0:         /* 0x0204D478: the plates zeroed, hidden */
+		AaPort_TitleMenu(AA_TITLE_MENU_OFF, 0, 0);
+		t->phase[d] = 1;
+		tm.count = 0;
+		return;
+	case 1:         /* 0x0204D318: they turn in */
+		if (++tm.count < MENU_TURN_IN)
+			return;
+		g->card_option = (uint8_t) (save ? 1 : 0);
+		t->byte_e2a = 1;
+		t->phase[d] = 2;
+		AaPort_TitleMenu(AA_TITLE_MENU_NEW, g->card_option, save ? 2u : 1u);
+		return;
+	case 2:         /* 0x0204D16C: the input; B does nothing */
+		if ((pad->pressed & (AA_KEY_UP | AA_KEY_DOWN)) && save) {
+			AaSound_Effect(EFFECT_MOVE);
+			g->card_option ^= 1u;
+			AaPort_TitleMenu(AA_TITLE_MENU_NEW, g->card_option, 2u);
+		} else if (pad->pressed & AA_KEY_A) {
+			AaSound_Effect(EFFECT_TITLE_A);
+			t->phase[d] = 4;
+			tm.count = 0;
+		}
+		return;
+	case 4:         /* 0x0204CAD0: the choice blinks, the plates leave */
+		/* sub_02025180(): unread (docs\title.md, Open) */
+		tm.count++;
+		if (tm.count <= MENU_BLINK) {
+			AaPort_TitleMenu(AA_TITLE_MENU_NEW | ((tm.count - 1u) % 10u < 6u
+			                 ? AA_TITLE_MENU_BLINK : 0u),
+			                 g->card_option, save ? 2u : 1u);
+			return;
+		}
+		if (tm.count == MENU_BLINK + 1u) {
+			t->leaving = 1;
+			AaPort_TitleMenu(AA_TITLE_MENU_OFF, 0, 0);
+		}
+		if (tm.count < MENU_BLINK + MENU_TURN_AWAY)
+			return;
+		t->leaving = 0;
+		Goto(t, g->card_option ? T_MODE_CONTINUE : T_MODE_SELECT, 0);
+		return;
+	default:        /* 3: the language switch, dead in this ROM */
+		g->state_trap = 1;
+		return;
+	}
+}
+
+static void SelectShow(const AaGlobals *g, unsigned flags)
+{
+	AaPort_TitleMenu(AA_TITLE_MENU_EPISODE | flags, g->card_option, AaTitle_Episodes(g));
+}
+
+// Start the part `part` the way the episode select and Continue do: the
+// part at +0x69, the game word the part table names (0x020AAAE8: state 3
+// sub-state 0 for part 0, state 4 for the investigations), and the
+// touch record 0x1B (state 1B at mode 0), which takes the scene's own
+// request from there.
+static void StartPart(AaGlobals *g, unsigned part)
+{
+	AaTouch *t = g->touch;
+
+	g->section = (uint8_t) part;
+	g->state = (uint8_t) (part == 0u ? 3u : 4u);
+	g->sub_state = 0;
+	g->state_b2 = 0;
+	g->state_b3 = 0;
+	t->depth = 0;
+	t->state[0] = AA_TS_REST2;
+	t->mode[0] = 0;
+	t->phase[0] = 0;
+	t->state_b3[0] = 0;
+}
+
+// Phase 3, 0x0204B60C: an episode chosen. b3 0 fades the top screen's
+// picture out (BG3 alone) and sends the banner up; 1 the plate rises;
+// 2 waits; 3 blinks the banner for 60 frames; 4 waits; 5, the fade
+// done, starts the part.
+static void ChooseStep(AaCtx *ctx, AaGlobals *g, AaTouch *t)
+{
+	unsigned d = t->depth;
+
+	(void) ctx;
+	switch (t->state_b3[d]) {
+	case 0:
+		Fade(g, 2, 2, SELECT_FADE_LAYERS);
+		SelectShow(g, 0);
+		t->state_b3[d] = 1;
+		tm.count = 0;
+		return;
+	case 1:
+		if (++tm.count < SELECT_RISE)
+			return;
+		t->state_b3[d] = 2;
+		tm.count = 0;
+		return;
+	case 2:
+	case 4:
+		if (++tm.count < SELECT_WAIT)
+			return;
+		t->state_b3[d]++;
+		tm.count = 0;
+		return;
+	case 3:         /* the banner shown and hidden every 4 frames */
+		tm.count++;
+		SelectShow(g, (tm.count / 4u) & 1u ? AA_TITLE_MENU_BLINK : 0u);
+		if (tm.count < SELECT_BLINK)
+			return;
+		t->state_b3[d] = 4;
+		tm.count = 0;
+		return;
+	case 5:
+		if (g->fade_kind != 0)
+			return;
+		AaPort_TitleMenu(AA_TITLE_MENU_OFF, 0, 0);
+		AaPort_TitleArt(AA_TITLE_ART_NONE);             /* sub_0201E164(.., 0xFFF) */
+		Fade(g, 1, 1, BOOT_FADE_LAYERS);
+		StartPart(g, episode_part[g->card_option < AA_TITLE_EPISODES
+		                          ? g->card_option : 0u]);
+		return;
+	default:
+		g->state_trap = 1;
+		return;
+	}
+}
+
+// Mode 4, Continue (0x0204A86C; phases 0x020BBBC4). The backup's slot
+// read (sub_02028388) gives the saved part; the touch screen's context
+// shows its title (resident message 8 + part) or, with no save,
+// message 7, "Load failed.", which any key takes back to the title.
+// A suspended game would offer resume or restart (docs\save.md); the
+// port saves at a section's end only (decision D24), so Continue always
+// restarts the saved part, as the DS does for a section-end save.
+#define CONTINUE_TITLE      8u          // resident message 8 + part
+#define CONTINUE_FAILED     7u          // "Load failed."
+#define CONTINUE_BLINK      20u
+
+static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+	unsigned part = 0;
+
+	switch (t->phase[d]) {
+	case 0:         /* 0x0204A2EC: the slot read, the panel in */
+		if (t->state_b3[d] == 0) {
+			g->card_option = 1;     /* no suspended game: the one plate */
+			if (AaPort_SaveRead(&part, &g->progress) > 0) {
+				g->section = (uint8_t) part;
+				AaTitle_Message(ctx, g, CONTINUE_TITLE + part);
+				t->state_b3[d] = 3;
+			} else {
+				AaTitle_Message(ctx, g, CONTINUE_FAILED);
+				t->state_b3[d] = 4;
+			}
+			return;
+		}
+		if (t->state_b3[d] == 3) {                  /* the plates turn in */
+			t->phase[d] = 1;
+			AaPort_TitleMenu(AA_TITLE_MENU_CONTINUE, 0, 1);
+			return;
+		}
+		/* b3 4: "Load failed." halted, A or B back to the title */
+		if ((ctx->flags & AA_CF_HALTED) && (pad->pressed & (AA_KEY_A | AA_KEY_B))) {
+			AaSound_Effect(EFFECT_OK);
+			AaTitle_Message(ctx, g, AA_TITLE_NO_MESSAGE);
+			Goto(t, T_MODE_MENU, 0);
+		}
+		return;
+	case 1:         /* 0x0204A118: the input */
+		if (pad->pressed & AA_KEY_A) {
+			AaSound_Effect(EFFECT_OK);
+			t->phase[d] = 2;
+			tm.count = 0;
+		} else if (pad->pressed & AA_KEY_B) {
+			AaSound_Effect(EFFECT_BACK);
+			t->leaving = 1;
+			t->phase[d] = 3;
+			tm.count = 0;
+		}
+		return;
+	case 2:         /* 0x02049DEC: the choice blinks, both fade out */
+		tm.count++;
+		if (tm.count <= CONTINUE_BLINK) {
+			AaPort_TitleMenu(AA_TITLE_MENU_CONTINUE | ((tm.count - 1u) % 10u < 6u
+			                 ? AA_TITLE_MENU_BLINK : 0u), 0, 1);
+			if (tm.count == CONTINUE_BLINK)
+				Fade(g, 2, 1, BOOT_FADE_LAYERS);
+			return;
+		}
+		if (g->fade_kind != 0)
+			return;
+		AaPort_TitleMenu(AA_TITLE_MENU_OFF, 0, 0);
+		AaTitle_Message(ctx, g, AA_TITLE_NO_MESSAGE);
+		AaPort_TitleArt(AA_TITLE_ART_NONE);
+		AaPort_SavePlaces(g);                       /* 0x022738AA -> +0x28C, +0x2AA */
+		Fade(g, 1, 1, BOOT_FADE_LAYERS);
+		StartPart(g, g->section);
+		t->state[0] = AA_TS_REST;                   /* touch record 0 */
+		return;
+	case 3:         /* 0x02049BD0: back, cursor 1, mode 1 */
+		if (++tm.count < MENU_TURN_AWAY)
+			return;
+		t->leaving = 0;
+		AaTitle_Message(ctx, g, AA_TITLE_NO_MESSAGE);
+		AaPort_TitleMenu(AA_TITLE_MENU_OFF, 0, 0);
+		Goto(t, T_MODE_MENU, 0);
+		return;
+	default:
+		g->state_trap = 1;
+		return;
+	}
+}
+
+// The touch screen's context, which the DS types the title's messages
+// into: the port has one context and one box, and the title has no
+// other use for them.
+void AaTitle_Message(AaCtx *ctx, AaGlobals *g, unsigned message)
+{
+	if (message == AA_TITLE_NO_MESSAGE) {
+		g->script_on = 0;
+		ctx->window_shown = 0;
+		AaPort_TextClear();
+		return;
+	}
+	g->script_on = 1;
+	ctx->window_shown = 1;
+	AaVm_GoTo(ctx, g, message);
+}
+
+static void SelectMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+	unsigned count = AaTitle_Episodes(g);
+
+	switch (t->phase[d]) {
+	case 0:         /* 0x0204C0B8: the plates placed, then in */
+		if (t->state_b3[d] == 0) {
+			g->card_option = 0;
+			t->state_b3[d] = 1;
+			tm.count = 0;
+			return;
+		}
+		tm.count++;
+		if (tm.count == SELECT_DELAY)
+			AaSound_Effect(EFFECT_ARRIVE);
+		if (tm.count < SELECT_DELAY + SELECT_SLIDE_IN)
+			return;
+		t->phase[d] = 1;
+		SelectShow(g, 0);
+		return;
+	case 1:         /* 0x0204BEB8: the input */
+		if (pad->pressed & AA_KEY_LEFT) {
+			if (g->card_option != 0) {
+				AaSound_Effect(EFFECT_SLIDE);
+				g->card_option--;
+				t->phase[d] = 2;
+				tm.count = 0;
+			}
+		} else if (pad->pressed & AA_KEY_RIGHT) {
+			if (g->card_option + 1u < count) {
+				AaSound_Effect(EFFECT_SLIDE);
+				g->card_option++;
+				t->phase[d] = 2;
+				tm.count = 0;
+			}
+		} else if (pad->pressed & AA_KEY_A) {
+			AaSound_Effect(EFFECT_OK);
+			t->phase[d] = 3;
+			t->state_b3[d] = 0;
+			tm.count = 0;
+		} else if (pad->pressed & AA_KEY_B) {
+			AaSound_Effect(EFFECT_BACK);
+			t->phase[d] = 4;
+			tm.count = 0;
+			AaPort_TitleMenu(AA_TITLE_MENU_OFF, 0, 0);
+		}
+		return;
+	case 2:         /* 0x0204BACC: the slide to the next plate */
+		if (++tm.count < SELECT_STEP)
+			return;
+		t->phase[d] = 1;
+		SelectShow(g, 0);
+		return;
+	case 3:         /* 0x0204B60C: chosen */
+		ChooseStep(ctx, g, t);
+		return;
+	case 4:         /* 0x0204B400: back to the title's menu */
+		if (++tm.count < SELECT_BACK)
+			return;
+		g->card_option = 0;
+		Goto(t, T_MODE_MENU, 0);
+		return;
+	case 5:         /* 0x0204AFEC: from the end of a case, at rest */
+		g->card_option = (uint8_t) (count - 1u);
+		AaPort_TitleArt(AA_TITLE_ART_LOGO);
+		Fade(g, 1, 1, BOOT_FADE_LAYERS);
+		t->phase[d] = 1;
+		SelectShow(g, 0);
+		return;
+	default:
+		g->state_trap = 1;
+		return;
+	}
+}
+
+// The end-of-case reveal (mode 5, 0x020497E4, entered at phase 2 by the
+// trial's reset 0x00020501): it scrolls the carousel to the case the
+// finished part leads to, turns its plate, and shows resident message
+// 5, "A brand new Episode has been added." Read only by its shape
+// (docs\title.md, Open); **stand-in**: the select at rest on that case,
+// as its own phase 5 enters it.
+static void RevealMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	Goto(g->touch, T_MODE_SELECT, 5);
+	SelectMode(ctx, g, pad);
+}
+
+void AaTouch_State01(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+
+	switch (t->mode[d]) {
+	case T_MODE_LOAD:       /* 0x0204D960 */
+		if (t->phase[d] == 0) {
+			t->request = 0;
+			t->busy_word = 0;
+			g->card_option = (uint8_t) (AaPort_SaveExists() ? 1 : 0);
+			t->phase[d] = 1;
+		} else {
+			Goto(t, T_MODE_MENU, 0);
+		}
+		return;
+	case T_MODE_MENU:
+		MenuMode(g, pad);
+		return;
+	case T_MODE_SELECT:
+		SelectMode(ctx, g, pad);
+		return;
+	case T_MODE_CONTINUE:
+		ContinueMode(ctx, g, pad);
+		return;
+	case T_MODE_REVEAL:
+		RevealMode(ctx, g, pad);
+		return;
+	default:
+		g->state_trap = 1;
+		return;
+	}
+}

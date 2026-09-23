@@ -92,9 +92,20 @@ typedef struct PortTrace {
 	unsigned examine_cursors; int examine_x, examine_y, examinable, examine_shown;
 	unsigned command_menus, command_cursor, command_count; int command_on;
 	unsigned piece_draws, piece_n, piece_kind; int piece_x, piece_y, piece_pressed;
+	unsigned title_art, title_menu, title_cursor, title_count;
 } PortTrace;
 
 extern PortTrace port_trace;
+
+// The host's backup, for the title's tests: `valid` 0 is a fresh
+// cartridge (src/aa_title.h, AaPort_Save*).
+typedef struct PortSave {
+	int valid;
+	unsigned part;
+	uint8_t progress;
+	uint8_t place[0x1E];
+} PortSave;
+extern PortSave port_save;
 
 void Port_Reset(void);
 void Port_CensusReport(void);   // the distinct asks of the trapped hooks, then cleared

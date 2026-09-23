@@ -30,6 +30,7 @@
 #include "aa_room_gen.h"
 
 #include "check.h"
+#include "aa_title.h"
 #include "port.h"
 
 #define G(n) ((uint16_t) (0x80 + (n)))
@@ -3726,6 +3727,84 @@ static void test_trial_text(void)
 	(void) touch_last;
 }
 
+// **Power-on to the first line** (src/aa_title.c): game state 0 shows
+// the CAPCOM logo and holds it, state 1 the title's logo and the touch
+// state 01; with no save the menu offers New Game alone, A takes it to
+// the episode select, which offers case 1 alone on a fresh cartridge,
+// and A there starts part 0 in game state 3 with the touch record 1B.
+// With a save, Up takes the cursor to Continue, and A reads the slot
+// and starts the saved part (here 5, an investigation: state 4).
+static void test_title(void)
+{
+	static const AaPad a_key = { 0, AA_KEY_A };
+	static const AaPad down_key = { 0, AA_KEY_DOWN };
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned touch_last = 0;
+
+	StartBig(&ctx, &g);
+	memset(&port_trace, 0, sizeof port_trace);
+	memset(&port_save, 0, sizeof port_save);
+	AaTouch_Reset(&touch);
+	g.state = 0;
+	g.sub_state = 0;
+	g.fade_kind = 0;
+	g.progress = 0;
+	TOUCH_UNTIL(g.state == 1, 400, &idle);
+	CHECK(g.state == 1 && port_trace.picture_now == 0x2F);
+	CHECK(touch_last > 120);                    /* the logo's 120 frames */
+	TOUCH_UNTIL(touch.state[0] == AA_TS_TITLE && touch.mode[0] == 1
+	            && touch.phase[0] == 2, 200, &idle);
+	CHECK(touch.state[0] == AA_TS_TITLE && touch.phase[0] == 2);
+	CHECK(g.progress == 0x10 && port_trace.title_art == AA_TITLE_ART_LOGO);
+	CHECK(port_trace.title_menu == AA_TITLE_MENU_NEW && port_trace.title_count == 1);
+	CHECK(g.card_option == 0);
+	TouchFrame(&ctx, &g, &a_key);
+	TOUCH_UNTIL(touch.mode[0] == 3 && touch.phase[0] == 1, 200, &idle);
+	CHECK(touch.mode[0] == 3 && touch.phase[0] == 1);
+	CHECK(port_trace.title_menu == AA_TITLE_MENU_EPISODE && port_trace.title_count == 1);
+	TouchFrame(&ctx, &g, &a_key);
+	TOUCH_UNTIL(g.state != 1, 400, &idle);
+	CHECK(g.state == 3 && g.sub_state == 0 && g.section == 0);
+	CHECK(touch.state[0] == AA_TS_REST2 && touch.mode[0] == 0);
+	CHECK(port_trace.title_art == AA_TITLE_ART_NONE);
+
+	// Continue: a save of part 5 at case 2's progress.
+	StartBig(&ctx, &g);
+	memset(&port_trace, 0, sizeof port_trace);
+	AaTouch_Reset(&touch);
+	port_save.valid = 1;
+	port_save.part = 5;
+	port_save.progress = 0x21;
+	port_save.place[3] = 7;
+	g.state = 1;
+	g.sub_state = 0;
+	g.fade_kind = 0;
+	TOUCH_UNTIL(touch.state[0] == AA_TS_TITLE && touch.mode[0] == 1
+	            && touch.phase[0] == 2, 400, &idle);
+	CHECK(g.progress == 0x21 && g.card_option == 1);
+	CHECK(port_trace.title_count == 2);
+	TouchFrame(&ctx, &g, &down_key);
+	CHECK(g.card_option == 0);
+	TouchFrame(&ctx, &g, &down_key);
+	CHECK(g.card_option == 1);
+	TouchFrame(&ctx, &g, &a_key);
+	TOUCH_UNTIL(touch.mode[0] == 4 && touch.phase[0] == 1, 200, &idle);
+	CHECK(touch.mode[0] == 4 && touch.phase[0] == 1 && g.section == 5);
+	CHECK(port_trace.title_menu == AA_TITLE_MENU_CONTINUE);
+	TouchFrame(&ctx, &g, &a_key);
+	TOUCH_UNTIL(g.state != 1, 400, &idle);
+	CHECK(g.state == 4 && g.sub_state == 0 && g.section == 5);
+	CHECK(g.place[3] == 7);
+	memset(&port_save, 0, sizeof port_save);
+
+	// And the episode select's count: case 3 reached offers three.
+	g.progress = 0x30;
+	CHECK(AaTitle_Episodes(&g) == 3);
+	g.progress = 0x5F;
+	CHECK(AaTitle_Episodes(&g) == 4);          /* never the fifth */
+}
+
 // **The part's start** (game state 13, src/aa_part.c): the card's
 // message runs from the resident section (8 + part; here message 8 is
 // a halt), the blend runs its 16 levels down, A fades out and the part
@@ -4863,6 +4942,7 @@ void test_vm(void)
 	test_record_popup();
 	test_section_end();
 	test_part_start();
+	test_title();
 	test_testimony();
 	test_xe_screen();
 	test_trial_present();

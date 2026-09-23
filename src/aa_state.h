@@ -159,21 +159,22 @@ void AaPort_SaveGlobals(void);
 // 0x01A8D174 + frame * 0x80 to sprite VRAM 0xE380.
 void AaPort_PenaltyFrame(unsigned frame);
 
-// **The save's other three calls**, at a section's end (state3_sub2) and
-// in the menu (game state 10), stubs until the save arrives (M9):
+// **The save's other three calls**, at a section's end (state3_sub2),
+// named as notes\docs\save.md reads them (an earlier reading had the
+// first as the write and the third as a prompt):
 //
-//   sub_020688AC: the backup written (the progress byte with it) -- the
-//                 platform counts it;
-//   sub_02068850: the backup's write acknowledged, its handle freed;
-//   sub_02028634: the save prompt, a screen of its own with the
-//                 backup's set-up (sub_02028340) and its poll
-//                 (sub_020686C0): answers 0 while up, 1 when done, -1
-//                 when cancelled. Until M9 the port answers 1 at once,
-//                 which is the prompt declined -- the story goes on and
-//                 nothing is written (DIFFERENCES.md).
+//   sub_020688AC: the backup's lock taken;
+//   sub_02028634: the header built (signature, the progress byte,
+//                 checksum) and written, polled through sub_020686C0:
+//                 0 while busy, 1 when done;
+//   sub_02068850: the lock released.
+//
+// The slot itself is written from game state 10 after "Yes" to "Save
+// cleared stage data up to this point?"; the port writes its one record
+// at the header's write instead (decision D24, DIFFERENCES.md).
 void AaPort_SaveProgress(void);
 void AaPort_SaveDone(void);
-int AaPort_SavePrompt(void);
+int AaPort_SavePrompt(const AaGlobals *g);
 // The mark turns as it goes: the four affine words of OAM entries 0 to 3
 // from a sine of 0x200 (sub_0201A28C, sub_0201A2B4).
 void AaPort_PenaltySpin(void);

@@ -11,6 +11,7 @@
 // are not the renderer's; anything else traps, as an unported opcode does.
 
 #include <string.h>
+#include "aa_title.h"
 #include "aa_state.h"
 #include "aa_anim.h"
 #include "aa_render.h"
@@ -1390,6 +1391,12 @@ static void State2(AaGlobals *g)
 void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	switch (g->state) {
+	case 0:
+		AaState_Boot(ctx, g, pad);
+		break;
+	case 1:
+		AaState_Title(ctx, g);
+		break;
 	case 3:
 		State3(ctx, g, pad);
 		break;

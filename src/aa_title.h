@@ -1,0 +1,61 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Power-on to the first line (src/aa_title.c; notes\docs\title.md).
+
+#ifndef __AA_TITLE_H__
+#define __AA_TITLE_H__
+
+#include <stdint.h>
+
+#include "aa_vm.h"
+#include "aa_render.h"
+
+#define AA_TITLE_EPISODES   4u          // the fifth case is not in the port
+#define AA_TITLE_NO_MESSAGE 0xFFFFu
+#define AA_PICTURE_NONE     0xFFFu      // sub_0201E164(scene, 0xFFF): no picture
+
+// state_00 (0x0201A5E4): the boot and the CAPCOM logo.
+void AaState_Boot(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+// state_01 (0x0201A394): the reset, the backup's header, the logo.
+void AaState_Title(AaCtx *ctx, AaGlobals *g);
+// Touch state 01 (sub_0204DA1C): New Game / Continue, the episode
+// select, Continue, and the end-of-case entry to the select.
+void AaTouch_State01(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+// sub_02025CCC: how many episodes the select offers (progress >> 4,
+// capped at four).
+unsigned AaTitle_Episodes(const AaGlobals *g);
+// The touch screen's context message the title shows (a resident
+// message number), or AA_TITLE_NO_MESSAGE to take it down.
+void AaTitle_Message(AaCtx *ctx, AaGlobals *g, unsigned message);
+
+// -- the platform's side -------------------------------------------------
+
+// The title's top screen: the Ace Attorney logo (the same picture as the
+// closing card), or nothing.
+#define AA_TITLE_ART_NONE 0u
+#define AA_TITLE_ART_LOGO 1u
+void AaPort_TitleArt(unsigned art);
+
+// What the touch screen's plates offer, for the strip: the menu (New
+// Game, and Continue when a save exists), the episode select (`cursor`
+// of `count`), Continue's one plate; BLINK while the chosen one blinks.
+#define AA_TITLE_MENU_OFF      0u
+#define AA_TITLE_MENU_NEW      1u
+#define AA_TITLE_MENU_EPISODE  2u
+#define AA_TITLE_MENU_CONTINUE 3u
+#define AA_TITLE_MENU_BLINK    0x80u
+void AaPort_TitleMenu(unsigned what, unsigned cursor, unsigned count);
+
+// The backup (docs\save.md). The header: 1 and the progress byte when it
+// is valid, 0 or -1 when fresh or bad (sub_02028460). Whether a save
+// exists (sub_020287E0). The slot: 1 and the saved part and progress,
+// or -1 (sub_02028388). The places block the slot keeps, put back into
+// the globals (0x022738AA -> globals + 0x28C and + 0x2AA).
+int AaPort_SaveHeader(uint8_t *progress);
+int AaPort_SaveExists(void);
+int AaPort_SaveRead(unsigned *part, uint8_t *progress);
+void AaPort_SavePlaces(AaGlobals *g);
+
+#endif

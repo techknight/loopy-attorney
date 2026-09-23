@@ -29,6 +29,10 @@
 //   START   the menu, on the same shape of test with AA_GF1_BIT11
 //           (sub_0202FA04).
 //
+// Under a testimony's halted statement (state6_sub1) the row is that
+// routine's: A Next, B Back (not from the first statement), L Press
+// (when the statement has one), R Present, S Menu.
+//
 // A control the game is not offering **is not drawn at all**, rather than
 // drawn greyed: the strip is meant to answer "what can I do now", and a
 // row of dead labels answers it worse than a short row.
@@ -57,6 +61,8 @@
 #include "aa_screen.h"
 #include "aa_touch.h"
 #include "aa_font_gen.h"
+#include "aa_title.h"
+#include "aa_title_gen.h"
 
 #include "lp_cursor.h"
 #include "lp_menu.h"
@@ -207,6 +213,62 @@ static int KeyOffered(const AaCtx *ctx, const AaGlobals *g, uint32_t off_flag)
 	return 1;
 }
 
+// **The title's plates** (touch state 01, src/aa_title.c): the DS's
+// touch screen shows them as art; the strip shows their words, the
+// highlighted one in the key's ink, as the investigation's menu (D18).
+// The menu: New Game, and Continue when a save exists, Up and Down
+// between them, A to take one. The episode select: the case's number
+// and name with arrows where Left or Right leads, A to start it, B
+// back. Continue: its one plate. BLINK hides the chosen word, as the
+// DS blinks its plate.
+static unsigned title_what, title_cursor, title_count;
+
+void LP_StripTitle(unsigned what, unsigned cursor, unsigned count)
+{
+	title_what = what;
+	title_cursor = cursor;
+	title_count = count;
+}
+
+static void TitleDraw(void)
+{
+	unsigned what = title_what & 0x7Fu;
+	int blink = (title_what & AA_TITLE_MENU_BLINK) != 0;
+	int x = LABEL_X;
+
+	if (what == AA_TITLE_MENU_NEW) {
+		if (!(blink && title_cursor == 0))
+			x = Word("New Game", x, LABEL_Y, title_cursor == 0 ? C_KEY : C_LABEL);
+		else
+			x += 60;
+		if (title_count > 1 && !(blink && title_cursor == 1))
+			Word("Continue", x + LABEL_GAP, LABEL_Y, title_cursor == 1 ? C_KEY : C_LABEL);
+		Label("A", "OK", LABEL_X, LABEL2_Y);
+	} else if (what == AA_TITLE_MENU_EPISODE) {
+		char num[12] = "Episode ";
+
+		num[8] = (char) ('1' + (title_cursor < 9u ? title_cursor : 0u));
+		num[9] = 0;
+		x = Word(num, x, LABEL_Y, C_LABEL);
+		x = Label("A", "Start", x + LABEL_GAP, LABEL_Y);
+		Label("B", "Back", x, LABEL_Y);
+		x = LABEL_X;
+		if (title_cursor > 0)
+			x = Word("<", x, LABEL2_Y, C_KEY) + 4;
+		if (!blink && title_cursor < AA_EPISODES)
+			x = Word(aa_episode_name[title_cursor], x, LABEL2_Y, C_KEY) + 4;
+		if (title_cursor + 1u < title_count)
+			Word(">", x, LABEL2_Y, C_KEY);
+	} else if (what == AA_TITLE_MENU_CONTINUE) {
+		if (!blink)
+			x = Word("Continue", x, LABEL_Y, C_KEY);
+		else
+			x += 60;
+		x = Label("A", "OK", x + LABEL_GAP, LABEL_Y);
+		Label("B", "Back", x, LABEL_Y);
+	}
+}
+
 void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 {
 	int x = LABEL_X;
@@ -215,6 +277,12 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 	draws++;
 	if (!ctx || !g)
 		return;
+	if (g->state <= 1) {
+		// The boot and the title: the plates' words, or nothing.
+		if (title_what != AA_TITLE_MENU_OFF)
+			TitleDraw();
+		return;
+	}
 
 	if (LP_PopupUp(g)) {
 		// The pop-up: the list's forced show blinks on the touch screen
@@ -294,6 +362,29 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		x = Label("B", "Back", x, LABEL_Y);
 		if (!(g->flags1 & AA_GF1_BIT4))
 			x = Label("R", "Record", x, LABEL_Y);
+	} else if (g->state == 6 && g->sub_state == 1 && (ctx->flags & AA_CF_HALTED)
+	           && !(ctx->scratch & 1) && g->fade_kind == 0
+	           && !(ctx->flags & (AA_CF_ARMED | AA_CF_WAIT_KEY))
+	           && !AaTouch_Busy(g->touch)) {
+		// **A testimony's statement, halted** (state6_sub1, 0x0202E4FC;
+		// src/aa_trial.c). The DS's touch screen shows the two arrows,
+		// Press and Present; the keys are the routine's own, under its
+		// own tests: A (or Right) the next statement, B (or Left) the
+		// one before unless this is the first, L presses when the
+		// statement has a press to give (its message, word58), R opens
+		// the record to present from. Start is the menu under the
+		// usual flag.
+		int x2 = LABEL_X;
+
+		x = Label("A", "Next", x, LABEL_Y);
+		if ((unsigned) (ctx->message - 1u) != g->testimony_first)
+			x = Label("B", "Back", x, LABEL_Y);
+		if (ctx->word58 != 0)
+			x = Label("L", "Press", x, LABEL_Y);
+		x2 = Label("R", "Present", x2, LABEL2_Y);
+		if (!(g->flags1 & AA_GF1_BIT11))
+			x2 = Label("S", "Menu", x2, LABEL2_Y);
+		(void) x2;
 	} else {
 		// A: the script is waiting for the player. The other two
 		// are only ever offered while it is, so this is the first

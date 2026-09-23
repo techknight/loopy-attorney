@@ -14,6 +14,9 @@
 #include "port.h"
 #include "aa_touch.h"
 #include "aa_element.h"
+#include "aa_title.h"
+
+PortSave port_save;
 
 // -- the script (aa_vm.h, AaPort_Script*) ------------------------------
 //
@@ -257,7 +260,20 @@ void AaPort_SaveState(void)
 
 void AaPort_SaveProgress(void) { port_trace.save_progress++; }
 void AaPort_SaveDone(void) { port_trace.save_done++; }
-int AaPort_SavePrompt(void) { port_trace.save_prompts++; return 1; }
+int AaPort_SavePrompt(const AaGlobals *g)
+{
+	unsigned i;
+
+	// The host's backup keeps what the port's does: the part the story
+	// goes on to, the progress, the places' section-end copy.
+	port_trace.save_prompts++;
+	port_save.valid = 1;
+	port_save.part = g->section;
+	port_save.progress = g->progress;
+	for (i = 0; i < sizeof port_save.place && 0x1Eu + i < AA_PLACES; ++i)
+		port_save.place[i] = g->place[0x1Eu + i];
+	return 1;
+}
 int AaPort_SaveLoaded(void) { return !port_trace.save_missing; }
 void AaPort_ClosingCard(void) { Census("closing-card", 0, 0); port_trace.closing_cards++; }
 int AaPort_SaveSuspended(void) { return port_trace.save_suspended != 0; }
@@ -645,4 +661,49 @@ void AaPort_SceneText(unsigned part)
 {
 	port_trace.scene_texts++;
 	port_trace.scene_text_part = part;
+}
+
+// The title (src/aa_title.h): no save on the host, the art and the
+// menu only counted.
+void AaPort_TitleArt(unsigned art)
+{
+	port_trace.title_art = art;
+}
+
+void AaPort_TitleMenu(unsigned what, unsigned cursor, unsigned count)
+{
+	port_trace.title_menu = what;
+	port_trace.title_cursor = cursor;
+	port_trace.title_count = count;
+}
+
+int AaPort_SaveHeader(uint8_t *progress)
+{
+	if (port_save.valid) {
+		*progress = port_save.progress;
+		return 1;
+	}
+	return 0;
+}
+
+int AaPort_SaveExists(void)
+{
+	return port_save.valid;
+}
+
+int AaPort_SaveRead(unsigned *part, uint8_t *progress)
+{
+	if (!port_save.valid)
+		return -1;
+	*part = port_save.part;
+	*progress = port_save.progress;
+	return 1;
+}
+
+void AaPort_SavePlaces(AaGlobals *g)
+{
+	unsigned i;
+
+	for (i = 0; i < AA_PLACES && i < sizeof port_save.place; ++i)
+		g->place[i] = port_save.place[i];
 }

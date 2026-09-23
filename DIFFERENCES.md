@@ -247,11 +247,26 @@ entries are added as each part of the game is ported, and the ones marked
 
 ## Input
 
-- **No touch screen.** Everything is on the pad. The mapping table is to be
-  listed here once the original's input handling is documented. Settled
-  so far: the DS's A, B, Start, L, R and the four directions are the
-  Loopy's own; the DS's **X** -- Present, from the court record -- is
-  the Loopy's **C**.
+- **No touch screen.** Everything is on the pad. The DS's buttons are the
+  Loopy's own, but for one; what the touch screen's plates did, a
+  button does, and the status strip names it at the moment the game
+  offers it (D12, D18).
+
+  | Loopy | DS | What it does |
+  |---|---|---|
+  | A | A | read on; take the highlighted answer, place or topic; examine at the cursor; the next statement of a testimony |
+  | B | B | back; close the court record; the statement before |
+  | C | X | present the item under the record's cursor |
+  | L | L | press a statement ("Hold it!") |
+  | R | R | open the court record; present during a testimony; switch between Evidence and Profiles |
+  | Start | Start | the menu |
+  | the directions | the directions | move the highlight, the record's cursor and the Examine cursor; Left and Right also step through a testimony |
+  | D | -- | not used |
+
+  The plates the touch screen showed -- the investigation's Examine,
+  Move, Talk and Present, the court record's Back, Present and
+  Profiles, the testimony's arrows, Press and Present -- are the
+  strip's words beside these keys. (No switch.)
 - **No microphone.** The Loopy has none. The DS release listens for three
   shouted words, and at every one of the five places it does, a button
   does the same thing -- at the cross-examination press, L; elsewhere, A,
@@ -412,20 +427,44 @@ entries are added as each part of the game is ported, and the ones marked
 
 ## Saving
 
-- One save in the cartridge's 8 KB battery-backed RAM. The format differs
-  from the DS's; what is saved does not.
+- **The game is saved at each section's end, and only there.** The DS's
+  save is a snapshot of the whole running game, 21,896 bytes a slot,
+  written after "Yes" to a question at every section's end and from the
+  Start menu at any moment; Continue then resumes a Start save at the
+  very line, and restarts a section-end save's part from its beginning.
+  The Loopy's cartridge has 8 KB of battery RAM, so the port keeps what
+  a section-end save needs -- the part the story goes on to, the
+  progress byte that unlocks the episodes, the places -- in one record,
+  checked as the DS checks its header. **Continue always starts the
+  saved part from its beginning**; there is no mid-part resume
+  (decision D24).
 
-  **Until the save exists** (2026-09-23): a section's ending
-  (`state3_sub2`) runs as the original does -- the progress byte, the
-  places carried over, the 716 bytes of globals put by -- but its save
-  prompt (`sub_02028634`) is answered "done" the frame it is asked, which
-  is the prompt declined, and the backup write (`sub_020688AC`) is
-  counted, not made. The story goes on to the next part through game
-  state 10's own path (its sub-state 5, the part table at `0x020AAAE8`),
-  and a case's end through game state 11 as on the DS. The system menu
-  that path pushes (touch state `0F`) is not drawn: a stand-in answers
-  its two requests (`0x24` the next part, `0x36` the title) as the
-  menu's own mode 3 does.
+  **For now the record is written at the section's end without the
+  question** ("Save cleared stage data up to this point?"): the system
+  menu that asks it (touch state `0F`) is not drawn yet, and a stand-in
+  answers its two requests (`0x24` the next part, `0x36` the title) as
+  the menu's own mode 3 does. The Start menu's "Save game and suspend
+  play?" is not offered either.
+
+## The title
+
+- **The title's plates are the strip's words.** New Game and Continue,
+  the episode select's case plates and its arrows, and Continue's plate
+  are drawn by the DS on its touch screen; the port shows the same
+  choices as words on the status strip, with the same keys (Up and Down
+  on the title, Left and Right on the select, A and B), the same
+  timings and the same sounds (D12, D18). The CAPCOM logo, the title's
+  Ace Attorney logo and "Load failed." are the DS's own. (No switch.)
+- **The episode select shows the title's logo, not the case art** --
+  for now. The DS shows each finished case's key art, and a courthouse
+  for the case in progress, on its top screen; those five pictures cost
+  more than the cartridge has left, and what gives way for them is
+  decision D23. (No switch.)
+- **After a case, the episode select at the new case.** The DS turns
+  the new case's plate over with "A brand new Episode has been added."
+  (its touch state `01`, mode 5, not yet read); the port opens the
+  select at rest on that case. (No switch.)
+
 ## Still being measured
 
 - **How long the gavel's burst stays up.** The port draws it exactly while

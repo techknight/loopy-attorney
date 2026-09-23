@@ -175,6 +175,7 @@ GEN_HEADERS = src/aa_gen/aa_text_gen.h src/aa_gen/aa_anim_gen.h \
               src/aa_gen/aa_script_gen.h \
               src/aa_gen/aa_window_gen.h \
               src/aa_gen/aa_audio.h \
+              src/aa_gen/aa_title_gen.h \
               src/aa_gen/aa_pack_gen.h
 ifeq ($(BENCH),inflate)
 GEN_HEADERS += src/aa_gen/aa_bench.h
@@ -221,6 +222,9 @@ src/aa_gen/aa_script_gen.h: tools/aa_script_gen.py tools/aa_script.py tools/aa_r
 
 src/aa_gen/aa_window_gen.h: tools/aa_window_gen.py tools/aa_facts.py tools/aa_rom.py
 	python3 tools/aa_window_gen.py
+
+src/aa_gen/aa_title_gen.h: tools/aa_title_gen.py tools/aa_script.py tools/aa_mes.py tools/aa_rom.py
+	python3 tools/aa_title_gen.py
 
 # The music and the effects, baked for the sound library from the SDAT
 # and the two hand-made maps (tools/aa_audio.py; the wave features are

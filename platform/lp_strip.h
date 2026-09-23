@@ -20,4 +20,7 @@ unsigned LP_StripDraws(void);
 // A word on the second row's right half (a bring-up readout).
 void LP_StripDebug(const char *s);
 
+// The title's plates as words (AaPort_TitleMenu, src/aa_title.h).
+void LP_StripTitle(unsigned what, unsigned cursor, unsigned count);
+
 #endif

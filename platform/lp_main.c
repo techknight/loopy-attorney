@@ -69,6 +69,19 @@
 
 void LP_SoundInit(void);
 int LP_SoundUp(void);
+
+// **The strip's bring-up instruments** -- lamps, the frame-cost ruler,
+// the pair cache, the fade, the trap tally -- in the strip's lower half.
+// The harness keeps them; the game's strip is the interface alone (its
+// second row is the labels' and the penalty bar's). LP_INSTRUMENTS=1
+// in CFLAGS_EXTRA puts them back on the game for a measuring capture.
+#ifndef LP_INSTRUMENTS
+#ifdef LP_SCENE_message
+#define LP_INSTRUMENTS 1
+#else
+#define LP_INSTRUMENTS 0
+#endif
+#endif
 #ifdef LP_SCENE_audio
 // SCENE=audio: the audition ROM. The tracks and effects the bake carries
 // (tools/aa_audio.py), each played through the game's own hooks
@@ -459,6 +472,7 @@ int main(void)
 			LP_StripDebug(db);
 		}
 #endif
+#if LP_INSTRUMENTS
 		// Four lamps in the **strip**, not in the view: an instrument
 		// that shares a surface with what it watches will lie, and this
 		// project has the scars to prove it. Left to right: the window
@@ -560,6 +574,7 @@ int main(void)
 			      AA_STRIP_Y + 30 - h, 4, h,
 			      c ? C_FRAME : C_DARK);
 		}
+#endif
 		LP_TextBlit();
 		LP_VideoPresent();
 		continue;

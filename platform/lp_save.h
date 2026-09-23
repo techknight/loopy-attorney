@@ -10,8 +10,9 @@
 
 #include <stdint.h>
 
-// Fixed block offsets within SRAM: one block, the original's backup
-// record SHANG_TH_01 (src/save.h) behind the header.
+// Fixed block offsets within SRAM: one block, the port's save record
+// (platform/lp_port.c: the part, the progress and the places a
+// section-end save keeps; notes\docs\save.md, decision D24).
 #define LP_SAVE_OFF_RECORD 0x0000
 
 // Returns 0 (dst untouched) unless a block of exactly this length was

@@ -40,8 +40,9 @@
 //      slots 0x1A and 0x11, and 0x1E frames;
 //   4  the fade done and the frames counted: 0x0101000A, track 0x10.
 //
-// The port has no backup yet (M9): AaPort_SaveProgress counts the write
-// and AaPort_SavePrompt answers at once, which is the prompt declined.
+// The backup: AaPort_SaveProgress takes its lock, AaPort_SavePrompt
+// writes the header (and the port's record with it), AaPort_SaveDone
+// releases (src/aa_state.h).
 static const uint8_t end_last_part[4] = { 1, 5, 0x0B, 0x11 };
 #define END_STATE_MENU   0x0101000Au    /* game state 10, b2 1, b3 1 */
 #define END_STATE_CARD   0x0000020Bu    /* game state 11 at sub-state 2 */
@@ -101,7 +102,7 @@ void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g)
 	case 0:
 		break;
 	case 1: {
-		int r = AaPort_SavePrompt();
+		int r = AaPort_SavePrompt(g);
 
 		if (r == 0)
 			return;
