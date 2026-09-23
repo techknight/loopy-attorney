@@ -82,6 +82,10 @@ ARM9 = {
         # item is presented (tools/aa_present_gen.py): the third of the
         # three per-section data pointers notes\docs\frame.md names.
         'PRESENT_TABLE': 0x020B43C0,
+        # The court record's Check table (sub_020905B8): twelve-byte rows
+        # of (picture, pages, kind), indexed by an item's +0xA; a paged
+        # entry's pages follow the first other row with the same picture.
+        'CHECK_TABLE': 0x020B1390,
         'SPRITE_TABLE': 0x020AAB9C,
         'SPRITE_VARIANTS': 0x020AAB54,
         'SLIDE_TABLES': 0x020AAFD8,

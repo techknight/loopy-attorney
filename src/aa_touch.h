@@ -77,6 +77,10 @@ void AaTouch_Layout(AaTouch *t, unsigned layout);
 // sub_02037124: the highlight's target (kind 0) or its place (kind 1).
 void AaTouch_Highlight(AaTouch *t, int x, int y, int w, int h, unsigned kind);
 
+// The block as the game starts it: cleared, and the one byte a data
+// file seeds (+0xE44, A opens the Check) set. Every host calls this on
+// its block before the first frame.
+void AaTouch_Reset(AaTouch *t);
 // Push a screen of `kind` at mode 0, phase 0, b3 0 (what every
 // `depth++; record = kind` in the states does), or pop one.
 void AaTouch_Push(AaTouch *t, unsigned kind);
@@ -101,6 +105,10 @@ void AaTouch_State0C(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 int AaRecord_ScreenUp(const AaGlobals *g);
 unsigned AaRecord_CursorItem(const AaGlobals *g);
 int AaRecord_HasCheck(const AaGlobals *g);
+// The Check's picture has the view (the detail's mode 4, phases 2-5),
+// and the item's Check has pages to turn.
+int AaRecord_CheckUp(const AaGlobals *g);
+int AaRecord_CheckPaged(const AaGlobals *g);
 
 // What the machine asks of its host ---------------------------------------
 

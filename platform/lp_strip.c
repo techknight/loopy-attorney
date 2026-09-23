@@ -226,6 +226,13 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		unsigned kind = t->state[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
 		int present = t->by_present || g->state_b3 == 2;
 
+		if (AaRecord_CheckUp(g)) {
+			// The Check: A and the directions turn a paged one.
+			if (AaRecord_CheckPaged(g))
+				x = Label("A", "Next", x, LABEL_Y);
+			x = Label("B", "Back", x, LABEL_Y);
+			return;
+		}
 		if (kind == AA_TS_RECORD)
 			x = Label("A", "Open", x, LABEL_Y);
 		else if (AaRecord_HasCheck(g))
@@ -316,5 +323,5 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 // digits: what a capture cannot otherwise say about the machine.
 void LP_StripDebug(const char *s)
 {
-	Word(s, LABEL_X + 100, LABEL2_Y, C_KEY);
+	Word(s, LABEL_X + 196, LABEL_Y, C_KEY);
 }

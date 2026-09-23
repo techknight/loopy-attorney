@@ -29,6 +29,7 @@ void LP_RecordAway(void);
 
 // For a bring-up ROM's readout.
 unsigned LP_RecordLoads(void);
+unsigned LP_RecordPalState(void);       // pal_mode << 8 | the scene load it was laid after
 int LP_RecordLastResult(void);
 unsigned LP_RecordItem(void);
 

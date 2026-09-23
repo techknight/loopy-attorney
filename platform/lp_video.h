@@ -214,6 +214,9 @@ uint8_t *LP_Fb(void);
 // surface equals the backdrop the moment a clear returns) and is the
 // way a missed writer is found.
 void LP_FbClear(void);
+// The backdrop put back over the whole surface now, discarding what was
+// drawn on it this frame.
+void LP_FbRestoreView(void);
 
 // Declare that [x, x+w) x [y, y+h) of the framebuffer has been written.
 // Clipped here, so a caller may pass its unclipped placement.

@@ -117,9 +117,10 @@ def picture_ids(rom):
     the general code loads by constant ID (tools/aa_census.py)."""
     script = Script(rom.file('/mes_all.bin'))
     first, last = aa_census.CASES_1_TO_4
-    pictures, _slots, _objects, _items = aa_census.referenced(
+    pictures, _slots, _objects, items = aa_census.referenced(
         script, range(first, last + 1))
-    return sorted(pictures | set(aa_census.GENERAL_PICTURES))
+    return sorted(pictures | set(aa_census.GENERAL_PICTURES)
+                  | aa_census.check_pictures(rom, items))
 
 
 # -- the court record's items ----------------------------------------------

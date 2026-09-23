@@ -39,6 +39,8 @@ OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_item_gen.h')
 
 RECORDS = 0x020AB048            # the table, in the ARM9
 STRIDE = 0x18
+CHECK_TABLE = 0x020B1390
+CHECK_ROWS = 0x2C                       # rows 0x2C.. are past the table (the 0x42 walk runs into data)
 ARM9_BASE = 0x02000000
 
 ICONS = 0x01B68614              # English; 0x01B1DBB4 is the Japanese one
@@ -104,11 +106,33 @@ def main(argv):
         '};',
         '',
         '// +0xA of the same row: the item\'s Check (sub_0208368C), an index',
-        '// into the table at 0x020B1394, or 0 for an item without one.',
+        '// into the table at 0x020B1390, or 0 for an item without one.',
         f'static const uint8_t aa_item_check[{len(rows)}] = {{',
     ]
     for n in range(0, len(rows), 16):
         lines.append('\t' + ' '.join(f'{r[4]}u,' for r in rows[n:n + 16]))
+    # The Check table itself (sub_020905B8): (picture, pages, kind) rows,
+    # 0x42 of them; a paged entry's pages follow the first other row with
+    # the same picture (0x02090D3C). Kind 1 and 2 are the fifth case's
+    # models.
+    checks = []
+    for n in range(CHECK_ROWS):
+        at = CHECK_TABLE - ARM9_BASE + n * 12
+        checks.append(struct.unpack_from('<3I', arm9, at))
+    lines += [
+        '};',
+        '',
+        '// The Check table at 0x020B1390 (sub_020905B8), 0x42 rows of',
+        '// (picture, pages, kind); the paged rows are found by picture.',
+        f'#define AA_CHECK_ROWS {CHECK_ROWS}',
+        'typedef struct AaCheckRow {',
+        '\tuint16_t picture;',
+        '\tuint8_t pages, kind;',
+        '} AaCheckRow;',
+        f'static const AaCheckRow aa_check_rows[{CHECK_ROWS}] = {{',
+    ]
+    for picture, pages, kind in checks:
+        lines.append(f'\t{{ {picture & 0xFFFF}u, {pages & 0xFF}u, {kind & 0xFF}u }},')
     lines += ['};', '', '#endif', '']
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

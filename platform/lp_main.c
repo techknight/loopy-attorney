@@ -35,6 +35,7 @@
 #include "lp_layer2.h"
 #include "lp_strip.h"
 #include "lp_cursor.h"
+#include "lp_record.h"
 #include "lp_scene.h"
 #include "lp_window.h"
 #include "aa_vm.h"
@@ -370,21 +371,20 @@ int main(void)
 			unsigned dd = dt->depth;
 			char db[24];
 
-			db[0] = hex[dg->state & 15]; db[1] = hex[dg->sub_state & 15];
-			db[2] = ' ';
-			db[3] = hex[dt->state[dd] >> 4]; db[4] = hex[dt->state[dd] & 15];
-			db[5] = hex[dt->mode[dd] & 15]; db[6] = hex[dt->phase[dd] & 15];
-			db[7] = ' ';
-			db[8] = hex[dc->halt & 15];
-			db[9] = hex[(unsigned) dg->script_on & 15];
-			db[10] = hex[(unsigned) dc->window_shown & 15];
-			db[11] = ' ';
-			db[12] = hex[(dc->message >> 8) & 15]; db[13] = hex[(dc->message >> 4) & 15];
-			db[14] = hex[dc->message & 15];
-			db[15] = ' ';
-			db[16] = hex[dt->request >> 4]; db[17] = hex[dt->request & 15];
-			db[18] = hex[dg->state_b3 & 15];
-			db[19] = 0;
+			// mode phase, the scene's loads, the record's palette state,
+			// the fill entry's colour, the fade and dim levels.
+			unsigned loads = LP_SceneLoads(), ps = LP_RecordPalState();
+			unsigned fill = LP_PalGet(240);
+
+			(void) dc;
+			// The touch kind, mode and phase, the scene's loads, the
+			// record's palette mode, and the fill entry's top nibble.
+			db[0] = hex[dt->state[dd] & 15];
+			db[1] = hex[dt->mode[dd] & 15]; db[2] = hex[dt->phase[dd] & 15];
+			db[3] = hex[loads & 15];
+			db[4] = hex[(ps >> 8) & 15];
+			db[5] = hex[(fill >> 12) & 15];
+			db[6] = 0;
 			LP_StripDebug(db);
 		}
 #endif

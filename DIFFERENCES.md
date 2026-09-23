@@ -100,11 +100,20 @@ entries are added as each part of the game is ported, and the ones marked
   The detail's B and Back plate pop to the list, which comes back over
   its own slide.
 
-  **Still to come**: the Check view (touch state `0D`), which thirteen
-  items of cases 1-4 open from the detail's A (the table at
-  0x020AB048's `+0xA`); until it is transcribed A there is a named
-  trap. The trial's present -- the record opened during a
-  cross-examination, `state_b3` 1 -- is Phase B's.
+  **The Check** (the detail's mode 4, `sub_020905B8`; 2026-09-23):
+  twelve items of cases 1-4 open a full-screen picture from the table
+  at 0x020B1390 on A -- a report, a photograph, the pages of a phone's
+  call log -- and the paged ones turn on A and the directions, wrapping
+  at either end, with the DS's second-screen arrow bobbing beside them.
+  On the DS that picture takes the touch screen; here it takes the
+  view, with the scene's cast off it, and the room comes back when B
+  or the Back plate takes it down. The DS fades its touch screen out
+  and in round it (`sub_02017AA8`); the port has no second screen to
+  fade and shows the picture the frame it is loaded. Six pictures the
+  pages need are in the pack for this alone (tools/aa_census.py,
+  `check_pictures`). The fifth case's models (kinds 1 and 2, touch
+  state `0D`) are not ported. The trial's present -- the record opened
+  during a cross-examination, `state_b3` 1 -- is Phase B's.
 
 - **The choice screen is in the view, and its arrows are gone.** The DS
   puts the question text and the 256x24 "Select your answer" bar on the

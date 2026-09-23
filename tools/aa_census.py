@@ -127,6 +127,45 @@ def referenced(script, sections):
     return pictures, slots, objects, items
 
 
+# The court record's Check (touch state 0C, mode 4, sub_020905B8): an
+# item whose row at ITEM_TABLE has a +0xA opens a full-screen picture on
+# A, and a paged one turns through the rows that follow the first *other*
+# row with the same picture (0x02090D3C's walk of the 0x42 rows). Twelve
+# items of cases 1-4 have one; six of their pictures -- the two paged
+# sets' pages -- are named nowhere else.
+CHECK_ROWS = 0x42
+CHECK_ROW = 12
+
+
+def check_pictures(rom, items):
+    """-> the picture IDs the Check shows for `items`, as the code walks
+    the table."""
+    arm9, base = rom.arm9(), rom.arm9_base
+    f = facts(rom)
+    table, item_table = f['CHECK_TABLE'], f['ITEM_TABLE']
+
+    def row(n):
+        return struct.unpack_from('<3I', arm9, table + n * CHECK_ROW - base)
+
+    out = set()
+    for item in sorted(items):
+        idx = struct.unpack_from('<H', arm9, item_table + item * 0x18 + 0xA - base)[0]
+        if idx == 0:
+            continue
+        picture, pages, _kind = row(idx)
+        out.add(picture)
+        if pages:
+            base_row = CHECK_ROWS
+            for n in range(CHECK_ROWS):
+                if n != idx and row(n)[0] == picture:
+                    base_row = n
+                    break
+            for p in range(pages):
+                if base_row + p < CHECK_ROWS:
+                    out.add(row(base_row + p)[0])
+    return out
+
+
 def item_blobs(rom, data, items):
     """-> [raw icon records and unpacked blocks], size as on the DS."""
     arm9, base = rom.arm9(), rom.arm9_base
@@ -530,7 +569,7 @@ def classes(rom, first=CASES_1_TO_4[0], last=CASES_1_TO_4[1]):
     pictures, slots, objects, items = referenced(script, sections)
     pics, pics_ds = picture_blobs(rom, data, pictures)
     code_pics, code_pics_ds = picture_blobs(
-        rom, data, set(GENERAL_PICTURES) - pictures)
+        rom, data, (set(GENERAL_PICTURES) | check_pictures(rom, items)) - pictures)
     named_pairs = pair_numbers(rom, slots, objects)
     prs = pair_blobs(data, named_pairs)
     code_prs = pair_blobs(data, pair_numbers(rom, (), GENERAL_OBJECTS)

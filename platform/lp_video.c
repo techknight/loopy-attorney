@@ -1064,6 +1064,16 @@ LP_RAMFUNC static void RestoreBand(unsigned b, unsigned lo, unsigned hi)
 	}
 }
 
+// The backdrop over the whole surface, at once, for a screen that
+// wants the picture and nothing that was drawn on it this frame (the
+// court record's Check). Every row is rewritten, so both pages get it.
+void LP_FbRestoreView(void)
+{
+	FbRestoreAll();
+	BlitMarkAll();
+	DirtyReset();
+}
+
 LP_RAMFUNC void LP_FbClear(void)
 {
 	unsigned i, y;

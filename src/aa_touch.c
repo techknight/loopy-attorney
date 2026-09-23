@@ -11,6 +11,8 @@
 // sub_0203C250, the machine's frame, and the states are at the end of
 // this file and in src/aa_touch_inv.c.
 
+#include <string.h>
+
 #include "aa_vm.h"
 #include "aa_touch.h"
 #include "aa_element.h"
@@ -100,6 +102,12 @@ int AaTouch_Request(AaTouch *t, unsigned request, int lives)
 }
 
 // -- the frame, the stack, the layouts -------------------------------------
+
+void AaTouch_Reset(AaTouch *t)
+{
+	memset(t, 0, sizeof *t);
+	t->a_opens_check = 1;
+}
 
 AaTouchScreen *AaTouch_Screen(AaTouch *t)
 {

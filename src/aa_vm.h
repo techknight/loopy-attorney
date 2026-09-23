@@ -637,6 +637,7 @@ typedef struct AaTouchScreen {
 	uint8_t byte3b;                 // +0x3B  the cursor frame is drawn pressed
 	uint8_t byte52, byte55, byte6f; // +0x52 dragging, +0x55, +0x6F
 	uint8_t bytea0;                 // +0xA0  the guided record's step (fifth case)
+	uint8_t byte2f;                 // +0x2F  the Check's page
 } AaTouchScreen;
 
 // The examine block at +0xE00: the cursor's press timing.

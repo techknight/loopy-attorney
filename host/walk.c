@@ -101,6 +101,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	AaRecord_Clear(&record);
 	sound.state = AA_MUS_STOP_PENDING;
 	sound.track = AA_NO_TRACK;
+	AaTouch_Reset(&touch);
 	g.touch = &touch;
 	g.elements = &elements;
 	g.move = &move_list;

@@ -200,6 +200,14 @@
 // seconds (notes\todo.md). A step at the menu waits for the menu to be
 // idle, and thirty frames pass between steps so one menu is not asked
 // twice.
+// **An item added to the court record** once the scene has seeded it,
+// for a capture of a screen only that item reaches (the Check's pages
+// are item 26's, which case 2's first day never holds). 0 off. The
+// same kind of switch as the others: where the record is entered and
+// what it does are untouched.
+#ifndef LP_MESSAGE_ITEM
+#define LP_MESSAGE_ITEM 0
+#endif
 #ifndef LP_MESSAGE_SEQ
 #define LP_MESSAGE_SEQ 0
 #endif
@@ -289,6 +297,7 @@ void LP_MessageInit(void)
 	AaRecord_Clear(&screen);
 	sound.state = AA_MUS_STOP_PENDING;
 	sound.track = AA_NO_TRACK;
+	AaTouch_Reset(&touch);
 	g.touch = &touch;
 	g.elements = &elements;
 	g.move = &move_list;
@@ -423,16 +432,23 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 		pad.held |= AA_KEY_B;
 		ctx.flags |= AA_CF_SKIP_OK;
 	}
+	if (LP_MESSAGE_ITEM && screen.evidence_count != 0
+	    && screen.evidence_count < AA_RECORD_SLOTS
+	    && AaRecord_Find(&screen, 0, LP_MESSAGE_ITEM) < 0)
+		screen.evidence[screen.evidence_count++] = (uint8_t) LP_MESSAGE_ITEM;
 	if (LP_MESSAGE_SEQ) {
-		unsigned step = ((unsigned) LP_MESSAGE_SEQ >> (4u * seq_pos)) & 15u;
+		unsigned step = (unsigned) (((unsigned long long) LP_MESSAGE_SEQ >> (4u * seq_pos)) & 15u);
 		unsigned kind = touch.state[touch.depth], mode = touch.mode[touch.depth];
 		int menu_idle = kind == AA_TS_PANEL && mode == 4 && !AaTouch_Busy(&touch)
 		                && g.state == 4 && g.sub_state == 1;
 		int list_idle = (kind == AA_TS_MOVE || kind == AA_TS_TALK) && mode == 2
 		                && !AaTouch_Busy(&touch);
-		int record_idle = ((kind == AA_TS_RECORD && mode == 2)
-		                   || (kind == AA_TS_DETAIL && mode == 1))
-		                  && touch.phase[touch.depth] == 0 && !AaTouch_Busy(&touch);
+		int record_idle = (((kind == AA_TS_RECORD && mode == 2)
+		                    || (kind == AA_TS_DETAIL && mode == 1))
+		                   && touch.phase[touch.depth] == 0
+		                   && !AaTouch_Busy(&touch))
+		                  || (kind == AA_TS_DETAIL && mode == 4
+		                      && touch.phase[touch.depth] == 3);
 
 		if (seq_wait)
 			seq_wait--;

@@ -50,7 +50,7 @@ static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 {
 	memset(ctx, 0, sizeof *ctx);
 	memset(g, 0, sizeof *g);
-	memset(&touch, 0, sizeof touch);
+	AaTouch_Reset(&touch);
 	memset(&elements, 0, sizeof elements);
 	memset(&move_list, 0, sizeof move_list);
 	g->touch = &touch;
@@ -3486,6 +3486,90 @@ static void test_record_flow(void)
 	CHECK(!g.state_trap);
 }
 
+// **The Check** (the detail's mode 4, sub_020905B8): item 26's three
+// pages -- pictures 45, 46 and 48, the rows after the first other row
+// with picture 45 -- turned by Right and wrapped by Left, and B back to
+// the detail with the room's picture loaded again.
+static void test_record_check(void)
+{
+	static const AaPad a_key = { 0, AA_KEY_A };
+	static const AaPad b_key = { 0, AA_KEY_B };
+	static const AaPad r_key = { 0, AA_KEY_R };
+	static const AaPad right_key = { 0, AA_KEY_RIGHT };
+	static const AaPad left_key = { 0, AA_KEY_LEFT };
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned touch_last = 0;
+
+	StartBig(&ctx, &g);
+	g.section = 1;
+	AaSection_Enter(&g, 1);
+	AaSection_Room(&ctx, &g, 1, 0);
+	g.state = 4;
+	g.sub_state = 1;
+	g.character_shown = 1;
+	the_character.character = 4;
+	the_character.flags = AA_OF_LIVE;
+	scene.picture = 0x1E;
+	g.screen->evidence_count = 2;
+	g.screen->evidence[0] = 26;             // the paged one
+	g.screen->evidence[1] = 23;             // the badge, no Check
+	g.screen->profile_count = 1;
+	g.screen->profile[0] = 1;
+
+	ctx.halt = 1;
+	CHECK(AaTouch_Request(&touch, 0x0D, g.lives) == 1);
+	TOUCH_UNTIL(touch.mode[0] == 4, 120, &idle);
+	TouchFrame(&ctx, &g, &r_key);
+	TOUCH_UNTIL(touch.depth == 1 && touch.mode[1] == 2, 200, &idle);
+	CHECK(touch.depth == 1 && touch.mode[1] == 2);
+	// Into the detail: item 26 has a Check, so its plate is wanted.
+	TouchFrame(&ctx, &g, &a_key);
+	TOUCH_UNTIL(touch.depth == 2 && touch.mode[2] == 1, 80, &idle);
+	CHECK(touch.depth == 2 && touch.mode[2] == 1);
+	CHECK(touch.pieces.flags[0x0C] & AA_PIECE_WANTED);
+	CHECK(AaRecord_HasCheck(&g) && AaRecord_CheckPaged(&g));
+	// A: the Check. Its first page is loaded and shown, and the
+	// arrow is up while it waits.
+	port_trace.pictures_now = 0;
+	port_trace.arrows = 0;
+	TouchFrame(&ctx, &g, &a_key);
+	CHECK(touch.mode[2] == 4 && touch.phase[2] == 0);
+	TOUCH_UNTIL(touch.phase[2] == 3, 60, &idle);
+	CHECK(touch.phase[2] == 3 && AaRecord_CheckUp(&g));
+	CHECK(port_trace.pictures_now == 1 && port_trace.picture_now == 45);
+	CHECK(port_trace.picture_show == 45 && port_trace.touch_layout == 0x1C);
+	CHECK(touch.scr[2].taken == 1);         // the page element
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(port_trace.arrows >= 1 && port_trace.arrow_y == 0xA0);
+	// Right: page 2, picture 46; Right: 48; Right wraps to 45; Left
+	// wraps back to 48.
+	TouchFrame(&ctx, &g, &right_key);
+	CHECK(touch.scr[2].byte2f == 1 && port_trace.picture_now == 46);
+	CHECK(port_trace.effect[port_trace.effects - 1] == 0x2B);
+	TouchFrame(&ctx, &g, &right_key);
+	CHECK(touch.scr[2].byte2f == 2 && port_trace.picture_now == 48);
+	TouchFrame(&ctx, &g, &right_key);
+	CHECK(touch.scr[2].byte2f == 0 && port_trace.picture_now == 45);
+	TouchFrame(&ctx, &g, &left_key);
+	CHECK(touch.scr[2].byte2f == 2 && port_trace.picture_now == 48);
+	// B: down again, the room's picture back, the detail waiting.
+	TouchFrame(&ctx, &g, &b_key);
+	CHECK(touch.phase[2] == 4 && port_trace.effect[port_trace.effects - 1] == 0x2C);
+	TOUCH_UNTIL(touch.mode[2] == 1, 80, &idle);
+	CHECK(touch.mode[2] == 1 && touch.phase[2] == 0);
+	CHECK(port_trace.picture_now == 0x1E && !AaRecord_CheckUp(&g));
+	CHECK(touch.scr[2].taken == 2);         // two items: the arrows again
+	CHECK(!g.state_trap);
+	// The badge has none: Right to it, and A does nothing.
+	TouchFrame(&ctx, &g, &right_key);
+	TOUCH_UNTIL(touch.mode[2] == 1, 60, &idle);
+	CHECK(touch.cursor.col == 1 && !AaRecord_HasCheck(&g));
+	TouchFrame(&ctx, &g, &a_key);
+	CHECK(touch.mode[2] == 1 && !g.state_trap);
+	(void) touch_last;
+}
+
 // The game state: the talk state's two keys and the penalty bar.
 static void test_game_state(void)
 {
@@ -3975,6 +4059,7 @@ void test_vm(void)
 	test_investigation();
 	test_touch_flow();
 	test_record_flow();
+	test_record_check();
 	test_record_away();
 	test_controls_and_66();
 	test_script_sprites();

@@ -149,8 +149,26 @@ static uint8_t scratch[ICON_BYTES];
 // detail's; and for which item.
 static unsigned pal_mode;
 static unsigned pal_item = 0xFFFFu;
+// And after which scene load: a picture loaded since (the Check's room
+// coming back, which lands after the frame's draw) puts the scene's
+// colours over the record's banks, so they go in again.
+static unsigned pal_scene_loads;
+
+// **Laid again after any scene load** (the Check's room reload lands
+// after the frame's draw), and every frame besides: eighty entries is
+// nothing, and the DS's textures carry their palettes with them every
+// frame too. It does not cure the second of room-coloured panel after
+// the Check (notes\todo.md: the fill entry is rewritten by the
+// backdrop loader's own palette loop in those frames while the load
+// count stands still, which is not yet understood).
+static int PalettesStale(unsigned mode)
+{
+	return pal_mode != mode || pal_item != loaded_item
+	       || pal_scene_loads != LP_SceneLoads() || 1;
+}
 
 unsigned LP_RecordLoads(void) { return loads; }
+unsigned LP_RecordPalState(void) { return (pal_mode << 8) | (pal_scene_loads & 0xFFu); }
 int LP_RecordLastResult(void) { return last_result; }
 unsigned LP_RecordItem(void) { return loaded_item; }
 
@@ -409,7 +427,7 @@ static void ListDraw(const AaGlobals *g)
 	const AaListCursor *c = &t->cursor;
 	unsigned last = c->profiles ? c->profile_last_row : c->last_row;
 
-	if (pal_mode != 1u || pal_item != loaded_item) {
+	if (PalettesStale(1u)) {
 		grid_key = 0xFFFFFFFFu;
 		if (have)
 			Palette(name, NAME_W * NAME_H, LIST_NAME_BANK);
@@ -417,6 +435,7 @@ static void ListDraw(const AaGlobals *g)
 			Palette(marks, MARK_COUNT * MARK_PIXELS, LIST_MARK_BANK);
 		pal_mode = 1u;
 		pal_item = loaded_item;
+		pal_scene_loads = LP_SceneLoads();
 	}
 	GridLoad(g);
 	if (have)
@@ -440,12 +459,13 @@ static void DetailDraw(const AaGlobals *g)
 	(void) g;
 	if (!have)
 		return;
-	if (pal_mode != 2u || pal_item != loaded_item) {
+	if (PalettesStale(2u)) {
 		DetailPalettes();
 		if (MarksLoad())
 			Palette(marks, MARK_COUNT * MARK_PIXELS, MARK_BANK);
 		pal_mode = 2u;
 		pal_item = loaded_item;
+		pal_scene_loads = LP_SceneLoads();
 	}
 	// **The panel goes on top of the fill**, under the blocks. It is
 	// three pieces of the original put back together at build time --
@@ -484,6 +504,16 @@ void LP_RecordDraw(const AaGlobals *g)
 {
 	if (!LP_RecordUp(g))
 		return;
+	// **The Check**: its picture was loaded as the scene's backdrop
+	// (AaPort_PictureNow), so the view is that backdrop and nothing
+	// drawn on it this frame -- the cast belongs to the room, not to a
+	// report page. The record's own palettes go in again afterwards.
+	if (AaRecord_CheckUp(g)) {
+		LP_FbRestoreView();
+		LP_FbTouch(0, 0, LP_FB_W, AA_VIEW_H);
+		pal_mode = 0;
+		return;
+	}
 	// **The view is the record's while it is up**, which is what D12
 	// settled. Filling it first is not tidiness: the screens' palettes
 	// land in the background's range, which is only free *because* no

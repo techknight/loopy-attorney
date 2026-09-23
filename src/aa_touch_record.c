@@ -1398,8 +1398,7 @@ static void DetailInput(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	if (t->phase[d] == 1) {
 		// A Check was asked for: once the second screen's fade is
 		// done (+0x4E, always 0 here), the Check screen above.
-		if (g->fade2_kind != 0)
-			return;
+		/* [globals + 0x4E] == 0: see DetailCheck */
 		t->mode[d] = 6;
 		t->phase[d] = 0;
 		AaTouch_Push(t, AA_TS_CHECK);   /* with +4, and its +0xB8 cleared */
@@ -1743,8 +1742,9 @@ static void DetailFromCheck(AaCtx *ctx, AaGlobals *g)
 	case 2:
 		if (!AaPiece_Settled(&t->pieces) || t->busy_byte != 0)
 			break;
-		if (g->fade2_kind != 0)
-			break;
+		/* [globals + 0x4E] == 0: the second screen's fade, which the
+		   port sets from the script and never steps (aa_state.c), so
+		   this wait would never end; it passes at once. */
 		t->busy_word = 0;
 		t->request = 0;
 		TakeElements(g, s, AA_TS_DETAIL);
@@ -1808,6 +1808,192 @@ static void DetailSlideIn(AaCtx *ctx, AaGlobals *g)
 	}
 }
 
+// Mode 4, sub_020905B8: **the Check.** The item's picture from the table
+// at 0x020B1390 takes the touch screen -- here the view -- behind a
+// fade of that screen (sub_02017AA8, which the port has no second
+// screen to fade; the waits on +0x4E pass at once); a paged entry turns
+// its pages on A and the directions (0xF1: A, Right and Down forward,
+// Left and Up back, wrapping), the pages being the rows after the
+// first *other* row with the same picture; B or the Back plate takes
+// it down and the room's picture comes back. The fifth case's models
+// (kind 1 and 2, phases 7-10, touch state 0D) are not here.
+#define CHECK_PAD_ANY   (AA_KEY_A | AA_KEY_RIGHT | AA_KEY_LEFT | AA_KEY_UP | AA_KEY_DOWN)
+#define CHECK_PAD_NEXT  (AA_KEY_A | AA_KEY_RIGHT | AA_KEY_DOWN)
+#define CHECK_ARROW_X   0xECu           /* sub_02023A08(.., 1): the second screen's */
+#define CHECK_ARROW_Y   0xA0u
+#define LAYOUT_CHECK    0x1Cu
+
+static const AaCheckRow *CheckRow(unsigned n)
+{
+	return &aa_check_rows[n < AA_CHECK_ROWS ? n : 0];
+}
+
+// 0x02090D3C: the first row that is not this one with the same picture.
+static unsigned CheckBase(unsigned idx)
+{
+	unsigned n;
+
+	for (n = 0; n < AA_CHECK_ROWS; ++n)
+		if (n != idx && aa_check_rows[n].picture == aa_check_rows[idx].picture)
+			return n;
+	return AA_CHECK_ROWS;
+}
+
+static void CheckShow(AaGlobals *g, unsigned picture)
+{
+	/* sub_0201EC30, sub_0205D77C(picture, 0), sub_0201E164, sub_0203ADD0(0xD) */
+	AaPort_PictureNow(picture);
+	AaInvest_RoomDetail(g, picture);
+	AaPort_PictureShow(picture);
+	AaPort_TouchVram(0x0D);
+}
+
+static void DetailCheck(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaTouch *t = g->touch;
+	AaTouchScreen *s = AaInv_Scr(t);
+	AaListCursor *c = Cursor(t);
+	unsigned d = t->depth;
+	unsigned item = ItemAt(g, c);
+	unsigned idx = item < AA_ITEMS ? aa_item_check[item] : 0u;
+	const AaCheckRow *row = CheckRow(idx);
+
+	(void) ctx;
+	switch (t->phase[d]) {
+	case 0:
+		s->byte52 = 0;
+		/* sub_02017AA8(2, 1, 1, 0xD): the second screen fades out */
+		AaTouch_Layout(t, LAYOUT_EMPTY);
+		s->byte55 = 1;
+		t->phase[d]++;
+		break;
+	case 1:
+		/* [globals + 0x4E] == 0: the second screen's fade, which the
+		   port sets from the script and never steps (aa_state.c), so
+		   this wait would never end; it passes at once. */
+		if (row->kind != 0) {
+			// The fifth case's models (sub_0206B480): not ported.
+			g->state_trap = 1;
+			break;
+		}
+		// The 0x77 and 0x9F flag settings are the fifth case's.
+		CheckShow(g, row->picture);
+		AaTouch_Layout(t, LAYOUT_CHECK);
+		t->busy_byte = 0x22;
+		t->phase[d]++;
+		break;
+	case 2:
+		if (!AaPiece_Cleared(&t->pieces))
+			break;
+		AaPort_TouchArt(9);
+		/* [0x020CE23C + 0xA4] |= 0x800: a display word the port does not model */
+		s->byte6f = 1;
+		s->byte2f = 0;
+		if (row->pages) {
+			int e = AaElement_TakeFirst(g->elements, 0, 8, 0xFF, 0xA0, 0x20, AA_HIT_TAP);
+
+			if (e >= 0 && s->taken < AA_TOUCH_ELEMENTS)
+				s->element[s->taken++] = (uint8_t) e;
+			/* sub_020239B4(1): the second screen's arrow set up */
+		}
+		/* sub_02017AA8(1, 1, 1, 0xD): and fades in */
+		t->phase[d]++;
+		break;
+	case 3:
+		/* [globals + 0x4E] == 0: the second screen's fade, which the
+		   port sets from the script and never steps (aa_state.c), so
+		   this wait would never end; it passes at once. */
+		t->busy_word = 0;
+		if (row->pages) {
+			static const uint8_t bob[6] = { 0, 1, 2, 3, 2, 1 };
+
+			/* sub_02023A08(0, 1): the arrow, bobbing */
+			AaPort_Arrow(CHECK_ARROW_X + bob[(g->frames / 3u) % 6u], CHECK_ARROW_Y);
+			if (pad->pressed & CHECK_PAD_ANY) {
+				unsigned base = CheckBase(idx);
+
+				AaSound_Effect(EFFECT_CHOOSE);
+				if (!(pad->pressed & CHECK_PAD_NEXT))
+					s->byte2f = (uint8_t) (s->byte2f == 0 ? row->pages - 1u : s->byte2f - 1u);
+				else
+					s->byte2f = (uint8_t) (s->byte2f == row->pages - 1u ? 0u : s->byte2f + 1u);
+				CheckShow(g, CheckRow(base + s->byte2f)->picture);
+			}
+		}
+		/* kind 1 with L (0x200): the model, phase 7 -- the fifth case's */
+		if (t->request != REQ_DET_BACK && !(pad->pressed & AA_KEY_B))
+			break;
+		AaSound_Effect(EFFECT_BACK);
+		/* sub_0202396C: the arrow off */
+		AaInv_FreeElements(g, s);
+		AaInv_Busy3(t);
+		/* sub_02017AA8(2, 1, 1, 0xD) */
+		t->phase[d]++;
+		break;
+	case 4:
+		/* [globals + 0x4E] == 0: the second screen's fade, which the
+		   port sets from the script and never steps (aa_state.c), so
+		   this wait would never end; it passes at once. */
+		AaTouch_Layout(t, (g->state_b3 == 1 || g->state_b3 == 2) ? LAYOUT_TRIAL
+		                                                          : LAYOUT_RECORD);
+		if ((g->flags1 & AA_GF1_BIT8) || t->by_present)
+			AaPiece_Bits(&t->pieces, PIECE_BACK, AA_PIECE_WANTED, 0);
+		if (HasCheck(g))
+			AaPiece_Bits(&t->pieces, PIECE_CHECK, AA_PIECE_WANTED, 0);
+		ButtonSet(g);
+		/* sub_020444E0(sl, depth - 2): the parent screen's VRAM mode */
+		t->phase[d]++;
+		break;
+	case 5:
+		if (!AaPiece_Cleared(&t->pieces))
+			break;
+		AaPort_TouchArt((g->state_b3 == 1 || g->state_b3 == 2) ? 5 : 8);
+		/* sub_02017AA8(1, 1, 1, 0xD) */
+		s->byte6f = 0;
+		t->phase[d]++;
+		break;
+	case 6:
+		if (!AaPiece_Settled(&t->pieces) || t->busy_byte != 0)
+			break;
+		/* [globals + 0x4E] == 0: the second screen's fade, which the
+		   port sets from the script and never steps (aa_state.c), so
+		   this wait would never end; it passes at once. */
+		/* sub_0201EC30(display, [scene + 0xC]), sub_0205D77C: the room again */
+		AaPort_PictureNow(g->scene->picture);
+		AaInvest_RoomDetail(g, g->scene->picture);
+		s->byte55 = 0;
+		t->busy_word = 0;
+		t->request = 0;
+		TakeElements(g, s, AA_TS_DETAIL);
+		t->mode[d] = 1;
+		t->phase[d] = 0;
+		break;
+	default:
+		// 7..10: the model's own (sub_0206B450, sub_0206A6D4).
+		g->state_trap = 1;
+		break;
+	}
+}
+
+// Whether the Check has the view: its picture is up from the frame it
+// is loaded to the frame the room's comes back.
+int AaRecord_CheckUp(const AaGlobals *g)
+{
+	const AaTouch *t = g->touch;
+	unsigned d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0;
+
+	return t->state[d] == AA_TS_DETAIL && t->mode[d] == 4
+	       && t->phase[d] >= 2 && t->phase[d] <= 5;
+}
+
+int AaRecord_CheckPaged(const AaGlobals *g)
+{
+	unsigned item = ItemAt(g, &g->touch->cursor);
+	unsigned idx = item < AA_ITEMS ? aa_item_check[item] : 0u;
+
+	return CheckRow(idx)->pages != 0;
+}
+
 void AaTouch_State0C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	AaTouch *t = g->touch;
@@ -1817,12 +2003,7 @@ void AaTouch_State0C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case 1: DetailInput(ctx, g, pad); break;
 	case 2: DetailStep(ctx, g); break;
 	case 3: DetailTab(ctx, g); break;
-	case 4:
-		// sub_020905B8: the Check's own entry -- the second screen's
-		// fade, the item's picture or model -- and touch state 0D
-		// above it. Its own reading; not yet.
-		g->state_trap = 1;
-		break;
+	case 4: DetailCheck(ctx, g, pad); break;
 	case 5: DetailLeave(ctx, g); break;
 	case 6: DetailFromCheck(ctx, g); break;
 	case 7: DetailSlideIn(ctx, g); break;
