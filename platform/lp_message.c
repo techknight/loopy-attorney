@@ -518,8 +518,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	    && touch.mode[touch.depth] == 6 && touch.phase[touch.depth] == 3
 	    && (frames_run % 16u) == 0)
 		pad.pressed |= AA_KEY_A;
-	if (g.script_on)
-		AaVm_Run(&ctx, &g, &pad);
+	AaVm_Frame(&ctx, &g, &pad);     /* sub_0202513C: the script, then its sprites */
 
 	if (ctx.trap_op) {
 		unsigned op = ctx.trap_op - 1u;

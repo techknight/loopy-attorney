@@ -24,9 +24,34 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 import aa_anim                              # noqa: E402
+import aa_census                            # noqa: E402
 from aa_rom import Rom, RomError            # noqa: E402
 
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_anim_gen.h')
+
+
+END_CODE = {'loop': 0, 'stop': 1, 'remove': 2}
+
+
+def slot_ends(rom, table):
+    """How each slot's animation ends: 0 loops, 1 stops, 2 removes the
+    object (the frame record's terminator byte, 0xFF / 0xFE / 0xFD). The
+    host's walker has no animation data and stands every animation in
+    with one that stops; the thirteen that remove themselves -- the
+    shouts among them -- it removes by this table."""
+    arc = aa_anim.Archive(rom.file('/data.bin'), aa_census.PAIR_ARCHIVE)
+    ends = []
+    for pair, header in table:
+        if 2 * pair + 1 >= len(arc):
+            ends.append(0)
+            continue
+        try:
+            _fr, how = aa_anim.frames(arc.entry(2 * pair + 1), header)
+        except aa_anim.AnimError:
+            ends.append(0)
+            continue
+        ends.append(END_CODE.get(how, 0))
+    return ends
 
 
 def main(argv):
@@ -37,6 +62,7 @@ def main(argv):
         rom = Rom.open()
         table = aa_anim.slots(rom)
         recs = aa_anim.records(rom)
+        ends = slot_ends(rom, table)
     except RomError as e:
         print(f'aa_anim_gen: {e}', file=sys.stderr)
         return 1
@@ -74,6 +100,15 @@ def main(argv):
     for i in range(0, len(recs), 4):
         lines.append('\t' + ' '.join(f'{{{s}, {x}, {y}, 0x{f:08X}u, {p}}},'
                                       for s, x, y, f, p in recs[i:i + 4]))
+    lines += [
+        '};',
+        '',
+        '// How each slot\'s animation ends: 0 loops, 1 stops, 2 removes the',
+        '// object (the terminator byte 0xFF, 0xFE, 0xFD).',
+        f'static const uint8_t aa_anim_slot_end[{len(ends)}] = {{',
+    ]
+    for i in range(0, len(ends), 32):
+        lines.append('\t' + ' '.join(f'{e},' for e in ends[i:i + 32]))
     lines += ['};', '', '#endif', '']
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:

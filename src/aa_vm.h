@@ -126,6 +126,10 @@ typedef struct AaCtx {
 	uint32_t flags2;                // +0x390 bit 2: no blips
 	uint8_t icon_item;              // +0x394 the court-record item the icon window shows
 	uint32_t vram;                  // +0x68  where the next sprite's tiles go
+	// +0x6C, +0x6E: an offset the sprites' frame (sub_02023E58) adds to
+	// every script sprite not on the move, x then y. Nothing in cases
+	// 1-4's paths has been seen writing them; they stay 0 until one is.
+	int16_t sprite_dx, sprite_dy;
 	uint8_t run_state;              // +0x395 the script runs only when this is 0 or 4
 	uint8_t icon_style;             // +0x396 0: the window grows from the left; 1: the right
 	uint8_t icon_direct;            // +0x398 opcode 76 names the icon itself; not ported
@@ -832,6 +836,12 @@ void AaVm_ChoiceResolve(AaCtx *ctx, AaGlobals *g);
 
 // sub_020249E8: run the script for one frame.
 void AaVm_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+// sub_0202513C: the script's frame -- the script run when it is on, then
+// the script sprites stepped (src/aa_sprite.c). What the loop, and the
+// testimony's keys, call once a frame.
+void AaVm_Frame(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+// sub_02023E58's first half: the eight script sprites' frame.
+void AaSprite_Pass(AaCtx *ctx, AaGlobals *g);
 
 // aa_fx.c ------------------------------------------------------------------
 

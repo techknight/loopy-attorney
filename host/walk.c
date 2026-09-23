@@ -31,6 +31,7 @@
 
 #include "port.h"
 #include "walk.h"
+#include "aa_anim_gen.h"
 
 #define MAX_FRAMES   2000000u
 #define QUIET_FRAMES 3000u              // the pointer has not moved for this long: stuck
@@ -213,8 +214,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		else
 			pad.pressed = AA_KEY_A;
 
-		if (g.script_on)
-			AaVm_Run(&ctx, &g, &pad);
+		AaVm_Frame(&ctx, &g, &pad);     /* sub_0202513C: the script, then its sprites */
 		if (ctx.trap_op == AA_TRAP_MODE && ctx.mode == 0x62) {
 			// A sub-command with no handler: as with an opcode, note it
 			// and let the script go on as though it had finished at once.
@@ -240,6 +240,18 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		AaFrame_Shake(&g);
 		AaFrame_SlideStep(&ctx, &g);    // the tail of the frame's update
 		AaAnim_Pass(&g, scene.picture); // then the objects, as the loop does
+		// The stand-in animations stop; the thirteen that remove
+		// themselves on the DS (the shouts: one frame of 60, then
+		// 0xFD) are removed here, or a state that waits for one --
+		// the text screen's mode 6 for object 2 -- waits for ever.
+		for (op = 0; op < AA_OBJECTS; ++op) {
+			AaObject *o = &objects[op];
+
+			if ((o->flags & AA_OF_LIVE) && o->id != 0xFF &&
+			    o->slot < AA_ANIM_SLOTS && aa_anim_slot_end[o->slot] == 2 &&
+			    !(o->flags & AA_OF_PLAYING))
+				AaAnim_Remove(o);
+		}
 		if (g.pass_trap) {
 			why = "the object pass met a room object, which is not ported";
 			break;

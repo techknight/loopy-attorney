@@ -4069,6 +4069,74 @@ static void test_trial_present(void)
 	CHECK((g.flags1 & AA_GF1_BITS89) == 0);
 }
 
+// **The script sprites' frame** (sub_02023E58, src/aa_sprite.c): a move
+// of opcode 3B's kind climbs byte 7 by byte 3 to byte 6 and lands
+// exactly; opcode 6B's kind moves the entry by its words for its count;
+// both clear the busy bit opcode 3D waits on. Blinking hides the entry
+// for the low half of a 32-frame count.
+static void test_sprite_pass(void)
+{
+	AaCtx ctx;
+	AaGlobals g;
+	AaSprite *sp;
+	unsigned n;
+
+	StartBig(&ctx, &g);
+	memset(&port_trace, 0, sizeof port_trace);
+	AaScene_Clear(g.scene);
+	sp = &g.scene->sprite[0];
+	sp->id = 1;
+	sp->oam = 0x29;
+	sp->attr0 = 0x0050;             /* y 0x50 */
+	sp->attr1 = 0x0040;             /* x 0x40 */
+	sp->attr2 = 0x6800;
+	sp->byte4 = 1;                  /* down */
+	sp->byte3 = 5;                  /* five a frame */
+	sp->byte6 = 12;                 /* twelve in all */
+	sp->byte7 = 0;
+	sp->flags = AA_SPF_BUSY;
+	ctx.flags = 0;
+	AaSprite_Pass(&ctx, &g);
+	CHECK((sp->attr0 & 0xFF) == 0x55 && (sp->flags & AA_SPF_BUSY) && sp->byte7 == 5);
+	CHECK(port_trace.sprite_oam_slot == 0x29 && port_trace.sprite_oam_attr[0] == 0x55);
+	AaSprite_Pass(&ctx, &g);
+	CHECK((sp->attr0 & 0xFF) == 0x5A && (sp->flags & AA_SPF_BUSY));
+	AaSprite_Pass(&ctx, &g);                /* 15 > 12: the last step trimmed to 2 */
+	CHECK((sp->attr0 & 0xFF) == 0x5C && !(sp->flags & AA_SPF_BUSY) && sp->byte3 == 2);
+	// Opcode 6B's kind: the words move the entry, the record only at the end.
+	sp->byte4 = 4;
+	sp->flags = AA_SPF_BUSY;
+	ctx.word8e = 2;
+	ctx.word8c = 3;
+	ctx.word8a = 5;
+	AaSprite_Pass(&ctx, &g);
+	CHECK((sp->flags & AA_SPF_BUSY) && (sp->attr0 & 0xFF) == 0x5C);
+	CHECK(port_trace.sprite_oam_attr[0] == 0x5F && port_trace.sprite_oam_attr[1] == 0x45);
+	AaSprite_Pass(&ctx, &g);
+	CHECK(!(sp->flags & AA_SPF_BUSY) && (sp->attr0 & 0xFF) == 0x5F && (sp->attr1 & 0x1FF) == 0x45);
+	// At rest: the context's offsets shift the entry, and a blink hides it.
+	ctx.sprite_dx = 3;
+	ctx.sprite_dy = 2;
+	AaSprite_Pass(&ctx, &g);
+	CHECK(port_trace.sprite_oam_attr[0] == 0x61 && port_trace.sprite_oam_attr[1] == 0x48);
+	// (The seven free records hide their entries 0x2A-0x30 every pass,
+	// so the last hide is theirs; what shows the blink is that no
+	// entry is written for 0x29 while the count is below 16.)
+	sp->byte1 = 1;
+	sp->byte2 = 0;
+	port_trace.sprite_oam_slot = 0;
+	for (n = 0; n < 15; ++n)
+		AaSprite_Pass(&ctx, &g);
+	CHECK(sp->byte2 == 15 && port_trace.sprite_oam_slot == 0);
+	AaSprite_Pass(&ctx, &g);
+	CHECK(sp->byte2 == 16 && port_trace.sprite_oam_slot == 0x29);
+	// The context's flag 4 stops the pass whole.
+	ctx.flags = AA_CF_FIXED_SPEED;
+	port_trace.sprite_oam_slot = 0;
+	AaSprite_Pass(&ctx, &g);
+	CHECK(port_trace.sprite_oam_slot == 0);
+}
+
 static void test_record_check(void)
 {
 	static const AaPad a_key = { 0, AA_KEY_A };
@@ -4667,6 +4735,7 @@ void test_vm(void)
 	test_testimony();
 	test_xe_screen();
 	test_trial_present();
+	test_sprite_pass();
 	test_trial_text();
 	test_record_away();
 	test_controls_and_66();

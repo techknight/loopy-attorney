@@ -515,7 +515,7 @@ static void Xe1(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				AaTouch_Request(t, XE_REQUEST_NEXT, g->lives);
 				AaSound_Effect(XE_EFFECT_MOVE);
 				AaVm_GoTo(ctx, g, m);
-				AaVm_Run(ctx, g, pad);          /* sub_0202513C */
+				AaVm_Frame(ctx, g, pad);        /* sub_0202513C */
 			} else if (pressed & (AA_KEY_B | AA_KEY_LEFT)) {
 				unsigned m = (unsigned) (ctx->message - 1);
 
@@ -523,7 +523,7 @@ static void Xe1(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 					AaTouch_Request(t, XE_REQUEST_PREV, g->lives);
 					AaSound_Effect(XE_EFFECT_MOVE);
 					AaVm_GoTo(ctx, g, m);
-					AaVm_Run(ctx, g, pad);
+					AaVm_Frame(ctx, g, pad);
 				}
 			} else if (pressed & AA_KEY_L) {
 				if (ctx->word58 == 0)
