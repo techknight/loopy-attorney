@@ -80,10 +80,6 @@
 #define LP_GAME_PART 0
 #endif
 
-// **stand-in**: the typing speed. The original takes it from the player's
-// options (M9); entry 5 of aa_text_speed is three frames a glyph
-// (platform/lp_message.c has the same, and why 0 will not do).
-#define GAME_TEXT_SPEED 5
 
 // For an unattended capture: every this many frames, A is pressed for the
 // player whenever the touch machine is idle (0 is off, the default, and
@@ -178,8 +174,9 @@ void LP_GameInit(void)
 	touch.state[0] = 0;
 
 	ctx.message = 0xFFFF;
-	ctx.speed = GAME_TEXT_SPEED;
-	ctx.speed_saved = ctx.speed;
+	// The typing speed is the script's own: every message starts at 3
+	// (MessageStart, src/aa_vm.c) and opcode 0B moves it. There is no
+	// player setting on the DS to stand in for.
 	AaPort_TextClear();
 	AaPort_TextPlace(9, 0x86);
 

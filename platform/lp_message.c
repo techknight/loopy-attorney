@@ -92,12 +92,12 @@
 #ifndef LP_MESSAGE_PICTURE
 #define LP_MESSAGE_PICTURE 0xFFF
 #endif
-// The typing speed's index into aa_text_speed (src/aa_text.c), which the
-// original takes from the player's setting and this ROM has to stand in
-// for -- see the note where it is used. 5 is three frames a glyph, which
-// reads like the game; 1 is quick, for getting to a later moment.
+// The typing speed of the first message, an index into aa_text_speed
+// (src/aa_text.c). 3 is the game's own (MessageStart sets it for every
+// message; opcode 0B moves it); 1 is quick, for a capture that has to
+// get to a later moment.
 #ifndef LP_MESSAGE_SPEED
-#define LP_MESSAGE_SPEED 5
+#define LP_MESSAGE_SPEED 3
 #endif
 // Frames to leave a choice standing before this ROM takes the first
 // answer. On the original the player decides, and the answer banner --
@@ -378,15 +378,12 @@ void LP_MessageInit(void)
 		g.script_on = 1;
 		AaVm_GoTo(&ctx, &g, LP_MESSAGE_FIRST);
 	}
-	// **A typing speed, because zero is not one.** The delay a glyph
-	// waits is aa_text_speed[ctx.speed] (src/aa_text.c), and entry 0 of
-	// that table is 0 -- so a zeroed context types the whole message in a
-	// handful of frames and the canvas looks empty whenever a capture
-	// lands. The original takes this from the player's text-speed
-	// setting; the port has no options screen yet (M9), so this is a
-	// **stand-in**, not a traced value: index 5 is three frames a glyph,
-	// and LP_MESSAGE_SPEED above moves it for a capture that has to get
-	// somewhere before it can photograph anything.
+	// **The first message's typing speed.** The delay a glyph waits is
+	// aa_text_speed[ctx.speed] (src/aa_text.c). The game's is 3, set
+	// by every message's start and moved by opcode 0B; this ROM starts
+	// mid-section, so LP_MESSAGE_SPEED lets a capture hurry the first
+	// message along. (It was 5 and called the player's setting once;
+	// the DS has no such setting.)
 	ctx.speed = LP_MESSAGE_SPEED;
 	ctx.speed_saved = ctx.speed;
 	AaPort_TextClear();
