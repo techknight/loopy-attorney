@@ -71,6 +71,11 @@ void AaInvest_RoomDetail(AaGlobals *g, unsigned scene);
 // move -- the sprites ride along on the x offset -- it is a tilemap
 // scrolled a row at a time (notes/docs/frame.md, game state 8).
 void AaScreen_Slide(AaScreen *rec);
+// sub_0201B378(kind, step): start one. Kinds 1 and 2 enter from either
+// end of the ring at 0x110; 3 and 4 carry on from where the last stopped;
+// 5 to 8 are the same four for the larger twin (+0x0A), which the port
+// does not run.
+void AaScreen_SlideStart(AaScreen *rec, unsigned kind, int step);
 
 // sub_0203093C: lay the screen's seven sprites out, every frame, each
 // carried sideways by rec->x. sub_0203090C hides them again.

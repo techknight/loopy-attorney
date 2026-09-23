@@ -481,6 +481,48 @@ static void State12(AaGlobals *g)
 #define SLIDE_STEP      8               // pixels a shift is worth
 #define SLIDE_RING      0x20            // the highest row index
 #define SLIDE_X_MASK    0x1FF
+#define SLIDE_X_HOME    0x110           // where kinds 1 and 2 put the sprites
+#define SLIDE_TWIN_KIND 5               // kinds from here run the larger twin
+
+// sub_0201B378: the position goes to nought, the sprites' second offset
+// takes the first, bit 2 of the flags comes off (the marks stay hidden
+// until the slide stops), and the kind says the rest: 1 rides up from
+// row 0, 2 rides down from row 0x21, both with the sprites at 0x110;
+// 3 and 4 only set the velocity, so they carry on round the ring from
+// wherever the last slide parked. 0 is "not moving".
+void AaScreen_SlideStart(AaScreen *rec, unsigned kind, int step)
+{
+	if (kind < SLIDE_TWIN_KIND) {
+		rec->twin = 0;
+	} else {
+		rec->twin = 1;
+		kind -= SLIDE_TWIN_KIND - 1u;
+	}
+	rec->slide = (uint8_t) kind;
+	rec->pos = 0;
+	rec->x2 = rec->x;
+	rec->flags0c &= (uint8_t) ~4u;
+	switch (kind) {
+	case 1:
+		rec->step = (int8_t) step;
+		rec->ring = 0;
+		rec->x = SLIDE_X_HOME;
+		break;
+	case 2:
+		rec->step = (int8_t) -step;
+		rec->ring = SLIDE_RING + 1;
+		rec->x = SLIDE_X_HOME;
+		break;
+	case 3:
+		rec->step = (int8_t) step;
+		break;
+	case 4:
+		rec->step = (int8_t) -step;
+		break;
+	default:
+		break;
+	}
+}
 
 void AaScreen_Slide(AaScreen *rec)
 {
@@ -1614,6 +1656,9 @@ void AaScreen_ItemArt(unsigned item)
 #define POPUP_REQUEST   0x18
 #define POPUP_EFFECT    0x0F
 #define POPUP_DUCK_FRAMES 4
+#define POPUP_SLIDE_KIND 1              /* up from row 0 */
+#define POPUP_SLIDE_STEP 0x0C
+#define POPUP_FORCED_SHOW 3             /* globals + 0xB: the list's forced show */
 
 static void Popup8Up(AaGlobals *g)
 {
@@ -1625,7 +1670,9 @@ static void Popup8Up(AaGlobals *g)
 	g->display->layer2_y = 0;
 	g->display->layer2_x = 8;
 
-	// sub_02030D60: the pop-up's own art, three transfers.
+	// sub_02030D60: the slide up started, then the pop-up's own art,
+	// three transfers.
+	AaScreen_SlideStart(g->screen, POPUP_SLIDE_KIND, POPUP_SLIDE_STEP);
 	AaPort_Transfer(POPUP_ART_1, 0x20, 0x20, 0x11);
 	AaPort_Transfer(POPUP_ART_2, 0x1000, 0x460, 0x14);
 	AaPort_Transfer(POPUP_ART_3, 0x40, 0x20, 0x0E);
@@ -1639,7 +1686,12 @@ static void Popup8Up(AaGlobals *g)
 	                  POPUP_DUCK_FRAMES);
 	AaSound_Effect(POPUP_EFFECT);
 
-	g->lives = 3;                   // globals + 0xB, before the request
+	// globals + 0xB, before the request: the game state's own fourth
+	// byte, which the record's list reads as "a forced show" and the
+	// screen under it as "hand the pop-up on" (0x0205287C, 0x020505AC's
+	// mode 4, sub_02059464's mode 0). The port wrote this into the
+	// penalty count until 2026-09-23, so the list never took the path.
+	g->state_b3 = POPUP_FORCED_SHOW;
 	AaTouch_Request(g->touch, POPUP_REQUEST, g->lives);
 	g->sub_state = 3;
 	g->state_b2 = 0;

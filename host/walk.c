@@ -144,7 +144,10 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	for (frame = 0; frame < MAX_FRAMES; ++frame) {
 		g.frames = frame;
 		pad.held = 0;
-		pad.pressed = (frame & 1) ? AA_KEY_A : 0;
+		// A every other frame; B instead while a record screen is up,
+		// which is the way straight back out of the trial's record and
+		// as good as A to the pop-up's forced show.
+		pad.pressed = (frame & 1) ? (touch.depth ? AA_KEY_B : AA_KEY_A) : 0;
 
 		if (g.script_on)
 			AaVm_Run(&ctx, &g, &pad);
@@ -206,6 +209,14 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// has to keep going.
 		if (g.state_trap) {
 			g.state_trap = 0;
+			if (wanted[g.state & 0x0Fu] == 0)
+				printf("walk: game state %u.%u (b2 %u, b3 %u) has no code, "
+				       "at frame %u in message 0x%X; touch depth %u, "
+				       "screen %02X mode %u phase %u\n",
+				       g.state, g.sub_state, g.state_b2, g.state_b3,
+				       frame, ctx.message, touch.depth,
+				       touch.state[touch.depth], touch.mode[touch.depth],
+				       touch.phase[touch.depth]);
 			wanted[g.state & 0x0Fu]++;
 			g.state = 3;
 			g.sub_state = 1;
@@ -226,8 +237,30 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			AaVm_ChoiceResolve(&ctx, &g);
 			touch.depth = 0;
 			++choices;
-		} else {
+		} else if (touch.request == 0x18 && (g.state == 7 || g.state == 8)) {
+			// Stand-in for the trial's text state (02), which the port
+			// has not got: its mode 2 (sub_02052D28) takes the record
+			// request -- game state 7's and the pop-up's are the same
+			// one -- and sends the panel down, and its mode 3
+			// (0x020528F4, byteb8 4) then pushes the list with its own
+			// fourth byte. The list itself is real
+			// (src/aa_touch_record.c): the pop-up's forced show runs
+			// to its end, and the trial's record is left by B (the pad
+			// above), which puts the saved state word back.
+			touch.request = 0;
+			AaTouch_Push(&touch, AA_TS_RECORD);
+			touch.state_b3[touch.depth] = touch.state_b3[0];
+		} else if (touch.depth == 0) {
 			touch.request = 0;      // any other request is "done" at once
+		}
+		// And 02's mode 4 (0x0205287C), where the list comes back to:
+		// the forced show's flag sends the pop-up on its way out. (The
+		// original also marks the machine busy there, for its own next
+		// mode to clear; the walker has neither, so it does not.)
+		if (touch.depth == 0 && touch.byte_ea8 == 1) {
+			if (g.state == 8)
+				g.sub_state = 2;
+			touch.byte_ea8 = 0;
 		}
 		AaFrame_Fade(&g);
 		AaFrame_PaletteFx(&g);          // 0x02000F08, right after it
@@ -320,10 +353,13 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		printf(" (opcode %02X)", ctx.trap_op - 1);
 	printf("\n");
 	printf("walk: token %02X, flags %08lX, halt %u, run state %u, mode %02X; "
-	       "game state %u.%u, fade %u, script %s, request %u, busy %d\n",
+	       "game state %u.%u, fade %u, script %s, request %u, busy %d; "
+	       "touch depth %u, screen %02X mode %u phase %u\n",
 	       ctx.token, (unsigned long) ctx.flags, ctx.halt, ctx.run_state, ctx.mode,
 	       g.state, g.sub_state, g.fade_kind, g.script_on ? "on" : "off",
-	       touch.request, AaTouch_Busy(&touch));
+	       touch.request, AaTouch_Busy(&touch), touch.depth,
+	       touch.state[touch.depth], touch.mode[touch.depth],
+	       touch.phase[touch.depth]);
 	free(resident);
 	free(current);
 	return 0;

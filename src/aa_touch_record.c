@@ -108,6 +108,8 @@
 #define FRAME_EASE_MUL 0x66666667u /* the frame eases 0.4 of the way a frame (DAT_02094BAC) */
 #define LEAVE_HOLD     10
 #define FORCED_BLINK   0x2D
+#define FORCED_WIPE_KIND 3      /* sub_0201B378(3, 0xE): on round the ring */
+#define FORCED_WIPE_STEP 0x0E
 #define DETAIL_IN_FROM 0x160
 #define DETAIL_IN_HOLD 5
 
@@ -971,9 +973,11 @@ static void ListTab(AaCtx *ctx, AaGlobals *g)
 }
 
 // Mode 6, sub_02094A00: **a forced show** (b3 3): the cursor frame on
-// the item, blinking for forty-five frames, then any key or tap over
-// the list takes it down (sub_0201B378(3, 0xE): a wipe the port has
-// not read) and the list leaves.
+// the item, blinking for forty-five frames, then -- once the pop-up's
+// slide up has parked and the script is at its wait -- any key takes
+// it on: the same tilemap slide carries on round the ring at fourteen
+// a frame (sub_0201B378(3, 0xE)) until it parks again, and the list
+// leaves. Game state 8 steps that slide (Popup8Wait2, Popup8Down).
 static void ListForced(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	AaTouch *t = g->touch;
@@ -1009,7 +1013,7 @@ static void ListForced(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		if (!(pad->pressed & (AA_KEY_A | AA_KEY_B)))
 			break;
 		AaSound_Effect(EFFECT_CHOOSE);
-		g->state_trap = 1;      /* sub_0201B378(3, 0xE): unread */
+		AaScreen_SlideStart(g->screen, FORCED_WIPE_KIND, FORCED_WIPE_STEP);
 		t->phase[d]++;
 		break;
 	case 4:

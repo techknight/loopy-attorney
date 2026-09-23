@@ -3490,6 +3490,99 @@ static void test_record_flow(void)
 // pages -- pictures 45, 46 and 48, the rows after the first other row
 // with picture 45 -- turned by Right and wrapped by Left, and B back to
 // the detail with the room's picture loaded again.
+// Game state 8's pop-up: an item added. The pop-up rides up, asks for
+// the record, and the list opens on the item as a forced show (b3 3):
+// the cursor blinks on it, a key sends the tilemap on round the ring,
+// the list leaves, and the screen under it hands the pop-up on to its
+// way down. The screen under it is the trial's text state (02), which
+// the port has not got: the test does its two lines (as host/walk.c
+// does), citing 0x020528F4 and 0x0205287C.
+static void test_record_popup(void)
+{
+	static const AaPad a_key = { 0, AA_KEY_A };
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned touch_last = 0, i, up;
+
+	StartBig(&ctx, &g);
+	g.section = 1;
+	AaSection_Enter(&g, 1);
+	AaSection_Room(&ctx, &g, 1, 0);
+	g.screen->evidence_count = 10;
+	for (i = 0; i < 10; ++i)
+		g.screen->evidence[i] = (uint8_t) (20 + i);
+	g.screen->evidence[7] = 27;
+	g.screen->profile_count = 1;
+	g.screen->profile[0] = 1;
+	touch.state[0] = 3;             // the walker's stand-in screen
+	ctx.flags |= AA_CF_IN_WAIT;     // the script at its wait, as it is
+
+	g.state = 8;
+	g.sub_state = 0;
+	g.return_state = 0x0104;        // the investigation's [1]
+	g.popup_item = 27;
+	g.lives = 5;
+
+	// [0]: up. The slide starts from row 0 at twelve a frame with the
+	// sprites at 0x110, the request goes out with b3 3 in the game
+	// state -- the penalty count untouched -- and [3] waits.
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(g.sub_state == 3 && g.state_b3 == 3 && g.lives == 5);
+	CHECK(touch.request == 0x18);
+	CHECK(g.screen->slide == 1 && g.screen->step == 12 && g.screen->ring == 0);
+	CHECK(g.screen->x == 0x110 && g.screen->twin == 0);
+	up = port_trace.tilemap_scrolls;        // nothing has stepped it yet
+	// 0x020528F4: the trial's text state pushes the list.
+	touch.request = 0;
+	AaTouch_Push(&touch, AA_TS_RECORD);
+	// [3] sees the list at mode 0 phase 1 and goes to [1]; the list
+	// has put the cursor on the item and raised the forced flag.
+	TOUCH_UNTIL(g.sub_state == 1, 10, &idle);
+	CHECK(g.sub_state == 1 && touch.depth == 1);
+	CHECK(touch.cursor.row == 0 && touch.cursor.col == 7);
+	CHECK(touch.byte_ea8 == 1 && touch.state_b3[1] == 3);
+	CHECK(port_trace.touch_layout == 0x0B);
+	// The entry, then mode 6: forty-five frames of blink, with the
+	// slide parking meanwhile (32 rows at twelve a frame) and [1]
+	// bringing the music back once it has.
+	TOUCH_UNTIL(touch.mode[1] == 6, 80, &idle);
+	CHECK(touch.mode[1] == 6 && port_trace.item_art == 27);
+	// A forced show has no way out but the key: no Back plate, no
+	// Profiles tab (0x02095DE0 clears both).
+	CHECK(!(touch.pieces.flags[2] & AA_PIECE_WANTED));
+	CHECK(!(touch.pieces.flags[7] & AA_PIECE_WANTED));
+	TOUCH_UNTIL(touch.phase[1] == 3, 80, &idle);
+	CHECK(touch.phase[1] == 3 && touch_last >= 45);
+	CHECK(g.screen->step == 0 && g.screen->ring == 0x20);
+	CHECK(g.state_b2 == 1);
+	CHECK(port_trace.tilemap_scrolls == up + 32);
+	up += 32;
+	// A: the wipe on round the ring at fourteen a frame, 33 rows.
+	TouchFrame(&ctx, &g, &a_key);
+	CHECK(touch.phase[1] == 4 && g.screen->slide == 3 && g.screen->step == 14);
+	CHECK(port_trace.effect[port_trace.effects - 1] == 0x2B);
+	TOUCH_UNTIL(g.screen->step == 0, 40, &idle);
+	CHECK(g.screen->step == 0 && g.screen->ring == 0x20);
+	CHECK(port_trace.tilemap_scrolls == up + 33);
+	// The list leaves: mode 3, the plates down, the pop, the wait
+	// told to advance and the screen under it given b3 3.
+	TOUCH_UNTIL(touch.depth == 0, 60, &idle);
+	CHECK(touch.depth == 0 && touch.state[0] == 3);
+	CHECK((ctx.flags & AA_CF_ADVANCE) && touch.state_b3[0] == 3);
+	CHECK(touch.byte_ea8 == 1 && g.sub_state == 1);
+	// 0x0205287C: the text state's mode 4 sends the pop-up on (and
+	// marks the machine busy for its own next mode to clear).
+	if (g.state == 8)
+		g.sub_state = 2;
+	touch.byte_ea8 = 0;
+	// [2]: the slide is parked already, so it comes down at once and
+	// the saved state word comes back whole; the investigation's own
+	// reload spares the transfers.
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(g.state == 4 && g.sub_state == 1 && g.state_b2 == 0 && g.state_b3 == 0);
+	CHECK(!(g.scene->flags & 0x04));
+}
+
 static void test_record_check(void)
 {
 	static const AaPad a_key = { 0, AA_KEY_A };
@@ -4060,6 +4153,7 @@ void test_vm(void)
 	test_touch_flow();
 	test_record_flow();
 	test_record_check();
+	test_record_popup();
 	test_record_away();
 	test_controls_and_66();
 	test_script_sprites();

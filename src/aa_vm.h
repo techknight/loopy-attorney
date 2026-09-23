@@ -287,6 +287,7 @@ typedef struct AaScreen {
 	uint16_t x, x2;                 // +0x04, +0x06 the sprites' offsets
 	uint8_t counter;                // +0x08 game state 6's entry steps it
 	uint8_t byte9;                  // +0x09 and clears this
+	uint8_t twin;                   // +0x0A the larger twin runs (sub_0201B378's kinds 5-8)
 	uint8_t flag;                   // +0x0B
 	// +0x0C is a flag byte of the record's own, not a page number:
 	// state7_sub3 sets bit 2 and clears bit 1 when the slide stops, and
