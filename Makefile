@@ -119,7 +119,8 @@ endif
 # (platform/lp_game.c). The bring-up ROMs are still here: SCENE=message
 # runs one section from one message (platform/lp_message.c, with its
 # LP_MESSAGE_* knobs through CFLAGS_EXTRA), SCENE=text the font,
-# SCENE=picture the backgrounds, SCENE=testcard the test card, SCENE=audio the audition (every track and effect from the pad). FROM= is a
+# SCENE=picture the backgrounds, SCENE=testcard the test card, SCENE=audio
+# the audition (every track and effect from the pad). FROM= is a
 # scene-specific starting point.
 SCENE ?= game
 FROM ?= 0
