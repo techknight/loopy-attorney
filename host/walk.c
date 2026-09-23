@@ -475,6 +475,8 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	if (port_trace.overlays)
 		printf("walk: %u overlays, the last of them %u\n",
 		       port_trace.overlays, port_trace.overlay);
+	if (getenv("WALK_CENSUS"))
+		Port_CensusReport();
 	if (port_trace.dims)
 		printf("walk: the first dim was in message 0x%X, over picture "
 		       "0x%X, at frame %u\n", dim_message, dim_picture,

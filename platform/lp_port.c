@@ -40,6 +40,7 @@
 
 #include "lp_video.h"
 #include "lp_port.h"
+#include "lp_sprite.h"
 #include "aa_script_data.h"
 #include "lp_menu.h"
 
@@ -115,14 +116,24 @@ uint32_t LP_PortTransferSlots(void) { return last_transfer.slots_seen; }
 // platform/lp_record.c draws from, so a transfer there is answered
 // already. Every other slot is still art the pack has to learn to
 // supply.
+// Slot 0x12 is state3_sub0's two fixed transfers: the text layer's
+// tile block (0x01A807D4, the dialogue box's nine-patch, the tag join
+// and the item icon window's box, all in tools/aa_window_gen.py) and
+// the block at 0x3800 the text sprites are cut from, which the port's
+// own font replaces (tools/aa_font_gen.py).
 static int SlotIsInThePack(unsigned slot)
 {
-	return slot == 0x0E || slot == 0x0F || slot == 0x11 || slot == 0x14;
+	return slot == 0x0E || slot == 0x0F || slot == 0x11 || slot == 0x14
+	       || slot == 0x12;
 }
 
 void AaPort_Transfer(uint32_t source, unsigned dest, unsigned len,
                      unsigned slot)
 {
+	// The interface sprites' art and palettes, from the blocks the pack
+	// carries (platform/lp_sprite.c).
+	if (LP_SpriteTransfer(source, dest, len, slot))
+		return;
 	last_transfer.source = source;
 	last_transfer.dest = dest;
 	last_transfer.len = len;
@@ -172,12 +183,12 @@ void AaPort_PictureBlock(void) { }
 // AaPort_ScenePaste: platform/lp_scene.c, into the backdrop.
 
 // The DS's second screen. The port has one screen and a 32-line status
-// strip (src/aa_screen.h), so this has no destination at all and its
-// DIFFERENCES.md entry is already owed.
+// strip (src/aa_screen.h), so sub-command 71's picture (case 1 asks for
+// 0x94 twice) has nowhere to go and goes nowhere: DIFFERENCES.md, "The
+// second screen's picture".
 void AaPort_SecondPicture(unsigned picture)
 {
 	(void) picture;
-	Trap(LP_TRAP_SECOND_SCREEN);
 }
 
 // -- objects and sprites ----------------------------------------------
@@ -186,9 +197,13 @@ void AaPort_SecondPicture(unsigned picture)
 // (docs\render.md): 59% of the game's 8,638 animation frames put more
 // than the Loopy's 128 sprite pixels on a scanline.
 
+// An object's own OAM entries disabled when it is hidden (aa_vm.h). The
+// port has no OAM entries for objects: LP_AnimDraw draws the live, shown
+// ones from the object list every frame, so a hidden object is simply
+// not drawn, and there is nothing here to do.
 void AaPort_ObjectShown(struct AaObject *obj, int shown)
 {
-	(void) obj; (void) shown; Trap(LP_TRAP_OBJECT);
+	(void) obj; (void) shown;
 }
 // OAM entries 41 to 51 are the record screen's seven (sub_0203093C)
 // and the eleven sub_0203090C hides: the pop-up's item blocks, which
@@ -199,24 +214,35 @@ static int SlotIsTheRecordScreens(unsigned slot)
 	return slot >= 41u && slot <= 51u;
 }
 
+// OAM entries 36 to 40 are the penalty marks (src/aa_state.c,
+// PENALTY_FIRST_SLOT), which the status strip draws in its own place
+// (D12, platform/lp_strip.c).
+static int SlotIsTheStrips(unsigned slot)
+{
+	return slot >= 36u && slot <= 40u;
+}
+
+// Everything else is an interface sprite, drawn by platform/lp_sprite.c
+// from the art the game transferred.
 void AaPort_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1,
                       unsigned attr2)
 {
-	(void) attr0; (void) attr1; (void) attr2;
-	if (!SlotIsTheRecordScreens(slot))
-		Trap(LP_TRAP_OBJECT);
+	if (SlotIsTheRecordScreens(slot) || SlotIsTheStrips(slot))
+		return;
+	LP_SpriteOam(slot, attr0, attr1, attr2);
 }
 void AaPort_HideSprite(unsigned slot)
 {
-	if (!SlotIsTheRecordScreens(slot))
-		Trap(LP_TRAP_OBJECT);
+	if (SlotIsTheRecordScreens(slot) || SlotIsTheStrips(slot))
+		return;
+	LP_SpriteHide(slot);
 }
 void AaPort_SpritePlace(unsigned slot, unsigned attr0, unsigned attr1)
 {
 	(void) slot; (void) attr0; (void) attr1; Trap(LP_TRAP_OBJECT);
 }
 void AaPort_SlideGraphics(void) { Trap(LP_TRAP_OBJECT); }
-void AaPort_ClearOam(void) { LP_OamHideAll(); }
+void AaPort_ClearOam(void) { LP_OamHideAll(); LP_SpriteClear(); }
 
 // **Not a trap, and not a no-op either: it is already done.**
 //
@@ -404,17 +430,8 @@ void AaPort_TilemapRow(unsigned buffer, unsigned row, uint32_t source)
 {
 	(void) buffer; (void) row; (void) source; Trap(LP_TRAP_TILEMAP);
 }
-void AaPort_IconLoad(unsigned item, unsigned style)
-{
-	(void) item; (void) style; Trap(LP_TRAP_ICON);
-}
-void AaPort_IconBox(unsigned level, unsigned style)
-{
-	(void) level; (void) style; Trap(LP_TRAP_ICON);
-}
-void AaPort_IconBoxClear(void) { Trap(LP_TRAP_ICON); }
-void AaPort_IconShown(int shown) { (void) shown; Trap(LP_TRAP_ICON); }
-void AaPort_IconCorners(void) { Trap(LP_TRAP_ICON); }
+// AaPort_IconLoad, IconBox, IconBoxClear, IconShown, IconCorners: the
+// item icon window, platform/lp_icon.c.
 
 // -- the interface's own controls -------------------------------------
 //

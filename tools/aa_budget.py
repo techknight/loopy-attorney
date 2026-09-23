@@ -288,7 +288,15 @@ ZLIB_SPREAD = 1062
 # driver's maps, the save, the title and the options screen, which are
 # small code over tables already counted; the cartridge still has 150 KB
 # to spare after it (notes\size-budget.md).
-CODE_RESERVE = 229376           # 224 KB
+#
+# **Re-based again (2026-09-24)**: the game loop, the item icon window
+# and the interface sprites' art (18 KB of tiles and palettes in
+# src/aa_gen/aa_iface_gen.h, which the port draws the testimony marker,
+# the arrows, the confetti and the script's sprites from) took the 224 KB
+# to 98 %. 256 KB leaves room for the audio driver's maps, the save, the
+# title and the options; the cartridge still has 130 KB to spare after
+# it (notes\size-budget.md).
+CODE_RESERVE = 262144           # 256 KB
 
 RESERVES = (
     ('code (reserve, re-based; see above)', CODE_RESERVE),

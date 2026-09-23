@@ -1,0 +1,304 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// **The interface sprites**: what the game states draw through the main
+// screen's OAM beside the characters -- the testimony's blinking marker
+// (OAM 34, src/aa_trial.c), the cross-examination's arrows (34, 35), the
+// verdict's confetti (57-87, src/aa_state.c), the script's own sprites
+// (opcode 39, src/aa_vm.c) -- and the art they draw with, which the game
+// copies into OBJ VRAM and the OBJ palette as it goes (AaPort_Transfer to
+// slots 0x0F and 0x0E).
+//
+// The model is the DS's, read off the display control the scene set-up
+// writes (0x40211F10: 1D tile mapping, 128-byte boundary) and the OAM
+// words the states use: a tile number in attr2's low ten bits is an OBJ
+// VRAM offset of tile * 0x80, and attr2's top four bits a 16-colour OBJ
+// palette at 0x20 * n of the palette RAM. So the testimony marker's
+// 0x5874 is tile 0x74 at 0x3A00, where its sheet was just put, in
+// palette 5, where its palette was; the arrows' 0x3074 / 0x3075 are the
+// two 16x16 frames at 0x3A00 / 0x3A80 in palette 3, the scene's; the
+// confetti's 0x474 is the one tile at 0x3A00 again, in palettes 5 to 8.
+//
+// The port keeps no VRAM: a transfer into slot 0x0F becomes a **region**
+// (destination, length, the block's bytes in the cartridge,
+// src/aa_gen/aa_iface_gen.h), and a draw finds the region the tile lies
+// in. A transfer into slot 0x0E keeps the sixteen colours. Nothing is
+// copied.
+//
+// **The colours are the live palette's nearest** (DIFFERENCES.md). The
+// objects' four banks are the characters' and the screens' (platform/
+// lp_anim.h), and the confetti alone wants four palettes at once over a
+// scene with the judge in it; so each OBJ palette is mapped, colour by
+// colour, onto the closest entry of the palette as its writers left it
+// (platform/lp_fade.c's snapshot, so a fade in progress does not skew
+// it), and the map is made again only when a palette or the scene's
+// colours change. A sprite pixel is then an index like any other and
+// fades and dims with the rest.
+//
+// Rotation and scaling (attr0 bit 8: the breaking penalty mark's spin,
+// which the strip shows in its own way) are drawn unrotated at the
+// entry's size; the double-size flag widens the box as the DS does.
+//
+
+#include <stdint.h>
+#include <string.h>
+
+#include "aa_gen/aa_iface_gen.h"
+
+#include "lp_fade.h"
+#include "lp_port.h"
+#include "lp_scene.h"
+#include "lp_sprite.h"
+#include "lp_video.h"
+
+#define REGIONS   12
+#define PALETTES  16
+#define OAM_SLOTS 128
+#define TILE_BYTES 0x80u                /* the 1D boundary: DISPCNT bits 20-21 = 2 */
+
+static struct {
+	uint32_t dest;
+	uint16_t len;
+	const uint8_t *bytes;
+} region[REGIONS];
+static unsigned regions;
+
+static uint16_t obj_pal[PALETTES][16];
+static uint8_t obj_pal_have[PALETTES];
+static unsigned pal_writes;             // transfers into the OBJ palette
+
+static struct {
+	uint16_t a0, a1, a2;
+	uint8_t live;
+} oam[OAM_SLOTS];
+
+// The nearest-colour maps, one an OBJ palette, and the state of the
+// live palette they were made against.
+static uint8_t map[PALETTES][16];
+static unsigned map_made[PALETTES];     // the generation each was made at, +1; 0 never
+static unsigned drawn, missing;
+
+unsigned LP_SpriteDrawn(void) { return drawn; }
+unsigned LP_SpriteMissing(void) { return missing; }
+
+static const uint8_t *BlockFind(uint32_t source, unsigned len)
+{
+	unsigned i;
+
+	for (i = 0; i < AA_IFACE_BLOCKS; ++i) {
+		const AaIfaceBlock *b = &aa_iface_block[i];
+
+		if (source >= b->source && source + len <= b->source + b->len)
+			return aa_iface_bytes + b->offset + (source - b->source);
+	}
+	return 0;
+}
+
+int LP_SpriteTransfer(uint32_t source, unsigned dest, unsigned len, unsigned slot)
+{
+	const uint8_t *bytes;
+	unsigned i;
+
+	if (slot != 0x0Fu && slot != 0x0Eu)
+		return 0;
+	bytes = BlockFind(source, len);
+	if (!bytes)
+		return 0;
+	if (slot == 0x0Eu) {
+		// The OBJ palette: 0x20 bytes a palette, little-endian RGB555
+		// as the DS keeps it.
+		unsigned first = dest / 0x20u, n = len / 0x20u, p, c;
+
+		for (p = 0; p < n && first + p < PALETTES; ++p) {
+			const uint8_t *src = bytes + p * 0x20u;
+
+			for (c = 0; c < 16u; ++c)
+				obj_pal[first + p][c] = (uint16_t) (src[2 * c] | (src[2 * c + 1] << 8));
+			obj_pal_have[first + p] = 1;
+			map_made[first + p] = 0;
+		}
+		pal_writes++;
+		return 1;
+	}
+	// OBJ VRAM: a region, replacing any the new one overlaps.
+	for (i = 0; i < regions;) {
+		if (region[i].dest < dest + len && dest < region[i].dest + region[i].len)
+			region[i] = region[--regions];
+		else
+			i++;
+	}
+	if (regions < REGIONS) {
+		region[regions].dest = dest;
+		region[regions].len = (uint16_t) len;
+		region[regions].bytes = bytes;
+		regions++;
+	}
+	return 1;
+}
+
+static const uint8_t *RegionAt(uint32_t at, unsigned len)
+{
+	unsigned i;
+
+	for (i = 0; i < regions; ++i)
+		if (at >= region[i].dest && at + len <= region[i].dest + region[i].len)
+			return region[i].bytes + (at - region[i].dest);
+	return 0;
+}
+
+void LP_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2)
+{
+	if (slot >= OAM_SLOTS)
+		return;
+	oam[slot].a0 = (uint16_t) attr0;
+	oam[slot].a1 = (uint16_t) attr1;
+	oam[slot].a2 = (uint16_t) attr2;
+	oam[slot].live = 1;
+}
+
+void LP_SpriteHide(unsigned slot)
+{
+	if (slot < OAM_SLOTS)
+		oam[slot].live = 0;
+}
+
+void LP_SpriteClear(void)
+{
+	memset(oam, 0, sizeof oam);
+	regions = 0;
+}
+
+// The DS's shape (attr0 bits 14-15) and size (attr1 bits 14-15).
+static void Shape(unsigned a0, unsigned a1, unsigned *w, unsigned *h)
+{
+	static const uint8_t wide_w[4] = { 16, 32, 32, 64 }, wide_h[4] = { 8, 8, 16, 32 };
+	unsigned shape = a0 >> 14, size = a1 >> 14;
+
+	switch (shape) {
+	case 1:  *w = wide_w[size]; *h = wide_h[size]; break;
+	case 2:  *w = wide_h[size]; *h = wide_w[size]; break;
+	default: *w = *h = (unsigned) (8u << size); break;
+	}
+}
+
+// The generation of the colours this frame: any change remakes the maps.
+static unsigned Generation(void)
+{
+	return LP_FadeResyncs() + LP_FadeWrites() + LP_SceneLoads() + pal_writes;
+}
+
+static void MapMake(unsigned p, unsigned gen)
+{
+	unsigned c;
+
+	map[p][0] = 0;
+	for (c = 1; c < 16u; ++c) {
+		unsigned rgb = obj_pal[p][c];
+		int r = (int) ((rgb >> 10) & 31u), g = (int) ((rgb >> 5) & 31u), b = (int) (rgb & 31u);
+		unsigned best = 1, i;
+		int best_d = 0x7FFFFFFF;
+
+		for (i = 1; i < 256u; ++i) {
+			unsigned q = LP_FadeBase(i);
+			int dr = r - (int) ((q >> 10) & 31u), dg = g - (int) ((q >> 5) & 31u),
+			    db = b - (int) (q & 31u);
+			int d = dr * dr + dg * dg + db * db;
+
+			if (d < best_d) {
+				best_d = d;
+				best = i;
+				if (d == 0)
+					break;
+			}
+		}
+		map[p][c] = (uint8_t) best;
+	}
+	map_made[p] = gen + 1u;
+}
+
+// One entry into the framebuffer: 8x8 tiles in 1D order, low nibble the
+// left pixel, index 0 transparent.
+static int Draw(unsigned slot, unsigned gen)
+{
+	unsigned a0 = oam[slot].a0, a1 = oam[slot].a1, a2 = oam[slot].a2;
+	unsigned w, h, tiles_x, tx, ty, p = a2 >> 12, tile = a2 & 0x3FFu;
+	int x = (int) (a1 & 0x1FFu), y = (int) (a0 & 0xFFu);
+	int hflip = (a1 & 0x1000u) != 0, vflip = (a1 & 0x2000u) != 0;
+	const uint8_t *bytes;
+	uint8_t *fb = LP_Fb();
+
+	if ((a0 & 0x300u) == 0x200u)
+		return 0;                       // hidden
+	if (x >= 256)
+		x -= 512;
+	if (y >= 192)
+		y -= 256;
+	Shape(a0, a1, &w, &h);
+	if (a0 & 0x100u) {
+		hflip = vflip = 0;              // an affine entry: no flips, drawn upright
+		if (a0 & 0x200u) {              // double-size: the box, not the art
+			x += (int) w / 2;
+			y += (int) h / 2;
+		}
+	}
+	bytes = RegionAt(tile * TILE_BYTES, w * h / 2u);
+	if (!bytes)
+		return -1;
+	if (p >= PALETTES || !obj_pal_have[p])
+		return -1;
+	if (map_made[p] != gen + 1u)
+		MapMake(p, gen);
+	tiles_x = w / 8u;
+	for (ty = 0; ty < h / 8u; ++ty) {
+		for (tx = 0; tx < tiles_x; ++tx) {
+			const uint8_t *t = bytes + (ty * tiles_x + tx) * 32u;
+			unsigned row;
+
+			for (row = 0; row < 8u; ++row) {
+				unsigned col;
+				int py = y + (int) (vflip ? h - 1u - (ty * 8u + row) : ty * 8u + row);
+				uint8_t *dst;
+
+				if (py < 0 || py >= LP_FB_H)
+					continue;
+				dst = fb + py * LP_FB_W;
+				for (col = 0; col < 8u; ++col) {
+					unsigned v = (t[row * 4u + col / 2u] >> ((col & 1u) * 4u)) & 15u;
+					int px;
+
+					if (!v)
+						continue;
+					px = x + (int) (hflip ? w - 1u - (tx * 8u + col) : tx * 8u + col);
+					if (px < 0 || px >= LP_FB_W)
+						continue;
+					dst[px] = map[p][v];
+				}
+			}
+		}
+	}
+	LP_FbTouch(x, y, (int) w, (int) h);
+	return 1;
+}
+
+void LP_SpriteDraw(void)
+{
+	unsigned slot, gen = Generation();
+
+	drawn = 0;
+	// Lower slots draw over higher ones on the DS (OAM priority within a
+	// priority level): back to front here.
+	for (slot = OAM_SLOTS; slot-- > 0;) {
+		int r;
+
+		if (!oam[slot].live)
+			continue;
+		r = Draw(slot, gen);
+		if (r > 0)
+			drawn++;
+		else if (r < 0) {
+			missing++;
+			LP_PortTrap(LP_TRAP_OBJECT);
+		}
+	}
+}

@@ -24,6 +24,20 @@ entries are added as each part of the game is ported, and the ones marked
 
 - **One screen.** The DS top screen is drawn pixel for pixel, unscaled, in
   lines 0-191 of the Loopy's 256x224 display.
+- **The second screen's picture.** Sub-command 71 puts a picture on the
+  DS's bottom screen behind the touch controls (case 1 asks for picture
+  0x94, twice). The port has no second screen, so the picture is not
+  shown at all; nothing else about the moment changes. (No switch.)
+- **The interface sprites' colours.** The testimony's marker, the
+  cross-examination's arrows, the verdict's confetti and the script's own
+  sprites (opcode 39) are drawn from the game's own art, but in the
+  nearest colours the live palette has rather than in their own sixteen:
+  the port's palette is one 256-entry table shared by the scene, the
+  characters and the text, and the confetti alone wants four palettes
+  at once over a scene with the judge in it. Each sprite palette is
+  matched colour by colour against the palette as the scene left it
+  (`platform/lp_sprite.c`), so the arrows and the marker come out exact
+  and the confetti comes out close. (No switch.)
 - **The status strip.** Lines 192-223 are a status strip that does not exist
   in the original. It shows only what the DS touch screen's functions
   expose in the current mode (button hints, the court record tab, the

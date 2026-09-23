@@ -173,12 +173,25 @@ static uint16_t Compose(unsigned idx, unsigned level, int white)
 }
 
 // A writer putting the game's own colours up while an effect is running.
+static unsigned writes;
+unsigned LP_FadeWrites(void) { return writes; }
+
 void LP_PalSetFaded(unsigned idx, uint16_t rgb)
 {
 	if (idx >= 256u)
 		return;
 	base[idx] = rgb;
+	writes++;
 	LP_PalSet(idx, Compose(idx, applied, white_applied));
+}
+
+// The colour an entry has as its writers left it: the snapshot while a
+// fade or a dim is on the screen, the screen itself otherwise.
+uint16_t LP_FadeBase(unsigned idx)
+{
+	if (idx >= 256u)
+		return 0;
+	return (applied || dim_applied) ? base[idx] : LP_PalGet(idx);
 }
 
 void LP_FadeApply(const AaDisplay *d)

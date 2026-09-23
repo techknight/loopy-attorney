@@ -88,6 +88,8 @@ ROW0 = 16                       # the first tilemap row the box covers
 ROWS = 8
 COLS = 32
 NTILES = 15                     # the box's nine, and the join's 0x0A..0x0E
+ICONBOX_TILE0 = 0x30            # the item icon window's box: 0x30..0x38
+ICONBOX_TILES = 9               # (sub_0202FF68, sub_0202FDDC), same block
 TAG_ROW = 14                    # in English; the tag is three rows of six
 TAG_COLS = 6
 SPEAKERS = 128
@@ -97,6 +99,12 @@ SPEAKERS = 128
 # the order they are handed out in, so the box's three keep the entries
 # they had before the tags needed any.
 FREE = (13, 14, 15, 1, 2, 4, 5, 7, 8, 10, 11)
+# The item icon window's fill (tile 0x38) is colour 13, grey 15/32; the
+# box's own grey, colour 3, is 16/32. One entry serves both, and the
+# bank has no room for two: the box's three browns (10, 11, 12) take
+# three of the four the strip used to have, and the strip draws in the
+# font's inks instead (platform/lp_strip.c).
+MERGE = {13: 3}
 
 
 def expand(raw, ink):
@@ -166,8 +174,9 @@ def main(argv):
 
     # Every colour the window, the join and the tags between them use.
     want = set()
-    for t in range(NTILES):
+    for t in list(range(NTILES)) + list(range(ICONBOX_TILE0, ICONBOX_TILE0 + ICONBOX_TILES)):
         want |= colours_of(data[TILES + t * 0x20:TILES + (t + 1) * 0x20])
+    want -= set(MERGE)
     for _s, art in tags:
         want |= colours_of(art)
     want.discard(0)
@@ -178,9 +187,13 @@ def main(argv):
     ink = [0] * 16
     for i, c in enumerate(sorted(want)):
         ink[c] = FREE[i]
+    for c, to in MERGE.items():
+        ink[c] = ink[to]
 
     tiles = [expand(data[TILES + t * 0x20:TILES + (t + 1) * 0x20], ink)
              for t in range(NTILES)]
+    iconbox = [data[TILES + t * 0x20:TILES + (t + 1) * 0x20]
+               for t in range(ICONBOX_TILE0, ICONBOX_TILE0 + ICONBOX_TILES)]
 
     pal = data[PALETTE:PALETTE + 0x20]
     loopy = []
@@ -221,6 +234,7 @@ def main(argv):
         f'#define AA_WINDOW_ROWS    {ROWS}',
         f'#define AA_WINDOW_COLS    {COLS}',
         f'#define AA_WINDOW_TILES   {NTILES}',
+        f'#define AA_ICONBOX_TILES  {ICONBOX_TILES}   // tiles 0x30..0x38: the item icon window',
         f'#define AA_WINDOW_COLOURS {len(loopy)}',
         f'#define AA_TAG_ROW        {TAG_ROW}   // rows 14, 15 art; 16 the join',
         f'#define AA_TAG_COLS       {TAG_COLS}',
@@ -247,6 +261,12 @@ def main(argv):
         for y in range(8):
             lines.append('\t\t' + ' '.join(f'{v}u,' for v in px[y * 8:y * 8 + 8]))
         lines.append('\t},')
+    lines += ['};', '',
+              '// The item icon window\'s nine tiles (0x30..0x38: TL, T, TR, L, R,',
+              '// BL, B, BR, fill), kept 4bpp and drawn through aa_window_ink.',
+              f'static const uint8_t aa_iconbox_tile[{ICONBOX_TILES}][32] = {{']
+    for raw in iconbox:
+        lines.append('\t{ ' + ' '.join(f'0x{v:02X},' for v in raw) + ' },')
     lines += ['};', '',
               '// (palette entry, the Loopy\'s RGB555) for each colour used.',
               'static const struct { uint8_t at; uint16_t rgb; }',

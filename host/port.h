@@ -97,6 +97,7 @@ typedef struct PortTrace {
 extern PortTrace port_trace;
 
 void Port_Reset(void);
+void Port_CensusReport(void);   // the distinct asks of the trapped hooks, then cleared
 
 // Point the harness's script hooks at a section it has read whole.
 // `current` is 0 for the resident section, 1 for the part being played.

@@ -107,14 +107,16 @@ void AaPort_CommandMenu(unsigned cursor, unsigned count, int on)
 #define MARKS     5
 #define MARK_X    (AA_STRIP_W - (MARKS * (MARK_W + MARK_GAP)) - 4)
 
-// The strip's own ink. These are the four entries of the text layer's
-// bank that the window and the name tags left free (platform/lp_main.c
-// has the arithmetic), so the strip costs the palette nothing -- the same
-// property the dialogue box has.
-#define C_LABEL   10            // a label's letters
-#define C_KEY     8             // the key's own name, brighter
-#define C_MARK    10            // a penalty mark still held
-#define C_SPENT   7             // and one spent
+// The strip's own ink: the font's four fixed entries (white 3, yellow 6,
+// green 9, red 12; docs\text.md), so the strip costs the palette
+// nothing -- the same property the dialogue box has. It used to have
+// four entries of its own in the text layer's bank; the item icon
+// window's box took three of them for its browns (tools/aa_window_gen.py),
+// and the band's dark blue, 11, is the one left.
+#define C_LABEL   3             // a label's letters, white
+#define C_KEY     6             // the key's own name, yellow
+#define C_MARK    3             // a penalty mark still held
+#define C_SPENT   12            // and one spent, red
 
 static unsigned draws;
 unsigned LP_StripDraws(void) { return draws; }

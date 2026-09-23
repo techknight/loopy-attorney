@@ -57,8 +57,70 @@ const uint8_t *AaPort_ScriptBody(int current, uint32_t at)
 
 PortTrace port_trace;
 
+// -- the census ---------------------------------------------------------
+//
+// Every distinct (kind, a, b) the game asked of a hook the Loopy backend
+// still traps (platform/lp_port.c), with a count: what the pack and the
+// port have to supply for the part walked, listed at the walk's end.
+#define CENSUS_MAX 1024
+
+static struct {
+	const char *kind;
+	uint32_t a, b;
+	unsigned n;
+} census[CENSUS_MAX];
+static unsigned census_n, census_lost;
+
+static void Census(const char *kind, uint32_t a, uint32_t b)
+{
+	unsigned i;
+
+	for (i = 0; i < census_n; ++i)
+		if (census[i].kind == kind && census[i].a == a && census[i].b == b) {
+			census[i].n++;
+			return;
+		}
+	if (census_n >= CENSUS_MAX) {
+		census_lost++;
+		return;
+	}
+	census[census_n].kind = kind;
+	census[census_n].a = a;
+	census[census_n].b = b;
+	census[census_n].n = 1;
+	census_n++;
+}
+
+void Port_CensusReport(void)
+{
+	unsigned i, j;
+
+	if (census_n == 0)
+		return;
+	printf("walk: the port's census (kind a:b xcount):\n");
+	for (i = 0; i < census_n; ++i) {
+		if (census[i].n == 0)
+			continue;
+		printf("walk:   %s", census[i].kind);
+		for (j = i; j < census_n; ++j)
+			if (census[j].kind == census[i].kind && census[j].n) {
+				printf(" %lX:%lX", (unsigned long) census[j].a,
+				       (unsigned long) census[j].b);
+				if (census[j].n > 1)
+					printf("x%u", census[j].n);
+				census[j].n = 0;
+			}
+		printf("\n");
+	}
+	if (census_lost)
+		printf("walk:   (%u asks past the census's %u entries)\n", census_lost, CENSUS_MAX);
+	census_n = 0;
+}
+
 void Port_Reset(void)
 {
+	census_n = 0;
+	census_lost = 0;
 	memset(&port_trace, 0, sizeof port_trace);
 }
 
@@ -79,6 +141,7 @@ void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line, unsigned colour
 
 void AaPort_EffectStart(unsigned id)
 {
+	Census("effect", id, 0);
 	if (port_trace.effects < PORT_TRACE_MAX)
 		port_trace.effect[port_trace.effects] = id;
 	port_trace.effects++;
@@ -98,6 +161,7 @@ void AaPort_Arrow(unsigned x, unsigned y)
 
 void AaPort_MusicStart(unsigned number)
 {
+	Census("music", number, 0);
 	port_trace.music_starts++;
 	port_trace.music_number = number;
 }
@@ -163,11 +227,13 @@ void AaPort_WindowShow(void)
 
 void AaPort_GavelLoad(void)
 {
+	Census("gavel-load", 0, 0);
 	port_trace.gavel_loads++;
 }
 
 void AaPort_ObjectShown(struct AaObject *obj, int shown)
 {
+	Census("object-shown", (uint32_t) shown, 0);
 	(void) obj;
 	port_trace.objects_shown++;
 	port_trace.object_shown = shown;
@@ -175,6 +241,7 @@ void AaPort_ObjectShown(struct AaObject *obj, int shown)
 
 void AaPort_SlideGraphics(void)
 {
+	Census("slide-graphics", 0, 0);
 	port_trace.slide_graphics++;
 }
 
@@ -192,7 +259,7 @@ void AaPort_SaveProgress(void) { port_trace.save_progress++; }
 void AaPort_SaveDone(void) { port_trace.save_done++; }
 int AaPort_SavePrompt(void) { port_trace.save_prompts++; return 1; }
 int AaPort_SaveLoaded(void) { return !port_trace.save_missing; }
-void AaPort_ClosingCard(void) { port_trace.closing_cards++; }
+void AaPort_ClosingCard(void) { Census("closing-card", 0, 0); port_trace.closing_cards++; }
 int AaPort_SaveSuspended(void) { return port_trace.save_suspended != 0; }
 
 void AaPort_SaveGlobals(void)
@@ -262,12 +329,14 @@ void AaPort_CommandMenu(unsigned cursor, unsigned count, int on)
 
 void AaPort_PenaltyFrame(unsigned frame)
 {
+	Census("penalty-frame", frame, 0);
 	port_trace.penalty_frames++;
 	port_trace.penalty_frame = frame;
 }
 
 void AaPort_VerdictLetter(unsigned piece, int x, int y, unsigned scale)
 {
+	Census("verdict-letter", piece, 0);
 	if (port_trace.verdict_letters < 16) {
 		port_trace.verdict_piece[port_trace.verdict_letters] =
 		        (uint8_t) piece;
@@ -281,23 +350,27 @@ void AaPort_VerdictLetter(unsigned piece, int x, int y, unsigned scale)
 
 void AaPort_VerdictClear(void)
 {
+	Census("verdict-clear", 0, 0);
 	port_trace.verdict_clears++;
 	port_trace.verdict_letters = 0;
 }
 
 void AaPort_PenaltySpin(void)
 {
+	Census("penalty-spin", 0, 0);
 	port_trace.penalty_spins++;
 }
 
 void AaPort_Overlay(unsigned which)
 {
+	Census("overlay", which, 0);
 	port_trace.overlays++;
 	port_trace.overlay = which;
 }
 
 void AaPort_BannerArt(int english)
 {
+	Census("banner-art", 0, 0);
 	port_trace.banner_arts++;
 	port_trace.banner_english = english;
 }
@@ -311,6 +384,7 @@ void AaPort_BannerReady(unsigned a, unsigned b)
 
 void AaPort_PictureNow(unsigned picture)
 {
+	Census("picture-now", picture, 0);
 	port_trace.pictures_now++;
 	port_trace.picture_now = picture;
 }
@@ -328,6 +402,7 @@ void AaPort_PictureBlock(void)
 
 void AaPort_ScenePaste(unsigned overlay, unsigned mode)
 {
+	Census("scene-paste", overlay, 0);
 	port_trace.scene_pastes++;
 	port_trace.scene_paste = overlay;
 	port_trace.scene_paste_mode = mode;
@@ -335,6 +410,7 @@ void AaPort_ScenePaste(unsigned overlay, unsigned mode)
 
 void AaPort_SpritePlace(unsigned slot, unsigned attr0, unsigned attr1)
 {
+	Census("sprite-place", slot, 0);
 	port_trace.sprite_places++;
 	port_trace.sprite_place_slot = slot;
 	port_trace.sprite_place_attr[0] = attr0;
@@ -343,6 +419,7 @@ void AaPort_SpritePlace(unsigned slot, unsigned attr0, unsigned attr1)
 
 void AaPort_Control(unsigned which, int x, int y, int on)
 {
+	Census("control", which, (uint32_t) on);
 	port_trace.controls++;
 	port_trace.control_which = which;
 	port_trace.control_x = x;
@@ -352,12 +429,14 @@ void AaPort_Control(unsigned which, int x, int y, int on)
 
 void AaPort_ControlArt(unsigned which)
 {
+	Census("control-art", which, 0);
 	port_trace.control_arts++;
 	port_trace.control_art = which;
 }
 
 void AaPort_SpriteArt(uint32_t offset, unsigned size, uint32_t dest)
 {
+	Census("sprite-art", offset, size);
 	port_trace.sprite_arts++;
 	port_trace.sprite_art_offset = offset;
 	port_trace.sprite_art_size = size;
@@ -366,6 +445,7 @@ void AaPort_SpriteArt(uint32_t offset, unsigned size, uint32_t dest)
 
 void AaPort_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2)
 {
+	Census("sprite-oam", slot, 0);
 	port_trace.sprite_oams++;
 	port_trace.sprite_oam_slot = slot;
 	port_trace.sprite_oam_attr[0] = attr0;
@@ -375,6 +455,7 @@ void AaPort_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1, unsigned at
 
 void AaPort_HideSprite(unsigned slot)
 {
+	Census("hide-sprite", slot, 0);
 	port_trace.sprites_hidden++;
 	port_trace.sprite_hidden = slot;
 }
@@ -388,6 +469,7 @@ void AaPort_TextPlace(unsigned margin, unsigned y)
 
 void AaPort_ItemArt(unsigned item)
 {
+	Census("item-art", item, 0);
 	port_trace.item_arts++;
 	port_trace.item_art = item;
 }
@@ -404,6 +486,7 @@ void AaPort_ScreenMark(unsigned which, int shown, int x, int y)
 
 void AaPort_IconLoad(unsigned item, unsigned style)
 {
+	Census("icon-load", item, style);
 	port_trace.icon_loads++;
 	port_trace.icon_item = item;
 	port_trace.icon_style = style;
@@ -411,6 +494,7 @@ void AaPort_IconLoad(unsigned item, unsigned style)
 
 void AaPort_IconBox(unsigned level, unsigned style)
 {
+	Census("icon-box", level, style);
 	port_trace.icon_boxes++;
 	port_trace.icon_level = level;
 	port_trace.icon_box_style = style;
@@ -418,17 +502,20 @@ void AaPort_IconBox(unsigned level, unsigned style)
 
 void AaPort_IconBoxClear(void)
 {
+	Census("icon-box-clear", 0, 0);
 	port_trace.icon_box_clears++;
 }
 
 void AaPort_IconShown(int shown)
 {
+	Census("icon-shown", (uint32_t) shown, 0);
 	port_trace.icon_shows++;
 	port_trace.icon_shown = shown;
 }
 
 void AaPort_IconCorners(void)
 {
+	Census("icon-corners", 0, 0);
 	port_trace.icon_corners++;
 }
 
@@ -454,6 +541,7 @@ void AaPort_BoxClear(void)
 
 void AaPort_SecondPicture(unsigned picture)
 {
+	Census("second-picture", picture, 0);
 	port_trace.second_pictures++;
 	port_trace.second_picture = picture;
 }
@@ -465,6 +553,7 @@ void AaPort_SecondPicture(unsigned picture)
 void AaPort_Transfer(uint32_t source, unsigned dest, unsigned len,
                      unsigned slot)
 {
+	Census("transfer", slot | (len << 8), source);
 	port_trace.transfers++;
 	port_trace.transfer_source = source;
 	port_trace.transfer_dest = dest;
@@ -475,6 +564,7 @@ void AaPort_Transfer(uint32_t source, unsigned dest, unsigned len,
 void AaPort_TransferRam(const void *src, unsigned dest, unsigned len,
                         unsigned slot)
 {
+	Census("transfer-ram", slot | (len << 8), dest);
 	(void) src;
 	port_trace.transfer_rams++;
 	port_trace.transfer_dest = dest;
@@ -484,12 +574,14 @@ void AaPort_TransferRam(const void *src, unsigned dest, unsigned len,
 
 void AaPort_TilemapClear(unsigned buffer)
 {
+	Census("tilemap-clear", buffer, 0);
 	port_trace.tilemap_clears++;
 	port_trace.tilemap_clear_buffer = buffer;
 }
 
 void AaPort_TilemapScroll(unsigned buffer, int rows)
 {
+	Census("tilemap-scroll", buffer, 0);
 	port_trace.tilemap_scrolls++;
 	port_trace.tilemap_scroll_buffer = buffer;
 	port_trace.tilemap_scroll_rows = rows;
@@ -497,6 +589,7 @@ void AaPort_TilemapScroll(unsigned buffer, int rows)
 
 void AaPort_TilemapRow(unsigned buffer, unsigned row, uint32_t source)
 {
+	Census("tilemap-row", buffer, source);
 	port_trace.tilemap_rows++;
 	port_trace.tilemap_row_buffer = buffer;
 	port_trace.tilemap_row_row = row;
@@ -505,6 +598,7 @@ void AaPort_TilemapRow(unsigned buffer, unsigned row, uint32_t source)
 
 void AaPort_Background(unsigned picture)
 {
+	Census("background", picture, 0);
 	port_trace.backgrounds++;
 	port_trace.background = picture;
 }
@@ -527,6 +621,7 @@ void AaPort_TransferPacked(uint32_t source, unsigned packed_len,
                            unsigned dest, unsigned unpacked_len,
                            unsigned slot)
 {
+	Census("transfer-packed", slot | (unpacked_len << 8), source);
 	(void) dest;
 	(void) slot;
 	port_trace.packed_transfers++;

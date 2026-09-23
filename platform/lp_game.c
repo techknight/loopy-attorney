@@ -58,6 +58,7 @@
 #include "lp_anim.h"
 #include "lp_clock.h"
 #include "lp_fade.h"
+#include "lp_icon.h"
 #include "lp_layer2.h"
 #include "lp_choice.h"
 #include "lp_cursor.h"
@@ -65,6 +66,7 @@
 #include "lp_menu.h"
 #include "lp_record.h"
 #include "lp_scene.h"
+#include "lp_sprite.h"
 #include "lp_text.h"
 #include "lp_window.h"
 #include "lp_port.h"
@@ -316,6 +318,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// pop-up (the whole view, D12), the investigation's menus, the
 	// dialogue box, the Examine cursor.
 	LP_AnimDraw(&g);
+	LP_SpriteDraw();                // the interface sprites, over the objects
 	LP_Layer2Draw(&display);
 	if (ctx.token == 0x08u || ctx.token == 0x09u)
 		LP_ChoiceOpen(&ctx, &g);
@@ -330,6 +333,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	if (LP_MenuUp())
 		LP_MenuDraw(LP_MenuSelected());
 	LP_WindowDraw(&display);
+	LP_IconDraw();                  // the item icon window, on the same layer
 	LP_CursorDraw(&g);
 	LP_MenuSync(&g);
 	LP_RecordSync(&g);

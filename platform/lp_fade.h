@@ -27,6 +27,12 @@ void LP_FadeResync(void);
 // writer of the game's colours goes through this; LP_PalSet is for the
 // bring-up ROM's own instruments, which must not fade with the scene.
 void LP_PalSetFaded(unsigned idx, uint16_t rgb);
+// The colour an entry has as its writers left it (the snapshot while a
+// fade or a dim is applied), and how many LP_PalSetFaded calls there
+// have been: platform/lp_sprite.c maps its palettes against the one and
+// remakes them on the other.
+uint16_t LP_FadeBase(unsigned idx);
+unsigned LP_FadeWrites(void);
 
 unsigned LP_FadeResyncs(void);
 unsigned LP_FadeCount(void);

@@ -46,6 +46,7 @@ python3 tools/aa_section_gen.py --check
 python3 tools/aa_cursor_gen.py --check
 python3 tools/aa_present_gen.py --check
 python3 tools/aa_xexam_gen.py --check
+python3 tools/aa_iface_gen.py --check
 python3 tools/aa_spot_reach.py --check
 python3 tools/aa_golden.py --check
 python3 tools/aa_pack_check.py

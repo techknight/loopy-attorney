@@ -45,12 +45,14 @@
 #include "lp_anim.h"
 #include "lp_clock.h"
 #include "lp_fade.h"
+#include "lp_icon.h"
 #include "lp_layer2.h"
 #include "lp_choice.h"
 #include "lp_cursor.h"
 #include "lp_menu.h"
 #include "lp_record.h"
 #include "lp_scene.h"
+#include "lp_sprite.h"
 #include "lp_text.h"
 #include "lp_window.h"
 #include "lp_port.h"
@@ -553,6 +555,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// has just put back -- then the dialogue box over them, which is the
 	// order the DS's layers have it in.
 	LP_AnimDraw(&g);
+	LP_SpriteDraw();                // the interface sprites, over the objects
 	// The layer-2 picture -- the gavel's burst or an overlay -- goes
 	// over the scene and **under** the window, which is where the DS's
 	// layer 2 sits. It draws nothing unless the core has
@@ -616,6 +619,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 		LP_MenuDraw(LP_MESSAGE_MENU_PICK);
 	}
 	LP_WindowDraw(&display);
+	LP_IconDraw();                  // the item icon window, on the same layer
 
 	// A halt whose next token is the unreachable 0x0D terminator ends a
 	// message; the scene code would turn the script back on and go to the

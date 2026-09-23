@@ -80,9 +80,12 @@ void LP_BenchInflate(void);
 // noticed. Nor 1, 2, 4, 5, 13, 14 or 15, which the window and its name
 // tags took (tools/aa_window_gen.py), nor 3, 6, 9, 12, the font's ink.
 // What is left of the text layer's bank is exactly these four.
-#define C_DARK   7
-#define C_HELD   8
-#define C_FRAME  10
+// The bring-up readouts draw in the font's inks (red, yellow, white):
+// the item icon window's box took the bank's last three entries
+// (tools/aa_window_gen.py), and only 11 is still the strip's own.
+#define C_DARK   12
+#define C_HELD   6
+#define C_FRAME  3
 #define C_STRIP  11
 #define C_GRID   11
 #define C_BAR0   24
