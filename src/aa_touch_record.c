@@ -778,8 +778,12 @@ static void ListInput(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		t->phase[d] = 0;
 		return;
 	}
+	// The DS gates the pad's B off in Present mode (`&& !by_present` in
+	// 0x020957E4) and leaves the Back *plate*; the port's B stands for
+	// that plate there (DIFFERENCES.md), so the gate is only the trial
+	// present's (bit 8), which has no way out but an item.
 	if (t->request == REQ_REC_BACK
-	    || ((pad->pressed & AA_KEY_B) && !(g->flags1 & AA_GF1_BIT8) && !t->by_present)) {
+	    || ((pad->pressed & AA_KEY_B) && !(g->flags1 & AA_GF1_BIT8))) {
 		AaInv_FreeElements(g, s);
 		AaInv_Busy3(t);
 		// **The way out is the saved word put back whole** (0x020957E4):

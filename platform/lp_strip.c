@@ -323,5 +323,5 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 // digits: what a capture cannot otherwise say about the machine.
 void LP_StripDebug(const char *s)
 {
-	Word(s, LABEL_X + 196, LABEL_Y, C_KEY);
+	Word(s, LABEL_X + 150, LABEL2_Y, C_KEY);   /* the second row's tail: clear of the commands */
 }

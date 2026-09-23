@@ -384,7 +384,15 @@ int main(void)
 			db[3] = hex[loads & 15];
 			db[4] = hex[(ps >> 8) & 15];
 			db[5] = hex[(fill >> 12) & 15];
-			db[6] = 0;
+			// Then the pending request's two nibbles and the busy
+			// word's low one: what AaTouch_Busy is made of.
+			db[6] = hex[(dt->request >> 4) & 15];
+			db[7] = hex[dt->request & 15];
+			db[8] = hex[dt->busy_word & 15];
+			// And the game state's first two bytes.
+			db[9] = hex[dg->state & 15];
+			db[10] = hex[dg->sub_state & 15];
+			db[11] = 0;
 			LP_StripDebug(db);
 		}
 #endif
