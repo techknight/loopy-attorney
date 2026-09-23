@@ -21,7 +21,10 @@ void LP_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2)
 void LP_SpriteHide(unsigned slot);
 void LP_SpriteClear(void);
 
-// Draw every live entry this frame: over the objects, under the window.
+// Draw the live entries this frame, in two passes: the ones at OBJ
+// priority 3 first, over the characters and under the layer-2 picture
+// and the window (LP_SpriteDrawUnder), then the rest over the window.
+void LP_SpriteDrawUnder(void);
 void LP_SpriteDraw(void);
 // The verdict's letters this frame (game state 9), after the sprites.
 void LP_VerdictDraw(void);

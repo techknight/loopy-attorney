@@ -2,19 +2,23 @@
 # Loopy Attorney
 # Copyright (C) 2026 Derek Quenneville
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The three screens whose art the pack carries whole.
+"""The screens whose art the pack carries whole.
 
-    from aa_pack_screens import record_panel, record_marks, verdict_word
+    from aa_pack_screens import (record_panel, record_marks, verdict_word,
+                                 slide_strip)
 
 The court record's panel, the record's two marks and the verdict's word
 are assembled rather than copied: each is put back together here from
 the ARM9's own tables and /data.bin, in the form the Loopy wants, and
-each refuses a ROM that does not match what the disassembly says.
+each refuses a ROM that does not match what the disassembly says. The
+courtroom's slide strip is the one asset carried as the DS has it, its
+palette alone re-written.
 
 Split out of tools/aa_pack_gen.py, which passed the commit guard's 64 KB
-when the marks went in. They belong together: all three are one screen's
-furniture, all three take only `rom`, and the only thing they shared
-with the rest of that file was `loopy_words`.
+when the marks went in, and again when the strip's palette did. They
+belong together: each is one screen's furniture, each takes only `rom`
+or `/data.bin`, and the only thing they shared with the rest of that
+file was `loopy_words`.
 """
 import struct
 
@@ -271,3 +275,29 @@ def verdict_word(rom):
                 for c in struct.unpack_from('<16H', data, VERDICT_PAL + 32 * p)]
         pals.append(loopy_words(cols))
     return pieces, words, pals
+
+
+# -- the courtroom's slide strip -------------------------------------------
+#
+# 648 x 192 at 4bpp as 24 rows of 81 tiles behind a 0x20-byte palette:
+# the 62,240 bytes at /data.bin 0x021F2F00 that sub_02017F44 reads whole
+# for opcode 1A and sub_0201F110 streams sideways (notes\docs\frame.md).
+# The port reads it in place from the cartridge, a window at a time:
+# there is no RAM to unpack it into, so the tiles stay as they are. The
+# palette alone is re-written as the Loopy's words, like every other
+# palette in the pack, since the scene writes it straight (a first cut
+# left the DS's words in, and the courtroom slid past in magenta and
+# cyan).
+STRIP_AT, STRIP_LEN = 0x021F2F00, 0xF320
+
+
+def slide_strip(data):
+    """/data.bin -> the strip's bytes, or None when the file is short."""
+    strip = data[STRIP_AT:STRIP_AT + STRIP_LEN]
+    if len(strip) != STRIP_LEN:
+        return None
+    colours = [(w & 31, (w >> 5) & 31, (w >> 10) & 31)
+               for w in struct.unpack_from('<16H', strip, 0)]
+    out = loopy_words(colours) + strip[0x20:]
+    assert len(out) == STRIP_LEN
+    return out

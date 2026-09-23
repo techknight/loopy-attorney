@@ -128,7 +128,8 @@ void AaPack_ItemShape(unsigned which, unsigned *w, unsigned *h);
 // palette after the pixels, as AaPack_Picture lays a picture out.
 int AaPack_ClosingCardInfo(AaPackInfo *out);
 int AaPack_ClosingCard(uint8_t *dst, unsigned cap);
-// The courtroom's slide strip, in place: a 0x20-byte palette then 24
+// The courtroom's slide strip, in place: a 0x20-byte palette (the
+// Loopy's words; tools/aa_pack_gen.py re-writes the DS's) then 24
 // rows of 81 4bpp tiles, 648 x 192 (AA_PACK_STRIP_COLS, _ROWS).
 const uint8_t *AaPack_SlideStrip(void);
 #define AA_STRIP_COLS 81u

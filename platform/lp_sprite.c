@@ -109,15 +109,23 @@ int LP_SpriteTransfer(uint32_t source, unsigned dest, unsigned len, unsigned slo
 	if (!bytes)
 		return 0;
 	if (slot == 0x0Eu) {
-		// The OBJ palette: 0x20 bytes a palette, little-endian RGB555
-		// as the DS keeps it.
+		// The OBJ palette: 0x20 bytes a palette, little-endian words
+		// with red in the low five bits as the DS keeps them, turned
+		// into the Loopy's words (red high) that the map and
+		// LP_FadeBase compare. Read as they came, red and blue swapped
+		// and the witness stand of opcode 65 came up blue.
 		unsigned first = dest / 0x20u, n = len / 0x20u, p, c;
 
 		for (p = 0; p < n && first + p < PALETTES; ++p) {
 			const uint8_t *src = bytes + p * 0x20u;
 
-			for (c = 0; c < 16u; ++c)
-				obj_pal[first + p][c] = (uint16_t) (src[2 * c] | (src[2 * c + 1] << 8));
+			for (c = 0; c < 16u; ++c) {
+				unsigned ds = (unsigned) src[2 * c] | ((unsigned) src[2 * c + 1] << 8);
+
+				obj_pal[first + p][c] = (uint16_t) (((ds & 31u) << 10)
+				                                    | (ds & 0x3E0u)
+				                                    | ((ds >> 10) & 31u));
+			}
 			obj_pal_have[first + p] = 1;
 			map_made[first + p] = 0;
 		}
@@ -284,17 +292,24 @@ static int Draw(unsigned slot, unsigned gen)
 	return 1;
 }
 
-void LP_SpriteDraw(void)
+// One of the two passes: the entries at OBJ priority 3 (attr2 bits
+// 10-11) lie under BG1, the dialogue box, whose priority is 1 in every
+// preset that sets it (m BG1 = 0x4205, 0x8205, 0x0215; docs/render.md
+// in the notes), and under BG2's 0 to 2; they draw straight after the
+// characters. The rest lie over every BG the scene shows and draw after
+// the window. Opcode 65's witness stand is the priority-3 case.
+static void DrawPass(int under)
 {
 	unsigned slot, gen = Generation();
 
-	drawn = 0;
 	// Lower slots draw over higher ones on the DS (OAM priority within a
 	// priority level): back to front here.
 	for (slot = OAM_SLOTS; slot-- > 0;) {
 		int r;
 
 		if (!oam[slot].live)
+			continue;
+		if ((((oam[slot].a2 >> 10) & 3u) == 3u) != (under != 0))
 			continue;
 		r = Draw(slot, gen);
 		if (r > 0)
@@ -304,6 +319,17 @@ void LP_SpriteDraw(void)
 			LP_PortTrap(LP_TRAP_OBJECT);
 		}
 	}
+}
+
+void LP_SpriteDrawUnder(void)
+{
+	drawn = 0;
+	DrawPass(1);
+}
+
+void LP_SpriteDraw(void)
+{
+	DrawPass(0);
 }
 
 // -- the verdict's letters (game state 9, src/aa_state.c) ---------------

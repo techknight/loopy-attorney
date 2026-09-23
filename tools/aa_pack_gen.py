@@ -86,7 +86,8 @@ from aa_pack_util import (PAL_BASE, PAL_COLOURS, bake,   # noqa: E402,F401
 # their constants are named in the header this writes, so they come
 # across with the functions.
 from aa_pack_screens import (RECORD_PANEL_X, VERDICT_PALS,  # noqa: E402
-                             record_marks, record_panel, verdict_word)
+                             record_marks, record_panel, slide_strip,
+                             verdict_word)
 from aa_facts import facts                   # noqa: E402
 from aa_mes import Script                    # noqa: E402
 from aa_rom import Rom, RomError             # noqa: E402
@@ -713,7 +714,6 @@ def payloads(rom):
     return out
 
 
-STRIP_AT, STRIP_LEN = 0x021F2F00, 0xF320     # the slide strip, raw
 
 
 def main(argv):
@@ -931,17 +931,12 @@ def main(argv):
     card_entry = (len(blob), len(card_pk), len(card_payload))
     blob += card_pk
 
-    # The courtroom's slide strip, **raw**: 648 x 192 at 4bpp as 24 rows
-    # of 81 tiles behind a 0x20-byte palette, the 62,240 bytes at
-    # /data.bin 0x021F2F00 that sub_02017F44 reads whole for opcode 1A
-    # and sub_0201F110 streams sideways (notes\docs\frame.md). Read in
-    # place from the cartridge, a window at a time: there is no RAM to
-    # unpack it into, and it is the one asset stored as it is.
-    strip = data[STRIP_AT:STRIP_AT + STRIP_LEN]
-    if len(strip) != STRIP_LEN:
+    # The courtroom's slide strip (tools/aa_pack_screens.py), in place.
+    strip = slide_strip(data)
+    if strip is None:
         print('aa_pack_gen: the slide strip runs off /data.bin', file=sys.stderr)
         return 1
-    strip_entry = (len(blob), STRIP_LEN)
+    strip_entry = (len(blob), len(strip))
     blob += strip
 
     # The record screen's four marks, beside the panel.
@@ -1359,8 +1354,9 @@ def main(argv):
         f'#define AA_PACK_CARD_H       {card_h}',
         f'#define AA_PACK_CARD_COLOURS {card_colours}',
         '',
-        '// The courtroom\'s slide strip, raw: a 0x20-byte palette, then 24',
-        '// rows of 81 4bpp tiles (648 x 192), read in place.',
+        '// The courtroom\'s slide strip: a 0x20-byte palette in the Loopy\'s',
+        '// words, then 24 rows of 81 4bpp tiles (648 x 192) as the DS has',
+        '// them, read in place.',
         f'#define AA_PACK_STRIP_AT     {strip_entry[0]}u',
         f'#define AA_PACK_STRIP_LEN    {strip_entry[1]}u',
         '#define AA_PACK_STRIP_COLS   81u',

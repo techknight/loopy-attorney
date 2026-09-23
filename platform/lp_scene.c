@@ -357,7 +357,8 @@ void LP_SceneScroll(int x, int y)
 //
 // Under a character slide (opcode 1A, AaSlide), the scene's own frame
 // sub_0201F110 replaces the background with a window of the 648 x 192
-// strip the pack carries raw (tools/aa_pack_gen.py): on every even
+// strip the pack carries as the DS has it, its tiles raw and its
+// palette in the Loopy's words (tools/aa_pack_gen.py): on every even
 // counter it takes a **course position** c from a table by the slide's
 // kind and counter / 2 -- table A for kinds 0-1, 0x82 - table B for
 // kinds 2-3, 0x82 - table A for kinds 4-5 (src/aa_gen/aa_slide_gen.h)

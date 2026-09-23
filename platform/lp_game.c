@@ -319,6 +319,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// pop-up (the whole view, D12), the investigation's menus, the
 	// dialogue box, the Examine cursor.
 	LP_AnimDraw(&g);
+	LP_SpriteDrawUnder();           // OBJ priority 3: under BG2 and the box
 	LP_Layer2Draw(&display);
 	if (ctx.token == 0x08u || ctx.token == 0x09u)
 		LP_ChoiceOpen(&ctx, &g);
@@ -334,10 +335,11 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		LP_MenuDraw(LP_MenuSelected());
 	LP_WindowDraw(&display);
 	LP_IconDraw();                  // the item icon window, on the same layer
-	// The interface sprites and the verdict's letters are OBJs, above
-	// every BG on the DS -- above the box (the caption's bracket sits
-	// on it) and below the text, which is OAM 0-23 (platform/lp_text.c
-	// blits it after the step).
+	// The interface sprites at OBJ priorities 0-2 and the verdict's
+	// letters are above every BG on the DS -- above the box (the
+	// caption's bracket sits on it) and below the text, which is OAM
+	// 0-23 (platform/lp_text.c blits it after the step). The ones at
+	// priority 3 went in above, under the box.
 	LP_SpriteDraw();
 	LP_VerdictDraw();
 	LP_CursorDraw(&g);

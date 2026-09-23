@@ -575,6 +575,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// has just put back -- then the dialogue box over them, which is the
 	// order the DS's layers have it in.
 	LP_AnimDraw(&g);
+	LP_SpriteDrawUnder();           // OBJ priority 3: under BG2 and the box
 	// The layer-2 picture -- the gavel's burst or an overlay -- goes
 	// over the scene and **under** the window, which is where the DS's
 	// layer 2 sits. It draws nothing unless the core has
@@ -639,10 +640,11 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	}
 	LP_WindowDraw(&display);
 	LP_IconDraw();                  // the item icon window, on the same layer
-	// The interface sprites and the verdict's letters are OBJs, above
-	// every BG on the DS -- above the box (the caption's bracket sits
-	// on it) and below the text, which is OAM 0-23 (platform/lp_text.c
-	// blits it after the step).
+	// The interface sprites at OBJ priorities 0-2 and the verdict's
+	// letters are above every BG on the DS -- above the box (the
+	// caption's bracket sits on it) and below the text, which is OAM
+	// 0-23 (platform/lp_text.c blits it after the step). The ones at
+	// priority 3 went in above, under the box.
 	LP_SpriteDraw();
 	LP_VerdictDraw();
 
