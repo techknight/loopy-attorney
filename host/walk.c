@@ -477,6 +477,17 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		       port_trace.overlays, port_trace.overlay);
 	if (getenv("WALK_CENSUS"))
 		Port_CensusReport();
+	// WALK_SEEN in the environment: the messages the walk reached, to set
+	// against the script's list (what an exhausted walk could not reach).
+	if (getenv("WALK_SEEN")) {
+		unsigned b;
+
+		printf("walk: seen:");
+		for (b = 0; b < 0x200u; ++b)
+			if (seen[b >> 3] & (1u << (b & 7u)))
+				printf(" %X", b + 0x80u);
+		printf("\n");
+	}
 	if (port_trace.dims)
 		printf("walk: the first dim was in message 0x%X, over picture "
 		       "0x%X, at frame %u\n", dim_message, dim_picture,

@@ -479,13 +479,15 @@ static int MenuChoice(AaGlobals *g)
 				printf(" %u", g->screen->evidence[k]);
 			printf(")\n");
 			if (inv.idle_moves > 2u * inv.rooms_seen + 2u) {
-				// Everything tried once -- but a topic or a present
-				// can answer differently once the story has moved
-				// (the tried set keys them without the flags). If
+				// Everything tried once -- but a topic, a present or
+				// an examine can answer differently once the story
+				// has moved (the tried set keys them without the
+				// flags; a plain hotspot's message can branch on a
+				// flag itself: section 1's hotel drawer is one, 0xF3
+				// jumping to the wiretap once flag 0x54 is set). If
 				// the walk has entered messages since the last
-				// sweep, the topics and presents are untried and it
-				// goes round again; only a sweep that found nothing
-				// new ends it.
+				// sweep, all three are untried and it goes round
+				// again; only a sweep that found nothing new ends it.
 				unsigned seen = Walk_MessagesSeen(), i;
 
 				if (seen > inv.sweep_seen) {
@@ -493,13 +495,15 @@ static int MenuChoice(AaGlobals *g)
 					inv.sweeps++;
 					for (i = 0; i < inv.tried_n; )
 						if (inv.tried[i].kind == KIND_TALK ||
-						    inv.tried[i].kind == KIND_PRESENT)
+						    inv.tried[i].kind == KIND_PRESENT ||
+						    inv.tried[i].kind == KIND_EXAMINE)
 							inv.tried[i] = inv.tried[--inv.tried_n];
 						else
 							i++;
 					inv.idle_moves = 0;
 					printf("walk: sweep %u: the story moved (%u messages seen); "
-					       "topics and presents tried again\n", inv.sweeps, seen);
+					       "examines, topics and presents tried again\n",
+					       inv.sweeps, seen);
 					return -1;
 				}
 				inv.done = 1;
