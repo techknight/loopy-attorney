@@ -184,6 +184,16 @@
 #ifndef LP_MESSAGE_RUSH
 #define LP_MESSAGE_RUSH 8
 #endif
+// **Open one of the command menu's plates by itself**, the first time
+// the menu is up: 0 Examine, 1 Move, 2 Talk, 3 Present (AA_CMD_*), -1
+// off. The cursor is put on the plate and A pressed the next frame --
+// the same press the player would make, made by the ROM, for a capture
+// of the screen behind it. It exists because arrow keys sent by
+// scripts/capture.ps1 reach the emulator only while held for seconds
+// (notes	odo.md), and the menu wants a press.
+#ifndef LP_MESSAGE_CMD
+#define LP_MESSAGE_CMD (-1)
+#endif
 
 // **The two whole-section buffers are gone.** They were 177,328 and
 // 95,134 -- 272,462 bytes, 56% of this ROM's RAM -- and the VM never
@@ -216,6 +226,7 @@ static AaScreen screen;
 // notes\docs\render.md says plainly that this will not stay affordable.
 static unsigned step_ms, step_ms_max;
 static unsigned frames_run, messages_seen, traps_stepped;
+static int cmd_done;
 static unsigned states_wanted, choices_taken, choice_held;
 static unsigned auto_held;
 static int unpack_error;
@@ -402,6 +413,16 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	if (LP_MESSAGE_SKIP && frames_run < LP_MESSAGE_SKIP) {
 		pad.held |= AA_KEY_B;
 		ctx.flags |= AA_CF_SKIP_OK;
+	}
+	if (LP_MESSAGE_CMD >= 0 && !cmd_done
+	    && touch.state[touch.depth] == AA_TS_PANEL
+	    && touch.mode[touch.depth] == 4 && !AaTouch_Busy(&touch)) {
+		if (g.ui_bytea != (unsigned) LP_MESSAGE_CMD) {
+			g.ui_bytea = (uint8_t) LP_MESSAGE_CMD;
+		} else {
+			pad.pressed |= AA_KEY_A;
+			cmd_done = 1;
+		}
 	}
 
 	// The auto-advance, if this build asked for one: the script is

@@ -413,6 +413,21 @@ int main(void)
 		// from x = 70, with a tick at 16 -- one 60 Hz field -- so a bar
 		// reaching past it says the port has missed one. The dim bar
 		// behind is the worst ordinary frame since boot.
+		// **RIGHT, counted**, on the strip's last rows: a bar of the
+		// edges the port has seen since boot, eight pixels each, over
+		// a bar of the frames it was held, one pixel each -- because a
+		// capture whose arrow keys the game ignored could not say
+		// whether the emulator, the sampler or the game dropped them.
+		{
+			static unsigned right_edges, right_frames;
+
+			if (edges & GAMEPAD_BTN_RIGHT)
+				right_edges++;
+			if (held & GAMEPAD_BTN_RIGHT)
+				right_frames++;
+			FbBox(4, AA_STRIP_Y + 29, (int) (right_edges * 8u), 1, C_FRAME);
+			FbBox(4, AA_STRIP_Y + 31, (int) right_frames, 1, C_HELD);
+		}
 		FbBox(70, AA_STRIP_Y + 21, (int) LP_MessageStepPeak(), 8, C_DARK);
 		FbBox(70, AA_STRIP_Y + 23, (int) LP_MessageStepMS(), 4, C_HELD);
 		FbBox(70 + 16, AA_STRIP_Y + 21, 1, 8, C_FRAME);

@@ -13,7 +13,24 @@ labels and the Move screen's thumbnails. They belong together because
 the first two are **one format at two bases** and the third is the only
 8-bit art among them.
 """
+import struct
+
 import aa_census
+
+
+def loopy_palette(pal):
+    """A DS palette (little-endian words, blue in the high five bits) ->
+    the same words with the Loopy's order, red in the high five
+    (include/loopy/macros.h RGB555), still little-endian for the
+    generator's `<16H` read. The pictures' palettes go through
+    aa_pack_util.loopy_words; these are emitted as C constants and
+    were not converted until 2026-09-23, when the Move screen's
+    thumbnail came up orange where the DS has blue."""
+    out = bytearray()
+    for w in struct.unpack(f'<{len(pal) // 2}H', pal):
+        r, g, b = w & 31, (w >> 5) & 31, (w >> 10) & 31
+        out += struct.pack('<H', (r << 10) | (g << 5) | b)
+    return bytes(out)
 
 
 # -- the investigation's menu labels ----------------------------------------
@@ -62,7 +79,7 @@ def label_blocks(data, where, numbers):
             index[px] = len(blocks)
             blocks.append(px)
         rows.append((n, index[px]))
-    return blocks, rows, palette
+    return blocks, rows, loopy_palette(palette)
 
 
 # The Move screen's thumbnails: 128 x 128 at **8** bits, the only
@@ -131,6 +148,6 @@ def thumb_blocks(data, numbers):
     # again (m6-fixed-tiled.png). Two formats tried, two failures, so
     # the guessing stops here: the port would rather have no picture
     # than a wrong one, and nothing in the port asks for these yet.
-    return blocks, rows, pals
+    return blocks, rows, [loopy_palette(p) for p in pals]
 
 

@@ -209,7 +209,8 @@ src/aa_gen/aa_window_gen.h: tools/aa_window_gen.py tools/aa_facts.py tools/aa_ro
 # The .bin is included by the .s with .incbin, so the object depends on it
 # as well as on its source.
 src/aa_gen/aa_pack_gen.h src/aa_gen/aa_pack.s src/aa_gen/aa_pack.bin &: \
-		tools/aa_pack_gen.py tools/aa_gfx.py tools/aa_census.py \
+		tools/aa_pack_gen.py tools/aa_pack_menus.py tools/aa_pack_util.py \
+		tools/aa_gfx.py tools/aa_census.py tools/aa_room_gen.py \
 		tools/aa_codec.py tools/aa_arc.py tools/aa_facts.py \
 		tools/aa_anim.py tools/aa_mes.py tools/aa_rom.py
 	python3 tools/aa_pack_gen.py
