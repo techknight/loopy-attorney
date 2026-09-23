@@ -83,10 +83,14 @@ TRACE ?= 0
 ifeq ($(TRACE),1)
 CFLAGS += -DLP_TRACE_BOOT
 endif
-# PROFILE=1: on-screen frame-time breakdown.
+# PROFILE=1: the strip's instruments on the game ROM (platform/lp_main.c,
+# LP_INSTRUMENTS): the frame-cost ruler -- a pixel a millisecond, a tick
+# at one 60 Hz field, the worst frame behind -- the pair cache's fill, the
+# fade, the objects drawn, and the tally of what the port could not do.
+# For a console reading; the shipping strip is the interface alone.
 PROFILE ?= 0
 ifeq ($(PROFILE),1)
-CFLAGS += -DLP_PROFILE -DLP_TRACE_BOOT
+CFLAGS += -DLP_INSTRUMENTS=1 -DLP_TRACE_BOOT
 endif
 # DIRTYTEST=1: after every LP_FbClear() the framebuffer must equal the
 # backdrop; a writer that did not declare its touch reddens the top rows.
