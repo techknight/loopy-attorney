@@ -102,6 +102,46 @@ int AaPack_Overlay(unsigned which, uint8_t *dst, unsigned cap)
 	return aa_inflate(&aa_pack[p->at], p->packed, dst, cap);
 }
 
+// -- the scene-detail pastes ----------------------------------------------
+
+static const AaPackPaste *PasteRow(unsigned record)
+{
+	unsigned i;
+
+	for (i = 0; i < AA_PACK_PASTES; ++i)
+		if (aa_pack_paste[i].record == record)
+			return &aa_pack_paste[i];
+	return 0;
+}
+
+int AaPack_PasteInfo(unsigned record, AaPackPasteInfo *out)
+{
+	const AaPackPaste *p = PasteRow(record);
+
+	if (!p)
+		return 0;
+	out->picture = p->picture;
+	out->x = p->x;
+	out->y = p->y;
+	out->w = p->w;
+	out->h = p->h;
+	out->raw = p->raw;
+	return 1;
+}
+
+int AaPack_Paste(unsigned record, uint8_t *dst, unsigned cap)
+{
+	const AaPackPaste *p = PasteRow(record);
+
+	if (!p)
+		return AA_INFLATE_ERR_DATA;
+	if (cap < p->raw)
+		return AA_INFLATE_ERR_OUTPUT;
+	return aa_inflate(&aa_pack[p->at], p->packed, dst, cap);
+}
+
+unsigned AaPack_PasteMaxRaw(void) { return AA_PACK_PASTE_MAX_RAW; }
+
 // -- the court record's items -------------------------------------------
 
 // The rows are sorted by item number, so this is a binary search.

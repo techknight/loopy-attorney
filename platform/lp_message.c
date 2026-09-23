@@ -184,21 +184,24 @@
 #ifndef LP_MESSAGE_RUSH
 #define LP_MESSAGE_RUSH 8
 #endif
-// **Open one of the command menu's plates by itself**, the first time
-// the menu is up: 0 Examine, 1 Move, 2 Talk, 3 Present (AA_CMD_*), -1
-// off. The cursor is put on the plate and A pressed the next frame --
-// the same press the player would make, made by the ROM, for a capture
-// of the screen behind it. It exists because arrow keys sent by
-// scripts/capture.ps1 reach the emulator only while held for seconds
-// (notes	odo.md), and the menu wants a press.
-#ifndef LP_MESSAGE_CMD
-#define LP_MESSAGE_CMD (-1)
-#endif
-// With LP_MESSAGE_CMD 1: also take the Move screen's first place (A once
-// the list is idle), and once the new room's menu is idle press L, the
-// pan -- so a capture of a 512-wide room panning needs no key at all.
-#ifndef LP_MESSAGE_CMD_GO
-#define LP_MESSAGE_CMD_GO 0
+// **Drive the investigation's screens from inside the ROM**, for a
+// capture: a hex constant read a nibble at a time from the low end,
+// each nibble one step --
+//
+//     1  Examine     4  Present     at the command menu: the cursor put
+//     2  Move        5  L           on the plate and A the next frame
+//     3  Talk                       (5 is the pan's key)
+//     6  A on the Move or Talk list once it is idle: the first entry
+//     0  the end
+//
+// So 0x562 is "open Move, take the place, then pan". Every press is the
+// one the player would make, made by the ROM, because arrow keys sent
+// by scripts/capture.ps1 reach the emulator only while held for
+// seconds (notes\todo.md). A step at the menu waits for the menu to be
+// idle, and thirty frames pass between steps so one menu is not asked
+// twice.
+#ifndef LP_MESSAGE_SEQ
+#define LP_MESSAGE_SEQ 0
 #endif
 
 // **The two whole-section buffers are gone.** They were 177,328 and
@@ -232,7 +235,7 @@ static AaScreen screen;
 // notes\docs\render.md says plainly that this will not stay affordable.
 static unsigned step_ms, step_ms_max;
 static unsigned frames_run, messages_seen, traps_stepped;
-static int cmd_done;
+static unsigned seq_pos, seq_wait;
 static unsigned states_wanted, choices_taken, choice_held;
 static unsigned auto_held;
 static int unpack_error;
@@ -420,53 +423,34 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 		pad.held |= AA_KEY_B;
 		ctx.flags |= AA_CF_SKIP_OK;
 	}
-	if (LP_MESSAGE_CMD >= 0 && !cmd_done
-	    && touch.state[touch.depth] == AA_TS_PANEL
-	    && touch.mode[touch.depth] == 4 && !AaTouch_Busy(&touch)) {
-		if (g.ui_bytea != (unsigned) LP_MESSAGE_CMD) {
-			g.ui_bytea = (uint8_t) LP_MESSAGE_CMD;
-		} else {
-			pad.pressed |= AA_KEY_A;
-			cmd_done = 1;
-		}
-	}
-	if (LP_MESSAGE_CMD_GO && cmd_done == 1
-	    && touch.state[touch.depth] == AA_TS_MOVE
-	    && touch.mode[touch.depth] == 2 && !AaTouch_Busy(&touch)) {
-		pad.pressed |= AA_KEY_A;
-		cmd_done = 2;
-	}
-	if (LP_MESSAGE_CMD_GO && cmd_done == 2 && g.state == 4 && g.sub_state == 1
-	    && touch.state[touch.depth] == AA_TS_PANEL
-	    && touch.mode[touch.depth] == 4 && !AaTouch_Busy(&touch)
-	    && g.scene->picture != 9) {
-		pad.pressed |= AA_KEY_L;
-		cmd_done = 3;
-	}
+	if (LP_MESSAGE_SEQ) {
+		unsigned step = ((unsigned) LP_MESSAGE_SEQ >> (4u * seq_pos)) & 15u;
+		unsigned kind = touch.state[touch.depth], mode = touch.mode[touch.depth];
+		int menu_idle = kind == AA_TS_PANEL && mode == 4 && !AaTouch_Busy(&touch)
+		                && g.state == 4 && g.sub_state == 1;
+		int list_idle = (kind == AA_TS_MOVE || kind == AA_TS_TALK) && mode == 2
+		                && !AaTouch_Busy(&touch);
 
-	// The auto-advance, if this build asked for one: the script is
-	// waiting for the player, so after LP_MESSAGE_AUTO frames it gets a
-	// press. The counter resets whenever the script is not waiting, so
-	// it cannot fire twice on one wait.
-	if (LP_MESSAGE_AUTO && !AaTouch_Busy(&touch)) {
-		// **A choice is a wait too, for this ROM's purposes.** The
-		// flag is the text wait's; the choice opcodes park without
-		// it, so an unattended run sat on the answers for ever and
-		// `LP_MESSAGE_CHOICE_HOLD` -- which exists to delay taking
-		// one -- could never come into it. The player's own press is
-		// what the original waits for here; this stands in for it,
-		// the same way the press that advances text does.
-		if ((ctx.flags & AA_CF_IN_WAIT) ||
-		    ctx.token == 0x08u || ctx.token == 0x09u) {
-			if (++auto_held >= LP_MESSAGE_AUTO) {
-				auto_held = 0;
+		if (seq_wait)
+			seq_wait--;
+		else if (step >= 1u && step <= 4u && menu_idle) {
+			if (g.ui_bytea != step - 1u) {
+				g.ui_bytea = (uint8_t) (step - 1u);
+			} else {
 				pad.pressed |= AA_KEY_A;
+				seq_pos++;
+				seq_wait = 30;
 			}
-		} else {
-			auto_held = 0;
+		} else if (step == 5u && menu_idle) {
+			pad.pressed |= AA_KEY_L;
+			seq_pos++;
+			seq_wait = 30;
+		} else if (step == 6u && list_idle) {
+			pad.pressed |= AA_KEY_A;
+			seq_pos++;
+			seq_wait = 30;
 		}
 	}
-
 	if (g.script_on)
 		AaVm_Run(&ctx, &g, &pad);
 

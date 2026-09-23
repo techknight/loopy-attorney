@@ -128,9 +128,11 @@ def quantise(pixels, pal):
     return out, colours
 
 
-def bake(rom, data, record):
+def bake(rom, data, record, colours_out=None):
     """One picture -> (payload, width, height, bpp, palette entries), or
-    None when the port has no place for it yet.
+    None when the port has no place for it yet. `colours_out`, a list,
+    receives the cartridge colours in order (the pastes are quantised
+    against them, tools/aa_pack_paste.py).
 
     **This is what the cartridge stores**, so it is what the budget has
     to be charged for as well: tools/aa_census.py calls it too.
@@ -191,5 +193,7 @@ def bake(rom, data, record):
         # D11 and D15: down to PAL_COLOURS and re-indexed from PAL_BASE,
         # so the entries below belong to the text and to the cast.
         pixels, colours = quantise(px, pal)
+    if colours_out is not None:
+        colours_out.extend(colours)
     return (pixels + loopy_words(colours), w, h, 4 if four else 8,
             len(colours))

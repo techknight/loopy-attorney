@@ -200,6 +200,65 @@ void AaPort_Background(unsigned picture)
 	LoadBackdrop(picture);
 }
 
+// sub_0201EC30(picture): the room's picture, loaded. The mirror bit the
+// script's IDs carry (bit 15) is the view's start and the core's
+// business (AaScene_SetPicture); the pixels are the same.
+void AaPort_PictureNow(unsigned picture)
+{
+	LoadBackdrop(picture);
+}
+
+// sub_0201E164(picture): shown. 0xFFF is "no picture" -- the scene's
+// set-up and the investigation's [0] show one and then that, and the
+// script's first opcode brings the real one back -- so the backdrop
+// goes black. Anything else the port has loaded already, unless it is
+// asked for a different picture than the last load.
+void AaPort_PictureShow(unsigned word)
+{
+	unsigned picture = word & 0x7FFFu;
+
+	if (picture == 0xFFFu) {
+		LP_FbBackdrop(0);
+		LP_AnimBackdropChanged();
+		last_picture = 0xFFFFu;
+		return;
+	}
+	if (picture != last_picture)
+		LoadBackdrop(picture);
+}
+
+// sub_0205D9BC(record, 1, mode): a story detail pasted into the room's
+// picture -- the block's pixels over the backdrop at its own rectangle,
+// which the pack carries already in the picture's colours. The mode's
+// stride and depth bits are the DS's tile buffer's; the port's backdrop
+// is flat, so only the rectangle matters, and the paste is for the
+// picture the record names: any other loaded picture means the reading
+// of AaInvest_RoomDetail's table is wrong, and it is counted, not drawn.
+static uint8_t paste_buf[2048];
+
+void AaPort_ScenePaste(unsigned overlay, unsigned mode)
+{
+	AaPackPasteInfo info;
+	unsigned y;
+
+	(void) mode;
+	if (!AaPack_PasteInfo(overlay, &info) || info.raw > sizeof paste_buf
+	    || info.picture != last_picture) {
+		LP_PortTrap(LP_TRAP_BACKGROUND);
+		return;
+	}
+	if (AaPack_Paste(overlay, paste_buf, sizeof paste_buf) < 0) {
+		LP_PortTrap(LP_TRAP_BACKGROUND);
+		return;
+	}
+	for (y = 0; y < info.h && info.y + y < backdrop_h; ++y)
+		memcpy(backdrop + (info.y + y) * backdrop_w + info.x,
+		       paste_buf + y * info.w,
+		       info.x + info.w <= backdrop_w ? info.w : backdrop_w - info.x);
+	LP_FbTouchAll();
+	LP_AnimBackdropChanged();
+}
+
 void LP_SceneScroll(int x, int y)
 {
 	if (backdrop_w <= LP_FB_W && backdrop_h <= LP_FB_H)

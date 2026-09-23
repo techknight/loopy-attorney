@@ -1,0 +1,104 @@
+# Loopy Attorney
+# Copyright (C) 2026 Derek Quenneville
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The investigation's ten scene-detail pastes, for tools/aa_pack_gen.py.
+
+`sub_0205D77C(scene, 0)` runs as a room is shown and, on a story flag,
+calls `sub_0205D9BC(record, 1, mode)`: a small block of tiles pasted into
+the room's picture -- the Thinker gone from its stand, a stain, a note.
+Ten 16-byte records at `0x020C05B4`:
+
+    +0  u32  /data.bin offset of the packed tiles (LZ10)
+    +4  u32  packed size
+    +8  u16  tile x        +0xA u16  tile y     (in 8 x 8 tiles)
+    +0xC u16 tiles across  +0xE u16  tiles down
+
+The paste copies `down` rows of `across` tiles into the picture's tile
+buffer at (x, y): mode bit 0 says the picture is 512 wide (a 0x1000
+stride), bit 2 384 wide, bit 4 that the tiles are 4 bits (0x20 a tile),
+and bit 1 skips the save of what was there. In pixels that is the
+rectangle (8x, 8y, 8w, 8h), which is all the port needs: it keeps its
+pictures flat.
+
+Which record goes on which picture is `sub_0205D77C`'s own table, read
+into src/aa_invest.c (AaInvest_RoomDetail) and repeated here so the
+paste can be quantised **with its picture's colours**: the port stores
+every 8-bit picture re-indexed into its own 176 colours (decision D11,
+tools/aa_pack_util.py), and a paste's DS indices mean nothing on the
+cartridge until they have been through the same map. Records 0, 1, 8
+and 9 paste onto scene 0x0F, which no room of cases 1-4 is, and are 4
+bits besides; they are left out and said so.
+"""
+import struct
+
+import aa_codec
+import aa_gfx
+from aa_arc import Archive
+from aa_pack_util import PAL_BASE, bake, nearest
+
+PASTE_TABLE = 0x020C05B4
+PASTE_COUNT = 10
+# record -> (picture it pastes onto, sub_0205D9BC's mode), from
+# sub_0205D77C's cases.
+TARGETS = {
+    0: (0x0F, 0x110), 1: (0x0F, 0x110), 8: (0x0F, 0x110), 9: (0x0F, 0x110),
+    2: (0x0C, 0x101), 4: (0x0C, 0x101),
+    3: (0x00, 0x101),
+    5: (0x28, 0x100), 7: (0x48, 0x100), 6: (0x50, 0x100),
+}
+
+
+def paste_records(rom):
+    """-> [(src, size, x, y, w, h)] in tiles, the ten of them."""
+    arm9, base = rom.arm9(), rom.arm9_base
+    out = []
+    for n in range(PASTE_COUNT):
+        src, size, xy, wh = struct.unpack_from('<4I', arm9,
+                                               PASTE_TABLE + 16 * n - base)
+        out.append((src, size, xy & 0xFFFF, xy >> 16, wh & 0xFFFF, wh >> 16))
+    return out
+
+
+def paste_blocks(rom, data, records):
+    """-> ([(n, picture, x, y, w, h, payload)], [(n, why) left out]).
+
+    `payload` is the block flat, one byte a pixel, already in the
+    picture's cartridge indices; x, y, w, h in pixels.
+    """
+    out, left = [], []
+    colours_of = {}
+    palette_of = {}
+    for n, (src, size, tx, ty, tw, th) in enumerate(paste_records(rom)):
+        picture, mode = TARGETS[n]
+        if mode & 0x10:
+            left.append((n, f'4-bit, for scene {picture:#04x}, which no '
+                            'room of cases 1-4 shows'))
+            continue
+        if picture not in colours_of:
+            rec = records[picture]
+            cols = []
+            baked = bake(rom, data, rec, colours_out=cols)
+            if baked is None or baked[3] != 8:
+                left.append((n, f'picture {picture:#04x} is not baked at 8 bits'))
+                continue
+            colours_of[picture] = cols
+            palette_of[picture] = Archive(data, rec[0]).entry(0)
+        cols = colours_of[picture]
+        pal = palette_of[picture]
+        tiles = aa_codec.decode(data[src:src + size])
+        if len(tiles) != tw * th * 64:
+            raise ValueError(f'paste {n}: {len(tiles)} bytes for '
+                             f'{tw} x {th} tiles at 8 bits')
+        w, h, px = aa_gfx.untile(tiles, False, tw)
+        if (w, h) != (tw * 8, th * 8):
+            raise ValueError(f'paste {n}: untiled to {w} x {h}')
+        rgb = [(c & 31, (c >> 5) & 31, (c >> 10) & 31)
+               for c in struct.unpack(f'<{len(pal) // 2}H', pal)]
+        where = {}
+        payload = bytearray()
+        for b in px:
+            if b not in where:
+                where[b] = PAL_BASE + nearest(cols, rgb[b])
+            payload.append(where[b])
+        out.append((n, picture, tx * 8, ty * 8, w, h, bytes(payload)))
+    return out, left

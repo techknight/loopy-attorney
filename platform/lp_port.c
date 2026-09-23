@@ -149,13 +149,14 @@ void AaPort_SpriteArt(uint32_t offset, unsigned size, uint32_t dest)
 // carries every 256x192 background cases 1-4 reach, and it composites
 // into BM0 as the framebuffer's backdrop.
 
-void AaPort_PictureNow(unsigned picture) { (void) picture; Trap(LP_TRAP_BACKGROUND); }
-void AaPort_PictureShow(unsigned word) { (void) word; Trap(LP_TRAP_BACKGROUND); }
-void AaPort_PictureBlock(void) { Trap(LP_TRAP_BACKGROUND); }
-void AaPort_ScenePaste(unsigned overlay, unsigned mode)
-{
-	(void) overlay; (void) mode; Trap(LP_TRAP_BACKGROUND);
-}
+// AaPort_PictureNow, AaPort_PictureShow: platform/lp_scene.c, with the
+// background. sub_0201EC30 loads the picture's tiles and sub_0201E164
+// puts them on the layer; the port's load is the show, so Now loads and
+// Show only takes a picture down (0xFFF) or brings one the port has not
+// loaded. Block (sub_0201EC1C) waits for the DS's transfer, which the
+// port has already done.
+void AaPort_PictureBlock(void) { }
+// AaPort_ScenePaste: platform/lp_scene.c, into the backdrop.
 
 // The DS's second screen. The port has one screen and a 32-line status
 // strip (src/aa_screen.h), so this has no destination at all and its

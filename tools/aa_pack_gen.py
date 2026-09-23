@@ -78,6 +78,7 @@ import aa_census                             # noqa: E402
 import aa_codec                              # noqa: E402
 import aa_gfx                                # noqa: E402
 from aa_arc import Archive                   # noqa: E402
+from aa_pack_paste import paste_blocks       # noqa: E402
 from aa_pack_util import (PAL_BASE, PAL_COLOURS, bake,   # noqa: E402,F401
                           loopy_words, median_cut, nearest, quantise)
 # The three screens whose art is assembled rather than copied. Two of
@@ -697,6 +698,8 @@ def payloads(rom):
     out.append(('gavel burst', gavel_payload(rom)[0]))
     for w in range(len(OVERLAYS)):
         out.append((f'overlay {w}', overlay_payload(rom, w)[0]))
+    for n, _pic, _x, _y, _w, _h, payload in paste_blocks(rom, data, records)[0]:
+        out.append((f'paste {n}', payload))
     for n, (kind, payload) in enumerate(item_blocks(rom)[0]):
         out.append((f'item block {n} ({kind})', payload))
     for n, payload in enumerate(choice_blocks(rom)[0]):
@@ -787,6 +790,22 @@ def main(argv):
                   file=sys.stderr)
             return 1
         overlay_entries.append((len(blob), len(pk), len(payload), colours))
+        blob += pk
+
+    # The investigation's scene-detail pastes, after the overlays
+    # (tools/aa_pack_paste.py).
+    try:
+        pastes, pastes_left = paste_blocks(rom, data, records)
+    except ValueError as e:
+        print(f'aa_pack_gen: pastes: {e}', file=sys.stderr)
+        return 1
+    paste_entries = []
+    for n, pic, x, y, w, h, payload in pastes:
+        pk = deflate(payload)
+        if zlib.decompress(pk, -15) != payload:
+            print(f'aa_pack_gen: paste {n} does not round-trip', file=sys.stderr)
+            return 1
+        paste_entries.append((n, len(blob), len(pk), len(payload), pic, x, y, w, h))
         blob += pk
 
     # The court record's items, after the overlays: the distinct blocks
@@ -1027,6 +1046,34 @@ def main(argv):
         lines.append(f'\t{{ {at}u, {pk}u, {raw}u, {VIEW_W}u, {VIEW_H}u, '
                      f'{colours}u, 4u }},')
     lines += ['};', '']
+
+    lines += [
+        '// **The scene-detail pastes** (tools/aa_pack_paste.py): a block',
+        '// pasted into a room\'s picture on a story flag (sub_0205D9BC),',
+        '// flat, one byte a pixel, already in that picture\'s cartridge',
+        '// indices. `record` is the DS table\'s row (AaPort_ScenePaste\'s',
+        '// argument); a row that is not here is one the port left out.',
+        f'#define AA_PACK_PASTES        {len(paste_entries)}',
+        f'#define AA_PACK_PASTE_MAX_RAW {max(e[3] for e in paste_entries) if paste_entries else 0}',
+        '',
+        'typedef struct AaPackPaste {',
+        '\tuint32_t at;',
+        '\tuint32_t packed;',
+        '\tuint16_t raw;',
+        '\tuint8_t record;',
+        '\tuint8_t picture;',
+        '\tuint16_t x, y, w, h;',
+        '} AaPackPaste;',
+        '',
+        f'static const AaPackPaste aa_pack_paste[{max(len(paste_entries), 1)}] = {{',
+    ]
+    for n, at, pk, raw, pic, x, y, w, h in paste_entries:
+        lines.append(f'\t{{ {at}u, {pk}u, {raw}u, {n}u, {pic}u, {x}u, {y}u, {w}u, {h}u }},')
+    if not paste_entries:
+        lines.append('\t{ 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u },')
+    lines += ['};', '']
+    for n, why in pastes_left:
+        print(f'aa_pack_gen: paste {n} left out: {why}')
 
     lines += [
         '// **The court record\'s items.** Three blocks each, flattened the',

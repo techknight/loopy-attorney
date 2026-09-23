@@ -76,6 +76,20 @@ unsigned AaPack_Overlays(void);
 int AaPack_OverlayInfo(unsigned which, AaPackInfo *out);
 int AaPack_Overlay(unsigned which, uint8_t *dst, unsigned cap);
 
+// The investigation's scene-detail pastes (sub_0205D9BC over the ten
+// records at 0x020C05B4; tools/aa_pack_paste.py): a block that goes
+// into a room's picture at (x, y), w x h, one byte a pixel in that
+// picture's own cartridge indices. Looked up by the DS record number,
+// which is what AaPort_ScenePaste carries; 0 when the port has no copy.
+typedef struct AaPackPasteInfo {
+	unsigned picture;
+	unsigned x, y, w, h;
+	unsigned raw;
+} AaPackPasteInfo;
+int AaPack_PasteInfo(unsigned record, AaPackPasteInfo *out);
+int AaPack_Paste(unsigned record, uint8_t *dst, unsigned cap);
+unsigned AaPack_PasteMaxRaw(void);
+
 // -- the court record's items -------------------------------------------
 //
 // Three blocks an item, each baked flat the way a picture is and each
