@@ -219,6 +219,14 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	for (frame = 0; frame < MAX_FRAMES; ++frame) {
 		g.frames = frame;
 		pad.held = 0;
+		// Stand-in: the walk never runs out of lives. It tries every
+		// answer, the wrong ones included, as a player retrying from a
+		// save would; the penalty still plays (opcode 2B takes one and
+		// its animation runs), but the game-over verdict, which tests
+		// for none left, is never reached (it was in section 12, once
+		// the walk went round its choices).
+		if (g.lives < 5)
+			g.lives = 5;
 		// A every other frame; B instead while a record screen is up,
 		// which is the way straight back out of the trial's record and
 		// as good as A to the pop-up's forced show -- but A again on

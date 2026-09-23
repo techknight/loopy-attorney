@@ -122,7 +122,7 @@ static int WasTried(unsigned kind, unsigned room, unsigned a, unsigned b, uint32
 // run through other choices' later branches (section 13's air tank:
 // three levels deep, the way on under the second branch of the first
 // two and the second of the third).
-static int OpenChoice(void)
+int WalkInvest_OpenChoice(void)
 {
 	unsigned m, k;
 
@@ -513,7 +513,7 @@ static int MenuChoice(AaGlobals *g)
 				unsigned seen = Walk_MessagesSeen(), i;
 
 				if (seen > inv.sweep_seen
-				    || (OpenChoice() && inv.open_sweeps++ < OPEN_SWEEPS_MAX)) {
+				    || (WalkInvest_OpenChoice() && inv.open_sweeps++ < OPEN_SWEEPS_MAX)) {
 					inv.sweep_seen = seen;
 					inv.sweeps++;
 					for (i = 0; i < inv.tried_n; )
@@ -908,10 +908,18 @@ void WalkInvest_Report(void)
 // the same way, and with no row for it the first item goes, so the
 // script's put-down and its loop are walked too.
 #define XE_ROWS_MAX 256
+// How often a statement is pressed, or a row presented, again for an
+// open choice alone -- a choice met with a branch not yet taken, the
+// way to which goes back through the press or the present (section
+// 16: the parrot's 0x98 asks three ways and only the press of 0x95
+// brings it back; the first way yields nothing new).
+#define XE_OPEN_REPEATS 6u
 
 static struct {
 	uint16_t pressed_at[0x200];     // messages seen when each statement was last pressed; 0 never
-	uint8_t presented[XE_ROWS_MAX / 8];
+	uint16_t presented_at[XE_ROWS_MAX]; // messages seen when each row was last presented, +1; 0 never
+	uint8_t open_presses[0x200];    // repeats made for an open choice alone, by statement
+	uint8_t open_presents[XE_ROWS_MAX]; // and by row
 	uint8_t checked[AA_XEXAM_ROWS][3]; // the examine's spots checked: quad a, b, a miss
 	int xx_target;                  // the spot being steered to, or -1
 	int xx_x, xx_y;                 // and where it is
@@ -936,6 +944,9 @@ void WalkXe_Begin(void)
 void WalkXe_NewSection(void)
 {
 	memset(xe.pressed_at, 0, sizeof xe.pressed_at);
+	memset(xe.presented_at, 0, sizeof xe.presented_at);
+	memset(xe.open_presses, 0, sizeof xe.open_presses);
+	memset(xe.open_presents, 0, sizeof xe.open_presents);
 	memset(xe.checked, 0, sizeof xe.checked);
 }
 
@@ -1049,16 +1060,6 @@ static unsigned XexamPad(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s)
 	return AA_KEY_X;
 }
 
-static int XeBit(const uint8_t *set, unsigned n)
-{
-	return (set[n >> 3] >> (n & 7)) & 1;
-}
-
-static void XeSet(uint8_t *set, unsigned n)
-{
-	set[n >> 3] |= (uint8_t) (1u << (n & 7));
-}
-
 // The evidence index of `item`, or -1.
 static int EvidenceIndex(const AaGlobals *g, unsigned item)
 {
@@ -1084,8 +1085,17 @@ static int NextXeRow(const AaGlobals *g, unsigned statement, int *want)
 		const AaTrialPresentRow *row = &aa_trial_present_rows[n];
 		int k;
 
-		if (n >= XE_ROWS_MAX || XeBit(xe.presented, n))
+		// Presented already, and the story has not moved since: the
+		// same answer again. Once it has moved, again: an answer can
+		// end in a choice whose later branches are the way on
+		// (section 16's 0x9F and 0xA8, after item 103).
+		if (n >= XE_ROWS_MAX)
 			continue;
+		if (Walk_MessagesSeen() + 1u <= xe.presented_at[n]) {
+			if (!WalkInvest_OpenChoice() || xe.open_presents[n] >= XE_OPEN_REPEATS)
+				continue;
+			xe.open_presents[n]++;
+		}
 		if (row->statement != statement || row->item >= 0x80)
 			continue;
 		k = EvidenceIndex(g, row->item);
@@ -1141,7 +1151,11 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 		// advances its text; the choice below is the halted one's.
 		if (g->state != 6 || !(ctx->flags & AA_CF_HALTED))
 			return AA_KEY_A;
-		if (ctx->word58 != 0 && Walk_MessagesSeen() + 1u > xe.pressed_at[m]) {
+		if (ctx->word58 != 0 && (Walk_MessagesSeen() + 1u > xe.pressed_at[m]
+		                         || (WalkInvest_OpenChoice()
+		                             && xe.open_presses[m] < XE_OPEN_REPEATS))) {
+			if (Walk_MessagesSeen() + 1u <= xe.pressed_at[m])
+				xe.open_presses[m]++;
 			xe.pressed_at[m] = (uint16_t) (Walk_MessagesSeen() + 1u);
 			xe.presses++;
 			xe.hold = KEY_HOLD;
@@ -1222,7 +1236,7 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 		printf("walk: statement 0x%X: item %u presented%s\n", ctx->message,
 		       g->screen->evidence[xe.want], xe.row >= 0 ? "" : " (no row)");
 		if (xe.row >= 0)
-			XeSet(xe.presented, (unsigned) xe.row);
+			xe.presented_at[xe.row] = (uint16_t) (Walk_MessagesSeen() + 1u);
 		xe.presents++;
 		xe.row = -1;
 		xe.want = -1;

@@ -33,6 +33,8 @@ void WalkInvest_Report(void);
 // host/walk.c: how many distinct messages the walk has entered.
 unsigned Walk_MessagesSeen(void);
 
+// A choice met with a branch not yet taken (the stops wait for it).
+int WalkInvest_OpenChoice(void);
 void WalkXe_Begin(void);
 void WalkXe_NewSection(void);
 int WalkXe_Wants(const struct AaGlobals *g);
