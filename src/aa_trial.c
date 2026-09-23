@@ -344,7 +344,6 @@ static void XeArrowsHide(void);          /* below, with the testimony */
 // hidden.
 #define XE_PRESS_SLIDE_SLOT 1u
 #define XE_PRESS_SLIDE_CHAR 2u
-#define XE_PRESS_SLIDE_ART  0x021F2F00u
 
 static void Xe4(AaCtx *ctx, AaGlobals *g)
 {
@@ -357,7 +356,7 @@ static void Xe4(AaCtx *ctx, AaGlobals *g)
 		g->slide->kind = 1;
 		g->slide->character = XE_PRESS_SLIDE_CHAR;
 		g->slide->slot = XE_PRESS_SLIDE_SLOT;
-		AaPort_Transfer(XE_PRESS_SLIDE_ART, 0x1E, 0x1F, 1);
+		AaPort_SlideGraphics();         // sub_02017F44(0x021F2F00, 0x1E, 0x1F, 1): opcode 1A's read
 		AaFrame_WindowStart(ctx, g, 4);
 		g->state_b2++;
 		break;
@@ -704,7 +703,6 @@ static void Xe3(AaGlobals *g)
 #define XE_END_WAIT_2   0x14u
 #define XE_SLIDE_CHAR   2u              // sub_0202C154(0, 1, 2, 0x0B)
 #define XE_SLIDE_SLOT   0x0Bu
-#define XE_SLIDE_ART    0x021F2F00u     // the character slide's graphics
 
 static void Xe5(AaCtx *ctx, AaGlobals *g)
 {
@@ -735,7 +733,7 @@ static void Xe5(AaCtx *ctx, AaGlobals *g)
 		g->slide->slot = XE_SLIDE_SLOT;
 		// sub_02017F44 here where [4] sends the same block through
 		// sub_02019878: two copy routines, one piece of art.
-		AaPort_Transfer(XE_SLIDE_ART, 0x1E, 0x1F, 1);
+		AaPort_SlideGraphics();         // sub_02017F44(0x021F2F00, 0x1E, 0x1F, 1), as opcode 1A
 		AaFrame_WindowStart(ctx, g, 4);
 		g->state_b2++;
 		break;
