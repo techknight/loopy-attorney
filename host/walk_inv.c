@@ -854,7 +854,13 @@ void WalkInvest_Report(void)
 //
 // Under a testimony (game state 6's sub-state 1, the statement halted,
 // touch state 04 on top) every statement opcode 0F gave a message to is
-// pressed once (L); every row of the trial table (tools/aa_present_gen.py)
+// pressed (L) -- once, and again whenever the walk has reached a message
+// it had not seen since that press: a press conversation can end in a
+// choice, and the walk's choices take one branch a time, so the other is
+// only reached by pressing again (section 2's 0xBF asks 0xC0 or 0xBD,
+// and 0xBD, "That testimony stinks!", is the way on). A pass of the
+// testimony that finds nothing new presses nothing more. Every row of
+// the trial table (tools/aa_present_gen.py)
 // naming this statement and an item the record holds is presented once
 // (R, then the list steered to the item and X); A moves on. The record
 // opened by opcode 21 (state 7 with b3 1 and flags1 bits 8-9) is driven
@@ -863,7 +869,7 @@ void WalkInvest_Report(void)
 #define XE_ROWS_MAX 256
 
 static struct {
-	uint8_t pressed[0x200 / 8];     // statements pressed, by message
+	uint16_t pressed_at[0x200];     // messages seen when each statement was last pressed; 0 never
 	uint8_t presented[XE_ROWS_MAX / 8];
 	uint8_t checked[AA_XEXAM_ROWS][3]; // the examine's spots checked: quad a, b, a miss
 	int xx_target;                  // the spot being steered to, or -1
@@ -883,6 +889,13 @@ void WalkXe_Begin(void)
 	xe.want = -1;
 	xe.row = -1;
 	xe.xx_target = -1;
+}
+
+// A new part: its statements are new messages, whatever their numbers.
+void WalkXe_NewSection(void)
+{
+	memset(xe.pressed_at, 0, sizeof xe.pressed_at);
+	memset(xe.checked, 0, sizeof xe.checked);
 }
 
 // The cursor's box against a quadrilateral of the examine table, as the
@@ -1087,8 +1100,8 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 		// advances its text; the choice below is the halted one's.
 		if (g->state != 6 || !(ctx->flags & AA_CF_HALTED))
 			return AA_KEY_A;
-		if (ctx->word58 != 0 && !XeBit(xe.pressed, m)) {
-			XeSet(xe.pressed, m);
+		if (ctx->word58 != 0 && Walk_MessagesSeen() + 1u > xe.pressed_at[m]) {
+			xe.pressed_at[m] = (uint16_t) (Walk_MessagesSeen() + 1u);
 			xe.presses++;
 			xe.hold = KEY_HOLD;
 			printf("walk: statement 0x%X pressed\n", ctx->message);

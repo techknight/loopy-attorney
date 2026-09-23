@@ -34,6 +34,7 @@ void WalkInvest_Report(void);
 unsigned Walk_MessagesSeen(void);
 
 void WalkXe_Begin(void);
+void WalkXe_NewSection(void);
 int WalkXe_Wants(const struct AaGlobals *g);
 unsigned WalkXe_Pad(struct AaCtx *ctx, struct AaGlobals *g);
 unsigned WalkXe_Actions(void);

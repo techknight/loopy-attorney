@@ -1,17 +1,17 @@
-869f0899d5328c353a6fbc904a368449f1d24351  part00  walk rc 0, 95953 frames, 101/116 messages, stopped in 0xF0: the case's closing card is up: the case's end
-e0c678b3e39d0b59cded524998a624864f629b84  part01  invest rc 0, 217780 frames, 119/158 messages, stopped in 0xB5: no message not seen before: as far as a walk reaches
-21dcdf1c9a0346cd6f771cc1ebff1d57a28a240c  part02  walk rc 0, 102456 frames, 52/158 messages, stopped in 0xB3: no message not seen before: as far as a walk reaches
-7351335517ccb67981f39a05ad77ec059ed4d182  part03  invest rc 0, 201265 frames, 159/110 messages, stopped in 0xE7: the case's closing card is up: the case's end
-92d829ed6e62a133535a411552b83bfc91f25684  part04  walk rc 0, 91527 frames, 78/110 messages, stopped in 0xE7: the case's closing card is up: the case's end
-ee932df0868d29b35a92b6fa53c27e27debd6000  part05  invest rc 0, 510344 frames, 202/132 messages, stopped in 0x88: no message not seen before: as far as a walk reaches
-94515b569a144aa4d8b598c85a0b9b15b654c688  part06  walk rc 0, 377664 frames, 195/132 messages, stopped in 0x88: no message not seen before: as far as a walk reaches
-9be5e51da53ff4b4bd8a398379b221b7446aa1bf  part07  invest rc 0, 295708 frames, 187/132 messages, stopped in 0x88: no message not seen before: as far as a walk reaches
-198ff216bdeb7e9860330f86a68a2216d8d69adb  part08  walk rc 0, 68726 frames, 18/132 messages, stopped in 0x88: no message not seen before: as far as a walk reaches
-a793ab11f03de65fbc7ad88e083c69177b559a31  part09  invest rc 0, 187827 frames, 114/98 messages, stopped in 0xDF: the case's closing card is up: the case's end
-898833ac07dc6aee93f693c3676718af58cefce9  part10  walk rc 0, 83665 frames, 74/98 messages, stopped in 0xDF: the case's closing card is up: the case's end
-6b42f8c142d5cc513544b4ea74722ad9f7d36329  part11  invest rc 0, 246447 frames, 132/133 messages, stopped in 0x81: no message not seen before: as far as a walk reaches
-a432f3ae243cdd62fcc095dd3a1732497bb97487  part12  walk rc 0, 70816 frames, 15/133 messages, stopped in 0x87: no message not seen before: as far as a walk reaches
+761f99f89556031b1cb38ecc46eb3398b96c9426  part00  walk rc 0, 98845 frames, 102/116 messages, stopped in 0xF0: the case's closing card is up: the case's end
+defbde6de6a70c35edf34b722f8943e2201fa470  part01  invest rc 0, 447401 frames, 430/110 messages, stopped in 0xE7: the case's closing card is up: the case's end
+6118376e83f11fb9e8b9018ba3995f3a69f1e3d0  part02  walk rc 0, 330981 frames, 321/110 messages, stopped in 0xE7: the case's closing card is up: the case's end
+0c4026ffd6be7fd6682c91bbf15684eece208730  part03  invest rc 0, 218367 frames, 206/110 messages, stopped in 0xE7: the case's closing card is up: the case's end
+751766374222bac19b68fefd96082be454738d39  part04  walk rc 0, 108629 frames, 94/110 messages, stopped in 0xE7: the case's closing card is up: the case's end
+67794d576885c93571eb4f1ec2ee1ce462861bd4  part05  invest rc 0, 752971 frames, 672/98 messages, stopped in 0xDF: the case's closing card is up: the case's end
+95d2a61f518678a97615d5c622888e9ffcf631e7  part06  walk rc 0, 620291 frames, 559/98 messages, stopped in 0xDF: the case's closing card is up: the case's end
+5499eadf6c6cbe0872d120b0129830aa75e6c0bb  part07  invest rc 0, 534125 frames, 486/98 messages, stopped in 0xDF: the case's closing card is up: the case's end
+7eca0352695f0fdb99cb1b424ed734adb0fa1b07  part08  walk rc 0, 306533 frames, 298/98 messages, stopped in 0xDF: the case's closing card is up: the case's end
+bd0a1f23f68ae23962fd470bce8c81845e298494  part09  invest rc 0, 196997 frames, 187/98 messages, stopped in 0xDF: the case's closing card is up: the case's end
+a2cbc491f6125f97a1e6541d3bcb5e13e63e27eb  part10  walk rc 0, 92835 frames, 79/98 messages, stopped in 0xDF: the case's closing card is up: the case's end
+f978fdfffaba79953dcd65cb717cb4bb7367b966  part11  invest rc 0, 445025 frames, 345/236 messages, stopped in 0xF6: every room's hotspots, topics, exits and presents tried: the investigation is exhausted
+da63d6e15dd52ba8db6b1ecff07ff9e6694ef976  part12  walk rc 0, 268713 frames, 212/236 messages, stopped in 0xF6: every room's hotspots, topics, exits and presents tried: the investigation is exhausted
 89f3fddf1175de8764c26dfa837ddcfa5e52745c  part13  invest rc 0, 163485 frames, 116/236 messages, stopped in 0xF6: every room's hotspots, topics, exits and presents tried: the investigation is exhausted
-2238e86f982425b2273248b231bb0f8bc31ce9d0  part14  walk rc 0, 113224 frames, 50/103 messages, stopped in 0xB2: no message not seen before: as far as a walk reaches
-ea311a8d9d060a8c63702801d7095fe22050362f  part15  invest rc 0, 282759 frames, 95/124 messages, stopped in 0x97: no message not seen before: as far as a walk reaches
-cb5160c7afab9ac84ff6a5a67677d97b0d04da27  part16  walk rc 0, 86898 frames, 24/124 messages, stopped in 0x97: no message not seen before: as far as a walk reaches
+4b38ba125e1c456997087af52d8a190afe327ab9  part14  walk rc 0, 391936 frames, 212/124 messages, stopped in 0x95: no message not seen before: as far as a walk reaches
+87613187bbebdd11ae6ed3e13c7c279592165bf5  part15  invest rc 0, 291430 frames, 128/124 messages, stopped in 0x95: no message not seen before: as far as a walk reaches
+c2b20faa2a95a118627f4091625f5a2b00e2e738  part16  walk rc 0, 95188 frames, 34/124 messages, stopped in 0x95: no message not seen before: as far as a walk reaches

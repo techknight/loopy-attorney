@@ -405,6 +405,12 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			Port_SetSection(1, current);
 			loaded_section = g.section;
 			parts_walked++;
+			// Message numbers are the section's own: the next part's
+			// 0x80 is not the last one's, so what counts as new starts
+			// afresh (the running total, which the retries key on,
+			// goes on counting). WALK_SEEN lists the last part's.
+			memset(seen, 0, sizeof seen);
+			WalkXe_NewSection();
 			printf("walk: part %u: section file %s loaded (game state %u.%u)\n",
 			       g.section, path, g.state, g.sub_state);
 			WalkInvest_Begin(g.section);
@@ -477,8 +483,9 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		       port_trace.overlays, port_trace.overlay);
 	if (getenv("WALK_CENSUS"))
 		Port_CensusReport();
-	// WALK_SEEN in the environment: the messages the walk reached, to set
-	// against the script's list (what an exhausted walk could not reach).
+	// WALK_SEEN in the environment: the messages the walk reached in the
+	// part it ended in, to set against the script's list (what an
+	// exhausted walk could not reach).
 	if (getenv("WALK_SEEN")) {
 		unsigned b;
 
