@@ -95,7 +95,13 @@ static struct {
 	const char *why;
 	uint8_t last_room;
 	uint8_t room_swept[ROOMS_MAX];  // the sweep whose pans this room has had
+	uint8_t choice_last[0x200];     // the branch each choice message took last, +1; 0 none
+	uint8_t choice_opts[0x200];     // how many branches it offers; 0 not met
+	uint8_t choice_room[0x200];     // and the room it was met in
+	unsigned open_sweeps;           // sweeps made for an open choice alone
 } inv;
+
+#define OPEN_SWEEPS_MAX 12u
 
 static int WasTried(unsigned kind, unsigned room, unsigned a, unsigned b, uint32_t flags)
 {
@@ -108,6 +114,22 @@ static int WasTried(unsigned kind, unsigned room, unsigned a, unsigned b, uint32
 		    && t->flags == flags)
 			return 1;
 	}
+	return 0;
+}
+
+// A choice the walk has met with a branch not yet taken: worth another
+// sweep even when the last found nothing new, since the way to it can
+// run through other choices' later branches (section 13's air tank:
+// three levels deep, the way on under the second branch of the first
+// two and the second of the third).
+static int OpenChoice(void)
+{
+	unsigned m, k;
+
+	for (m = 0; m < 0x200u; ++m)
+		for (k = 0; k < inv.choice_opts[m]; ++k)
+			if (!WasTried(KIND_CHOICE, inv.choice_room[m], m, k, 0))
+				return 1;
 	return 0;
 }
 
@@ -490,7 +512,8 @@ static int MenuChoice(AaGlobals *g)
 				// again; only a sweep that found nothing new ends it.
 				unsigned seen = Walk_MessagesSeen(), i;
 
-				if (seen > inv.sweep_seen) {
+				if (seen > inv.sweep_seen
+				    || (OpenChoice() && inv.open_sweeps++ < OPEN_SWEEPS_MAX)) {
 					inv.sweep_seen = seen;
 					inv.sweeps++;
 					for (i = 0; i < inv.tried_n; )
@@ -808,17 +831,35 @@ unsigned WalkInvest_Choose(const AaCtx *ctx, const AaGlobals *g)
 		if (!WasTried(KIND_CHOICE, Room(g), ctx->message, k, fl))
 			break;
 	if (k >= options) {
-		// Every branch taken: the first again, and nothing untried,
-		// or the action that leads here is done for ever (it was,
-		// 2026-09-23: a present and its two-way choice, 190 times).
-		k = 0;
+		// Every branch taken: the next one round from the branch taken
+		// last, and nothing untried, or the action that leads here is
+		// done for ever (it was, 2026-09-23: a present and its two-way
+		// choice, 190 times). Round, not always the first: a choice
+		// further on can still have a branch left under a branch other
+		// than the first (section 13: the air tank shown to Larry asks
+		// 0xB0 or 0xB1, and 0xB1 asks 0xB3 or 0xB2, the way on), and
+		// the sweeps bring the walk back until each has had its turn.
+		// Not always the last either: that held part 5 on a wrong
+		// answer for good.
+		unsigned m = ctx->message & 0x1FFu;
+
+		k = inv.choice_last[m] % options;
 	} else {
 		MarkTried(KIND_CHOICE, Room(g), ctx->message, k, fl);
 		// Branches left: whatever was done to get here is to be done
-		// again, so the next visit takes the next one.
-		if (k + 1u < options && inv.have_last)
+		// again, so the next visit takes the next one -- at once, for
+		// an examine, a present or a move; for a talk, at the next
+		// sweep (which untries every talk). A talk's choice can be a
+		// trade: section 13's Gumshoe lends one of three things, each
+		// taking back the others, and Missile, the first, is what
+		// Lotta must be shown in another room. Asked again at once,
+		// the walk left holding the third, every time.
+		if (k + 1u < options && inv.have_last && inv.last_action.kind != KIND_TALK)
 			Untry(&inv.last_action);
 	}
+	inv.choice_last[ctx->message & 0x1FFu] = (uint8_t) (k + 1u);
+	inv.choice_opts[ctx->message & 0x1FFu] = (uint8_t) options;
+	inv.choice_room[ctx->message & 0x1FFu] = (uint8_t) Room(g);
 	printf("walk: room %u: choice %u of %u in message 0x%X\n", Room(g), k,
 	       options, ctx->message);
 	inv.choices++;
