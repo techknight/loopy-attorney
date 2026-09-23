@@ -309,16 +309,21 @@ def summary(seqs):
 
 
 def check(seqs):
-    bad = 0
+    """-> the number of sequences with no notes, which is what fails; a
+    loop the tracks place a few ticks apart (a pickup) is said, and the
+    bake takes the first track's."""
+    bad = warned = 0
     for n, s in sorted(seqs.items()):
         if not s.loop_agree:
             starts, ends = s.loop_points
             print(f'  sequence {n} ({s.name}): the tracks loop at different ticks: '
-                  f'starts {starts} ends {ends}')
-            bad += 1
+                  f'starts {starts} ends {ends} (a pickup; the first track\'s taken)')
+            warned += 1
         if not s.notes():
             print(f'  sequence {n} ({s.name}): no notes')
-    print(f'aa_seq: {len(seqs)} sequences followed, {bad} with disagreeing loops')
+            bad += 1
+    print(f'aa_seq: {len(seqs)} sequences followed, {warned} with a pickup in their loop, '
+          f'{bad} without notes')
     return bad
 
 

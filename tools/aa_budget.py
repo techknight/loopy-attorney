@@ -106,10 +106,39 @@ def elf_parts():
     if os.path.exists(pack_path):
         pack = os.path.getsize(pack_path)
     script = script_packed_bytes()
-    tables = rodata - pack - script
+    tables = rodata - pack - script - audio_baked_bytes()
     if tables < 0:
         return None                     # the build and the generators differ
     return program, tables
+
+
+AUDIO_GOLDEN = os.path.join(REPO, 'test', 'golden', 'audio_bake_sha1.txt')
+
+
+def audio_baked_bytes():
+    """The music and effect tables as the cartridge stores them, from the
+    counts tools/aa_audio.py writes beside its golden hashes: an event is
+    an lps_ev_t of 4 bytes, a song's record 12, the track index 32; an
+    effect step is 4 bytes, a gesture 8, a program set 4, the effect
+    index 128 and the bank's record 16 (platform/lps/lps_seq.h,
+    lps_sfx.h). 0 before the first bake."""
+    if not os.path.exists(AUDIO_GOLDEN):
+        return 0
+    events = songs = steps = gestures = progsets = 0
+    with open(AUDIO_GOLDEN) as f:
+        for line in f:
+            w = line.split()
+            if len(w) < 4:
+                continue
+            if w[1].startswith('song'):
+                songs += 1
+                events += int(w[2])
+            elif w[1] == 'sfx_bank':
+                gestures = int(w[2])
+                if len(w) >= 7:
+                    steps, progsets = int(w[4]), int(w[6])
+    return (events * 4 + songs * 12 + 32
+            + steps * 4 + gestures * 8 + progsets * 4 + 128 + 16)
 
 
 def blocks_as_built(struct):
@@ -302,17 +331,26 @@ ZLIB_SPREAD = 1062
 # cartridge at 3,848 KB of 4,096 after the strip's 62 KB went in raw.
 CODE_RESERVE = 294912           # 288 KB
 
+# **The audio, baked (2026-09-24).** The two estimates that stood here --
+# 99,833 of note data at 4 bytes a note and 1,634 of maps -- are replaced
+# by the tables tools/aa_audio.py bakes, sized from the counts beside its
+# golden hashes (audio_baked_bytes): 28 songs as lps_ev_t streams (an on
+# and an off a note, so about 8 bytes a note, twice the estimate's) and
+# 55 effect gestures. 222,868 at the first bake, 65,401 over the reserve
+# D10 left; the cartridge as built is 4,161,536, 32,768 under the window.
+# Whether that stands, or the music is thinned to make room for Phase
+# E's screens, is decision D22 (notes\decisions-needed.md).
+# **The interface reserve gives way to the ROM as built (2026-09-24).**
+# 131,072 stood here for the interface art still to be drawn; the pack
+# now carries the interface sprites' blocks (27,584), the slide strip
+# (62,240), the closing card, the icon box and the record's furniture,
+# and the ROM as built is the truth about all of it. So the table below
+# ends with the built ROM's own remainder -- what the build holds that
+# no class above names -- and its total is the ROM's size. What the
+# window still leaves is printed under it: that, not a reserve, is the
+# room Phase E's screens have.
 RESERVES = (
     ('code (reserve, re-based; see above)', CODE_RESERVE),
-    ('audio (note data, measured)', 99833),
-    # Measured 2026-09-21 by tools/aa_sseq.py --maps, which was M7's open
-    # number: 50 bytes of instrument map (the 25 programs the music
-    # selects, each a uPD937 preset) and 1,584 of gesture map (the 48 a
-    # sampled effect selects, each a short authored phrase).  The effects'
-    # own note data is already in the 99,833 above -- every effect in the
-    # census is an SSEQ -- so this is only what a program *sounds like*.
-    ('audio (instrument and gesture maps)', 1634),
-    ('interface pieces (reserve)', 131072),
 )
 
 
@@ -366,9 +404,16 @@ def main(argv):
         rows = [(n, answers if n == 'choice buttons' else v)
                 for n, v in rows]
     rows += list(RESERVES)
-    total = sum(size for _, size in rows)
-    for name, size in rows:
-        print(f'  {name:30s}{size:10d}')
+    rows.append(('audio (baked tables, measured)', audio_baked_bytes()))
+    built = os.path.join(REPO, 'LoopyAttorney.bin')
+    size = os.path.getsize(built) if os.path.exists(built) else 0
+    named = sum(v for _, v in rows)
+    if size:
+        rows.append(('the rest of the ROM as built (interface art, strip, card, padding)',
+                     size - named))
+    total = sum(v for _, v in rows)
+    for name, v in rows:
+        print(f'  {name:30s}{v:10d}')
     print(f'  {"total":30s}{total:10d}  ({100.0 * total / CARTRIDGE:.1f}% of '
           f'{CARTRIDGE}; {CARTRIDGE - total:+d} to spare)')
     print(f'  {"":30s}{"":10s}  packed by zlib '
@@ -396,10 +441,9 @@ def main(argv):
         print(f"  so at this margin only the build's own packer settles the "
               f'sign.')
 
-    built = os.path.join(REPO, 'LoopyAttorney.bin')
-    if os.path.exists(built):
-        size = os.path.getsize(built)
-        print(f'  the ROM as built: {size} bytes')
+    if size:
+        print(f'  the ROM as built: {size} bytes; the window leaves {CARTRIDGE - size} '
+              f'for what is still to come (Phase E: D22)')
         over = over or size > CARTRIDGE
 
     # And what the code reserve is actually holding, which is the whole

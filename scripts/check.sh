@@ -47,6 +47,10 @@ python3 tools/aa_cursor_gen.py --check
 python3 tools/aa_present_gen.py --check
 python3 tools/aa_xexam_gen.py --check
 python3 tools/aa_iface_gen.py --check
+# The audio bake: the sequences follow, the tables match the golden's
+# hashes, every note gets its off and every song fits the wire.
+python3 tools/aa_seq.py --check
+python3 tools/aa_audio.py --selftest --check --no-write
 python3 tools/aa_spot_reach.py --check
 python3 tools/aa_golden.py --check
 python3 tools/aa_pack_check.py

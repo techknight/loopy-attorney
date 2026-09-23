@@ -15,8 +15,8 @@
 #include <stdint.h>
 
 enum {
-	LP_TRAP_MUSIC,          // the uPD937 has no equivalent yet (M7)
-	LP_TRAP_SOUND,
+	LP_TRAP_MUSIC,          // a track the bake has no song for (platform/lp_sound.c)
+	LP_TRAP_SOUND,          // an effect with no design in assets/audio/sfx.toml
 	LP_TRAP_TRANSFER,       // art, which the asset pack has to supply
 	LP_TRAP_PAIR,
 	LP_TRAP_BACKGROUND,

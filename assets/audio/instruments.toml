@@ -1,0 +1,265 @@
+# Which uPD937 preset stands in for each wave the game's music plays.
+# Every note, its time and its length come off the ROM through
+# tools/aa_seq.py, and tools/aa_sbnk.py says which wave of which archive
+# a note plays; this file only says what timbre plays it, because the
+# Loopy's synth cannot play the DS's samples.
+#
+# The unit is the wave, not the program: every track has a bank of its
+# own, but the banks share one archive, so two programs on the same wave
+# are one instrument. There are 256 waves behind cases 1-4's notes
+# (notes\audio-waves.txt is the census, notes\audio-features.txt the
+# numbers), too many to name one by one, so each wave is first put in a
+# **class** by its kind and its numbers (tools/aa_audio.py classify():
+# the DS's square and noise generators; a drum set's key, low, middle or
+# high; a looped sample sounding an octave under its key = a bass, else
+# dull or bright by its spectral centroid; a one-shot short, long or
+# dull), and a [class.NAME] entry gives the preset for the class. A
+# [wave."ARC:INDEX"] entry overrides the class for one wave, with its
+# why. `python3 tools/aa_audio.py --classes` prints every wave's class
+# and what it got.
+#
+# The palette is small on purpose: a song keeps its three most-played
+# presets (one a channel), and two waves on one preset share a channel
+# rather than fight for one. The seven used here: 108 synth (fast
+# attack, no decay: the square-wave stand-in, and this is a square-wave
+# score), 87 synth bass, 90 bowed pad, 16 organ (bright sustained), 96
+# kalimba (plucks), 1 piano (struck, ringing), 39 the kit. None is
+# layered (64/105 would halve a channel). Nobody has listened yet: the
+# numbers are the brief, the ears come later (the audition ROM, Phase C
+# step 5).
+#
+# Fields:
+#   program    uPD937 preset 0..109 (39 = the kit)
+#   hold_ms    a one-shot sample rings for its length whatever the gate;
+#              the baker lengthens gates to this
+#   transpose  semitones added to the written note (default 0)
+#   slot       kit only: the one slot every key of this wave plays
+#   why        the reasoning, for the next person
+# [kit]: drum-set key -> kit slot (lps_inst.h LPS_KIT_Z*), for the drum
+# classes; -1 is the noise generator's slot.
+
+# ---- classes -------------------------------------------------------------
+
+[class.psg]
+# The DS's square-wave generator: 9,813 notes at duties 1, 3 and 0, the
+# leads and chords of most tracks (the score's GBA heritage).
+program = 108
+why = "LPS_PROG_SYNTH (sopwith): fast attack, no decay, the square-wave stand-in; not layered, so six notes on channel 0"
+
+[class.noise]
+# The DS's noise generator: 411 notes at keys 114-127, hi-hat duty in
+# five tracks.
+program = 39
+why = "the kit's shortest sample (Z14, 248 bytes: a click) reads as a closed hat"
+
+[class.drum_low]
+# A drum set's keys up to 38: kicks (36), sticks (37), snares (38).
+program = 39
+hold_ms = 120
+why = "the kit, by the [kit] map: 36 -> Z0, 37 -> Z11 (2k, short), 38 -> Z1 (4k)"
+
+[class.drum_mid]
+# Keys 39-48: claps, toms, the hats at 42/44/46.
+program = 39
+hold_ms = 120
+why = "the kit, by the [kit] map: hats -> Z14 the click and Z4 the 7.5k open one, toms -> Z2/Z3"
+
+[class.drum_high]
+# Keys over 48: crash 49, ride 51, tambourine 54 and the rest.
+program = 39
+hold_ms = 200
+why = "the kit, by the [kit] map: 49 -> Z6 the longest one-shot, 51 -> Z5 the looped ride, 54 -> Z15"
+
+[class.bass_loop]
+# A looped sample that sounds an octave or more under its key, at a key
+# of 72 or lower, with a confident pitch: a bass sample.
+program = 87
+why = "LPS_PROG_BASS (sopwith Bass / doom synth bass): a sustained looped synth bass"
+
+[class.loop_dull]
+# A looped sample with a centroid under 3 x its fundamental: soft and
+# sustained -- pads, soft leads.
+program = 90
+why = "LPS_PROG_BOWED_PAD (doom E1M3 lead): a soft sustained voice"
+
+[class.loop_bright]
+# A looped sample with a centroid of 3 x or more: bright and sustained.
+program = 16
+why = "LPS_PROG_ORGAN (sopwith): bright and held, finely multisampled (9 zones), not layered"
+
+[class.shot_short]
+# A one-shot audible for 250 ms or less: plucks and ticks.
+program = 96
+hold_ms = 200
+why = "LPS_PROG_KALIMBA (sopwith): the library's named pluck"
+
+[class.shot_long]
+# A one-shot audible longer than 250 ms and bright (centroid 2 x or
+# more): a struck, ringing tone.
+program = 1
+hold_ms = 300
+why = "LPS_PROG_PIANO (sopwith Piano / doom harpsichord): a struck tone that rings"
+
+[class.shot_dull]
+# A long one-shot with a centroid under 2 x: a thump or a soft pluck.
+program = 19
+hold_ms = 250
+why = "LPS_PROG_BASS_19 (doom E1M4): a looped bass with an attack, for a dull struck low tone"
+
+# ---- the drum-set keys ---------------------------------------------------
+
+[kit]
+-1 = 87    # the noise generator -> Z14, the 248-byte click
+36 = 36    # kick -> Z0
+37 = 71    # side stick -> Z11 (2k, short)
+38 = 39    # snare -> Z1 (4k)
+39 = 43    # clap -> Z2 (4k)
+40 = 39
+41 = 45    # low tom -> Z3
+42 = 87    # closed hat -> Z14 the click
+43 = 45
+44 = 87    # pedal hat
+45 = 45
+46 = 49    # open hat -> Z4 (7.5k: a longer decay)
+47 = 62
+48 = 62
+49 = 56    # crash -> Z6, the longest one-shot (10.4k)
+50 = 62
+51 = 52    # ride -> Z5, the looped 10k sample
+52 = 56
+53 = 52    # ride bell
+54 = 96    # tambourine -> Z15
+55 = 56
+56 = 65
+57 = 56
+58 = 67
+59 = 52
+60 = 62
+61 = 65
+62 = 65
+63 = 67
+64 = 69
+
+# ---- the waves worth a word of their own ---------------------------------
+# By notes played (notes\audio-waves.txt); the numbers are
+# notes\audio-features.txt's.
+
+[wave."0:11"]
+# 1,463 notes in 13 tracks, keys 45-84, mean gate 26; looped, sounds an
+# octave under its key 60, centroid 3.2 x, no attack.  The bass of the
+# shared archive.
+program = 87
+why = "sounds -12 from its key with a confident pitch: a bass; the class rule would say the same"
+
+[wave."0:19"]
+# 1,117 notes in 7 tracks, keys 41-84, gate 18; a one-shot ringing 792
+# ms at its key, centroid 5.1 x, instant attack: a bright struck tone.
+program = 1
+hold_ms = 300
+why = "a bright one-shot that rings the better part of a second: the piano"
+
+[wave."0:2"]
+# 1,040 notes in 7 tracks, keys 44-86, gate 17; looped, 32 ms attack,
+# centroid 3.9 x, at its key.
+program = 16
+why = "bright and sustained with a short attack: the organ (loop_bright)"
+
+[wave."0:14"]
+# 672 notes in tracks 2 and 3, keys 65-73, gate 28; a one-shot audible
+# 480 ms, centroid 6.3 x, pitch wandering 53-65: a bright pluck.
+program = 96
+hold_ms = 300
+why = "a bright pluck under 500 ms: the kalimba rather than the piano, so the two tracks keep it and their piano apart"
+
+[wave."0:25"]
+# 465 notes in 4 tracks, keys 41-74, gate 13; looped 629 ms, very bright
+# (12 x), at its key, no attack.
+program = 108
+why = "very bright and sustained, played short: a synth lead, on the same preset as the square waves so they share a channel"
+
+[wave."0:27"]
+# 362 notes in track 7, keys 48-69; a 46 ms loop (near single-cycle),
+# centroid 7.1 x.
+program = 108
+why = "a single-cycle bright loop is a synth wave"
+
+[wave."0:18"]
+# 314 notes in 13 tracks, keys 52-75, mean gate 176 (long); looped,
+# dull (1.2 x), pitch drifting: a pad.
+program = 90
+why = "long gates, dull and looped: the bowed pad"
+
+[wave."0:48"]
+# 314 notes in tracks 8 and 12, keys 49-69, gate 9; a 1,440 Hz sample
+# (!) looped 356 ms: a buzz.
+program = 87
+why = "a sample at 1.4 kHz can only buzz; the synth bass buzzes best"
+
+[wave."0:21"]
+# 268 notes in 3 tracks, keys 67-89; a 27 ms loop, centroid 1.6 x: a
+# soft single-cycle wave.
+program = 108
+why = "a single-cycle loop: a synth wave, soft or not"
+
+[wave."15:1"]
+# 320 notes in track 18, keys 60-65, gate 12; a 96 ms one-shot, dull
+# (0.5 x): a percussive pluck.
+program = 96
+hold_ms = 150
+why = "a dull 96 ms one-shot played staccato: a pluck (shot_short)"
+
+[wave."15:2"]
+# The same track's brighter twin (1.3 x, 96 ms).
+program = 96
+hold_ms = 150
+why = "as 15:1"
+
+[wave."11:2"]
+# 510 notes in track 11, keys 52-57, gate 11; a 116 ms one-shot, dull
+# (0.3 x): a low thump, played as a bass line.
+program = 19
+hold_ms = 200
+why = "a dull short thump on low keys played as a bass: bass 19's attack does it"
+
+[wave."3:0"]
+# 286 notes in track 2 (and 4:0, 247 in track 3, the same sample in the
+# next bank), keys 48-56; 177 ms one-shot, dull (0.2 x).
+program = 19
+hold_ms = 200
+why = "a dull 177 ms thump on low keys: bass 19"
+
+[wave."4:0"]
+program = 19
+hold_ms = 200
+why = "as 3:0: the same sample in track 3's bank"
+
+[wave."3:3"]
+# 276 notes in track 2 (4:3 in track 3), keys 65-75; 338 ms one-shot at
+# its key 70, centroid 3.8 x: a pluck.
+program = 96
+hold_ms = 250
+why = "a bright pluck a third of a second long: the kalimba"
+
+[wave."4:3"]
+program = 96
+hold_ms = 250
+why = "as 3:3"
+
+[wave."6:6"]
+# 416 notes in track 5, keys 76-88, gate 13; a 16-bit one-shot ringing
+# 640 ms at its key 81, centroid 4.9 x.
+program = 1
+hold_ms = 300
+why = "a bright struck tone high up: the piano"
+
+[wave."5:6"]
+# 445 notes in track 4, keys 48-70; looped 158 ms, centroid 5.2 x, at its
+# key 67.
+program = 16
+why = "bright and sustained: the organ"
+
+[wave."7:4"]
+# 257 notes in track 6, keys 68-80; looped, dull (2.0 x), sounds an
+# octave under its key 80.
+program = 90
+why = "dull and sustained, not low enough for a bass: the bowed pad"

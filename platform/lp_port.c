@@ -79,19 +79,10 @@ void LP_PortTrapsReset(void)
 
 // -- sound ------------------------------------------------------------
 //
-// The uPD937 is an FM synth with no PCM path, so none of this maps
-// one-to-one; M7 replaces it, and the maps it needs are authoring work
-// rather than a reading (notes\todo.md).
-
-void AaPort_MusicStart(unsigned number) { (void) number; Trap(LP_TRAP_MUSIC); }
-void AaPort_MusicVolume(unsigned target, unsigned frames)
-{
-	(void) target; (void) frames; Trap(LP_TRAP_MUSIC);
-}
-void AaPort_MusicPause(int on) { (void) on; Trap(LP_TRAP_MUSIC); }
-void AaPort_MusicStop(void) { Trap(LP_TRAP_MUSIC); }
-void AaPort_EffectStart(unsigned number) { (void) number; Trap(LP_TRAP_SOUND); }
-void AaPort_EffectStop(unsigned number) { (void) number; Trap(LP_TRAP_SOUND); }
+// AaPort_MusicStart/Volume/Pause/Stop and AaPort_EffectStart/Stop are
+// platform/lp_sound.c's, over the sound library and the tables
+// tools/aa_audio.py bakes; a track or an effect the bake has no table
+// for is counted here as LP_TRAP_MUSIC / LP_TRAP_SOUND.
 
 // -- art the pack has to supply ---------------------------------------
 

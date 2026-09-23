@@ -173,6 +173,7 @@ GEN_HEADERS = src/aa_gen/aa_text_gen.h src/aa_gen/aa_anim_gen.h \
               src/aa_gen/aa_font_gen.h \
               src/aa_gen/aa_script_gen.h \
               src/aa_gen/aa_window_gen.h \
+              src/aa_gen/aa_audio.h \
               src/aa_gen/aa_pack_gen.h
 ifeq ($(BENCH),inflate)
 GEN_HEADERS += src/aa_gen/aa_bench.h
@@ -219,6 +220,14 @@ src/aa_gen/aa_script_gen.h: tools/aa_script_gen.py tools/aa_script.py tools/aa_r
 
 src/aa_gen/aa_window_gen.h: tools/aa_window_gen.py tools/aa_facts.py tools/aa_rom.py
 	python3 tools/aa_window_gen.py
+
+# The music and the effects, baked for the sound library from the SDAT
+# and the two hand-made maps (tools/aa_audio.py; the wave features are
+# cached under build/).
+src/aa_gen/aa_audio.h: tools/aa_audio.py tools/aa_seq.py tools/aa_sbnk.py tools/aa_wave.py \
+                       tools/aa_sseq.py tools/aa_sdat.py tools/aa_census.py tools/aa_rom.py \
+                       assets/audio/instruments.toml assets/audio/sfx.toml
+	python3 tools/aa_audio.py
 
 # The asset pack: three outputs from one run (make 4.3's grouped target).
 # The .bin is included by the .s with .incbin, so the object depends on it

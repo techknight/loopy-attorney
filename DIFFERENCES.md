@@ -287,12 +287,37 @@ entries are added as each part of the game is ported, and the ones marked
   with no sample playback, so the voice clips ("Objection!" and the others),
   the sampled effects and the text blips are played as short phrases on the
   synth instead.
-- **Music** is the original's own sequences, converted note for note, then
+- **Music** is the original's own sequences, converted note for note
+  (`tools/aa_seq.py` follows the SSEQ, `tools/aa_audio.py` bakes it), then
   reduced to what the synth has: three music channels with Casio's preset
-  instruments, no note velocity, no channel volume or pan, and a program
-  change that silences its channel for about 6 ms. A song's three
-  most-played instruments take the three channels. Fades thin the notes
-  out rather than ramping the volume, which the synth cannot do.
+  instruments, no note velocity, no channel volume, expression or pan,
+  and a program change that silences its channel for about 6 ms. Every
+  note's wave (the DS's square-wave generator for most of the score, its
+  noise generator, the sampled instruments and drums) is mapped to one
+  of seven presets by `assets/audio/instruments.toml`, by class with a
+  reason each; a song's three most-played presets take the three
+  channels; a fourth part of the same family (a sustained voice, a
+  struck or plucked one, a bass) plays on a kept preset's channel with
+  its timbre borrowed, and the rest is dropped -- mostly a fourth drum
+  part -- and reported by `tools/aa_audio.py --report`. Over a channel's
+  polyphony the oldest note is released early. (No switch.)
+- **Fades thin, pauses keep their place, a bring-back restarts.** The
+  DS ramps the player's volume (opcode 47, the fade-outs of opcode 22);
+  the synth has no channel volume, so a fade thins the notes out over
+  the same time and then stops. A pause (opcode 23) releases every note
+  and resumes from the same event. Bringing faded-out music back (opcode
+  05 with track 0xFF) starts the song from its beginning, since a
+  stopped sequence keeps no place. (No switch.)
+- **Stopping an effect stops the channel.** The DS stops one effect by
+  its id (opcode 06 with the flag clear); the synth plays one gesture at
+  a time on its channel, so the port silences the channel when the id is
+  the effect last started, and does nothing otherwise. (No switch.)
+- **Effects and voice clips are designed, not sampled.** Each of the 56
+  effects cases 1-4 fire, the six English voice clips among them, is a
+  phrase of one to three notes in `assets/audio/sfx.toml`, drawn from
+  the original wave's measured length, attack, pitch and brightness,
+  with the reasoning beside each. Effect 0x6F has no sequence in the
+  original either and stays silent. None has been listened to yet.
 
 ## Cartridge
 

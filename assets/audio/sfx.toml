@@ -1,0 +1,558 @@
+# The sound effects as synth gestures.
+#
+# The Loopy has no PCM path, so each of the 56 effects cases 1-4 fire
+# (and the six English voice clips among them) is stood in for by a
+# short MIDI phrase on channel 2, played by the sound driver's effect
+# engine (lps_sfx.h: 8 ms steps, at most two notes sounding, a program
+# change clears the channel before each one). On the DS every effect is
+# one SSEQ playing one note on one sampled wave (tools/aa_seq.py,
+# tools/aa_sbnk.py); the design below is drawn from that wave's numbers
+# -- tools/aa_wave.py --effects, kept in notes\audio-effects.txt: audible
+# length (to -20 dB), attack, autocorrelation pitch (MIDI) at the start /
+# middle / end with a confidence, and the spectral centroid over the
+# fundamental (brightness). A pitch of 95 or 83 is the analysis floor
+# (a period of 16 samples) and means "too high or too noisy to say".
+# Nobody has listened yet; the numbers are the brief, the ears come
+# later.
+#
+# What each effect is *for* comes from where the script fires it (the
+# opcodes around every {06 id 1}, notes\todo.md) and from the code that
+# fires the rest (docs\sound_cmd.md): the text blips, the menus, the
+# penalty, the gavel. Where the role is read off the context rather than
+# the code, the `for` says so.
+#
+# [sfx.ID]  ID = the effect number AaSound_Effect is called with
+#   for       what the game plays it for
+#   why       the effect's numbers and how the gesture follows them
+#   program   uPD937 preset for the gesture (0..109; 39 = kit)
+#   priority  beat | ambient | ui | pickup | hazard | fatal (lps_voice.h);
+#             higher wins the channel, equal also wins (a retrigger)
+#   steps     [{at = ms, note = N, gate = ms}, ...] with optional
+#             op = "note" (default) | "layer" (strike again, no release:
+#             louder) | "bend" (msb = 0..127, 64 = centre, +-2 semitones)
+#             | "prog" (program = N); gate 0 = never released (the next
+#             effect's program change clears it)
+#   duration  ms, optional: default = the last note's end
+#
+# Not designed (index 0xFF, silent): 0x6F, which has no sequence in the
+# SDAT (the gavel's other blow, which cases 1-4 never ask for).
+
+# ---- the text and the menus (fired from code) ----------------------------
+
+[sfx.0x2D]
+for = "the text blip, voice 0 (context byte +0x33 = 0): every glyph typed"
+why = "56 ms, instant, D#5 (MIDI 75, conf 0.84), centroid 4.9 x: one short bright pluck at that pitch; beat priority so everything talks over it"
+program = 96
+priority = "beat"
+steps = [{at = 0, note = 75, gate = 40}]
+
+[sfx.0x2E]
+for = "the text blip, voice 1"
+why = "56 ms at F#5 (78, conf 0.80), 4.1 x: the same pluck a minor third up"
+program = 96
+priority = "beat"
+steps = [{at = 0, note = 78, gate = 40}]
+
+[sfx.0x44]
+for = "the text blip, voice 2"
+why = "72 ms audible of 183, F#5 (78) at low confidence, 5.1 x: the pluck at 78 a little longer"
+program = 96
+priority = "beat"
+steps = [{at = 0, note = 78, gate = 56}]
+
+[sfx.0x2F]
+for = "the text advanced (A at a wait): the page turn"
+why = "144 ms audible, 16 ms attack, pitch 77 -> 83 -> 79, dull (1.3 x): a soft rising flip, two plucks"
+program = 96
+priority = "beat"
+steps = [
+    {at = 0, note = 77, gate = 64},
+    {at = 64, note = 83, gate = 80},
+]
+
+[sfx.0x2A]
+for = "a selection moved (choices, the record, the menus)"
+why = "72 ms, instant, E5 (76.6, conf 0.90), 4.7 x: one short pluck at E5"
+program = 96
+priority = "ui"
+steps = [{at = 0, note = 77, gate = 56}]
+
+[sfx.0x2B]
+for = "a selection confirmed"
+why = "240 ms, pitch 73 -> 66 -> 82 (conf 0.65-0.90), 7.2 x bright: a two-note confirm, low then high"
+program = 96
+priority = "ui"
+steps = [
+    {at = 0, note = 66, gate = 96},
+    {at = 96, note = 82, gate = 144},
+]
+
+[sfx.0x2C]
+for = "fired from code beside 0x2A/0x2B (the menus): read as the cancel / back"
+why = "144 ms, instant, pitch unsettled (76 / 55 / 79 at low confidence), 6.9 x: a falling pair of plucks"
+program = 96
+priority = "ui"
+steps = [
+    {at = 0, note = 79, gate = 64},
+    {at = 64, note = 67, gate = 80},
+]
+
+[sfx.0x31]
+for = "fired from code behind the talk permission test and at the investigation's screens (todo.md): a menu opening"
+why = "64 ms audible of 96, 40 ms attack, 7.4 x, pitch ~73: a short bright tick"
+program = 96
+priority = "ui"
+steps = [{at = 0, note = 73, gate = 48}]
+
+[sfx.0x33]
+for = "an item added to the court record (opcodes 13/14, the pop-up)"
+why = "168 ms with a 96 ms swell, very bright (26 x), no settled pitch: a high shimmer -- a high pluck struck twice"
+program = 96
+priority = "pickup"
+steps = [
+    {at = 0, note = 88, gate = 160},
+    {at = 48, op = "layer", note = 88},
+]
+
+[sfx.0x36]
+for = "fired from code (the strip's and screens' readers; todo.md): a small confirm"
+why = "104 ms, pitch 64 -> 76 -> 77 (conf 0.97 mid), 2.1 x: a rising pair"
+program = 96
+priority = "ui"
+steps = [
+    {at = 0, note = 64, gate = 40},
+    {at = 40, note = 76, gate = 64},
+]
+
+# ---- the trial's punctuation ---------------------------------------------
+
+[sfx.0x0E]
+for = "787 script firings, at a scene's start beside the character set-up (1E) and the box (1C): the DS's scene-change tone"
+why = "1.1 s audible, 48 ms attack, pitch falling 75 -> 72 -> 70 over the second, dull (1.3 x): a soft tone easing down a fourth"
+program = 90
+priority = "ui"
+steps = [
+    {at = 0, op = "bend", msb = 64},
+    {at = 0, note = 75, gate = 900},
+    {at = 300, op = "bend", msb = 48},
+    {at = 600, op = "bend", msb = 32},
+]
+
+[sfx.0x11]
+for = "697 script firings, ahead of an animation and a shake (12, 27): the character's reaction sting"
+why = "0.9 s ringing D#5 (78.9, conf 0.96) with a 56 ms attack, 3.4 x: one ringing struck note"
+program = 1
+priority = "ui"
+steps = [{at = 0, note = 79, gate = 800}]
+
+[sfx.0x20]
+for = "70 script firings with a character in slot 2 and a shake: read as the second reaction sting"
+why = "0.9 s, instant, pitch climbing 48 -> 84 -> 81 (low confidence early), 1.7 x: a low note sweeping up an octave"
+program = 108
+priority = "ui"
+steps = [
+    {at = 0, op = "bend", msb = 32},
+    {at = 0, note = 72, gate = 700},
+    {at = 200, op = "bend", msb = 64},
+    {at = 400, op = "bend", msb = 96},
+]
+
+[sfx.0x43]
+for = "589 script firings, followed by the shake (27): the thud -- the desk slam and the blows"
+why = "408 ms audible, 24 ms attack, 8.7 x, no settled pitch: a drum, the kick struck twice for weight"
+program = 39
+priority = "ui"
+steps = [
+    {at = 0, note = 36, gate = 240},
+    {at = 16, op = "layer", note = 36},
+]
+
+[sfx.0x48]
+for = "202 script firings, with a shake or an animation: the heavier crash"
+why = "two notes 10 ms apart, 1.1 s audible, 40 ms attack, noisy (3.0 x, pitch unsettled): the crash slot, doubled"
+program = 39
+priority = "ui"
+steps = [
+    {at = 0, note = 56, gate = 900},
+    {at = 16, op = "layer", note = 56},
+]
+
+[sfx.0x50]
+for = "190 script firings, with an animation and a shake: the gasp / shock hit"
+why = "448 ms, instant, 7.4 x, pitch drifting 64 -> 58 at low confidence: a mid drum then the kick"
+program = 39
+priority = "ui"
+steps = [
+    {at = 0, note = 43, gate = 200},
+    {at = 24, note = 36, gate = 300},
+]
+
+[sfx.0x4E]
+for = "91 script firings after an animation, before a shake: a sharp hit"
+why = "520 ms, 16 ms attack, very bright (26 x) and noisy: the snare, doubled"
+program = 39
+priority = "ui"
+steps = [
+    {at = 0, note = 39, gate = 300},
+    {at = 16, op = "layer", note = 39},
+]
+
+[sfx.0x4F]
+for = "26 script firings with a shake (sections 11-12): a low thud"
+why = "320 ms, instant, pitch 56 -> 52 -> 51 (low), 12 x: the kick, doubled"
+program = 39
+priority = "ui"
+steps = [
+    {at = 0, note = 36, gate = 240},
+    {at = 16, op = "layer", note = 36},
+]
+
+[sfx.0x46]
+for = "15 script firings beside a shake and an animation: a ring"
+why = "two notes a semitone apart (60/59), 480 ms audible, 24 ms attack, B5 (83, conf 0.70), dull 1.7 x: a struck pair"
+program = 1
+priority = "ui"
+steps = [
+    {at = 0, note = 83, gate = 400},
+    {at = 8, note = 82, gate = 400},
+]
+
+[sfx.0x4B]
+for = "12 script firings with a shake, or at a cut to black: a bell"
+why = "480 ms audible of 827, 16 ms attack, B5 (83), dull 1.7 x: one struck note that rings"
+program = 1
+priority = "ui"
+steps = [{at = 0, note = 83, gate = 450}]
+
+[sfx.0x4A]
+for = "9 script firings, after a music stop or with a shake: a two-tone sting"
+why = "528 ms, 64 ms attack, pitch 83 -> 65 -> 83, 5.7 x: high, low, high plucks"
+program = 96
+priority = "ui"
+steps = [
+    {at = 0, note = 83, gate = 150},
+    {at = 150, note = 65, gate = 150},
+    {at = 300, note = 83, gate = 200},
+]
+
+[sfx.0x49]
+for = "1 script firing (section 1's opening): a swell"
+why = "2.8 s audible, an 856 ms attack, pitch 82 -> 83 -> 56 falling at the end, dull 1.4 x: strings swelling on A#5 then sinking"
+program = 100
+priority = "ui"
+steps = [
+    {at = 0, note = 82, gate = 1800},
+    {at = 1400, op = "bend", msb = 40},
+    {at = 1700, op = "bend", msb = 16},
+]
+
+[sfx.0x4C]
+for = "the penalty (opcode 2B, and 120 script firings with a shake): wrong"
+why = "two notes 60/59, 680 ms, 16 ms attack, pitch 83 -> 78 falling, 3.1 x: a buzzing synth dropping a fourth"
+program = 108
+priority = "hazard"
+steps = [
+    {at = 0, note = 83, gate = 250},
+    {at = 250, note = 78, gate = 350},
+]
+
+[sfx.0x66]
+for = "the gavel (sub-command 11 with the burst; docs render.md)"
+why = "two notes 21 ms apart on a 1.9 s bright hit (8.9 x), instant: the kick struck twice, hard"
+program = 39
+priority = "pickup"
+steps = [
+    {at = 0, note = 36, gate = 400},
+    {at = 24, op = "layer", note = 36},
+]
+
+[sfx.0x3D]
+for = "137 script firings after the gallery objects and the courtroom overview (1B 6): the gallery's murmur"
+why = "two notes 44/43 on a looped 0.9 s wave, 24 ms attack, noisy (5.3 x): a low dissonant pair on the pad"
+program = 90
+priority = "ambient"
+steps = [
+    {at = 0, note = 44, gate = 900},
+    {at = 0, note = 43, gate = 900},
+]
+
+[sfx.0x3F]
+for = "2 script firings after a music stop: the courtroom's ambience, held (a 106 s sequence)"
+why = "the same pair as 0x3D on the looped wave with gates of 9999: never released, the next effect clears it"
+program = 90
+priority = "ambient"
+steps = [
+    {at = 0, note = 44, gate = 0},
+    {at = 0, note = 43, gate = 0},
+]
+duration = 1000
+
+[sfx.0x61]
+for = "an ambience held (SE037, 106 s), in sections 5 and 13"
+why = "two notes 65/64 on a looped 1.1 s wave, 112 ms attack, low (34-48) and dull: a low pad pair, never released"
+program = 90
+priority = "ambient"
+steps = [
+    {at = 0, note = 41, gate = 0},
+    {at = 0, note = 40, gate = 0},
+]
+duration = 1000
+
+[sfx.0x40]
+for = "fired from code (todo.md): a ring"
+why = "496 ms, instant, G5 (79.7, conf 0.96), 3.9 x: one struck note"
+program = 1
+priority = "ui"
+steps = [{at = 0, note = 80, gate = 450}]
+
+[sfx.0x3A]
+for = "3 script firings at a picture (1B 31) and from code: a soft sting"
+why = "200 ms audible, instant, G#5 (80.6), 2.2 x: a pluck"
+program = 96
+priority = "ui"
+steps = [{at = 0, note = 81, gate = 160}]
+
+[sfx.0x52]
+for = "1 script firing (section 13, a picture change): a crash"
+why = "1.3 s, 48 ms attack, very noisy (16 x): the crash slot, long"
+program = 39
+priority = "ui"
+steps = [{at = 0, note = 56, gate = 1000}]
+
+[sfx.0x53]
+for = "fired from code as the record's panel slides apart (todo.md)"
+why = "2.7 s, 88 ms attack, noise (30 x): the open hat, long"
+program = 39
+priority = "ui"
+steps = [{at = 0, note = 49, gate = 1500}]
+
+[sfx.0x56]
+for = "45 script firings and from code, with animations: a long ring"
+why = "two notes a semitone apart, 1.4 s audible, 56 ms attack, B5 (83, conf 0.82), dull 1.3 x: a struck pair ringing"
+program = 1
+priority = "ui"
+steps = [
+    {at = 0, note = 83, gate = 1200},
+    {at = 8, note = 82, gate = 1200},
+]
+
+[sfx.0x57]
+for = "75 script firings between pictures in message 0x65 and its like: the flashback's photo change"
+why = "two notes, 1.0 s, 32 ms attack, pitch 57 -> 74 -> 57, dull 1.5 x: a low pad note lifting an octave and back"
+program = 90
+priority = "ui"
+steps = [
+    {at = 0, note = 57, gate = 900},
+    {at = 300, op = "bend", msb = 96},
+    {at = 600, op = "bend", msb = 64},
+]
+
+[sfx.0x5D]
+for = "34 script firings in a rapid run with 3-frame waits (section 11): footsteps / typing"
+why = "360 ms audible, 16 ms attack, pitch ~80-83, 4.5 x: a short high pluck"
+program = 96
+priority = "ui"
+steps = [{at = 0, note = 80, gate = 100}]
+
+[sfx.0x5E]
+for = "33 script firings repeated with shakes (section 13): banging"
+why = "320 ms, 24 ms attack, G#5 (80.6, conf 0.85), dull 1.5 x: a struck note"
+program = 1
+priority = "ui"
+steps = [{at = 0, note = 80, gate = 250}]
+
+[sfx.0x5F]
+for = "1 script firing (section 13): a ring"
+why = "two notes 10 ms apart, 680 ms, instant, pitch 74-77 (conf 0.76), 5.9 x: a pluck, doubled"
+program = 96
+priority = "ui"
+steps = [
+    {at = 0, note = 75, gate = 500},
+    {at = 16, op = "layer", note = 75},
+]
+
+[sfx.0x60]
+for = "37 script firings after objects shown and the box hidden: a chime"
+why = "664 ms, instant, pitch 76 -> 82 -> 82, 3.0 x: two plucks rising"
+program = 96
+priority = "ui"
+steps = [
+    {at = 0, note = 76, gate = 200},
+    {at = 200, note = 82, gate = 400},
+]
+
+[sfx.0x62]
+for = "2 notes a semitone apart in the SDAT; a script effect with animations: a soft hit"
+why = "440 ms, 24 ms attack, pitch unsettled (52 / 83 / 62), 3.1 x: two plucks"
+program = 96
+priority = "ui"
+steps = [
+    {at = 0, note = 64, gate = 200},
+    {at = 120, note = 76, gate = 300},
+]
+
+[sfx.0x63]
+for = "a script effect with a 304 ms swell: a rise"
+why = "472 ms audible, 304 ms attack, bright (5.7 x), pitch ~83: strings swelling on B5"
+program = 100
+priority = "ui"
+steps = [{at = 0, note = 83, gate = 450}]
+
+[sfx.0x64]
+for = "a script effect: a fall"
+why = "512 ms, instant, pitch 83 -> 73 -> 34 falling, 7.3 x: three plucks stepping down"
+program = 96
+priority = "ui"
+steps = [
+    {at = 0, note = 83, gate = 120},
+    {at = 120, note = 73, gate = 120},
+    {at = 240, note = 60, gate = 250},
+]
+
+[sfx.0x65]
+for = "a script effect struck twice two seconds apart (the SDAT's own sequence)"
+why = "1.4 s looped wave at B5 (83.6, conf 0.65), 32 ms attack, 2.5 x, struck at 0 and 2000 ms: the piano twice, a second apart to fit the 2 s limit"
+program = 1
+priority = "ui"
+steps = [
+    {at = 0, note = 84, gate = 900},
+    {at = 1000, note = 84, gate = 900},
+]
+
+[sfx.0x68]
+for = "a script effect with a 392 ms swell: a rising drone"
+why = "2.3 s, 392 ms attack, noisy-bright (15 x), pitch ~66-71: strings swelling on A4"
+program = 100
+priority = "ui"
+steps = [{at = 0, note = 69, gate = 1800}]
+
+[sfx.0x69]
+for = "a script effect: a rising pair"
+why = "688 ms, 40 ms attack, pitch 28 -> 78 -> 83 (low confidence early), 3.3 x: two plucks rising"
+program = 96
+priority = "ui"
+steps = [
+    {at = 0, note = 78, gate = 250},
+    {at = 250, note = 83, gate = 350},
+]
+
+[sfx.0x5A]
+for = "3 script firings at section starts: a noise sweep (the DS's noise generator, 1.1 s)"
+why = "note 102 for 108 ticks on the noise generator: the open hat, long"
+program = 39
+priority = "ui"
+steps = [{at = 0, note = 49, gate = 1000}]
+
+[sfx.0x5B]
+for = "13 script firings around the centring mode (5D) and a name: a click (noise, 6 ticks)"
+why = "the shortest noise burst there is: the kit's click slot for 16 ms"
+program = 39
+priority = "ui"
+steps = [{at = 0, note = 87, gate = 16}]
+
+[sfx.0x5C]
+for = "12 script firings like 0x5B: a longer noise burst (72 ticks)"
+why = "noise for three quarters of a second: the open hat"
+program = 39
+priority = "ui"
+steps = [{at = 0, note = 49, gate = 700}]
+
+[sfx.0x79]
+for = "a script effect on a 10.5 kHz wave: a scrape"
+why = "272 ms, 120 ms attack, noise (28 x), low: a tom"
+program = 39
+priority = "ui"
+steps = [{at = 0, note = 45, gate = 200}]
+
+[sfx.0x7A]
+for = "a script effect on a 10.5 kHz wave: a low rumble"
+why = "656 ms, instant, noise (23 x) very low: the kick, doubled, long"
+program = 39
+priority = "ui"
+steps = [
+    {at = 0, note = 36, gate = 500},
+    {at = 16, op = "layer", note = 36},
+]
+
+[sfx.0x0F]
+for = "fired from code (BGM015): a swell"
+why = "two notes 10 ms apart, 1.4 s audible, 96 ms attack, pitch 55 -> 67 -> 55, 4.3 x: strings on G4 rising and sinking"
+program = 100
+priority = "ui"
+steps = [
+    {at = 0, note = 55, gate = 1200},
+    {at = 300, op = "bend", msb = 96},
+    {at = 900, op = "bend", msb = 64},
+]
+
+# ---- the six English voice clips ------------------------------------------
+# Each a second of speech on its own bank (SE0B0-SE0B5); the numbers are
+# the clip's pitch at 10 / 50 / 90 % of its length, traced by a phrase on
+# the bowed pad, at pickup priority so the blips give way and a shout is
+# heard through.
+
+[sfx.0x51]
+for = "voice clip SE0B0 (fired at the shout bubble with object 2)"
+why = "944 ms audible, 64 ms attack; pitch 64 -> 83 -> 60: a leap up and a fall"
+program = 90
+priority = "pickup"
+steps = [
+    {at = 0, note = 64, gate = 250},
+    {at = 250, note = 76, gate = 300},
+    {at = 550, note = 60, gate = 350},
+]
+
+[sfx.0x47]
+for = "voice clip SE0B1 (fired from code with the flash 3,1,4 and the present request)"
+why = "944 ms, 64 ms attack; pitch 83 -> 76 -> 60: high, stepping down"
+program = 90
+priority = "pickup"
+steps = [
+    {at = 0, note = 79, gate = 250},
+    {at = 250, note = 76, gate = 300},
+    {at = 550, note = 60, gate = 350},
+]
+
+[sfx.0x39]
+for = "voice clip SE0B2 (section 0's shout bubble: the prosecutor's)"
+why = "1.0 s, 48 ms attack; pitch 76 -> 79 -> 72: a rise then a fall"
+program = 90
+priority = "pickup"
+steps = [
+    {at = 0, note = 76, gate = 300},
+    {at = 300, note = 79, gate = 300},
+    {at = 600, note = 72, gate = 350},
+]
+
+[sfx.0x38]
+for = "voice clip SE0B3 (sections 2 on: the shout bubble)"
+why = "992 ms, 48 ms attack; pitch 51 -> 61 -> 57 (low confidence): low, rising a little"
+program = 90
+priority = "pickup"
+steps = [
+    {at = 0, note = 51, gate = 300},
+    {at = 300, note = 61, gate = 300},
+    {at = 600, note = 57, gate = 350},
+]
+
+[sfx.0x41]
+for = "voice clip SE0B4 (sections 12 on: the shout bubble)"
+why = "992 ms, 40 ms attack; pitch 51 -> 77 -> 57: a leap up and back"
+program = 90
+priority = "pickup"
+steps = [
+    {at = 0, note = 51, gate = 250},
+    {at = 250, note = 75, gate = 300},
+    {at = 550, note = 57, gate = 400},
+]
+
+[sfx.0x37]
+for = "voice clip SE0B5 (fired from code)"
+why = "992 ms, 72 ms attack; pitch 67 -> 76 -> 57: up a seventh, down an octave and more"
+program = 90
+priority = "pickup"
+steps = [
+    {at = 0, note = 67, gate = 250},
+    {at = 250, note = 76, gate = 300},
+    {at = 550, note = 57, gate = 400},
+]
