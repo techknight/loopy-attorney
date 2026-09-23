@@ -105,6 +105,17 @@ static uint8_t detail[DETAIL_BYTES];
 static uint8_t panel[PANEL_BYTES];
 static int panel_have;
 
+// The panel's buffer, lent to a screen that is up while the record
+// cannot be (the verdict's letters, platform/lp_sprite.c): the panel is
+// unpacked again the next time the record wants it. 13 KB the RAM has
+// not got twice.
+uint8_t *LP_RecordBorrow(unsigned *size)
+{
+	panel_have = 0;
+	*size = PANEL_BYTES;
+	return panel;
+}
+
 // The detail's banks, at the background's base.
 #define PANEL_BANK   3u
 #define MARK_BANK    4u                 // after the three blocks and the panel

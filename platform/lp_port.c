@@ -547,10 +547,5 @@ void AaPort_Piece(unsigned n, unsigned kind, int x, int y, int pressed)
 // has not been written rather than a behaviour that is unknown. It traps,
 // like the rest of this file, so a ROM says what it could not draw
 // instead of drawing nothing quietly.
-void AaPort_VerdictLetter(unsigned piece, int x, int y, unsigned scale)
-{
-	(void) piece; (void) x; (void) y; (void) scale;
-	Trap(LP_TRAP_VERDICT);
-}
-
-void AaPort_VerdictClear(void) { Trap(LP_TRAP_VERDICT); }
+// AaPort_VerdictLetter, AaPort_VerdictClear: platform/lp_sprite.c, which
+// draws the letters as the affine OBJs they are.

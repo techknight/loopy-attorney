@@ -319,6 +319,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// dialogue box, the Examine cursor.
 	LP_AnimDraw(&g);
 	LP_SpriteDraw();                // the interface sprites, over the objects
+	LP_VerdictDraw();               // the verdict's letters, game state 9
 	LP_Layer2Draw(&display);
 	if (ctx.token == 0x08u || ctx.token == 0x09u)
 		LP_ChoiceOpen(&ctx, &g);

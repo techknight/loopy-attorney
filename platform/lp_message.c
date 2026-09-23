@@ -556,6 +556,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// order the DS's layers have it in.
 	LP_AnimDraw(&g);
 	LP_SpriteDraw();                // the interface sprites, over the objects
+	LP_VerdictDraw();               // the verdict's letters, game state 9
 	// The layer-2 picture -- the gavel's burst or an overlay -- goes
 	// over the scene and **under** the window, which is where the DS's
 	// layer 2 sits. It draws nothing unless the core has

@@ -23,6 +23,8 @@ void LP_SpriteClear(void);
 
 // Draw every live entry this frame: over the objects, under the window.
 void LP_SpriteDraw(void);
+// The verdict's letters this frame (game state 9), after the sprites.
+void LP_VerdictDraw(void);
 
 unsigned LP_SpriteDrawn(void);          // entries drawn last frame
 unsigned LP_SpriteMissing(void);        // entries whose tiles no transfer covered

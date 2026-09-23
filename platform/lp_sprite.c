@@ -46,8 +46,11 @@
 
 #include "aa_gen/aa_iface_gen.h"
 
+#include "aa_pack.h"
+
 #include "lp_fade.h"
 #include "lp_port.h"
+#include "lp_record.h"
 #include "lp_scene.h"
 #include "lp_sprite.h"
 #include "lp_video.h"
@@ -301,4 +304,167 @@ void LP_SpriteDraw(void)
 			LP_PortTrap(LP_TRAP_OBJECT);
 		}
 	}
+}
+
+// -- the verdict's letters (game state 9, src/aa_state.c) ---------------
+//
+// Each letter is an affine OBJ: the state hands the port the piece, the
+// OAM position and the scale word it interpolates, 0x200 to 0x100 in
+// 8.8 over five frames (AaPort_VerdictLetter, every frame for every
+// letter that has started). The reading here is the DS's affine unit's:
+// the word is PA = PD, texels per pixel, so 0x200 shows the piece at
+// half its size and 0x100 at its own, growing into place; the entry is
+// double-size (the box twice the piece, the piece centred in it), so
+// the centre is (x + w, y + h). **Which way round the original looks
+// is still to be seen on the DS** (notes: todo.md); the timing is the
+// core's either way.
+//
+// The pieces are the pack's, white in the confetti's first palette,
+// unpacked once into the record's idle panel buffer (LP_RecordBorrow:
+// 11 KB the RAM has not got twice) and drawn in the live palette's
+// nearest colours like the sprites above.
+
+#define VERDICT_MAX     9
+#define VERDICT_PIECES  9
+
+static struct {
+	uint8_t piece;
+	int16_t x, y;
+	uint16_t scale;
+} verdict[VERDICT_MAX];
+static unsigned verdict_n;
+static uint8_t *verdict_arena;
+static unsigned verdict_arena_size;
+static uint16_t verdict_at[VERDICT_PIECES];     // each piece's offset in the arena, +1
+static uint8_t verdict_map[16];
+static unsigned verdict_map_made;
+
+void AaPort_VerdictClear(void)
+{
+	unsigned i;
+
+	verdict_n = 0;
+	verdict_arena = LP_RecordBorrow(&verdict_arena_size);
+	for (i = 0; i < VERDICT_PIECES; ++i)
+		verdict_at[i] = 0;
+	verdict_map_made = 0;
+}
+
+void AaPort_VerdictLetter(unsigned piece, int x, int y, unsigned scale)
+{
+	if (verdict_n >= VERDICT_MAX || piece >= VERDICT_PIECES)
+		return;
+	verdict[verdict_n].piece = (uint8_t) piece;
+	verdict[verdict_n].x = (int16_t) x;
+	verdict[verdict_n].y = (int16_t) y;
+	verdict[verdict_n].scale = (uint16_t) (scale ? scale : 0x100u);
+	verdict_n++;
+}
+
+static const uint8_t *VerdictPiece(unsigned piece, unsigned *w, unsigned *h)
+{
+	unsigned used = 0, i, raw;
+	int n;
+
+	AaPack_VerdictPieceShape(piece, w, h);
+	if (!verdict_arena || *w == 0)
+		return 0;
+	if (verdict_at[piece])
+		return verdict_arena + verdict_at[piece] - 1u;
+	for (i = 0; i < VERDICT_PIECES; ++i)
+		if (verdict_at[i]) {
+			unsigned pw, ph;
+
+			AaPack_VerdictPieceShape(i, &pw, &ph);
+			if (verdict_at[i] - 1u + pw * ph / 2u > used)
+				used = verdict_at[i] - 1u + pw * ph / 2u;
+		}
+	raw = *w * *h / 2u;
+	if (used + raw > verdict_arena_size)
+		return 0;
+	n = AaPack_VerdictPiece(piece, verdict_arena + used, verdict_arena_size - used);
+	if (n < 0)
+		return 0;
+	verdict_at[piece] = (uint16_t) (used + 1u);
+	return verdict_arena + used;
+}
+
+static void VerdictMap(unsigned gen)
+{
+	const uint16_t *pal = AaPack_VerdictPalette(0);
+	unsigned c;
+
+	verdict_map[0] = 0;
+	for (c = 1; c < 16u; ++c) {
+		unsigned rgb = pal[c];
+		int r = (int) ((rgb >> 10) & 31u), g = (int) ((rgb >> 5) & 31u), b = (int) (rgb & 31u);
+		unsigned best = 1, i;
+		int best_d = 0x7FFFFFFF;
+
+		for (i = 1; i < 256u; ++i) {
+			unsigned q = LP_FadeBase(i);
+			int dr = r - (int) ((q >> 10) & 31u), dg = g - (int) ((q >> 5) & 31u),
+			    db = b - (int) (q & 31u);
+			int d = dr * dr + dg * dg + db * db;
+
+			if (d < best_d) {
+				best_d = d;
+				best = i;
+				if (d == 0)
+					break;
+			}
+		}
+		verdict_map[c] = (uint8_t) best;
+	}
+	verdict_map_made = gen + 1u;
+}
+
+static void VerdictDrawOne(unsigned k, unsigned gen)
+{
+	unsigned w, h, dw, dh, dx, dy;
+	const uint8_t *px = VerdictPiece(verdict[k].piece, &w, &h);
+	uint8_t *fb = LP_Fb();
+	int cx, cy, x0, y0;
+
+	if (!px)
+		return;
+	if (verdict_map_made != gen + 1u)
+		VerdictMap(gen);
+	// The size on the screen: w * 0x100 / scale (PA texels a pixel).
+	dw = w * 0x100u / verdict[k].scale;
+	dh = h * 0x100u / verdict[k].scale;
+	if (dw == 0 || dh == 0)
+		return;
+	cx = verdict[k].x + (int) w;
+	cy = verdict[k].y + (int) h;
+	x0 = cx - (int) dw / 2;
+	y0 = cy - (int) dh / 2;
+	for (dy = 0; dy < dh; ++dy) {
+		int py = y0 + (int) dy;
+		unsigned sy = dy * h / dh;
+		const uint8_t *row = px + sy * (w / 2u);
+		uint8_t *dst;
+
+		if (py < 0 || py >= LP_FB_H)
+			continue;
+		dst = fb + py * LP_FB_W;
+		for (dx = 0; dx < dw; ++dx) {
+			int pxx = x0 + (int) dx;
+			unsigned sx = dx * w / dw;
+			unsigned v = (row[sx >> 1] >> ((sx & 1u) * 4u)) & 15u;
+
+			if (v && pxx >= 0 && pxx < LP_FB_W)
+				dst[pxx] = verdict_map[v];
+		}
+	}
+	LP_FbTouch(x0, y0, (int) dw, (int) dh);
+}
+
+void LP_VerdictDraw(void)
+{
+	unsigned k, gen = Generation();
+
+	for (k = 0; k < verdict_n; ++k)
+		VerdictDrawOne(k, gen);
+	verdict_n = 0;                  // the state hands them over again next frame
 }

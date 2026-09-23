@@ -13,6 +13,8 @@ struct AaGlobals;
 
 // Either record screen is the touch machine's current one.
 int LP_RecordUp(const struct AaGlobals *g);
+// The panel's buffer, lent out while the record is down (lp_sprite.c).
+uint8_t *LP_RecordBorrow(unsigned *size);
 
 // Composite the current record screen -- the list's grid or the item's
 // three blocks -- over a fill of the whole view. Between LP_FbClear()
