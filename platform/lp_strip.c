@@ -315,6 +315,17 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		int mx = MARK_X + (int) i * (MARK_W + MARK_GAP);
 		uint8_t ink = (i < g->lives) ? C_MARK : C_SPENT;
 		int row;
+		// The mark being taken away (globals + 0x66, counted from the
+		// right; state 9's PenaltyBar runs its ten frames three ticks
+		// each and the DS spins it through the affine words): here it
+		// blinks, solid and hollow by turns, for those thirty frames,
+		// and is spent when they are over.
+		int breaking = g->penalty_from != 0xFFu
+		               && i == (unsigned) (MARKS - 1u - g->penalty_from);
+		int solid = breaking ? ((g->penalty_frame & 1u) == 0) : (i < g->lives);
+
+		if (breaking)
+			ink = (g->penalty_frame & 1u) ? C_SPENT : C_MARK;
 
 		for (row = 0; row < MARK_H; ++row) {
 			int yy = MARK_Y + row;
@@ -332,7 +343,7 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 
 				if (xx < 0 || xx >= LP_FB_W)
 					continue;
-				if (i < g->lives || edge)
+				if (solid || edge)
 					fb[yy * LP_FB_W + xx] = ink;
 			}
 		}

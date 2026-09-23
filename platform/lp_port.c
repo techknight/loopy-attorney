@@ -485,8 +485,12 @@ void AaPort_ControlArt(unsigned which)
 
 // -- the penalty meter and the save -----------------------------------
 
-void AaPort_PenaltyFrame(unsigned frame) { (void) frame; Trap(LP_TRAP_PENALTY); }
-void AaPort_PenaltySpin(void) { Trap(LP_TRAP_PENALTY); }
+// The breaking mark's ten frames (uploaded one at a time on the DS) and
+// its spin (the affine words from a sine): the strip draws the mark from
+// the core's own fields (globals + 0x64, + 0x66; platform/lp_strip.c), so
+// there is nothing here to keep.
+void AaPort_PenaltyFrame(unsigned frame) { (void) frame; }
+void AaPort_PenaltySpin(void) { }
 
 // The cartridge has 8 KB of battery-backed SRAM (Makefile) and
 // platform/lp_save.c drives it; wiring the game's own save to it is M9.
