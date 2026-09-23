@@ -115,6 +115,20 @@ entries are added as each part of the game is ported, and the ones marked
   state `0D`) are not ported. The trial's present -- the record opened
   during a cross-examination, `state_b3` 1 -- is Phase B's.
 
+  **The "added to the Court Record" pop-up** (game state 8; 2026-09-23):
+  on the DS the item's panel -- the detail's own panel and blocks --
+  slides in from the right across the **top** screen over the scene,
+  twelve pixels a frame from x 0x110 to x 8, while the text box says
+  what was added and the touch screen shows the record's list with the
+  new item's slot blinking (the list's forced show), which any key ends
+  (then the panel slides on out to the left, fourteen a frame). The
+  port draws the top screen as it is, at the x the original slides,
+  and does not draw the list: its one function is the key, and the
+  strip says `A Next`. The panel's four sixteen-colour banks go at the
+  top of the palette (entries 192-255); a picture of more than 112
+  colours has its last ones borrowed for the pop-up's frames. The
+  music duck and the timings are the original's.
+
 - **The choice screen is in the view, and its arrows are gone.** The DS
   puts the question text and the 256x24 "Select your answer" bar on the
   top screen -- the bar sliding up out of the bottom edge into lines

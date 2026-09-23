@@ -500,6 +500,89 @@ static void DetailDraw(const AaGlobals *g)
 	}
 }
 
+// -- the pop-up ---------------------------------------------------------
+//
+// ref-ds-popup-07.png / -12.png (2026-09-23): on the DS the "added to
+// the Court Record" pop-up is the item's panel -- the very panel and
+// blocks the detail draws -- sliding in from the right across the **top
+// screen**, over the scene, to rest at x 8, while the text box says
+// what was added and the touch screen shows the record's list with the
+// item's slot blinking (the forced show), which any key ends. Here the
+// top screen is the view, so the panel is drawn as the DS draws it, at
+// the x the core slides (`rec->x`, from 0x110 down twelve a frame, and
+// on out to the left fourteen a frame when the key comes); the list
+// under it is not drawn, since its one function is the key.
+//
+// Its palettes: the scene is showing, so the background range is the
+// picture's. The four banks go at the top of the palette (192..255),
+// which a picture of fewer than 112 colours never reaches; a richer one
+// loses its last colours for the pop-up's frames (DIFFERENCES.md).
+#define POPUP_BANKS  4u
+// The first bank: right above the picture's own colours when the four
+// fit there, else the top of the palette.
+static unsigned PopupBank0(void)
+{
+	unsigned base = AaPack_PaletteBase();
+	unsigned top = (256u - POPUP_BANKS * LP_PAL_BANK_SIZE - base) / LP_PAL_BANK_SIZE;
+	unsigned end = LP_ScenePaletteEnd();
+	unsigned bank = end > base ? (end - base + LP_PAL_BANK_SIZE - 1u) / LP_PAL_BANK_SIZE : 0u;
+
+	return bank < top ? bank : top;
+}
+#define POPUP_BANK0  PopupBank0()
+#define POPUP_X_WRAP 0x200              // rec->x is nine bits wide
+#define POPUP_MODE   3u
+
+int LP_PopupUp(const AaGlobals *g)
+{
+	return g && g->state == 8 && g->sub_state != 0;
+}
+
+void LP_PopupDraw(const AaGlobals *g)
+{
+	const uint8_t *blocks[3];
+	unsigned which, w, h;
+	int x = (int) (g->screen->x & (POPUP_X_WRAP - 1));
+
+	if (!LP_PopupUp(g))
+		return;
+	AaPort_ItemArt(g->popup_item);
+	if (!have)
+		return;
+	// Past 0x180 the offset has gone under nought: the way out.
+	if (x >= POPUP_X_WRAP * 3 / 4)
+		x -= POPUP_X_WRAP;
+	if (x >= LP_FB_W || x <= -(int) AaPack_RecordPanelWidth())
+		return;
+	for (which = 0; which < 3u; ++which) {
+		AaPack_ItemShape(which, &w, &h);
+		Palette(which == 0 ? icon : (which == 1 ? name : detail), w * h,
+		        POPUP_BANK0 + which);
+	}
+	if (panel_have) {
+		Palette(panel, AaPack_RecordPanelWidth() * AaPack_RecordPanelHeight(),
+		        POPUP_BANK0 + 3u);
+		Blit(panel, AaPack_RecordPanelWidth(), AaPack_RecordPanelHeight(),
+		     AaPack_RecordPanelX() + x, 0, POPUP_BANK0 + 3u);
+	}
+	blocks[0] = icon;
+	blocks[1] = name;
+	blocks[2] = detail;
+	for (which = 0; which < 3u; ++which) {
+		int bx = (which == AA_ITEM_ICON ? ICON_X : PANEL_X) + x;
+		int by = which == AA_ITEM_DETAIL ? DETAIL_Y
+		       : (which == AA_ITEM_NAME ? NAME_Y : ICON_Y);
+
+		AaPack_ItemShape(which, &w, &h);
+		Blit(blocks[which], w, h, bx, by, POPUP_BANK0 + which);
+	}
+	// The whole surface declared dirty: a band the height of the panel
+	// left copies of it behind as it slid out (m6-popup-sheet.png, the
+	// first run), and the pop-up is up for a hundred frames at most.
+	LP_FbTouchAll();
+	pal_mode = POPUP_MODE;          // the record's own screens lay theirs afresh
+}
+
 void LP_RecordDraw(const AaGlobals *g)
 {
 	if (!LP_RecordUp(g))
@@ -546,7 +629,7 @@ void LP_RecordSync(const AaGlobals *g)
 	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0;
 	s = &t->scr[d];
 	if (Kind(g) == AA_TS_RECORD && t->mode[d] >= 1 && t->mode[d] != 3
-	    && grid_count != 0)
+	    && grid_count != 0 && !LP_PopupUp(g))
 		LP_FrameShow(s->word3e, s->word40, (int) GRID_SIDE, (int) GRID_SIDE,
 		             FRAME_BANK);
 	else

@@ -214,6 +214,13 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 	if (!ctx || !g)
 		return;
 
+	if (LP_PopupUp(g)) {
+		// The pop-up: the list's forced show blinks on the touch screen
+		// until any key (sub_02094A00's phase 3, A or B); the text box
+		// waits on the same key.
+		x = Label("A", "Next", x, LABEL_Y);
+		return;
+	}
 	if (LP_RecordUp(g)) {
 		// **The court record's two screens** (src/aa_touch_record.c).
 		// The DS's plates are the strip's words, as everywhere (D12):

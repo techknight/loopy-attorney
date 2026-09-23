@@ -98,6 +98,10 @@ void LP_SceneShake(int dx, int dy)
 static uint16_t scene_pal[256];
 static unsigned scene_colours, scene_base;
 
+// The first palette entry above the picture's own colours: what a
+// screen drawn *over* the scene may use without touching it.
+unsigned LP_ScenePaletteEnd(void) { return scene_base + scene_colours; }
+
 static void Palette(const uint8_t *at, unsigned colours, unsigned base)
 {
 	const uint16_t *pal = (const uint16_t *) (const void *) at;

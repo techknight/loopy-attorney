@@ -260,7 +260,12 @@ unsigned LP_MessageStepMS(void) { return step_ms; }
 unsigned LP_MessageStepPeak(void) { return step_ms_max; }
 unsigned LP_MessageFrames(void) { return frames_run; }
 int LP_MessageSkipping(void) { return LP_MESSAGE_SKIP && frames_run < LP_MESSAGE_SKIP; }
-unsigned LP_MessageRush(void) { return LP_MESSAGE_RUSH; }
+// Several VM frames a present is only honest while nothing on the
+// view moves a frame at a time: the pop-up's panel does, and eight
+// composes of it between two clears left its edges behind
+// (m6-popup-sheet.png, 2026-09-23), so the rush stands down while it
+// is up.
+unsigned LP_MessageRush(void) { return LP_PopupUp(&g) ? 1u : LP_MESSAGE_RUSH; }
 unsigned LP_MessageMessages(void) { return messages_seen; }
 unsigned LP_MessageTrapsStepped(void) { return traps_stepped; }
 unsigned LP_MessageStatesWanted(void) { return states_wanted; }
@@ -502,6 +507,13 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 			seq_wait = 40;
 		}
 	}
+	// The pop-up's forced show ends on a *press* of A or B (the list's
+	// mode 6, phase 3), which a held B (LP_MESSAGE_SKIP) never is: an
+	// unattended capture presses it here, once the phase is reached.
+	if (LP_MESSAGE_AUTO && touch.state[touch.depth] == AA_TS_RECORD
+	    && touch.mode[touch.depth] == 6 && touch.phase[touch.depth] == 3
+	    && (frames_run % 16u) == 0)
+		pad.pressed |= AA_KEY_A;
 	if (g.script_on)
 		AaVm_Run(&ctx, &g, &pad);
 
@@ -562,7 +574,12 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// The court record has the **whole** view when it is up (D12), so it
 	// goes over everything the scene drew and under nothing. Which
 	// screen -- the list or the detail -- is the touch machine's to say.
-	if (LP_RecordUp(&g))
+	// The pop-up (game state 8) has the list on the touch stack for
+	// its forced show, so it is asked first: its panel goes over the
+	// scene, and the list is not drawn.
+	if (LP_PopupUp(&g))
+		LP_PopupDraw(&g);
+	else if (LP_RecordUp(&g))
 		LP_RecordDraw(&g);
 	else
 		LP_RecordAway();

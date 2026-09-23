@@ -27,6 +27,14 @@ void LP_RecordSync(const struct AaGlobals *g);
 // The record has left the view: forget which palettes are laid in.
 void LP_RecordAway(void);
 
+// **Game state 8's pop-up** ("added to the Court Record"): the DS's top
+// screen, 1:1 -- the item's panel sliding in from the right over the
+// scene, at the x the core keeps in the screen record -- while the
+// touch screen's forced-show list, which only waits for a key, is not
+// drawn (DIFFERENCES.md). Up from the entry's request to the way down.
+int LP_PopupUp(const struct AaGlobals *g);
+void LP_PopupDraw(const struct AaGlobals *g);
+
 // For a bring-up ROM's readout.
 unsigned LP_RecordLoads(void);
 unsigned LP_RecordPalState(void);       // pal_mode << 8 | the scene load it was laid after

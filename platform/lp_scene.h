@@ -14,6 +14,7 @@
 // Backgrounds loaded since boot, and the last load's picture ID, result
 // (bytes, or one of src/aa_inflate.h's negative errors) and milliseconds.
 unsigned LP_SceneLoads(void);
+unsigned LP_ScenePaletteEnd(void);      // the first entry above the picture's colours
 unsigned LP_ScenePicture(void);
 int LP_SceneLastResult(void);
 uint32_t LP_SceneLastMS(void);

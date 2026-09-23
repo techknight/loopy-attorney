@@ -108,6 +108,17 @@ unsigned LP_PortTransferLen(void) { return last_transfer.len; }
 unsigned LP_PortTransferSlot(void) { return last_transfer.slot; }
 uint32_t LP_PortTransferSlots(void) { return last_transfer.slots_seen; }
 
+// The slots the pop-up and the item art go to (sub_02030D60,
+// sub_02030A3C, state8_sub2's restores): the panel's palette and tiles
+// and the item's icon and picture, all of which the pack holds and
+// platform/lp_record.c draws from, so a transfer there is answered
+// already. Every other slot is still art the pack has to learn to
+// supply.
+static int SlotIsInThePack(unsigned slot)
+{
+	return slot == 0x0E || slot == 0x0F || slot == 0x11 || slot == 0x14;
+}
+
 void AaPort_Transfer(uint32_t source, unsigned dest, unsigned len,
                      unsigned slot)
 {
@@ -117,7 +128,8 @@ void AaPort_Transfer(uint32_t source, unsigned dest, unsigned len,
 	last_transfer.slot = slot;
 	if (slot < 32u)
 		last_transfer.slots_seen |= (uint32_t) 1 << slot;
-	Trap(LP_TRAP_TRANSFER);
+	if (!SlotIsInThePack(slot))
+		Trap(LP_TRAP_TRANSFER);
 }
 
 void AaPort_TransferRam(const void *src, unsigned dest, unsigned len,
@@ -132,8 +144,8 @@ void AaPort_TransferPacked(uint32_t source, unsigned packed_len,
                            unsigned slot)
 {
 	(void) source; (void) packed_len; (void) dest; (void) unpacked_len;
-	(void) slot;
-	Trap(LP_TRAP_TRANSFER);
+	if (!SlotIsInThePack(slot))
+		Trap(LP_TRAP_TRANSFER);
 }
 
 // AaPort_PairAnimations is real, and lives in platform/lp_anim.c: the pack
@@ -177,13 +189,27 @@ void AaPort_ObjectShown(struct AaObject *obj, int shown)
 {
 	(void) obj; (void) shown; Trap(LP_TRAP_OBJECT);
 }
+// OAM entries 41 to 51 are the record screen's seven (sub_0203093C)
+// and the eleven sub_0203090C hides: the pop-up's item blocks, which
+// ride rec->x and which platform/lp_record.c draws with the panel from
+// the same offset. Anything else is still the object pass's, to come.
+static int SlotIsTheRecordScreens(unsigned slot)
+{
+	return slot >= 41u && slot <= 51u;
+}
+
 void AaPort_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1,
                       unsigned attr2)
 {
-	(void) slot; (void) attr0; (void) attr1; (void) attr2;
-	Trap(LP_TRAP_OBJECT);
+	(void) attr0; (void) attr1; (void) attr2;
+	if (!SlotIsTheRecordScreens(slot))
+		Trap(LP_TRAP_OBJECT);
 }
-void AaPort_HideSprite(unsigned slot) { (void) slot; Trap(LP_TRAP_OBJECT); }
+void AaPort_HideSprite(unsigned slot)
+{
+	if (!SlotIsTheRecordScreens(slot))
+		Trap(LP_TRAP_OBJECT);
+}
 void AaPort_SpritePlace(unsigned slot, unsigned attr0, unsigned attr1)
 {
 	(void) slot; (void) attr0; (void) attr1; Trap(LP_TRAP_OBJECT);
@@ -358,11 +384,15 @@ void AaPort_Layer2Clear(void)
 // the port scrolls a tilemap or copies is still open (docs\render.md);
 // either answers these three.
 
-void AaPort_TilemapClear(unsigned buffer) { (void) buffer; Trap(LP_TRAP_TILEMAP); }
-void AaPort_TilemapScroll(unsigned buffer, int rows)
-{
-	(void) buffer; (void) rows; Trap(LP_TRAP_TILEMAP);
-}
+// **Answered by the offset the core already keeps.** The DS scrolls
+// the pop-up's panel through its tilemap a row at a time; the position
+// the sprites (and the port's panel) ride is rec->x in the screen
+// record, which AaScreen_Slide steps whether or not these are called.
+// platform/lp_record.c draws the panel at that x, so the three are
+// nothing here. (Game state 2's full-screen panel and the episode
+// card's twin slide will want the second buffer: still to come.)
+void AaPort_TilemapClear(unsigned buffer) { (void) buffer; }
+void AaPort_TilemapScroll(unsigned buffer, int rows) { (void) buffer; (void) rows; }
 void AaPort_TilemapRow(unsigned buffer, unsigned row, uint32_t source)
 {
 	(void) buffer; (void) row; (void) source; Trap(LP_TRAP_TILEMAP);
