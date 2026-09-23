@@ -361,8 +361,19 @@ def talk_topics(rom):
     return out
 
 
-def move_places(script, sections):
-    """-> the place numbers opcode 33 offers over those script sections."""
+def move_places(script, sections, rom=None):
+    """-> the place numbers the Move screen can show over those sections.
+
+    Two sources, and the second was missed for two days: opcode 33
+    (`33 part, a, b, c, d`, sub_020296DC) writes four places into the
+    list the screen shows, **and the screen itself builds the list from
+    the room table's exits** (sub_02057968, src/aa_move.c): each exit's
+    room index folded by sub_0205798C is the label's and the thumbnail's
+    number. Section 1's second room is label 1, "Office" -- the first
+    place the game ever offers -- and no script opcode names it, so a
+    census of opcode 33 alone left it out of the pack (2026-09-22). With
+    `rom` the room tables are walked too (tools/aa_room_gen.py).
+    """
     out = set()
     for s in sections:
         msgs, _ = script.section(s)
@@ -370,6 +381,25 @@ def move_places(script, sections):
             for _off, op, a in aa_script.decode(msgs[i])[0]:
                 if op == 0x33:
                     out.update(v & 0xFF for v in a[1:5] if (v & 0xFF) != 0xFF)
+    if rom is not None:
+        out |= move_places_of_rooms(rom, sections)
+    return out
+
+
+def move_places_of_rooms(rom, sections):
+    """-> the folded exits of every room those sections' tables hold."""
+    import aa_room_gen
+    tables, _order, secs = aa_room_gen.walk_sections(rom)
+    out = set()
+    for sec, (at, _start, _talk) in secs.items():
+        if sec not in sections:
+            continue
+        for room in tables[at][0]:
+            if room is None:
+                continue
+            for e in room[1]:
+                if e != 0xFF:
+                    out.add(e if e < aa_room_gen.FOLD_HOLE else e - 1)
     return out
 
 
@@ -464,7 +494,7 @@ def _entries(data, where, numbers, four_bit=False):
 def investigation_blobs(rom, data, script, sections):
     """-> ([Talk blobs], [Move blobs]) for those script sections."""
     talk = _entries(data, TALK_LABELS, talk_topics(rom))
-    places = move_places(script, sections)
+    places = move_places(script, sections, rom)
     move = _entries(data, MOVE_LABELS, places)
     # The thumbnails, and only the thumbnails, go to 4 bits: decision D10,
     # signed off 2026-09-21.  DIFFERENCES.md carries the entry.
@@ -521,7 +551,7 @@ def classes(rom, first=CASES_1_TO_4[0], last=CASES_1_TO_4[1]):
             ('talk topics', talk,
              TALK_LABELS[1] * len(talk_topics(rom))),
             ('move screen', move,
-             (MOVE_LABELS[1] + MOVE_THUMBS[1]) * len(move_places(script, sections))
+             (MOVE_LABELS[1] + MOVE_THUMBS[1]) * len(move_places(script, sections, rom))
              + MOVE_THUMBS[1] * len(MOVE_ALTERNATES)
              + 0x2034 * len(MOVE_FIXED)),
             ('script sections', text, text_ds)]

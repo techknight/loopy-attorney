@@ -201,7 +201,9 @@ int AaPack_ChoiceBlock(int choice, unsigned n, uint8_t *dst, unsigned cap);
 
 // One label into `dst`, which must hold AA_PACK_LABEL_RAW. A number the
 // port does not carry answers AA_INFLATE_ERR_DATA rather than a blank:
-// cases 1-4 reach 124 of the 188 topics and 17 of the 28 places, and a
+// cases 1-4 reach 124 of the 188 topics and 21 of the 28 places (the
+// script's opcode 33 names seventeen, the room tables' exits four more:
+// tools/aa_census.py, move_places), and a
 // screen asking for another has gone somewhere the census said it could
 // not.
 int AaPack_TalkLabel(unsigned topic, uint8_t *dst, unsigned cap);
@@ -223,7 +225,7 @@ unsigned AaPack_LabelRaw(void);
 // **The Move screen's thumbnails**, 128 x 128, the DS's only 8-bit art
 // in the menus and the one asset reduction in them: taken to sixteen
 // colours by median cut, decision D10 signed off 2026-09-21
-// (DIFFERENCES.md, Cartridge). Nineteen of them -- the seventeen places
+// (DIFFERENCES.md, Cartridge). Twenty-three of them -- the twenty-one places
 // cases 1-4 reach plus the screen's three story-dependent swaps.
 //
 // **A palette each**, unlike the labels, because each is quantised on

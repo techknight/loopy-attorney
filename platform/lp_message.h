@@ -13,6 +13,10 @@ void LP_MessageInit(void);
 void LP_MessageStep(unsigned held, unsigned pressed);
 
 unsigned LP_MessageFrames(void);
+// The opening is being held through (LP_MESSAGE_SKIP), and how many VM
+// frames a display frame should carry while it is (LP_MESSAGE_RUSH).
+int LP_MessageSkipping(void);
+unsigned LP_MessageRush(void);
 // What the last VM frame cost, and the worst ordinary one since boot, in
 // milliseconds (the clock ticks every 2).
 unsigned LP_MessageStepMS(void);

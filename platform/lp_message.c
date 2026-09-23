@@ -47,6 +47,7 @@
 #include "lp_fade.h"
 #include "lp_layer2.h"
 #include "lp_choice.h"
+#include "lp_cursor.h"
 #include "lp_menu.h"
 #include "lp_record.h"
 #include "lp_scene.h"
@@ -152,6 +153,37 @@
 #ifndef LP_MESSAGE_MENU_PICK
 #define LP_MESSAGE_MENU_PICK 1
 #endif
+// **Start in the investigation** instead of the trial: game state 4
+// from its sub-state 0 (src/aa_invest.c), which is the section's own
+// entry -- the rooms, the first room's tree, message 0x80, the fade --
+// so every stand-in below that the scene's set-up makes unnecessary
+// is skipped the same way LP_MESSAGE_SCENE_START skips it. The touch
+// machine starts at rest (state 00), which is what turns the state's
+// request into the command menu. LP_MESSAGE_SECTION picks the part:
+// 1 is case 2's first investigation.
+#ifndef LP_MESSAGE_INVEST
+#define LP_MESSAGE_INVEST 0
+#endif
+#define SCENE_SETUP (LP_MESSAGE_SCENE_START || LP_MESSAGE_INVEST)
+// **Hold B for the first N frames, as a player who has read it all**,
+// for a capture that has to get past a long conversation. B is the
+// game's own fast-forward, which the wait opcode honours while it is
+// held -- but only through a message the player has read before
+// (AA_CF_SKIP_OK, set at every go-to from the read marks, src/aa_vm.c).
+// So this holds B and keeps that flag up for the first N frames: every
+// opcode still runs and nothing is stepped over, the way a second
+// playthrough skips its opening. 0 is off.
+#ifndef LP_MESSAGE_SKIP
+#define LP_MESSAGE_SKIP 0
+#endif
+// **And run that stretch faster than the screen**: while the skip is
+// on, platform/lp_main.c steps this many VM frames per display frame,
+// so a two-minute opening is reached in a few seconds of emulator
+// time. The game sees the same frames in the same order; only the
+// presents between them are skipped. 1 is real time.
+#ifndef LP_MESSAGE_RUSH
+#define LP_MESSAGE_RUSH 8
+#endif
 
 // **The two whole-section buffers are gone.** They were 177,328 and
 // 95,134 -- 272,462 bytes, 56% of this ROM's RAM -- and the VM never
@@ -191,6 +223,8 @@ static int unpack_error;
 unsigned LP_MessageStepMS(void) { return step_ms; }
 unsigned LP_MessageStepPeak(void) { return step_ms_max; }
 unsigned LP_MessageFrames(void) { return frames_run; }
+int LP_MessageSkipping(void) { return LP_MESSAGE_SKIP && frames_run < LP_MESSAGE_SKIP; }
+unsigned LP_MessageRush(void) { return LP_MESSAGE_RUSH; }
 unsigned LP_MessageMessages(void) { return messages_seen; }
 unsigned LP_MessageTrapsStepped(void) { return traps_stepped; }
 unsigned LP_MessageStatesWanted(void) { return states_wanted; }
@@ -258,7 +292,7 @@ void LP_MessageInit(void)
 	// switches the object pass on, and touch state 3 is what makes a
 	// choice's request acceptable.
 	g.byte37 = 1;
-	touch.state[0] = 3;
+	touch.state[0] = LP_MESSAGE_INVEST ? 0 : 3;
 
 	// **State 3, and which sub-state.** Sub-state 0 is the scene's own
 	// set-up (src/aa_state.c), which is real now: it clears the OAM,
@@ -270,11 +304,11 @@ void LP_MessageInit(void)
 	// Starting anywhere else is for a capture that has to reach a later
 	// moment, and there the set-up cannot run: it would go to 0x80 and
 	// undo the point of asking.
-	g.state = 3;
-	g.sub_state = LP_MESSAGE_SCENE_START ? 0 : 1;
+	g.state = LP_MESSAGE_INVEST ? 4 : 3;
+	g.sub_state = SCENE_SETUP ? 0 : 1;
 
 	ctx.message = 0xFFFF;
-	if (!LP_MESSAGE_SCENE_START) {
+	if (!SCENE_SETUP) {
 		g.script_on = 1;
 		AaVm_GoTo(&ctx, &g, LP_MESSAGE_FIRST);
 	}
@@ -310,7 +344,7 @@ void LP_MessageInit(void)
 	// which is how D13 came to be built and photographed against a layout
 	// that had no box in it, and how the collision D14 fixes went unseen
 	// (notes\decisions-needed.md).
-	if (!LP_MESSAGE_SCENE_START) {
+	if (!SCENE_SETUP) {
 		ctx.window_shown = 1;
 		display.flags |= AA_DF_TEXT_LAYER;
 		display.text_scroll_y = 0;
@@ -333,7 +367,7 @@ void LP_MessageInit(void)
 	// LP_MESSAGE_SCENE_START is off in.
 	display.brightness = LP_MESSAGE_FADE_FROM;
 	display.blend_control = 0x1F | 0xC0;
-	if (!LP_MESSAGE_SCENE_START) {
+	if (!SCENE_SETUP) {
 		g.fade_kind = 1;
 		g.fade_period = LP_MESSAGE_FADE_PERIOD;
 		g.fade_step = 1;
@@ -365,6 +399,10 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	g.frames = frames_run;
 	pad.held = held;
 	pad.pressed = pressed;
+	if (LP_MESSAGE_SKIP && frames_run < LP_MESSAGE_SKIP) {
+		pad.held |= AA_KEY_B;
+		ctx.flags |= AA_CF_SKIP_OK;
+	}
 
 	// The auto-advance, if this build asked for one: the script is
 	// waiting for the player, so after LP_MESSAGE_AUTO frames it gets a
@@ -450,9 +488,14 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// goes over everything the scene drew and under nothing.
 	if (g.state == 7)
 		LP_RecordDraw(&screen);
-	// The investigation's menu, over the scene and under the box, where
-	// the DS puts its own touch screen's (LP_MESSAGE_MENU).
-	if (LP_MESSAGE_MENU) {
+	// The investigation's menus, over the scene and under the box, where
+	// the DS puts its own touch screen's: the Talk and Move rows the
+	// machine asked for (LP_MenuSync, below), or the LP_MESSAGE_MENU
+	// stand-in for a capture with no investigation behind it.
+	if (!LP_MESSAGE_MENU) {
+		if (LP_MenuUp())
+			LP_MenuDraw(LP_MenuSelected());
+	} else {
 		if (!LP_MenuUp()) {
 			uint8_t numbers[LP_MESSAGE_MENU_COUNT];
 			unsigned i, n = 0;
@@ -479,7 +522,10 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// A halt whose next token is the unreachable 0x0D terminator ends a
 	// message; the scene code would turn the script back on and go to the
 	// next one, so this does (docs\script_vm.md).
-	if ((ctx.flags & AA_CF_HALTED) && ctx.pc[1] == 0x0D) {
+	// **Not in the investigation**: there the end of a message is game
+	// state 4's own idle ([1] waits for the halt, the script off and
+	// the box away, and puts the command menu up).
+	if ((ctx.flags & AA_CF_HALTED) && ctx.pc[1] == 0x0D && g.state != 4) {
 		g.script_on = 1;
 		ctx.window_shown = 1;
 		ctx.halt = 0;
@@ -501,6 +547,11 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 
 	AaState_Run(&ctx, &g, &pad);
 	AaTouch_Frame(&ctx, &g, &pad);            // sub_0203C250, after the game state
+	// What the machine asked its host to draw this frame: the Examine
+	// cursor on the sprite and BG layers, the Talk and Move rows from
+	// the game's own lists (drawn with the scene, above).
+	LP_CursorDraw(&g);
+	LP_MenuSync(&g);
 
 	// Sub-state 7 does not name what comes next -- on the DS the list
 	// screen does -- so the stand-in moves it on to 6, the item's art,

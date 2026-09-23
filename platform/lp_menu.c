@@ -27,10 +27,14 @@
 #include <string.h>
 
 #include "aa_pack.h"
+#include "aa_anim.h"
 #include "aa_inflate.h"
+#include "aa_move.h"
 #include "aa_pointer.h"
 #include "aa_screen.h"
 #include "aa_slots.h"
+#include "aa_talk.h"
+#include "aa_vm.h"
 
 #include "lp_anim.h"
 #include "lp_fade.h"
@@ -218,4 +222,81 @@ void LP_MenuDraw(unsigned selected)
 	}
 	LP_FbTouch(0, 0, AA_VIEW_W, AA_VIEW_H);
 	drew = 1;
+}
+
+// -- driven by the touch machine ----------------------------------------
+//
+// Which layout the machine last asked for (AaPort_TouchLayout), and the
+// numbers the open menu was built from, so the Move thumbnail can
+// follow the cursor without asking the list again.
+#define LAYOUT_MOVE 7u
+#define LAYOUT_TALK 8u
+
+static unsigned layout_wanted;
+static uint8_t numbers[AA_SLOTS_MAX];
+static unsigned selected;
+
+void LP_MenuLayout(unsigned layout) { layout_wanted = layout; }
+unsigned LP_MenuSelected(void) { return selected; }
+
+// The Talk screen's list, the way state 08 reads it (src/aa_touch_inv.c,
+// AaTouch_State08): the first live record for the room whose key is the
+// character in it, and its live topics -- which are always the first
+// `count` of the four (a census of the 129 records: no gap before a
+// live one).
+static unsigned TalkNumbers(const AaGlobals *g)
+{
+	int record = AaTalk_Find(g, g->character ? g->character->character : 0);
+	unsigned count, i;
+
+	if (record < 0)
+		return 0;
+	count = AaTalk_Count(g, (unsigned) record);
+	if (count > AA_SLOTS_MAX)
+		count = AA_SLOTS_MAX;
+	for (i = 0; i < count; ++i)
+		numbers[i] = g->scene->talk[record][AA_TALK_FIRST + i];
+	return count;
+}
+
+// The Move screen's, which state 07 builds with AaMove_List and keeps
+// in the globals' list.
+static unsigned MoveNumbers(const AaGlobals *g)
+{
+	const AaMove *m = g->move;
+	unsigned i, n = 0;
+
+	if (!m)
+		return 0;
+	for (i = 0; i < m->count && i < AA_SLOTS_MAX; ++i) {
+		if (m->place[i] == AA_MOVE_NONE)
+			continue;
+		numbers[n++] = m->place[i];
+	}
+	return n;
+}
+
+void LP_MenuSync(const AaGlobals *g)
+{
+	int talk = layout_wanted == LAYOUT_TALK;
+	int move = layout_wanted == LAYOUT_MOVE;
+	unsigned n;
+
+	if (!g || (!talk && !move)) {
+		LP_MenuClose();
+		return;
+	}
+	if (!loaded || (is_talk != 0) != talk) {
+		LP_MenuClose();
+		n = talk ? TalkNumbers(g) : MoveNumbers(g);
+		if (!n || !LP_MenuOpen(talk, numbers, n))
+			return;
+	}
+	selected = talk ? g->menu_cursor : (g->move ? g->move->cursor : 0u);
+	if (selected >= loaded)
+		selected = 0;
+	// The thumbnail follows the highlighted place (the DS slides a
+	// new one in at +0x8C when the cursor moves).
+	if (move && thumb_place != (int) numbers[selected])
+		LP_MenuThumb(numbers[selected]);
 }

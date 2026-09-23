@@ -34,6 +34,7 @@
 #include "lp_fade.h"
 #include "lp_layer2.h"
 #include "lp_strip.h"
+#include "lp_cursor.h"
 #include "lp_scene.h"
 #include "lp_window.h"
 #include "aa_vm.h"
@@ -245,6 +246,7 @@ int main(void)
 	LP_PalSet(C_STRIP, RGB555(2, 6, 14));
 #endif
 #ifdef LP_SCENE_message
+	LP_CursorInit();
 	LP_MessageInit();
 #endif
 #ifdef LP_SCENE_picture
@@ -291,7 +293,30 @@ int main(void)
 			// keep before it drew its second frame.
 			if (edges & GAMEPAD_BTN_RTRIG) apressed |= AA_KEY_R;
 			if (held & GAMEPAD_BTN_RTRIG) aheld |= AA_KEY_R;
+			// The investigation's keys: the directions move the
+			// command menu's cursor, the Examine cursor (three
+			// pixels a frame while held) and the Talk and Move
+			// lists; L pans a wide room (game state 4's [1]).
+			if (held & GAMEPAD_BTN_UP) aheld |= AA_KEY_UP;
+			if (held & GAMEPAD_BTN_DOWN) aheld |= AA_KEY_DOWN;
+			if (held & GAMEPAD_BTN_LEFT) aheld |= AA_KEY_LEFT;
+			if (held & GAMEPAD_BTN_RIGHT) aheld |= AA_KEY_RIGHT;
+			if (held & GAMEPAD_BTN_LTRIG) aheld |= AA_KEY_L;
+			if (edges & GAMEPAD_BTN_UP) apressed |= AA_KEY_UP;
+			if (edges & GAMEPAD_BTN_DOWN) apressed |= AA_KEY_DOWN;
+			if (edges & GAMEPAD_BTN_LEFT) apressed |= AA_KEY_LEFT;
+			if (edges & GAMEPAD_BTN_RIGHT) apressed |= AA_KEY_RIGHT;
+			if (edges & GAMEPAD_BTN_LTRIG) apressed |= AA_KEY_L;
 			LP_MessageStep(aheld, apressed);
+			// The held-through opening runs several frames a
+			// present (LP_MESSAGE_RUSH): the same frames, fewer
+			// waits for the screen.
+			{
+				unsigned k;
+
+				for (k = 1; k < LP_MessageRush() && LP_MessageSkipping(); ++k)
+					LP_MessageStep(aheld, apressed);
+			}
 		}
 		// The readout fought the VM for the canvas -- it cleared the
 		// lines the game was typing into, which is why the first runs

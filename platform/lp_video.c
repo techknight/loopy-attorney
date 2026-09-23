@@ -1579,7 +1579,12 @@ void LP_VideoInit(void)
 
 	VDP.BLEND = BLEND_MATH;
 	VDP.SCREENPRIO = BLEND_MATH_ADD | SCREEN_A_ENABLE
-	               | PRIORITY_BM_A | PRIORITY_BG0_A | PRIORITY_OBJ0_A;
+	               | PRIORITY_BM_A | PRIORITY_BG0_B | PRIORITY_OBJ0_A;
+	// PRIORITY_BG0_B: BG0 **above** the bitmap. It is the one tile
+	// layer the VDP will put there (BG1 is always the bottom layer,
+	// loopy-puzzlebobble/docs/vram.md), and the Examine cursor's
+	// horizontal line is a BG0 row (platform/lp_cursor.c). Nothing
+	// else writes the layer, and an empty cell draws nothing.
 	VDP.LAYER_CTRL = LAYER_SCREEN(LAYER_SCREEN_A, LAYER_SCREEN_A,
 	                              LAYER_SCREEN_A, LAYER_SCREEN_A)
 	               | LAYER_ENABLE_BG0 | LAYER_ENABLE_BG1

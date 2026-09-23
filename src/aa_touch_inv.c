@@ -19,6 +19,7 @@
 #include "aa_touch.h"
 #include "aa_anim.h"
 #include "aa_element.h"
+#include "aa_render.h"
 #include "aa_move.h"
 #include "aa_sound.h"
 #include "aa_spot.h"

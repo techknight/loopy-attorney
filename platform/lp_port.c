@@ -40,6 +40,7 @@
 
 #include "lp_video.h"
 #include "lp_port.h"
+#include "lp_menu.h"
 
 // What the backend was asked for and could not do. Counted rather than
 // fatal: a bring-up ROM wants to reach its end and then report.
@@ -403,27 +404,37 @@ void AaPort_PenaltySpin(void) { Trap(LP_TRAP_PENALTY); }
 void AaPort_SaveState(void) { Trap(LP_TRAP_SAVE); }
 void AaPort_SaveGlobals(void) { Trap(LP_TRAP_SAVE); }
 
-// The touch machine (src/aa_touch.h). Every one of these is the strip's
-// or an overlay's; each counts until it is drawn.
-void AaPort_TouchLayout(unsigned layout) { (void) layout; Trap(LP_TRAP_TOUCH); }
+// The touch machine (src/aa_touch.h): what it asks its host to draw,
+// and where each answer lives on the Loopy.
+//
+//   * the piece layouts -> the menus (platform/lp_menu.c): layouts 7
+//     and 8 are the Move and Talk screens' rows; the plates in every
+//     layout -- Court Record, Back, the pan arrows -- are the strip's
+//     labels (decision D12), so AaPort_Piece draws nothing;
+//   * the art sets and button sets: the plates' art the strip does not
+//     draw, and the button sets are the pad keys the pieces' rows
+//     already carry (tools/aa_piece_gen.py);
+//   * the highlight: on the DS a rectangle round the chosen plate or
+//     label. The Talk and Move rows mark their selection by the gold
+//     palette, which is the original's own mark (LP_MenuDraw), and the
+//     command menu's row by ink (platform/lp_strip.c);
+//   * the Examine cursor -> platform/lp_cursor.c;
+//   * the command menu -> platform/lp_strip.c (decision D18);
+//   * the touch screen's VRAM backdrop: the strip is not a picture.
+//
+// None of these traps: each is answered by a surface the port has.
+
+void AaPort_TouchLayout(unsigned layout) { LP_MenuLayout(layout); }
 void AaPort_TouchVram(unsigned mode) { (void) mode; }
-void AaPort_TouchArt(unsigned set) { (void) set; Trap(LP_TRAP_TOUCH); }
-void AaPort_TouchButtons(unsigned set) { (void) set; Trap(LP_TRAP_TOUCH); }
+void AaPort_TouchArt(unsigned set) { (void) set; }
+void AaPort_TouchButtons(unsigned set) { (void) set; }
 void AaPort_Highlight(int x, int y, int w, int h, unsigned kind)
 {
-	(void) x; (void) y; (void) w; (void) h; (void) kind; Trap(LP_TRAP_TOUCH);
-}
-void AaPort_ExamineCursor(int x, int y, int examinable, int shown)
-{
-	(void) x; (void) y; (void) examinable; (void) shown; Trap(LP_TRAP_TOUCH);
-}
-void AaPort_CommandMenu(unsigned cursor, unsigned count, int on)
-{
-	(void) cursor; (void) count; (void) on; Trap(LP_TRAP_TOUCH);
+	(void) x; (void) y; (void) w; (void) h; (void) kind;
 }
 void AaPort_Piece(unsigned n, unsigned kind, int x, int y, int pressed)
 {
-	(void) n; (void) kind; (void) x; (void) y; (void) pressed; Trap(LP_TRAP_TOUCH);
+	(void) n; (void) kind; (void) x; (void) y; (void) pressed;
 }
 
 // -- the verdict letters ----------------------------------------------

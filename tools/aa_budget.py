@@ -278,7 +278,17 @@ ZLIB_SPREAD = 1062
 # milestones of port have cost so far, for five that are mostly interface
 # code over machinery that already exists (the platform layer, the VM, the
 # decoder and the sound library are all written and counted above).
-CODE_RESERVE = 163840           # 160 KB
+#
+# **Re-based again, 2026-09-22 (later), on the investigation.** The
+# tripwire fired: the SCENE=message build with game state 4, the touch
+# machine and the section walker's tables measured **91,252 program and
+# 91,978 tables, 183,230 together** -- the tables nearly doubled, because
+# the investigation is data (767 baked room actions, 453 hotspot records,
+# 69 piece rows, 129 talk records). 224 KB leaves 46 KB for the audio
+# driver's maps, the save, the title and the options screen, which are
+# small code over tables already counted; the cartridge still has 150 KB
+# to spare after it (notes\size-budget.md).
+CODE_RESERVE = 229376           # 224 KB
 
 RESERVES = (
     ('code (reserve, re-based; see above)', CODE_RESERVE),

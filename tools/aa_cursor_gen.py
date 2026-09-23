@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+# Loopy Attorney
+# Copyright (C) 2026 Derek Quenneville
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Write src/aa_gen/aa_cursor_gen.h: the Examine screen's cursor.
+
+    python3 tools/aa_cursor_gen.py [--check]
+
+## What the DS draws
+
+`sub_02043550(x, y, _, prio)` is the Examine cursor, and it is three
+pieces of interface art out of the touch screen's art table
+(`0x020BAF78`, 0x1C bytes a kind: +4 the /data.bin offset, +8 the size):
+
+    kind 0x3D  16 x 16  the box, a 15 x 15 frame with a cross inside,
+                        drawn once at (x - 8, y - 8)
+    kind 0x3C  16 x 16  a vertical line down column 7, drawn ten times
+                        at x - 8, y = 16, 32 .. 160
+    kind 0x3B  16 x 16  a horizontal line along row 7, drawn sixteen
+                        times at y - 8, x = 0, 16 .. 240
+
+So the cross hairs run the whole width of the screen and rows 16..175
+of its height, and both pass through the box's centre at (x - 1, y - 1).
+Each is a 4bpp OBJ tile block, four 8 x 8 tiles in 1D order, and the
+lines use colour 1 while the box shades 1..4.
+
+Their palette is the block `sub_02059024` (Examine's mode 0) loads with
+`sub_02019878(0x02F513A8, 0x100, 0x80, 3)`: **four** sixteen-colour
+palettes into the touch screen's OBJ palette at entries 128..191, of
+which each uses colours 0..4. The draw picks one by
+`(frames >> 2) % 6` folded as 0 1 2 3 2 1 -- a pulse, four frames a
+step, twenty-four frames round.
+
+## What this bakes
+
+The Loopy's tile format is the same 32 bytes an 8 x 8 cell, with the
+**left pixel in the high nibble** where the DS has it in the low one
+(LoopyManiac's cursor upload, loopy-maniac/platform/lp_video.c), so the
+nibbles are swapped here and the platform copies the cells straight
+into char VRAM. The horizontal line goes up as one BG cell -- a BG row
+of it scrolled to the cursor's y is sixteen sprites the Loopy's
+per-scanline budget could not carry -- and the vertical line and the
+box as 16 x 16 sprites, so the vertical line's cells are kept in the
+order LP_TILE16_CELL wants.
+
+The generator checks what it assumes: each block is 0x80 bytes, the
+horizontal line is exactly row 7 in colour 1 and nothing else, the
+vertical line exactly column 7, the box uses colours 1..4 only, and the
+four palettes use entries 0..4 only.
+
+The output is derived from the user's ROM: it goes under src/aa_gen/,
+which is never committed, and carries the stamp the commit guard refuses.
+"""
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+
+from aa_rom import Rom, RomError            # noqa: E402
+
+OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_cursor_gen.h')
+
+ART_TABLE = 0x020BAF78          # the touch screen's art table
+ART_STRIDE = 0x1C
+KIND_HLINE = 0x3B
+KIND_VLINE = 0x3C
+KIND_BOX = 0x3D
+BLOCK = 0x80                    # 16 x 16 at 4 bits: four 8 x 8 tiles
+PALETTES = 0x02F513A8           # /data.bin: four palettes of sixteen
+PALETTE_COUNT = 4
+PALETTE_USED = 5                # colours 0..4
+LINE = 7                        # the row (column) the line is on
+
+
+class Refuse(Exception):
+    pass
+
+
+def pixels(block):
+    """A 16 x 16 block of four 1D tiles -> rows of 16 pixel values."""
+    px = [[0] * 16 for _ in range(16)]
+    for t in range(4):
+        tx, ty = (t % 2) * 8, (t // 2) * 8
+        tile = block[t * 32:(t + 1) * 32]
+        for row in range(8):
+            for b, byte in enumerate(tile[row * 4:row * 4 + 4]):
+                px[ty + row][tx + b * 2] = byte & 15
+                px[ty + row][tx + b * 2 + 1] = byte >> 4
+    return px
+
+
+def swap_nibbles(cell):
+    return bytes(((b & 15) << 4) | (b >> 4) for b in cell)
+
+
+def art(rom, data, kind):
+    arm9, base = rom.arm9(), rom.arm9_base
+    at = ART_TABLE + kind * ART_STRIDE - base
+    src, size = struct.unpack_from('<II', arm9, at + 4)
+    if size != BLOCK:
+        raise Refuse(f'kind {kind:#x} is {size:#x} bytes, not {BLOCK:#x}')
+    if src + size > len(data):
+        raise Refuse(f'kind {kind:#x} at {src:#x} is past /data.bin')
+    return data[src:src + size]
+
+
+def check_line(px, kind, horizontal):
+    for y in range(16):
+        for x in range(16):
+            on = (y == LINE) if horizontal else (x == LINE)
+            want = 1 if on else 0
+            if px[y][x] != want:
+                raise Refuse(f'kind {kind:#x} pixel ({x}, {y}) is '
+                             f'{px[y][x]}, expected {want}')
+
+
+def check_box(px):
+    used = {v for row in px for v in row}
+    if used - {0, 1, 2, 3, 4}:
+        raise Refuse(f'the box uses colours {sorted(used)}')
+    if not any(px[0][x] for x in range(15)):
+        raise Refuse('the box has no top edge')
+
+
+def palettes(data):
+    blk = data[PALETTES:PALETTES + PALETTE_COUNT * 32]
+    if len(blk) != PALETTE_COUNT * 32:
+        raise Refuse('the palettes are past /data.bin')
+    out = []
+    for p in range(PALETTE_COUNT):
+        cols = struct.unpack_from('<16H', blk, p * 32)
+        if any(cols[PALETTE_USED:]):
+            raise Refuse(f'palette {p} uses an entry past {PALETTE_USED - 1}')
+        out.append([loopy_colour(w) for w in cols[:PALETTE_USED]])
+    return out
+
+
+def loopy_colour(w):
+    """A DS colour word (red in the low five bits) -> the Loopy's (red in
+    the high five), the same swap tools/aa_pack_util.py makes for every
+    palette in the pack; RGB555() in include/loopy/macros.h is the C
+    side of it."""
+    r, g, b = w & 31, (w >> 5) & 31, (w >> 10) & 31
+    return (r << 10) | (g << 5) | b
+
+
+def build(rom):
+    data = rom.file('/data.bin')
+    hline, vline, box = (art(rom, data, k)
+                         for k in (KIND_HLINE, KIND_VLINE, KIND_BOX))
+    check_line(pixels(hline), KIND_HLINE, True)
+    check_line(pixels(vline), KIND_VLINE, False)
+    check_box(pixels(box))
+    return {
+        'hline': swap_nibbles(hline[0:32]),     # tile 0 carries the row
+        'vline': [swap_nibbles(vline[t * 32:(t + 1) * 32]) for t in range(4)],
+        'box': [swap_nibbles(box[t * 32:(t + 1) * 32]) for t in range(4)],
+        'pal': palettes(data),
+    }
+
+
+def cell_lines(name, cells):
+    lines = [f'static const uint8_t {name}[{len(cells)}][32] = {{']
+    for c in cells:
+        lines.append('\t{ ' + ', '.join(f'{b:#04x}' for b in c[:16]) + ',')
+        lines.append('\t  ' + ', '.join(f'{b:#04x}' for b in c[16:]) + ' },')
+    lines.append('};')
+    return lines
+
+
+def render(b):
+    stamp = 'DO NOT' + ' COMMIT:'
+    lines = [
+        f"// {stamp} generated from the user's ROM by tools/aa_cursor_gen.py.",
+        '',
+        '#ifndef __AA_CURSOR_GEN_H__',
+        '#define __AA_CURSOR_GEN_H__',
+        '',
+        '#include <stdint.h>',
+        '',
+        "// The Examine cursor's art (tools/aa_cursor_gen.py): Loopy 4bpp",
+        '// cells, left pixel in the high nibble. The box and the vertical',
+        '// line are 16 x 16 in DS tile order (top-left, top-right,',
+        '// bottom-left, bottom-right); the horizontal line is one cell.',
+        f'#define AA_CURSOR_LINE {LINE}      // the row and column the lines are on',
+        f'#define AA_CURSOR_PALETTES {PALETTE_COUNT}u',
+        f'#define AA_CURSOR_COLOURS {PALETTE_USED}u',
+        '',
+        'static const uint8_t aa_cursor_hline[32] = {',
+        '\t' + ', '.join(f'{v:#04x}' for v in b['hline'][:16]) + ',',
+        '\t' + ', '.join(f'{v:#04x}' for v in b['hline'][16:]) + ',',
+        '};',
+    ]
+    lines += cell_lines('aa_cursor_vline', b['vline'])
+    lines += cell_lines('aa_cursor_box', b['box'])
+    lines += ['',
+              '// The four palettes the pulse cycles through, colours 0..4',
+              "// (0 is transparent on the sprite and the cell alike), in the Loopy's",
+              '// word order: red in the high five bits.',
+              f'static const uint16_t aa_cursor_pal[{PALETTE_COUNT}][{PALETTE_USED}] = {{']
+    for p in b['pal']:
+        lines.append('\t{ ' + ', '.join(f'{v:#06x}' for v in p) + ' },')
+    lines += ['};', '', '#endif', '']
+    return '\n'.join(lines)
+
+
+def main(argv):
+    try:
+        rom = Rom.open()
+        b = build(rom)
+    except (RomError, Refuse) as e:
+        print(f'aa_cursor_gen: {e}', file=sys.stderr)
+        return 1
+    text = render(b)
+    if '--check' in argv:
+        print('aa_cursor_gen: ok')
+        return 0
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write(text)
+    print(f'{OUT}: the box, two lines, {PALETTE_COUNT} palettes')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

@@ -55,8 +55,11 @@
 
 #include "aa_vm.h"
 #include "aa_screen.h"
+#include "aa_touch.h"
 #include "aa_font_gen.h"
 
+#include "lp_cursor.h"
+#include "lp_menu.h"
 #include "lp_strip.h"
 #include "lp_text.h"
 #include "lp_video.h"
@@ -65,8 +68,36 @@
 // pixels tall and the strip is 32, so this is the top half and the
 // bottom.
 #define LABEL_Y   (AA_STRIP_Y + 1)
+#define LABEL2_Y  (AA_STRIP_Y + 16)
 #define MARK_Y    (AA_STRIP_Y + 20)
 #define LABEL_X   4
+
+// ## The investigation's command menu (decision D18)
+//
+// Touch state 05's mode 4 (sub_02059464) offers Examine / Move / Talk /
+// Present as four plates and moves a highlight between them on the
+// pad's directions -- the pad works there on the DS too -- and opens
+// the highlighted one on A. The port has no plates: the machine says
+// which is highlighted and how many are offered (AaPort_CommandMenu),
+// and this row shows the four words in the plates' own order, the
+// highlighted one in the key's bright ink and a plate the room has no
+// use for left out, which is the DS drawing it blank and unlit.
+//
+// The plates' art is not drawn; the words are the game's font, the
+// same rule as the other labels here.
+static const char *const command_name[4] = {
+	"Examine", "Move", "Talk", "Present"
+};
+static const int command_x[4] = { 4, 84, 140, 190 };
+static unsigned cmd_cursor, cmd_count;
+static int cmd_on;
+
+void AaPort_CommandMenu(unsigned cursor, unsigned count, int on)
+{
+	cmd_cursor = cursor;
+	cmd_count = count;
+	cmd_on = on;
+}
 
 // The penalty marks, at the right-hand end as D12 has them.
 #define MARK_W    8
@@ -151,10 +182,10 @@ static int Word(const char *s, int x, int y, uint8_t ink)
 #define KEY_GAP   5
 #define LABEL_GAP 14
 
-static int Label(const char *key, const char *name, int x)
+static int Label(const char *key, const char *name, int x, int y)
 {
-	x = Word(key, x, LABEL_Y, C_KEY);
-	x = Word(name, x + KEY_GAP, LABEL_Y, C_LABEL);
+	x = Word(key, x, y, C_KEY);
+	x = Word(name, x + KEY_GAP, y, C_LABEL);
 	return x + LABEL_GAP;
 }
 
@@ -182,14 +213,45 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 	if (!ctx || !g)
 		return;
 
-	// A: the script is waiting for the player. The other two are only
-	// ever offered while it is, so this is the first test either way.
-	if (ctx->flags & AA_CF_IN_WAIT)
-		x = Label("A", "Next", x);
-	if (KeyOffered(ctx, g, AA_GF1_BIT4))
-		x = Label("R", "Record", x);
-	if (KeyOffered(ctx, g, AA_GF1_BIT11))
-		x = Label("S", "Menu", x);
+	if (cmd_on) {
+		// The command menu: the four plates as words (D18). The
+		// Court Record plate is in the menu's pool too (notes,
+		// "The investigation's touch flow"), behind the same flag
+		// game state 4's [6] and [8] put R behind.
+		for (i = 0; i < 4u && i < cmd_count; ++i)
+			Word(command_name[i], command_x[i], LABEL_Y,
+			     i == cmd_cursor ? C_KEY : C_LABEL);
+		if (!(g->flags1 & AA_GF1_BIT4))
+			Label("R", "Record", LABEL_X, LABEL2_Y);
+	} else if (LP_CursorUp()) {
+		// Examine (touch state 06, mode 2): A examines at the box --
+		// always, "No clue" when nothing is there -- and B is the
+		// Back plate; the Court Record plate is in this pool as
+		// well.
+		x = Label("A", "Examine", x, LABEL_Y);
+		x = Label("B", "Back", x, LABEL_Y);
+		if (!(g->flags1 & AA_GF1_BIT4))
+			x = Label("R", "Record", x, LABEL_Y);
+	} else if (LP_MenuUp()) {
+		// Talk (08) and Move (07): A takes the highlighted row, B
+		// is Back, and the same Court Record plate.
+		unsigned kind = g->touch ? g->touch->state[g->touch->depth] : 0u;
+
+		x = Label("A", kind == AA_TS_MOVE ? "Move" : "Talk", x, LABEL_Y);
+		x = Label("B", "Back", x, LABEL_Y);
+		if (!(g->flags1 & AA_GF1_BIT4))
+			x = Label("R", "Record", x, LABEL_Y);
+	} else {
+		// A: the script is waiting for the player. The other two
+		// are only ever offered while it is, so this is the first
+		// test either way.
+		if (ctx->flags & AA_CF_IN_WAIT)
+			x = Label("A", "Next", x, LABEL_Y);
+		if (KeyOffered(ctx, g, AA_GF1_BIT4))
+			x = Label("R", "Record", x, LABEL_Y);
+		if (KeyOffered(ctx, g, AA_GF1_BIT11))
+			x = Label("S", "Menu", x, LABEL_Y);
+	}
 
 	// The penalty bar, while opcode 43 has it on: five marks, the spent
 	// ones dimmed. `lives` counts the ones left.

@@ -156,10 +156,23 @@ entries are added as each part of the game is ported, and the ones marked
 - **The rooms that pan.** Eight investigation rooms are wider than
   the screen and the DS slides the view across them on **L**, six
   pixels a frame between two rest positions (game state 4's `[1]` and
-  `[3]`). The Loopy pad has no shoulder buttons, so **pushing the
-  cursor against the edge of the view starts the pan** instead; the
-  pan itself -- its speed and where it rests -- is the original's.
-  (No switch.)
+  `[3]`), and from a `<- ->` plate on the touch screen. The Loopy pad's
+  L does the same; for the mouse, which has no L, **pushing the cursor
+  against the edge of the view starts the pan** (D16). The pan itself
+  -- its speed and where it rests -- is the original's. (No switch.)
+- **The investigation's command menu is a strip row.** The DS offers
+  Examine / Move / Talk / Present as four plates on the touch screen
+  (touch state `05` mode 4), moved by the pad's directions and opened
+  by A there too. The port puts the four words on the status strip,
+  the highlighted one bright, a plate the room has no use for left
+  out -- the same cursor, the same keys, the same two-or-four rule
+  (`character_shown`). The plates' own art is not drawn. (Decided with
+  the user 2026-09-22, D18. No switch.)
+- **The Examine cursor is drawn on the Loopy's layers.** The DS draws
+  it as twenty-seven sprites; the Loopy's per-scanline sprite budget
+  cannot carry the horizontal line, so that line is a BG0 row and the
+  box and the vertical line are eleven sprites. The art, the offsets,
+  the pulse and the clamps are the original's.
 
 ## Sound
 

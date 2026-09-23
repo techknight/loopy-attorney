@@ -14,7 +14,7 @@ sprite pairs from code    6  c1ccaa9da19cf84ec64f7defe74a4d3efef4afe8
 court-record graphics   243  1f98976418d6114eb5576f1fe071bb26844515a5
 choice buttons          285  55ac5c20a2213fae69a89acf20f0e4730ec4ff4a
 talk topics             105  6f506820cacc41ceea69f8a8b85acaad7c853270
-move screen              62  e89b265c6b5dccc114362aec6555fa7066799467
+move screen              74  d6721a5bcd4dec2650f094146de6699018cb8c2f
 script sections          17  9cf389ce5db225556115518f058bb04a4e757fe4
 picture ids              98  7581fcd24dd1d42cc8555cd86634e9fb9d4cbded
 character slots         364  a7b9d2dd7fd0fee40df34b48e0ec3c7f6288a34f

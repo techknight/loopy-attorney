@@ -319,9 +319,9 @@ static void Invest1(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		return;
 	}
 	// The pan: L slides a wide room six pixels a frame between its rest
-	// positions, and [3] drives it. The Loopy pad has no L; decision
-	// D16 makes pushing the cursor at the edge of the view stand in
-	// for it, and the platform raises AA_KEY_L for that.
+	// positions, and [3] drives it. The Loopy pad has an L of its own
+	// (platform/lp_main.c maps it); decision D16 also lets the mouse
+	// push the cursor against the edge of the view for the same key.
 	flags = scene->picture < AA_PICTURES ? aa_picture_flags[scene->picture] : 0;
 	if (!(flags & 3))
 		return;

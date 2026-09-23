@@ -38,4 +38,18 @@ int LP_MenuUp(void);
 unsigned LP_MenuLoaded(void);
 int LP_MenuLastResult(void);
 
+// **Driven by the touch machine.** AaPort_TouchLayout (src/aa_touch.h)
+// says which piece layout the machine wants; 8 is the Talk screen's
+// and 7 the Move screen's (sub_02037B50's table, notes\docs\input.md).
+// Once a frame after the machine has run, LP_MenuSync opens the menu
+// the layout asks for from the game's own lists -- the Talk record's
+// live topics (src\aa_talk.h), the Move list's places (src\aa_move.h)
+// -- keeps the Move thumbnail on the highlighted place, and closes the
+// menu when the layout is neither. LP_MenuSelected is the row the
+// machine's cursor is on, for LP_MenuDraw.
+struct AaGlobals;
+void LP_MenuLayout(unsigned layout);
+void LP_MenuSync(const struct AaGlobals *g);
+unsigned LP_MenuSelected(void);
+
 #endif

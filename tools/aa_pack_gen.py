@@ -836,7 +836,7 @@ def main(argv):
         'talk': (aa_census.TALK_LABELS, aa_census.talk_topics(rom)),
         'move': (aa_census.MOVE_LABELS,
                  aa_census.move_places(script_for_places,
-                                       range(first_sec, last_sec + 1))),
+                                       range(first_sec, last_sec + 1), rom)),
     }
     for name, (where, numbers) in sorted(wanted.items()):
         try:
