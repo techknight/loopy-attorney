@@ -83,6 +83,15 @@
 // (platform/lp_message.c has the same, and why 0 will not do).
 #define GAME_TEXT_SPEED 5
 
+// For an unattended capture: every this many frames, A is pressed for the
+// player whenever the touch machine is idle (0 is off, the default, and
+// the pad is the player's). It reaches the trial's later screens without
+// a key script; a cross-examination loops under it, which is where a
+// capture of one wants to land anyway.
+#ifndef LP_GAME_AUTO
+#define LP_GAME_AUTO 0
+#endif
+
 // A request no screen answers is dropped after this many frames unchanged
 // and counted, rather than holding AaTouch_Busy() for ever (host/walk.c
 // does the same).
@@ -199,6 +208,9 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	g.frames = frames_run;
 	pad.held = (uint16_t) held;
 	pad.pressed = (uint16_t) pressed;
+	if (LP_GAME_AUTO && (frames_run % (unsigned) (LP_GAME_AUTO + 0)) == 0u
+	    && !AaTouch_Busy(&touch))
+		pad.pressed |= AA_KEY_A;
 
 	if (scene.picture_changed) {
 		// 0x02000EA8-0x02000F0C: the loader's frame. The original's

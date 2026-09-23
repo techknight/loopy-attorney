@@ -106,7 +106,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	uint8_t *resident = Load(resident_path, &rsize);
 	uint8_t *current = Load(section_path, &csize);
 	unsigned frame, last_progress = 0, last_new = 0, last_actions = 0;
-	unsigned messages = 0, choices = 0, resumed = 0;
+	unsigned messages = 0, choices = 0;
 	unsigned dim_message = 0, dim_picture = 0, dim_frame = 0;
 	unsigned skipped[0x80], skipped_subs[0x100], wanted[0x10];
 	unsigned op;
@@ -120,8 +120,6 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	unsigned last_xe_actions = 0;
 	uint8_t *retired[8];            // the parts walked through, freed at the end
 	unsigned retired_n = 0;
-	unsigned request_age = 0, last_request = 0;
-	unsigned dropped[0x50];
 	int trace = getenv("WALK_TRACE") ? atoi(getenv("WALK_TRACE")) : 0;   /* 2: every frame */
 	uint32_t trace_word = ~0u, trace_top = ~0u;
 
@@ -212,7 +210,6 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	WalkXe_Begin();
 	memset(skipped_subs, 0, sizeof skipped_subs);
 	memset(wanted, 0, sizeof wanted);
-	memset(dropped, 0, sizeof dropped);
 	Port_Reset();
 
 	ctx.message = 0xFFFF;
@@ -237,14 +234,8 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 				pad.held = (uint16_t) (pad.pressed & (AA_KEY_LEFT | AA_KEY_RIGHT |
 				                                      AA_KEY_UP | AA_KEY_DOWN));
 		}
-		else if (invest)
-			pad.pressed = (uint16_t) WalkInvest_Pad(&ctx, &g, frame);
-		else if (!(frame & 1))
-			pad.pressed = 0;
-		else if (touch.depth && touch.state[touch.depth] != AA_TS_CHOICE)
-			pad.pressed = AA_KEY_B;
 		else
-			pad.pressed = AA_KEY_A;
+			pad.pressed = (uint16_t) WalkInvest_Pad(&ctx, &g, frame);
 
 		AaVm_Frame(&ctx, &g, &pad);     /* sub_0202513C: the script, then its sprites */
 		if (ctx.trap_op == AA_TRAP_MODE && ctx.mode == 0x62) {
@@ -289,29 +280,13 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			break;
 		}
 
-		// Stand-ins for the game state and the touch screen's machine:
+		// Stand-in for the game state and the touch screen's machine:
 		scene.picture_changed = 0;      // the picture is "loaded" at once
-		// A halt (opcode 15 / 45) ends a scripted block: the pointer can
-		// never leave it (nothing outside the handlers steps it), and the
-		// scene code decides where the script goes next, turning it back on
-		// (globals + 0x24) and calling the go-to -- as the court record's
-		// sub_020311C0 does. The walker stands in for that scene code by
-		// taking the 0D that closes every such message: "the next message".
-		// Not under game state 6: there the halt is a statement's end,
-		// and the testimony's own keys move the script (src/aa_trial.c).
-		// Nor under the record (7) or the pop-up (8): the script halts
-		// behind them (opcode 21 then 15) and their own return does the
-		// go-to; fired there, the stand-in moved the message on before
-		// the present, which the table then keyed on the wrong message
-		// (2026-09-23).
-		if ((ctx.flags & AA_CF_HALTED) && ctx.pc[1] == 0x0D && !invest
-		    && g.state != 6 && g.state != 7 && g.state != 8) {
-			g.script_on = 1;
-			ctx.window_shown = 1;
-			ctx.halt = 0;
-			AaVm_GoTo(&ctx, &g, ctx.next_message);
-			++resumed;
-		}
+		// (The halt stand-in that once took the 0D after a halt for the
+		// scene code is gone: every state that halts the script -- the
+		// record, the testimony, the examine, the part's card, the
+		// section's ending -- moves it on itself, and the stand-in only
+		// ever ran the wrong message: 2026-09-24.)
 		// The game state, where the frame runs it: after the script and
 		// before the fade.
 		AaState_Run(&ctx, &g, &pad);
@@ -353,7 +328,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// in the talk state, with the script running: those states are what
 		// would otherwise decide where the script goes, and a coverage walk
 		// has to keep going.
-		if (g.state_trap && invest) {
+		if (g.state_trap && g.state == 4) {
 			// Inside the investigation a stand-in would only lose the
 			// place: say where, and stop.
 			printf("walk: game state %u.%u (b2 %u, b3 %u) has no code, "
@@ -383,14 +358,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			g.state_b3 = 0;
 			g.script_on = 1;
 		}
-		// Stand-in for the court record's screen: opcode 34 asks it to go
-		// away, and it is the screen that then moves the script on, to a
-		// message of its own choosing. The walker takes the next one.
-		if (touch.request == 0x15 && !invest) {
-			touch.request = 0;
-			AaVm_GoTo(&ctx, &g, ctx.next_message);
-			++resumed;
-		} else if (touch.request == 8) { // a confirmed choice: the first outcome, at once
+		if (touch.request == 8) {       // a confirmed choice
 			// The choice screen (03) is on the stack, pushed by the
 			// text screen's or the dialogue's mode 3, and the resolve
 			// pops it as the original's step 3 does. The screen itself
@@ -402,28 +370,10 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			ctx.selection = (uint8_t) WalkInvest_Choose(&ctx, &g);
 			AaVm_ChoiceResolve(&ctx, &g);
 			++choices;
-		} else if (!invest && touch.request != 0) {
-			// A request no screen answers would hold the wait for
-			// ever: after 240 frames unchanged it is dropped and
-			// counted, the way the investigation mode does.
-			if (touch.request == last_request && ++request_age > 240u) {
-				dropped[touch.request < 0x50 ? touch.request : 0]++;
-				touch.request = 0;
-				request_age = 0;
-			}
 		}
-		if (touch.request != last_request)
-			request_age = 0;
-		last_request = touch.request;
-		// The choice screen has no machine yet: while it is on top the
-		// pad's A is what the choice opcode reads, and its set-up's
-		// clearing of the request and the busy word is done here.
-		if (!invest && touch.state[touch.depth] == AA_TS_CHOICE) {
-			if (touch.request == 7)
-				touch.request = 0;
-			touch.busy_word = 0;
-		}
-		if (invest && WalkInvest_Done()) {
+		// (A request no screen answers is dropped and counted by the
+		// driver, host/walk_inv.c, as is the choice screen's set-up.)
+		if (WalkInvest_Done()) {
 			why = WalkInvest_Why();
 			break;
 		}
@@ -435,7 +385,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		}
 		// The section's ending counts the part up (opcode 16) and
 		// game state 10 starts the next one: give it the next file.
-		if (invest && g.section != loaded_section && g.section < 100u) {
+		if (g.section != loaded_section && g.section < 100u) {
 			char path[560];
 			long size;
 			uint8_t *next;
@@ -491,7 +441,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			last_xe_actions = WalkXe_Actions();
 			last_new = frame;
 		}
-		if (ctx.pc != last_pc || (invest && WalkInvest_Actions() != last_actions)) {
+		if (ctx.pc != last_pc || WalkInvest_Actions() != last_actions) {
 			last_pc = ctx.pc;
 			last_actions = WalkInvest_Actions();
 			last_progress = frame;
@@ -507,12 +457,11 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		}
 	}
 
-	if (invest)
-		WalkInvest_Report();
+	WalkInvest_Report();
 	WalkXe_Report();
 	printf("walk: %u frames, %u messages of %u visited, %u choices taken, "
-	       "%u halts resumed, %u glyphs typed, %u effects\n",
-	       frame, messages, ctx.message_count, choices, resumed,
+	       "%u glyphs typed, %u effects\n",
+	       frame, messages, ctx.message_count, choices,
 	       port_trace.glyphs, port_trace.effects);
 	// What a scene asks the screen for, which is what the Loopy backend
 	// has to answer one call at a time (platform/lp_port.c's tally is
@@ -546,14 +495,6 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			if (wanted[op]) {
 				printf(" %u:%u", op, wanted[op]);
 				total += wanted[op];
-			}
-		printf(total ? "\n" : " none\n");
-		printf("walk: requests dropped unanswered:");
-		total = 0;
-		for (op = 0; op < 0x50; ++op)
-			if (dropped[op]) {
-				printf(" %02X:%u", op, dropped[op]);
-				total += dropped[op];
 			}
 		printf(total ? "\n" : " none\n");
 		printf("walk: sub-commands of 69 with no handler, skipped:");
