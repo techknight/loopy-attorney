@@ -172,6 +172,13 @@ int WalkInvest_Done(void)
 	return inv.done;
 }
 
+// How much has been done: the script's pointer stands still while the
+// player wanders, so the walker's quiet timer counts this instead.
+unsigned WalkInvest_Actions(void)
+{
+	return inv.examines + inv.talks + inv.moves + inv.presents + inv.choices + inv.pans;
+}
+
 const char *WalkInvest_Why(void)
 {
 	return inv.why ? inv.why : "the investigation is done";

@@ -84,7 +84,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	long rsize, csize;
 	uint8_t *resident = Load(resident_path, &rsize);
 	uint8_t *current = Load(section_path, &csize);
-	unsigned frame, last_progress = 0, last_new = 0;
+	unsigned frame, last_progress = 0, last_new = 0, last_actions = 0;
 	unsigned messages = 0, choices = 0, resumed = 0;
 	unsigned dim_message = 0, dim_picture = 0, dim_frame = 0;
 	unsigned skipped[0x80], skipped_subs[0x100], wanted[0x10];
@@ -227,13 +227,14 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			uint32_t top = (uint32_t) (touch.depth << 24 | touch.state[touch.depth] << 16
 			                           | touch.mode[touch.depth] << 8 | touch.phase[touch.depth]);
 
+			top ^= (uint32_t) (touch.ex.phase ^ touch.ex.x << 8) << 4;   /* the examine block, folded in */
 			if (word != trace_word || top != trace_top) {
 				printf("trace: frame %u msg 0x%X: game %08lX touch d%u %02X.%u.%u b3 %u "
-				       "req %02X busy %u halt %u\n", frame, ctx.message,
+				       "req %02X busy %u halt %u ex %u/%u\n", frame, ctx.message,
 				       (unsigned long) word, touch.depth, touch.state[touch.depth],
 				       touch.mode[touch.depth], touch.phase[touch.depth],
 				       touch.state_b3[touch.depth], touch.request, AaTouch_Busy(&touch),
-				       ctx.halt);
+				       ctx.halt, touch.ex.phase, touch.ex.x);
 				trace_word = word;
 				trace_top = top;
 			}
@@ -344,8 +345,12 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 				last_new = frame;
 			}
 		}
-		if (ctx.pc != last_pc) {
+		// Progress is the pointer moving -- or, in the investigation,
+		// the walker doing something: the script stands still for as
+		// long as the player wanders the rooms.
+		if (ctx.pc != last_pc || (invest && WalkInvest_Actions() != last_actions)) {
 			last_pc = ctx.pc;
+			last_actions = WalkInvest_Actions();
 			last_progress = frame;
 		} else if (frame - last_progress > QUIET_FRAMES) {
 			why = (ctx.flags & AA_CF_HALTED) ? "the script halted (opcode 15 / 45): "
@@ -418,12 +423,12 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	printf("\n");
 	printf("walk: token %02X, flags %08lX, halt %u, run state %u, mode %02X; "
 	       "game state %u.%u, fade %u, script %s, request %u, busy %d; "
-	       "touch depth %u, screen %02X mode %u phase %u\n",
+	       "touch depth %u, screen %02X mode %u phase %u; examine block %u/%u\n",
 	       ctx.token, (unsigned long) ctx.flags, ctx.halt, ctx.run_state, ctx.mode,
 	       g.state, g.sub_state, g.fade_kind, g.script_on ? "on" : "off",
 	       touch.request, AaTouch_Busy(&touch), touch.depth,
 	       touch.state[touch.depth], touch.mode[touch.depth],
-	       touch.phase[touch.depth]);
+	       touch.phase[touch.depth], touch.ex.phase, touch.ex.x);
 	free(resident);
 	free(current);
 	return 0;

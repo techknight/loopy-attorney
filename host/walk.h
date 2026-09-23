@@ -23,6 +23,7 @@ void WalkInvest_Begin(unsigned section);
 unsigned WalkInvest_Pad(struct AaCtx *ctx, struct AaGlobals *g, unsigned frame);
 unsigned WalkInvest_Choose(const struct AaCtx *ctx, const struct AaGlobals *g);
 int WalkInvest_Done(void);
+unsigned WalkInvest_Actions(void);
 const char *WalkInvest_Why(void);
 void WalkInvest_Report(void);
 
