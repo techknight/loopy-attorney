@@ -69,6 +69,14 @@
 
 void LP_SoundInit(void);
 int LP_SoundUp(void);
+#ifdef LP_SCENE_audio
+// SCENE=audio: the audition ROM. The tracks and effects the bake carries
+// (tools/aa_audio.py), each played through the game's own hooks
+// (platform/lp_sound.c), so what is heard is what the game sends.
+#include "aa_sound.h"
+int LP_SoundHasTrack(unsigned number);
+int LP_SoundHasEffect(unsigned number);
+#endif
 #ifdef LP_BENCH_INFLATE
 void LP_BenchInflate(void);
 #endif
@@ -99,7 +107,8 @@ void LP_BenchInflate(void);
 #define C_BAR0   24	// eight colour bars, C_BAR0..C_BAR0+7
 #endif
 
-#if defined(LP_SCENE_text) || defined(LP_SCENE_message) || defined(LP_SCENE_picture)
+#if defined(LP_SCENE_text) || defined(LP_SCENE_message) || defined(LP_SCENE_picture) \
+    || defined(LP_SCENE_audio)
 // SCENE=text: the game's own font on the Loopy, drawn through the same
 // AaPort_Glyph the core calls.
 //
@@ -157,6 +166,16 @@ static unsigned Num(char *out, unsigned at, long v)
 	} while (v && n < sizeof tmp);
 	while (n)
 		out[at++] = tmp[--n];
+	return at;
+}
+
+// Two hex digits, as the script and the notes name tracks and effects.
+static unsigned Hex2(char *out, unsigned at, unsigned v)
+{
+	static const char digits[] = "0123456789ABCDEF";
+
+	out[at++] = digits[(v >> 4) & 15u];
+	out[at++] = digits[v & 15u];
 	return at;
 }
 #endif
@@ -253,7 +272,7 @@ int main(void)
 	for (i = 0; i < 8; ++i)
 		LP_PalSet(C_BAR0 + i, bars[i]);
 
-#if defined(LP_SCENE_text) || defined(LP_SCENE_picture)
+#if defined(LP_SCENE_text) || defined(LP_SCENE_picture) || defined(LP_SCENE_audio)
 	// (The game and the harness take the text's real inks from
 	// sub_020251E8's palette, platform/lp_window.c.)
 	// The font's ink lands on colour number 3 + 3c of the text palette
@@ -578,6 +597,91 @@ int main(void)
 
 			FbBox(AA_STRIP_X, AA_STRIP_Y, AA_STRIP_W, AA_STRIP_H,
 			      C_STRIP);
+			LP_TextBlit();
+			LP_VideoPresent();
+			continue;
+		}
+#endif
+
+#ifdef LP_SCENE_audio
+		{
+			// The audition: Left/Right the next or previous track the
+			// bake carries, Up/Down the next or previous effect, each
+			// started as it is reached; A plays the track again, B the
+			// effect, C stops the music, Start pauses or resumes it.
+			// notes\audition-sheet.txt says what each number is.
+			static int track = -1, effect = -1, paused;
+			char buf[48];
+			unsigned n = 0;
+			int k;
+
+			if (edges & (GAMEPAD_BTN_RIGHT | GAMEPAD_BTN_LEFT)) {
+				int dir = (edges & GAMEPAD_BTN_RIGHT) ? 1 : -1;
+
+				for (k = 0; k < 32; ++k) {
+					track = (track + dir + 32) % 32;
+					if (LP_SoundHasTrack((unsigned) track))
+						break;
+				}
+				paused = 0;
+				AaPort_MusicStart((unsigned) track);
+			}
+			if (edges & (GAMEPAD_BTN_UP | GAMEPAD_BTN_DOWN)) {
+				int dir = (edges & GAMEPAD_BTN_UP) ? 1 : -1;
+
+				for (k = 0; k < 128; ++k) {
+					effect = (effect + dir + 128) % 128;
+					if (LP_SoundHasEffect((unsigned) effect))
+						break;
+				}
+				AaPort_EffectStart((unsigned) effect);
+			}
+			if ((edges & GAMEPAD_BTN_A) && track >= 0) {
+				paused = 0;
+				AaPort_MusicStart((unsigned) track);
+			}
+			if ((edges & GAMEPAD_BTN_B) && effect >= 0)
+				AaPort_EffectStart((unsigned) effect);
+			if (edges & GAMEPAD_BTN_C) {
+				paused = 0;
+				AaPort_MusicStop();
+			}
+			if ((edges & GAMEPAD_BTN_START) && (LPS_MusicPlaying() || paused)) {
+				paused ^= 1;
+				AaPort_MusicPause(paused);
+			}
+
+			AaPort_TextClear();
+			AaPort_TextPlace(16, 48);
+			memcpy(buf, "track ", 6);
+			n = 6;
+			if (track >= 0)
+				n = Hex2(buf, n, (unsigned) track);
+			else
+				buf[n++] = '-', buf[n++] = '-';
+			buf[n++] = ' ';
+			if (paused) {
+				memcpy(buf + n, "paused", 6);
+				n += 6;
+			} else if (LPS_MusicPlaying()) {
+				memcpy(buf + n, "playing", 7);
+				n += 7;
+			} else {
+				memcpy(buf + n, "stopped", 7);
+				n += 7;
+			}
+			buf[n] = 0;
+			TextLine(buf, 0, 0);
+			n = 0;
+			memcpy(buf, "effect ", 7);
+			n = 7;
+			if (effect >= 0)
+				n = Hex2(buf, n, (unsigned) effect);
+			buf[n] = 0;
+			TextLine(buf, 1, 0);
+			TextLine("LR track UD effect", 2, 1);
+			FbFrame(AA_VIEW_X, AA_VIEW_Y, AA_VIEW_W, AA_VIEW_H, C_FRAME);
+			FbBox(AA_STRIP_X, AA_STRIP_Y, AA_STRIP_W, AA_STRIP_H, C_STRIP);
 			LP_TextBlit();
 			LP_VideoPresent();
 			continue;

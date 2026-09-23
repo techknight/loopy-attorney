@@ -165,3 +165,26 @@ void AaPort_EffectStop(unsigned number)
 		effect_last = 0xFFFFu;
 	}
 }
+
+// For the audition ROM (SCENE=audio): whether the bake carries a song
+// for a track number, and a design for an effect id.
+int LP_SoundHasTrack(unsigned number)
+{
+#ifdef AA_HAVE_AUDIO
+	return number < AA_TRACK_SLOTS && aa_song_of[number] != 0xFFu;
+#else
+	(void) number;
+	return 0;
+#endif
+}
+
+int LP_SoundHasEffect(unsigned number)
+{
+#ifdef AA_HAVE_AUDIO
+	return number < (unsigned) (sizeof aa_sfx_index / sizeof aa_sfx_index[0])
+	       && aa_sfx_index[number] != 0xFFu;
+#else
+	(void) number;
+	return 0;
+#endif
+}
