@@ -340,8 +340,17 @@ void LP_MessageInit(void)
 	// at a later message makes it here in the set-up's place.
 	g.byte37 = 1;
 	touch.state[0] = 0;
-	if (!SCENE_SETUP)
-		AaTouch_Request(&touch, SCENE_REQUEST, g.lives);
+	if (!SCENE_SETUP) {
+		// Pointed at a later message, the ROM has skipped opcode 74's
+		// request 05 in message 0x81, which is what brings the text
+		// screen (02) up through state 1B; without it the wait opcode
+		// took no A at all (2026-09-24). So the machine starts as 1B
+		// at mode 1 with that request in hand, which is where the
+		// scene's own 0x42 would have left it a frame later.
+		touch.state[0] = AA_TS_REST2;
+		touch.mode[0] = 1;
+		AaTouch_Request(&touch, 0x05, g.lives);
+	}
 
 	// **State 3, and which sub-state.** Sub-state 0 is the scene's own
 	// set-up (src/aa_state.c), which is real now: it clears the OAM,
