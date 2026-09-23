@@ -36,6 +36,8 @@
 // -- a tap, a tap or a press, and a drag.
 
 #include "aa_element.h"
+#include "aa_sound.h"
+#include "aa_gen/aa_piece_gen.h"
 // For AaPointerTarget, which AaElement_Targets fills. aa_pointer.h
 // includes this file, not the other way about, so the definition comes
 // in here rather than in the header.
@@ -250,4 +252,262 @@ unsigned AaElement_Targets(const AaElements *e, struct AaPointerTarget *out,
 		++got;
 	}
 	return got;
+}
+
+// -- sub_02038E88: a piece's own machine --------------------------------------
+
+#define PIECE_PRESS_FRAMES 0x14
+#define PIECE_COURT_RECORD 5            /* the one flags1 bit 4 suppresses */
+#define PIECE_KIND_MUSIC   0x50u        /* its arrival ramps the music */
+#define PIECE_ARROW_LEFT   8
+#define PIECE_ARROW_RIGHT  10
+
+// sub_020399D8: where the piece starts and how it moves to come in.
+static void PieceSetupIn(AaTouch *t, unsigned n)
+{
+	const AaPieceRow *r = &aa_piece_rows[n];
+	AaPieceState *p = &t->piece[n];
+	int travel = (int) r->frames * (int) r->step;
+
+	p->x = r->x;
+	p->y = r->y;
+	p->dx = p->dy = 0;
+	switch (r->direction) {
+	case 0: p->y = (int16_t) (r->y + travel); p->dy = (int16_t) -r->step; break;
+	case 1: p->y = (int16_t) (r->y - travel); p->dy = (int16_t) r->step; break;
+	case 2: p->x = (int16_t) (r->x + travel); p->dx = (int16_t) -r->step; break;
+	case 3: p->x = (int16_t) (r->x - travel); p->dx = (int16_t) r->step; break;
+	default: break;
+	}
+	p->countdown = r->frames;
+	// The two pan arrows swap without travelling when the other is up.
+	if ((n == PIECE_ARROW_LEFT && (t->pieces.flags[PIECE_ARROW_RIGHT] & AA_PIECE_ARRIVED))
+	    || (n == PIECE_ARROW_RIGHT && (t->pieces.flags[PIECE_ARROW_LEFT] & AA_PIECE_ARRIVED)))
+		p->countdown = 0;
+}
+
+// sub_020398DC: the step reversed to go.
+static void PieceSetupOut(AaTouch *t, unsigned n)
+{
+	const AaPieceRow *r = &aa_piece_rows[n];
+	AaPieceState *p = &t->piece[n];
+
+	p->dx = p->dy = 0;
+	switch (r->direction) {
+	case 0: p->dy = (int16_t) r->step; break;
+	case 1: p->dy = (int16_t) -r->step; break;
+	case 2: p->dx = (int16_t) r->step; break;
+	case 3: p->dx = (int16_t) -r->step; break;
+	default: break;
+	}
+	p->countdown = r->frames;
+	if ((n == PIECE_ARROW_LEFT && (t->pieces.flags[PIECE_ARROW_RIGHT] & AA_PIECE_WANTED))
+	    || (n == PIECE_ARROW_RIGHT && (t->pieces.flags[PIECE_ARROW_LEFT] & AA_PIECE_WANTED)))
+		p->countdown = 0;
+}
+
+static void PieceFree(AaGlobals *g, AaPieceState *p)
+{
+	if (p->element >= 0)
+		AaElement_Free(g->elements, (unsigned) p->element);
+	p->element = -1;
+}
+
+static void PieceGone(AaTouch *t, unsigned n)
+{
+	t->pieces.flags[n] &= (uint8_t) ~AA_PIECE_ARRIVED;
+	t->pieces.flags[n] |= AA_PIECE_GONE;
+}
+
+void AaPiece_Frame(AaGlobals *g, const AaPad *pad, unsigned n)
+{
+	AaTouch *t = g->touch;
+	const AaPieceRow *r;
+	AaPieceState *p;
+	uint8_t *f;
+
+	if (n >= AA_PIECES)
+		return;
+	r = &aa_piece_rows[n];
+	p = &t->piece[n];
+	f = &t->pieces.flags[n];
+	switch (p->phase) {
+	case 0:
+		if (!(*f & AA_PIECE_WANTED))
+			return;
+		// Nothing comes in while something is still going, except the
+		// five pieces the original exempts (0x33, 0x34, 0x36..0x38).
+		if (!AaPiece_Cleared(&t->pieces) && n != 0x33 && n != 0x34
+		    && (n < 0x36 || n > 0x38))
+			return;
+		if (n == PIECE_COURT_RECORD && (g->flags1 & AA_GF1_BIT4)) {
+			t->busy_byte = 4;
+			*f &= (uint8_t) ~AA_PIECE_WANTED;
+			p->phase = 7;
+			return;
+		}
+		if (r->kind == PIECE_KIND_MUSIC)
+			AaSound_MusicRamp(g->sound, 0x54, 10);      /* sub_020253D4 */
+		*f &= (uint8_t) ~AA_PIECE_GONE;
+		PieceSetupIn(t, n);
+		p->phase = 1;
+		return;
+	case 1:
+		if (p->countdown == 0) {
+			p->x = r->x;
+			p->y = r->y;
+			*f |= AA_PIECE_ARRIVED;
+			if (!r->handler) {
+				p->phase = 4;
+			} else {
+				p->element = (int8_t) AaElement_TakeFirst(
+				        g->elements, (unsigned) r->x, (unsigned) r->y,
+				        r->w, r->h, n, r->hit);
+				p->phase = 2;
+			}
+		} else {
+			p->x = (int16_t) (p->x + p->dx);
+			p->y = (int16_t) (p->y + p->dy);
+			p->countdown--;
+		}
+		AaPort_Piece(n, r->kind, p->x, p->y, 0);
+		return;
+	case 2:
+		if (!(*f & AA_PIECE_WANTED)) {
+			// Pieces 0x11 and 0x0E are replaced in place when their
+			// relatives are wanted; otherwise the piece goes.
+			if ((n == 0x11 && (t->pieces.flags[0x33] & AA_PIECE_WANTED))
+			    || (n == 0x0E && ((t->pieces.flags[0x34] & AA_PIECE_WANTED)
+			                      || (t->pieces.flags[0x36] & AA_PIECE_WANTED)))) {
+				PieceGone(t, n);
+				PieceFree(g, p);
+				p->phase = 0;
+				p->pressed = 0;
+			} else {
+				PieceFree(g, p);
+				PieceSetupOut(t, n);
+				p->phase = 3;
+			}
+		}
+		if (p->pressed == 1) {
+			if (r->hit == AA_HIT_PRESS) {
+				if (!AaElement_Hit(g->elements, AA_HIT_PRESS, r->x, r->y, r->w, r->h)
+				    && !(pad->held & r->pad)) {
+					p->countdown = 0;
+					p->pressed = 0;
+				}
+			} else if (p->countdown == 0) {
+				p->pressed = 0;
+			} else {
+				p->countdown--;
+			}
+			if (p->hold == 1)
+				p->pressed = 0;
+		}
+		if (p->hold == 0 && AaPiece_Settled(&t->pieces) && AaPiece_Cleared(&t->pieces)
+		    && (*f & AA_PIECE_WANTED)) {
+			if (r->hit == AA_HIT_PRESS) {
+				if (AaElement_Hit(g->elements, AA_HIT_PRESS, r->x, r->y, r->w, r->h)
+				    || (pad->held & r->pad)) {
+					p->pressed = 1;
+					p->countdown = PIECE_PRESS_FRAMES;
+				}
+			} else if (r->hit == AA_HIT_TAP
+			           && (AaElement_Hit(g->elements, AA_HIT_TAP, r->x, r->y, r->w, r->h)
+			               || (pad->pressed & r->pad))) {
+				p->pressed = 1;
+				p->countdown = PIECE_PRESS_FRAMES;
+			}
+			if (n == PIECE_COURT_RECORD) {
+				if (g->flags1 & AA_GF1_BIT4) {
+					t->busy_byte = 4;
+					*f &= (uint8_t) ~AA_PIECE_WANTED;
+					PieceFree(g, p);
+					PieceSetupOut(t, n);
+					p->phase = 6;
+					return;
+				}
+				// The record's plate answers only while the script is
+				// waiting: flags 1 or 8 on the panel's screens, 1 or 4
+				// elsewhere.
+				if (t->state[0] == 5) {
+					if (!(g->ctx_flags & 9))
+						p->pressed = 0;
+				} else if (!(g->ctx_flags & 5)) {
+					p->pressed = 0;
+				}
+			}
+		}
+		AaPort_Piece(n, r->kind, p->x, p->y, p->pressed);
+		return;
+	case 3:
+		if (p->countdown == 0) {
+			PieceGone(t, n);
+			p->phase = 0;
+			p->pressed = 0;
+			return;
+		}
+		p->x = (int16_t) (p->x + p->dx);
+		p->y = (int16_t) (p->y + p->dy);
+		p->countdown--;
+		AaPort_Piece(n, r->kind, p->x, p->y, p->pressed);
+		return;
+	case 4:
+		AaPort_Piece(n, r->kind, p->x, p->y, 0);
+		if (!(*f & AA_PIECE_WANTED)) {
+			if (r->kind == PIECE_KIND_MUSIC)
+				AaSound_MusicRamp(g->sound, 0xFE, 10);
+			PieceSetupOut(t, n);
+			p->phase = 3;
+		}
+		return;
+	case 5:
+		if (p->countdown == 0)
+			p->phase = 2;
+		else
+			p->countdown--;
+		AaPort_Piece(n, r->kind, p->x, p->y, p->pressed);
+		return;
+	case 6:
+		if (p->countdown != 0) {
+			p->countdown--;
+			p->x = (int16_t) (p->x + p->dx);
+			p->y = (int16_t) (p->y + p->dy);
+			AaPort_Piece(n, r->kind, p->x, p->y, p->pressed);
+			return;
+		}
+		PieceGone(t, n);
+		*f &= (uint8_t) ~AA_PIECE_WANTED;
+		p->phase = 7;
+		return;
+	case 7: {
+		unsigned kind = t->state[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
+
+		if (kind != 2 && kind != 0x0A && kind != 5) {
+			p->phase = 0;
+			return;
+		}
+		if (!(g->flags1 & AA_GF1_BIT4)) {
+			if (t->state[0] == 5 && (kind == 5 || kind == 0x0A)) {
+				if (g->ctx_flags & 0x0B) {
+					t->busy_byte = 0x3C;
+					*f |= AA_PIECE_WANTED;
+					p->phase = 0;
+				}
+			} else if (t->state[0] == 2 && (g->ctx_flags & 1)) {
+				t->busy_byte = 0x3C;
+				*f |= AA_PIECE_WANTED;
+				p->phase = 0;
+			}
+			return;
+		}
+		*f &= (uint8_t) ~AA_PIECE_WANTED;
+		if (t->busy_byte == 0x3C)
+			t->busy_byte = 4;
+		return;
+	}
+	default:
+		p->phase = 0;
+		return;
+	}
 }

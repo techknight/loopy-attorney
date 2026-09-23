@@ -73,6 +73,8 @@ void AaTouch_Frame(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // (the 36 sets walked out of the switch's branch table,
 // notes\docs\input.md) and the platform told which it is.
 void AaTouch_Layout(AaTouch *t, unsigned layout);
+// sub_02037124: the highlight's target (kind 0) or its place (kind 1).
+void AaTouch_Highlight(AaTouch *t, int x, int y, int w, int h, unsigned kind);
 
 // Push a screen of `kind` at mode 0, phase 0, b3 0 (what every
 // `depth++; record = kind` in the states does), or pop one.

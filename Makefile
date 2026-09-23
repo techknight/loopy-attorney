@@ -158,6 +158,7 @@ GEN_HEADERS = src/aa_gen/aa_text_gen.h src/aa_gen/aa_anim_gen.h \
               src/aa_gen/aa_over_gen.h src/aa_gen/aa_slide_gen.h \
               src/aa_gen/aa_verdict_gen.h src/aa_gen/aa_room_gen.h \
               src/aa_gen/aa_spot_gen.h src/aa_gen/aa_section_gen.h \
+              src/aa_gen/aa_piece_gen.h \
               src/aa_gen/aa_sprite_gen.h src/aa_gen/aa_item_gen.h \
               src/aa_gen/aa_scene_gen.h \
               src/aa_gen/aa_record_gen.h \
@@ -230,6 +231,9 @@ src/aa_gen/aa_spot_gen.h: tools/aa_spot_gen.py tools/aa_spot_report.py \
 src/aa_gen/aa_section_gen.h: tools/aa_section_gen.py tools/aa_spot_gen.py \
 		tools/aa_room_gen.py tools/aa_spot_report.py tools/aa_rom.py
 	python3 tools/aa_section_gen.py
+
+src/aa_gen/aa_piece_gen.h: tools/aa_piece_gen.py tools/aa_rom.py
+	python3 tools/aa_piece_gen.py
 
 src/aa_gen/aa_slide_gen.h: tools/aa_slide_gen.py tools/aa_rom.py
 	python3 tools/aa_slide_gen.py

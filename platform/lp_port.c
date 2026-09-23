@@ -33,6 +33,7 @@
 
 #include "aa_vm.h"
 #include "aa_touch.h"
+#include "aa_element.h"
 #include "aa_sound.h"
 #include "aa_anim.h"
 #include "aa_render.h"
@@ -419,6 +420,10 @@ void AaPort_ExamineCursor(int x, int y, int examinable, int shown)
 void AaPort_CommandMenu(unsigned cursor, unsigned count, int on)
 {
 	(void) cursor; (void) count; (void) on; Trap(LP_TRAP_TOUCH);
+}
+void AaPort_Piece(unsigned n, unsigned kind, int x, int y, int pressed)
+{
+	(void) n; (void) kind; (void) x; (void) y; (void) pressed; Trap(LP_TRAP_TOUCH);
 }
 
 // -- the verdict letters ----------------------------------------------

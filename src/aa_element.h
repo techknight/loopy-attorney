@@ -125,6 +125,18 @@ int AaPiece_Settled(const AaPieces *p);
 // pieces (0x33, 0x34, 0x36, 0x37, 0x38) which are exempt.
 int AaPiece_Cleared(const AaPieces *p);
 
+// sub_02038E88(block, n): one frame of piece n's own machine -- coming
+// in over its row's frames, taking its element, the press feedback,
+// going out -- with the four bits of the wish list as its record
+// (aa_vm.h has the phases). The pad reaches the plates here: a piece's
+// row names the keys that press it. Drawing is AaPort_Piece's.
+struct AaGlobals;
+struct AaPad;
+void AaPiece_Frame(struct AaGlobals *g, const struct AaPad *pad, unsigned n);
+// The piece's plate, where it is this frame: `pressed` while the press
+// feedback runs, and the row's kind names the art.
+void AaPort_Piece(unsigned n, unsigned kind, int x, int y, int pressed);
+
 typedef struct AaElements {
 	AaElement slot[AA_ELEMENTS];
 	AaPointer pointer;

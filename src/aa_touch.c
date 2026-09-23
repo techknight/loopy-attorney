@@ -229,23 +229,77 @@ void AaTouch_State1B(AaGlobals *g)
 	}
 }
 
-// The 69 pieces' own machines (sub_02038E88, eight phases each) are not
-// transcribed: **STAND-IN** -- a wanted piece has arrived the frame
-// after it was wanted, and one no longer wanted has gone. The frame
-// counts of a plate sliding in are the pieces' and are still to be
-// read; the states' own counters are exact.
-static void PiecesStep(AaPieces *p)
+// sub_020373B0's dispatch on [+0xE29], the highlight rectangle's own
+// machine (0x020B47E4): 0 resets it to the whole screen and steps to 1;
+// 1 waits for [+0xE2A] and then moves a quarter of the way a frame
+// (sub_02037054), four steps and a snap, to 2; 2 rests; 3 hides it.
+static void HighlightFrame(AaTouch *t)
 {
+	AaHighlight *h = &t->hl;
 	unsigned i;
 
-	for (i = 0; i < AA_PIECES; ++i) {
-		if (p->flags[i] & AA_PIECE_WANTED) {
-			p->flags[i] |= AA_PIECE_ARRIVED;
-			p->flags[i] &= (uint8_t) ~AA_PIECE_GONE;
-		} else if (p->flags[i] & AA_PIECE_BEFORE) {
-			p->flags[i] |= AA_PIECE_GONE;
-			p->flags[i] &= (uint8_t) ~AA_PIECE_ARRIVED;
+	switch (t->highlight) {
+	case 0:                         /* 0x02037014 */
+		h->now[0] = h->now[1] = 0;
+		h->now[2] = 0x100;
+		h->now[3] = 0xC0;
+		t->leaving = 1;
+		t->byte_e2a = 0;
+		t->highlight = 1;
+		h->steps = 0;
+		break;
+	case 1:                         /* 0x02036FC8 */
+		if (t->byte_e2a != 1)
+			break;
+		t->leaving = 0;
+		for (i = 0; i < 4; ++i)
+			h->now[i] = (int16_t) (h->now[i] + h->delta[i]);
+		if (++h->steps > 3) {
+			for (i = 0; i < 4; ++i)
+				h->now[i] = h->target[i];
+			t->highlight = 2;
+			t->byte_e2a = 0;
 		}
+		break;
+	case 3:                         /* 0x02036FB8 */
+		t->leaving = 1;
+		break;
+	default:
+		break;
+	}
+	/* sub_0203721C: the four corners drawn unless [+0xE28] */
+	if (!t->leaving)
+		AaPort_Highlight(h->now[0], h->now[1], h->now[2], h->now[3], t->highlight);
+}
+
+// sub_02037124(x, y, w, h, kind): kind 0 sets the target and a quarter
+// of the way from the whole screen; kind 1 puts the rectangle there at
+// once.
+void AaTouch_Highlight(AaTouch *t, int x, int y, int w, int h, unsigned kind)
+{
+	AaHighlight *hl = &t->hl;
+	unsigned i;
+
+	if (kind == 0) {
+		hl->target[0] = (int16_t) x;
+		hl->target[1] = (int16_t) y;
+		hl->target[2] = (int16_t) w;
+		hl->target[3] = (int16_t) h;
+		hl->now[0] = hl->now[1] = 0;
+		hl->now[2] = 0x100;
+		hl->now[3] = 0xC0;
+		for (i = 0; i < 4; ++i) {
+			int d = (i < 2) ? hl->target[i] - hl->now[i]
+			                : (hl->target[i - 2] + hl->target[i]) - (hl->now[i - 2] + hl->now[i]);
+
+			hl->delta[i] = (int16_t) (d / 4);
+		}
+		hl->steps = 0;
+	} else {
+		hl->now[0] = (int16_t) x;
+		hl->now[1] = (int16_t) y;
+		hl->now[2] = (int16_t) w;
+		hl->now[3] = (int16_t) h;
 	}
 }
 
@@ -280,24 +334,15 @@ void AaTouch_Frame(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		// them alone.
 		break;
 	}
+	HighlightFrame(t);              /* sub_020373B0, at every state's end */
 	// sub_0203C214: the one-frame echo.
 	if (t->busy_echo)
 		t->busy_echo = 0;
 	else if (AaTouch_Busy(t))
 		t->busy_echo = 1;
-	PiecesStep(&t->pieces);         /* sub_02038E88 x 69 */
-	// sub_020373B0 -> sub_0203721C: the highlight rectangle's own machine
-	// on [+0xE29]. sub_02037124(kind 0) sets it moving a quarter of the way
-	// a frame; **STAND-IN**: it is taken to arrive after four frames, when
-	// the byte goes to 2, "following the cursor". 3 is off.
-	if (t->highlight == 0) {
-		if (++t->highlight_wait >= 4) {
-			t->highlight = 2;
-			t->highlight_wait = 0;
-		}
-	} else {
-		t->highlight_wait = 0;
-	}
+	g->ctx_flags = ctx->flags;
+	for (kind = 0; kind < AA_PIECES; ++kind)
+		AaPiece_Frame(g, pad, kind);    /* sub_02038E88 x 69 */
 	// sub_02038C0C: the button set at +0xE32 built, once, and cleared.
 	if (t->busy_byte) {
 		AaPort_TouchButtons(t->busy_byte);

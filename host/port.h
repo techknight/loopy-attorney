@@ -89,6 +89,7 @@ typedef struct PortTrace {
 	unsigned highlights, highlight_kind; int highlight_x, highlight_y;
 	unsigned examine_cursors; int examine_x, examine_y, examinable, examine_shown;
 	unsigned command_menus, command_cursor, command_count; int command_on;
+	unsigned piece_draws, piece_n, piece_kind; int piece_x, piece_y, piece_pressed;
 } PortTrace;
 
 extern PortTrace port_trace;

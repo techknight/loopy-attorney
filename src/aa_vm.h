@@ -484,6 +484,9 @@ typedef struct AaGlobals {
 	// list, which the touch machine reads (src/aa_touch_inv.c).
 	struct AaElements *elements;
 	struct AaMove *move;
+	// The port's: the main context's flags word, copied in by the touch
+	// machine's frame for the pieces (sub_02038E88 reads 0x020CF4B4 + 0).
+	uint32_t ctx_flags;
 	// The port's: which baked hotspot table is installed in place of the
 	// list at 0x020CE888, or AA_SPOT_NONE (src/aa_section.c, src/aa_spot.h).
 	uint16_t spot_table;
@@ -512,6 +515,28 @@ typedef struct AaGlobals {
 typedef struct AaPieces {
 	uint8_t flags[AA_PIECES];
 } AaPieces;
+
+// One piece's own state, 16 bytes at touch block + 0x69C + n * 0x10
+// (sub_02038E88).
+typedef struct AaPieceState {
+	uint8_t phase;                  // +0   0 waiting, 1 coming, 2 up, 3 going, 4 steady,
+	                                //      5 timed, 6 going again, 7 suppressed
+	uint8_t countdown;              // +1   frames left of the move, or of the press
+	uint8_t pressed;                // +2   the press feedback is running
+	int8_t element;                 // +3   the pool slot it took, -1 for none
+	int16_t x, y;                   // +4, +6  where it is
+	int16_t dx, dy;                 // +8, +0xA  its step
+	uint8_t hold;                   // +0xC
+} AaPieceState;
+
+// The highlight rectangle's block at touch block + 0xE10 (sub_02037124,
+// sub_02037054): the target, where it is now, and a quarter of the way.
+typedef struct AaHighlight {
+	int16_t target[4];              // +0    x, y, w, h
+	int16_t now[4];                 // +8
+	int16_t delta[4];               // +0x10
+	uint8_t steps;                  // +0x1C
+} AaHighlight;
 
 // The touch screen's state machine (the block at DAT_0203BE4C), as far as
 // the interpreter deals with it: requests go in, "busy" comes out. On the
@@ -553,6 +578,8 @@ typedef struct AaTouchScreen {
 	uint8_t byte87, byte89;         // +0x87, +0x89
 	uint16_t word7a;                // +0x7A  the last slot's angle, as tested
 	uint16_t word8c, word8e;        // +0x8C, +0x8E  Move: the thumbnail's x, y
+	uint16_t panel_angle;           // +0x94  the panel's own angle (slot 4's +0x10)
+	uint8_t panel_sub;              // +0x85
 	uint8_t byteb8;                 // +0xB8  which screen a request pushes
 } AaTouchScreen;
 
@@ -607,10 +634,11 @@ typedef struct AaTouch {
 	AaTouchScreen scr[AA_TOUCH_DEPTH];
 	AaTouchExamine ex;              // +0xE00
 	AaPieces pieces;                // +0xE38: the 69-piece wish list
+	AaPieceState piece[AA_PIECES];  // +0x69C: each one's own machine
+	AaHighlight hl;                 // +0xE10
 	uint8_t byte_698;               // +0x698
 	uint8_t leaving;                // +0xE28  a screen is on its way out (the strip's cue)
 	uint8_t highlight;              // +0xE29  0 placed, 2 following the cursor, 3 off
-	uint8_t highlight_wait;         // the port's: frames since it was placed
 	uint8_t byte_e2a;               // +0xE2A  set once a screen's cursor is live
 	uint8_t hold;                   // +0xE2C  the command menu's ten-frame hold
 	uint16_t picture;               // +0xE98  the picture a screen keeps

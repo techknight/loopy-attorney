@@ -163,6 +163,72 @@ static void KeyMenu(AaCtx *ctx, AaGlobals *g)
 	AaSound_Effect(EFFECT_KEY);
 }
 
+
+// The tap panel, slot 4 of states 05 and 0A (sub_0204E6B0 and its phase
+// table at 0x020BC28C): phase 1 turns it in from 0xC000 by 0x800 a frame
+// to 0x10000 -- eight frames -- and sets bit 0 of its byte +6; phase 3
+// turns it out to 0x4000, eight frames, and sets bit 1; 5 and 6 are the
+// same for a re-entry. The tap it takes is the port's A key.
+#define PANEL_STEP     0x800u
+#define PANEL_IN_FROM  0xC000u
+#define PANEL_IN_END   0x10000u
+#define PANEL_OUT_END  0x4000u
+
+static void PanelStep(AaTouchScreen *s)
+{
+	switch (s->panel_phase) {
+	case 0:                         /* 0x0204E658: init */
+		s->panel_angle = 0x4000;
+		s->panel_phase = 1;
+		s->panel_sub = 0;
+		break;
+	case 1:                         /* 0x0204E5C8 */
+		if (s->panel_sub == 0) {
+			s->panel_angle = PANEL_IN_FROM;
+			s->panel_sub = 1;
+		} else if (s->panel_angle + PANEL_STEP < PANEL_IN_END) {
+			s->panel_angle = (uint16_t) (s->panel_angle + PANEL_STEP);
+		} else {
+			s->panel_angle = 0;
+			s->panel_phase = 2;
+			s->panel_sub = 0;
+			s->panel_bits |= 1;
+		}
+		break;
+	case 3:                         /* 0x0204E2BC */
+		if (s->panel_angle + PANEL_STEP < PANEL_OUT_END) {
+			s->panel_angle = (uint16_t) (s->panel_angle + PANEL_STEP);
+		} else {
+			s->panel_angle = PANEL_OUT_END;
+			s->panel_bits |= 2;
+		}
+		break;
+	case 5:                         /* 0x0204E23C */
+		if (s->panel_sub == 0) {
+			s->panel_angle = 0xFFFF;
+			s->panel_sub = 1;
+		} else if (s->panel_angle - PANEL_STEP > PANEL_IN_FROM) {
+			s->panel_angle = (uint16_t) (s->panel_angle - PANEL_STEP);
+		} else {
+			s->panel_angle = PANEL_IN_FROM;
+			s->panel_bits |= 2;
+		}
+		break;
+	case 6:                         /* 0x0204E56C */
+		if (s->panel_angle + PANEL_STEP < 0xFFFFu) {
+			s->panel_angle = (uint16_t) (s->panel_angle + PANEL_STEP);
+		} else {
+			s->panel_angle = 0;
+			s->panel_phase = 2;
+			s->panel_sub = 0;
+			s->panel_bits |= 1;
+		}
+		break;
+	default:                        /* 2 idle, 4 the pulse */
+		break;
+	}
+}
+
 // =========================================================================
 // State 05, sub_02059464: the dialogue's tap panel, and the command menu
 // that comes up when the script halts.
@@ -200,10 +266,10 @@ static const int16_t plate_rect[4][4] = {
 };
 
 // sub_02037124(x - 6, y + 1, 0x7C, 0x1E, kind) round plate `cursor`.
-static void PlateHighlight(unsigned cursor, unsigned kind)
+static void PlateHighlight(AaTouch *t, unsigned cursor, unsigned kind)
 {
-	AaPort_Highlight(plate_rect[cursor & 3][0] - 6, plate_rect[cursor & 3][1] + 1,
-	                 0x7C, 0x1E, kind);
+	AaTouch_Highlight(t, plate_rect[cursor & 3][0] - 6, plate_rect[cursor & 3][1] + 1,
+	                  0x7C, 0x1E, kind);
 }
 
 // The plates' block through its phase table (0x020BC53C): 0 is
@@ -287,6 +353,7 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->phase[d] = 2;
 			} else {
 				s->panel_phase = 0;
+				s->panel_sub = 0;
 				s->panel_bits = 0;
 				g->ex_x = 0;    /* [0x020CDF24 + 4] = 0, [+ 10] = 0 */
 				g->ui_bytea = 0;
@@ -321,7 +388,7 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		// The panel up; when it has arrived, the elements settled and
 		// no button set is pending, the request is cleared and this
 		// record becomes kind 5 mode 2 (0x0205).
-		s->panel_bits |= 1;             /* STAND-IN: sub_0204E6B0's arrival */
+		PanelStep(s);                   /* sub_0204E6B0(sl, 4) */
 		if ((s->panel_bits & 1) && AaPiece_Settled(&t->pieces)
 		    && t->busy_byte == 0) {
 			t->busy_word = 0;
@@ -336,6 +403,7 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case 2:
 		switch (t->phase[d]) {
 		case 0:
+			PanelStep(s);                   /* sub_0204E6B0(sl, 4) */
 			// The requests this screen answers, or, with none and
 			// the script halted, the menu.
 			if (t->request == 0) {
@@ -404,7 +472,7 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			break;
 		case 1:
 			// The panel gone: push what byteb8 says.
-			s->panel_bits |= 2;             /* STAND-IN: the panel's exit */
+			PanelStep(s);
 			if (s->panel_bits & 2) {
 				switch (s->byteb8) {
 				case 1:         /* the choice screen */
@@ -457,7 +525,7 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			PlatesInit(g, s);
 			g->ui_bytea = 0;
 			t->highlight = 0;
-			PlateHighlight(g->ui_bytea, 0);
+			PlateHighlight(t, g->ui_bytea, 0);
 			t->phase[d]++;
 			break;
 		case 1:
@@ -473,7 +541,7 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				if (t->request != REQ_AWAY && t->request != REQ_RECORD)
 					t->request = 0;
 				FreeElements(g, s);
-				PlateHighlight(g->ui_bytea, 0);
+				PlateHighlight(t, g->ui_bytea, 0);
 				t->byte_e2a = 1;
 				t->mode[d]++;
 				t->phase[d] = 0;
@@ -545,7 +613,7 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				AaSound_Effect(EFFECT_CHOOSE);
 				FreeElements(g, s);
 				Busy3(t);
-				PlateHighlight(g->ui_bytea, 1);
+				PlateHighlight(t, g->ui_bytea, 1);
 				s->byte1d = 7;
 				s->count = 0;
 				t->mode[d]++;
@@ -554,7 +622,7 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			}
 		}
 		if (t->highlight == 2)
-			PlateHighlight(g->ui_bytea, 1);
+			PlateHighlight(t, g->ui_bytea, 1);
 		break;
 	case 5:
 		// The chosen plate flips; ten frames on, the screen is marked
@@ -617,7 +685,7 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		// the pointer stepped past it, both screens fade, and game
 		// state 4's [5] enters the room.
 		if (t->phase[d] == 0) {
-			s->panel_bits |= 2;             /* STAND-IN: the panel's exit */
+			PanelStep(s);
 			if (s->panel_bits & 2) {
 				if (t->state[0] == AA_TS_TEXT) {
 					t->depth = 0;
@@ -1214,11 +1282,11 @@ static void TalkSlots(AaGlobals *g, AaTouchScreen *s, int record)
 }
 
 // sub_02037124(x + 2, y + 1, 0x9C, 0x1E, kind) round label `cursor`.
-static void TalkHighlight(const AaTouchScreen *s, unsigned cursor, unsigned kind)
+static void TalkHighlight(AaTouch *t, const AaTouchScreen *s, unsigned cursor, unsigned kind)
 {
 	const AaTouchSlot *sl = &s->slot[cursor & 3];
 
-	AaPort_Highlight(sl->x + 2, sl->y + 1, TALK_HIGHLIGHT_W, TALK_HIGHLIGHT_H, kind);
+	AaTouch_Highlight(t, sl->x + 2, sl->y + 1, TALK_HIGHLIGHT_W, TALK_HIGHLIGHT_H, kind);
 }
 
 void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
@@ -1238,7 +1306,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			TalkSlots(g, s, record);
 			*cursor = 0;
 			t->highlight = 0;
-			TalkHighlight(s, 0, 0);
+			TalkHighlight(t, s, 0, 0);
 			/* sub_02017AA8(2, 1, 1, 0x0C) */
 			AaTouch_Layout(t, 8);
 			t->phase[d]++;
@@ -1280,7 +1348,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->busy_word = 0;
 				t->request = 0;
 				FreeElements(g, s);
-				TalkHighlight(s, *cursor, 0);
+				TalkHighlight(t, s, *cursor, 0);
 				t->byte_e2a = 1;
 				t->phase[d] = 0;
 				t->mode[d]++;
@@ -1357,7 +1425,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 					AaSound_Effect(EFFECT_CHOOSE);
 					FreeElements(g, s);
 					Busy3(t);
-					TalkHighlight(s, *cursor, 0);
+					TalkHighlight(t, s, *cursor, 0);
 					t->byte_e2a = 1;
 					t->mode[d]++;
 					t->phase[d] = 0;
@@ -1366,7 +1434,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			}
 		}
 		if (t->highlight == 2)
-			TalkHighlight(s, *cursor, 1);
+			TalkHighlight(t, s, *cursor, 1);
 		break;
 	case 3:
 		// The choice: the others rise and go, the chosen slides left,
@@ -1508,7 +1576,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			t->busy_byte = 0x3A;
 			*cursor = 0;
 			t->highlight = 0;
-			TalkHighlight(s, 0, 0);
+			TalkHighlight(t, s, 0, 0);
 			t->phase[d]++;
 			break;
 		case 1:
@@ -1539,7 +1607,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->busy_word = 0;
 				t->request = 0;
 				FreeElements(g, s);
-				TalkHighlight(s, *cursor, 0);
+				TalkHighlight(t, s, *cursor, 0);
 				t->byte_e2a = 1;
 			}
 			break;
@@ -1582,7 +1650,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			if (s->slot[3].angle == 0) {
 				*cursor = 0;
 				t->highlight = 0;
-				TalkHighlight(s, 0, 0);
+				TalkHighlight(t, s, 0, 0);
 				t->phase[d]++;
 			}
 			break;
@@ -1591,7 +1659,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->busy_word = 0;
 				t->request = 0;
 				FreeElements(g, s);
-				TalkHighlight(s, *cursor, 0);
+				TalkHighlight(t, s, *cursor, 0);
 				t->byte_e2a = 1;
 				t->phase[d] = 0;
 				t->mode[d] = 2;
@@ -1670,10 +1738,10 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 #define MOVE_RISE_END     0x3FFF
 #define MOVE_LEAVE_END    0xC000
 
-static void MoveHighlight(const AaTouchScreen *s, unsigned cursor, unsigned kind)
+static void MoveHighlight(AaTouch *t, const AaTouchScreen *s, unsigned cursor, unsigned kind)
 {
-	AaPort_Highlight(MOVE_HIGHLIGHT_X, s->slot[cursor & 3].y + 1,
-	                 TALK_HIGHLIGHT_W, TALK_HIGHLIGHT_H, kind);
+	AaTouch_Highlight(t, MOVE_HIGHLIGHT_X, s->slot[cursor & 3].y + 1,
+	                  TALK_HIGHLIGHT_W, TALK_HIGHLIGHT_H, kind);
 }
 
 static void MoveSlots(AaGlobals *g, AaTouchScreen *s, AaMove *m)
@@ -1723,7 +1791,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				break;
 			}
 			t->highlight = 0;
-			MoveHighlight(s, 0, 0);
+			MoveHighlight(t, s, 0, 0);
 			/* sub_02017AA8(2, 1, 1, 0x0C) */
 			AaTouch_Layout(t, 7);
 			t->phase[d]++;
@@ -1766,7 +1834,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->busy_word = 0;
 				t->request = 0;
 				FreeElements(g, s);
-				MoveHighlight(s, m->cursor, 0);
+				MoveHighlight(t, s, m->cursor, 0);
 				t->byte_e2a = 1;
 				t->phase[d] = 0;
 				t->mode[d]++;
@@ -1845,7 +1913,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 					s->slot[i].pressed = 1;
 					m->cursor = (uint8_t) i;
 					FreeElements(g, s);
-					MoveHighlight(s, m->cursor, 0);
+					MoveHighlight(t, s, m->cursor, 0);
 					t->mode[d]++;
 					t->phase[d] = 0;
 				}
@@ -1853,7 +1921,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			}
 		}
 		if (t->highlight == 2)
-			MoveHighlight(s, m->cursor, 1);
+			MoveHighlight(t, s, m->cursor, 1);
 		break;
 	case 3:
 		// The choice: the chosen plate flips for 60 frames while the
@@ -1939,7 +2007,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			AaMove_List(g, m);
 			m->cursor = 0;
 			t->highlight = (uint8_t) (s->count == 0 ? 3 : 0);
-			MoveHighlight(s, 0, 0);
+			MoveHighlight(t, s, 0, 0);
 			AaTouch_Layout(t, 7);
 			t->busy_byte = 0x3A;
 			t->phase[d]++;
@@ -1970,7 +2038,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->busy_word = 0;
 				t->request = 0;
 				FreeElements(g, s);
-				MoveHighlight(s, m->cursor, 0);
+				MoveHighlight(t, s, m->cursor, 0);
 				t->byte_e2a = 1;
 				t->mode[d] = 2;
 				t->phase[d] = 0;
@@ -2117,13 +2185,14 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		if (!AaPiece_Cleared(&t->pieces))
 			return;
 		s->panel_phase = 0;
+		s->panel_sub = 0;
 		s->panel_bits = 0;
 		t->busy_byte = 0x3C;
 		AaPort_TouchArt(0);
 		t->mode[d] = 1;
 		return;
 	case 1:
-		s->panel_bits |= 1;             /* STAND-IN: the panel's arrival */
+		PanelStep(s);                   /* sub_0204E6B0(sl, 2) */
 		if (!(s->panel_bits & 1))
 			return;
 		if (!AaPiece_Settled(&t->pieces))
@@ -2146,7 +2215,7 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		} else if (t->phase[d] != 1) {
 			return;
 		}
-		s->panel_bits |= 2;             /* STAND-IN: the panel's exit */
+		PanelStep(s);
 		if (!(s->panel_bits & 2))
 			return;
 		switch (s->byteb8) {
@@ -2294,6 +2363,7 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	// Mode 2: the message runs. The panel steps; the record from game
 	// state 7, the system menu from 10, and otherwise the requests --
 	// or, with none and the script halted, the way out.
+	PanelStep(s);
 	if (g->state == STATE_RECORD) {
 		if (t->request != REQ_RECORD)
 			return;

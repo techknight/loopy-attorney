@@ -13,6 +13,7 @@
 #include "aa_script_data.h"
 #include "port.h"
 #include "aa_touch.h"
+#include "aa_element.h"
 
 // -- the script (aa_vm.h, AaPort_Script*) ------------------------------
 //
@@ -232,6 +233,16 @@ void AaPort_ExamineCursor(int x, int y, int examinable, int shown)
 	port_trace.examine_y = y;
 	port_trace.examinable = examinable;
 	port_trace.examine_shown = shown;
+}
+
+void AaPort_Piece(unsigned n, unsigned kind, int x, int y, int pressed)
+{
+	port_trace.piece_draws++;
+	port_trace.piece_n = n;
+	port_trace.piece_kind = kind;
+	port_trace.piece_x = x;
+	port_trace.piece_y = y;
+	port_trace.piece_pressed = pressed;
 }
 
 void AaPort_CommandMenu(unsigned cursor, unsigned count, int on)
