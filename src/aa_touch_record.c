@@ -472,10 +472,11 @@ static void PadWalk(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	PresentPlate(g);
 }
 
-// The trial's present, sub_02031514: not this phase's (Phase B).
-static void TrialPresent(AaGlobals *g)
+// The trial's present, sub_02031514 (src/aa_trial.c): b3 1 is the
+// trial's; b3 2 is answered where the list reads X below.
+static void TrialPresent(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
-	g->state_trap = 1;
+	AaState_TrialPresent(ctx, g, pad);
 }
 
 // **Present**, from the list's mode 9 and the detail's mode 5 (b3 = 2):
@@ -727,7 +728,7 @@ static void ListInput(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	if (t->phase[d] == 1) {
 		// The trial's present ran a frame: wait for the pieces.
 		if (g->state_b3 == 1 || g->state_b3 == 2)
-			TrialPresent(g);
+			TrialPresent(ctx, g, pad);
 		if (!AaPiece_Settled(&t->pieces) || t->busy_byte != 0)
 			return;
 		t->busy_word = 0;
@@ -827,7 +828,7 @@ static void ListInput(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		}
 		return;
 	}
-	TrialPresent(g);
+	TrialPresent(ctx, g, pad);
 }
 
 // Mode 3, sub_02095398: leaving -- the two plates drop (seven frames)
@@ -1420,7 +1421,7 @@ static void DetailInput(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	}
 	if (t->phase[d] == 2) {
 		if (g->state_b3 == 1 || g->state_b3 == 2)
-			TrialPresent(g);
+			TrialPresent(ctx, g, pad);
 		if (!AaPiece_Settled(&t->pieces) || t->busy_byte != 0)
 			return;
 		t->busy_word = 0;
@@ -1545,7 +1546,7 @@ static void DetailInput(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		}
 		return;
 	}
-	TrialPresent(g);
+	TrialPresent(ctx, g, pad);
 }
 
 // Mode 2, sub_02091844: **the next item slides in**, sixteen frames

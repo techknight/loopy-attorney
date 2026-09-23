@@ -82,6 +82,13 @@ ARM9 = {
         # item is presented (tools/aa_present_gen.py): the third of the
         # three per-section data pointers notes\docs\frame.md names.
         'PRESENT_TABLE': 0x020B43C0,
+        # Per-section pointers to the rows sub_0203054C walks when an item
+        # is presented against a statement in a cross-examination
+        # (tools/aa_present_gen.py, the trial table): eight-byte rows of
+        # statement, item, the message it earns, a flag of group 0 that
+        # must be set (0xFF: none) and a byte that keeps the window up
+        # when 0; the statement 0xFFFF ends a table.
+        'TRIAL_PRESENT_TABLE': 0x020B42A8,
         # game state 10's sub-state 5 (0x02027198): the game state each part
         # starts in, one byte a part (3 the dialogue, 4 the investigation)
         'PART_STATE_TABLE': 0x020AAAE8,

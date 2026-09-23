@@ -102,6 +102,8 @@ void AaTouch_State09(AaCtx *ctx, AaGlobals *g);
 void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // src/aa_touch_trial.c: the trial's text screen, modes 0-7.
 void AaTouch_State02(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+// src/aa_touch_xe.c: the cross-examination's screen, modes 0-5.
+void AaTouch_State04(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // The court record's two screens (src/aa_touch_record.c).
 void AaTouch_State0B(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 void AaTouch_State0C(AaCtx *ctx, AaGlobals *g, const AaPad *pad);

@@ -150,6 +150,11 @@ void AaInv_PanelStep(AaTouchScreen *s)
 {
 	switch (s->panel_phase) {
 	case 0:                         /* 0x0204E658: init */
+		// The slot's 0x1A bytes are cleared first (sub_020074EC), so
+		// the arrived and gone bits of the last time do not carry over
+		// -- the cross-examination's screen brings the panel back for
+		// every statement (2026-09-23).
+		s->panel_bits = 0;
 		s->panel_angle = 0x4000;
 		s->panel_phase = 1;
 		s->panel_sub = 0;

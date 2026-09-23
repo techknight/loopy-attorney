@@ -11,6 +11,7 @@
 #include "aa_sound.h"
 #include "aa_anim.h"
 #include "aa_state.h"
+#include "aa_gen/aa_present_gen.h"
 #include "aa_section.h"
 #include "aa_touch.h"
 #include "aa_spot.h"
@@ -1665,14 +1666,23 @@ static void test_record(void)
 		CHECK(o->layout != 0);
 	}
 
-	// Cases 1-3 are not transcribed, so they trap rather than guess --
-	// and this is what fails if one of them is ever filled in without
-	// the trap being taken out.
-	g.state_b2 = 1;
-	g.sub_state = 7;
-	AaState_Run(&ctx, &g, &idle);
-	CHECK(g.state_trap);
-	g.state_trap = 0;
+	// Cases 1 and 2 (src/aa_trial.c, whole since 2026-09-23): eight
+	// frames counted on globals +0x245, then a flash from white with a
+	// step of six, and the next case.
+	{
+		unsigned k;
+
+		g.state_b2 = 1;
+		g.sub_state = 7;
+		g.byte245 = 0;
+		g.fade_kind = 0;
+		for (k = 0; k < 8; ++k)
+			AaState_Run(&ctx, &g, &idle);
+		CHECK(g.state_b2 == 1 && g.byte245 == 8 && g.fade_kind == 0);
+		AaState_Run(&ctx, &g, &idle);
+		CHECK(g.state_b2 == 2 && g.fade_kind == 3 && g.fade_step == 6);
+		CHECK(g.byte245 == 0 && !g.state_trap);
+	}
 }
 
 static void test_scene_requests(void)
@@ -3810,6 +3820,255 @@ static void test_part_start(void)
 	port_trace.save_missing = 0;
 }
 
+// **The testimony's banner** (game state 5, src/aa_trial.c): the two
+// halves part to the middle, the flash, the joined card, the two halves
+// again from the centre parting faster and faster, then the marker's
+// blink under the script and R to the record.
+static void test_testimony(void)
+{
+	static const uint8_t no_animations[0x10000];
+	static const AaPad r_key = { 0, AA_KEY_R };
+	AaCtx ctx;
+	AaGlobals g;
+	AaObject *left, *right, *joined;
+	unsigned steps, n;
+	int x0;
+
+	StartBig(&ctx, &g);
+	port_pair_animations = no_animations;
+	memset(&port_trace, 0, sizeof port_trace);
+	g.state = 5;
+	g.sub_state = 0;
+	g.state_b2 = 0;
+	g.fade_kind = 0;
+	g.ui2_byte1 = 7;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 3 && g.ui2_byte1 == 0);
+	AaState_Run(&ctx, &g, &idle);
+	left = AaAnim_Find(&g, 0x16);
+	right = AaAnim_Find(&g, 0x17);
+	CHECK(left && right && g.state_b2 == 1 && g.ui2_byte6 == 0);
+	x0 = left->x;
+	for (steps = 0; g.state_b2 == 1 && steps < 100; ++steps)
+		AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state_b2 == 2 && (int) steps == (0x80 - x0 + 9) / 10);
+	CHECK(AaAnim_Find(&g, 0x16) == 0 && AaAnim_Find(&g, 0x14) != 0);
+	CHECK(g.fade_kind == 3 && g.fade_step == 8 && g.fade_period == 1);
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state_b2 == 2);                 // the fade has the frame
+	g.fade_kind = 0;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state_b2 == 3);
+	joined = AaAnim_Find(&g, 0x14);
+	CHECK(joined != 0);
+	joined->flags |= AA_OF_PLAYING;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state_b2 == 3 && AaAnim_Find(&g, 0x14) == joined);
+	joined->flags &= ~AA_OF_PLAYING;
+	AaState_Run(&ctx, &g, &idle);
+	left = AaAnim_Find(&g, 0x16);
+	right = AaAnim_Find(&g, 0x17);
+	CHECK(g.state_b2 == 4 && AaAnim_Find(&g, 0x14) == 0);
+	CHECK(left && right && left->x == 0x80 && left->y == 0x3A && right->x == 0x80);
+	// The parting: 0, 1, 2 ... 12 a frame, then 12: past 0x12C on the
+	// twenty-first frame.
+	for (steps = 0; g.sub_state == 3 && steps < 100; ++steps)
+		AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 1 && steps == 21 && g.ui2_byte6 == 12);
+	CHECK(AaAnim_Find(&g, 0x16) == 0 && AaAnim_Find(&g, 0x17) == 0);
+	// The marker blinks: shown for 0x50 frames, hidden to 0x64, again.
+	for (n = 0; n < 0x50; ++n)
+		AaState_Run(&ctx, &g, &idle);
+	CHECK(g.ui2_byte1 == 0x50 && port_trace.sprites_hidden == 0);
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.ui2_byte1 == 0x51 && port_trace.sprites_hidden == 1);
+	for (n = 0; n < 0x14; ++n)
+		AaState_Run(&ctx, &g, &idle);
+	CHECK(g.ui2_byte1 == 0 && port_trace.sprites_hidden == 0x14);
+	// R while the script waits: the record, with the way back.
+	ctx.flags |= AA_CF_IN_WAIT;
+	touch.request = 0;
+	touch.busy_word = 0;
+	touch.busy_byte = 0;
+	g.flags1 = 0;                           /* the key gates: nothing off */
+	g.scene->scrolling = 0;
+	AaState_Run(&ctx, &g, &r_key);
+	// The word to come back to keeps b2 as the card left it (4): the
+	// original writes only the sub-state when the card is done.
+	CHECK(g.state == 7 && g.sub_state == 0 && g.return_state == 0x00040105);
+	CHECK(g.ui2_byte1 == 0);
+	// Opcode 28's zero steps sub-state 1 on to 2, which is the way out.
+	g.state = 5;
+	g.sub_state = 2;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state == 3 && g.sub_state == 1);
+}
+
+// **The cross-examination's screen** (touch state 04, src/aa_touch_xe.c),
+// driven by hand through its interlock with game state 6: the title's
+// level, the tap panel, the plates, a next-statement request eaten by
+// the plates, and a present that empties the stack to the text screen.
+static void test_xe_screen(void)
+{
+	AaCtx ctx;
+	AaGlobals g;
+	AaTouchScreen *s;
+	unsigned n;
+
+	StartBig(&ctx, &g);
+	AaTouch_Reset(&touch);
+	touch.state[0] = AA_TS_TEXT;
+	touch.mode[0] = 4;
+	AaTouch_Push(&touch, AA_TS_TEXT2);
+	s = AaTouch_Screen(&touch);
+	g.state = 6;
+	g.sub_state = 3;
+	g.state_b2 = 0;
+	g.fade_kind = 0;
+	g.testimony_first = 0x82;
+	ctx.message = 0x83;
+	ctx.flags = 0;
+	AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 0 && touch.phase[1] == 1);   /* the busy byte is the pump's */
+	CHECK(s->slot[0].x == -0x100 && s->slot[2].x == 0x100);
+	AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 1 && touch.phase[1] == 0 && touch.state_b3[1] == 0);
+	AaTouch_Frame(&ctx, &g, &idle);
+	AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.state_b3[1] == 2 && s->slot[0].byte18 == 0x19 && s->plate[0].arrived == 1);
+	// No flash yet: the level races to 0xDD and holds.
+	for (n = 0; n < 20; ++n)
+		AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(s->slot[1].size == 0xDD && s->slot[0].delay == 0x18 && touch.state_b3[1] == 2);
+	CHECK(s->slot[0].y == 0x32 - 0x18 && s->slot[1].y == 0x32 - 0x18 + 0x30 + 4);
+	// The flash: the frame it starts still adds the 0x19 (0xF6), then
+	// one level every sixth frame from frame 8 (0xF7) to 0x100 at
+	// frame 62, then 0x14 frames counted there: b3 3 at frame 81, for
+	// the game's card.
+	g.fade_kind = 3;
+	for (n = 0; n < 200 && touch.state_b3[1] == 2; ++n)
+		AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.state_b3[1] == 3 && n == 81);
+	CHECK(s->slot[1].size == 0x100);
+	// The game's words rise (b2 4): the phase steps, the fades pass,
+	// and the pieces of layout 0xF0 settle at once: mode 3.
+	g.state_b2 = 4;
+	for (n = 0; n < 8 && touch.mode[1] == 1; ++n)
+		AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 3 && touch.phase[1] == 0);
+	// The tap panel comes in; arrived, the busy word clears.
+	touch.busy_word = 1;
+	for (n = 0; n < 60 && touch.phase[1] < 2; ++n)
+		AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.phase[1] == 2 && touch.busy_word == 0);
+	// The statement halts: the panel goes, the plates come, mode 4.
+	g.sub_state = 1;
+	ctx.flags |= AA_CF_HALTED;
+	for (n = 0; n < 200 && touch.mode[1] == 3; ++n)
+		AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 4 && touch.phase[1] == 0 && touch.busy_word == 0);
+	CHECK(s->plate[0].x == 0x10 && s->plate[1].x == 0x86 && s->plate[0].pressed == 3);
+	// Next statement: the request lingers while halted, is eaten once
+	// the new statement types, and the plate presses and grows back.
+	CHECK(AaTouch_Request(&touch, 0x47, g.lives) == 1);
+	AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.request == 0x47);
+	ctx.flags &= ~AA_CF_HALTED;
+	ctx.message = 0x84;
+	AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.request == 0 && s->panel_phase == 4 && s->plate[1].pressed == 1);
+	for (n = 0; n < 40 && s->panel_phase == 4; ++n) {
+		if (n == 20)
+			ctx.flags |= AA_CF_HALTED;
+		AaTouch_Frame(&ctx, &g, &idle);
+	}
+	CHECK(s->panel_phase == 2 && s->plate[1].pressed == 0 && s->plate[1].size == 100);
+	CHECK(s->plate[0].pressed == 0);    /* not the first statement any more */
+	// Present: mode 5, the plates out, the stack emptied to the text
+	// screen at mode 1 with layout 2.
+	CHECK(AaTouch_Request(&touch, 0x0C, g.lives) == 1);
+	AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 5 && s->byteb8 == 2 && touch.busy_word == 3);
+	for (n = 0; n < 60 && touch.depth == 1; ++n)
+		AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.depth == 0 && touch.state[0] == AA_TS_TEXT && touch.mode[0] == 1);
+	CHECK(port_trace.touch_layout == 2);
+}
+
+// **The trial's present** (sub_02031514, src/aa_trial.c) on the
+// generated table's first section: the wrong item goes to one of the
+// four resident put-downs with the statement to come back to, the right
+// one to the row's message with the dialogue to come back to, both
+// through the testimony's ending; after opcode 21 the record presents
+// the item itself.
+static void test_trial_present(void)
+{
+	static const AaPad x_key = { 0, AA_KEY_X };
+	static const uint8_t no_animations[0x10000];
+	AaCtx ctx;
+	AaGlobals g;
+	const AaTrialPresentRow *row;
+
+	if (aa_trial_present_range[0].count == 0)
+		return;                 /* no table baked: nothing to test */
+	row = &aa_trial_present_rows[aa_trial_present_range[0].first];
+	StartBig(&ctx, &g);
+	port_pair_animations = no_animations;
+	memset(&port_trace, 0, sizeof port_trace);
+	AaTouch_Reset(&touch);
+	touch.state[0] = AA_TS_RECORD;  /* request 0x1B needs the record up */
+	g.section = 0;
+	g.state = 7;
+	g.sub_state = 1;
+	g.state_b3 = 1;
+	g.flags1 = 0;
+	ctx.message = row->statement;
+	g.screen->profiles = 0;
+	g.screen->selected = 0;
+	g.screen->evidence[0] = (uint8_t) (row->item + 1);     /* a wrong one */
+	touch.request = 0;
+	AaState_TrialPresent(&ctx, &g, &idle);
+	CHECK(g.state == 7 && touch.request == 0);              /* X not pressed */
+	AaState_TrialPresent(&ctx, &g, &x_key);
+	CHECK(touch.request == 0x1B && g.state == 6 && g.sub_state == 5);
+	CHECK(ctx.message >= 0x2D && ctx.message <= 0x30 && ctx.next_message == row->statement);
+	CHECK(g.return_state == 0x0106 && g.fade_kind == 3 && g.fade_step == 4);
+	CHECK(g.shake_frames == 0x1E && (g.flags1 & AA_GF1_SHAKING) && g.script_on == 0);
+	CHECK(g.ui2_byte1 == 10 && !(g.display->flags & AA_DF_TEXT_LAYER));
+	CHECK(AaAnim_Find(&g, 2) != 0);
+
+	StartBig(&ctx, &g);
+	AaTouch_Reset(&touch);
+	touch.state[0] = AA_TS_RECORD;
+	g.section = 0;
+	g.state = 7;
+	g.sub_state = 1;
+	g.state_b3 = 1;
+	g.flags1 = 0;
+	ctx.message = row->statement;
+	g.screen->profiles = 0;
+	g.screen->selected = 2;
+	g.screen->evidence[2] = (uint8_t) row->item;            /* the right one */
+	touch.request = 0;
+	AaState_TrialPresent(&ctx, &g, &x_key);
+	CHECK(g.state == 6 && g.sub_state == 5 && ctx.message == row->hit);
+	CHECK(g.return_state == 0x0103 && ctx.byte5f == (row->window == 0));
+
+	// After opcode 21 (bits 8 and 9): the record presents it itself.
+	StartBig(&ctx, &g);
+	AaTouch_Reset(&touch);
+	touch.state[0] = AA_TS_RECORD;
+	g.section = 0;
+	g.state = 7;
+	g.sub_state = 1;
+	g.state_b3 = 1;
+	g.flags1 = AA_GF1_BITS89;
+	ctx.message = row->statement;
+	AaState_TrialPresent(&ctx, &g, &x_key);
+	CHECK(g.state == 7 && g.sub_state == 7 && ctx.window_shown == 0);
+	CHECK((g.flags1 & AA_GF1_BITS89) == 0);
+}
+
 static void test_record_check(void)
 {
 	static const AaPad a_key = { 0, AA_KEY_A };
@@ -4049,6 +4308,7 @@ static void test_game_state(void)
 		static const AaPad a_key = { 0, AA_KEY_A };
 		static const AaPad b_key = { 0, AA_KEY_B };
 		static const AaPad l_key = { 0, AA_KEY_L };
+		unsigned f;
 
 		g.state = 6;
 		g.sub_state = 1;
@@ -4060,59 +4320,80 @@ static void test_game_state(void)
 		AaState_Run(&ctx, &g, &a_key);
 		CHECK(touch.request == 0);
 		g.fade_kind = 0;
-		ctx.flags |= AA_CF_IN_WAIT;
-		// The entry's message is the testimony's head, so **the first
-		// statement is the one after it** and the test the original
-		// makes is `message - 1 == testimony_first`.
-		ctx.message = 0x92;             // the first statement
+		// **The keys are read only once the statement has halted**
+		// (context flag 8; the first reading took the wait flags),
+		// and not on the halt's own first frame (the opcode counter's
+		// bit 0). The entry's message is the testimony's head, so the
+		// first statement is the one after it, and the test the
+		// original makes is `message - 1 == testimony_first`.
+		// The keys run the script's frame at once (sub_0202513C), so
+		// the fixture's three messages have to be real ones.
+		BuildSection();
+		ctx.flags = AA_CF_HALTED;
+		ctx.scratch = 0;
+		g.testimony_first = 0x80;       // the fixture's head; its statements 0x81, 0x82
+		ctx.message = 0x81;             // the first statement
 		touch.request = 0;
 		AaState_Run(&ctx, &g, &b_key);
 		CHECK(touch.request == 0);      // refused: there is no previous
-
-		// Each press starts from the same standing position: the go-to
-		// clears the wait flag and a request makes the touch screen
-		// busy, and **both guards are the original's**, so a test that
-		// does not put them back is testing the guards and not the key.
-		ctx.message = 0x93;
-		ctx.flags |= AA_CF_IN_WAIT;
-		touch.request = 0;
+		ctx.flags = AA_CF_IN_WAIT;      // still typing: nothing at all
+		ctx.message = 0x82;
 		AaState_Run(&ctx, &g, &b_key);
-		CHECK(touch.request == 0x46 && ctx.message == 0x92);
+		CHECK(touch.request == 0 && ctx.message == 0x82);
+		ctx.flags = AA_CF_HALTED;
+		ctx.scratch = 1;                // the halt's first frame: refused
+		AaState_Run(&ctx, &g, &b_key);
+		CHECK(touch.request == 0);
+		ctx.scratch = 0;
+		AaState_Run(&ctx, &g, &b_key);
+		CHECK(touch.request == 0x46 && ctx.message == 0x81);
 
-		ctx.message = 0x93;
-		ctx.flags |= AA_CF_IN_WAIT;
+		ctx.message = 0x81;
+		ctx.next_message = 0x82;
+		ctx.flags = AA_CF_HALTED;
+		ctx.scratch = 0;
 		touch.request = 0;
 		AaState_Run(&ctx, &g, &a_key);
-		CHECK(touch.request == 0x47);
+		CHECK(touch.request == 0x47 && ctx.message == 0x82);
 
 		// **Press needs opcode 0F to have given the statement a
 		// message.** Without one, L does nothing at all.
-		ctx.flags |= AA_CF_IN_WAIT;
+		ctx.flags = AA_CF_HALTED;
+		ctx.scratch = 0;
 		touch.request = 0;
 		ctx.word58 = 0;
 		AaState_Run(&ctx, &g, &l_key);
 		CHECK(touch.request == 0 && g.sub_state == 1);
 
-		ctx.word58 = 0xA0;
-		ctx.flags |= AA_CF_IN_WAIT;
+		ctx.word58 = 0x82;
+		ctx.flags = AA_CF_HALTED;
+		ctx.scratch = 0;
 		touch.request = 0;
 		AaState_Run(&ctx, &g, &l_key);
-		CHECK(g.sub_state == 4 && g.state_b2 == 1);
+		CHECK(g.sub_state == 4 && g.state_b2 == 0 && touch.request == 0x0C);
 		// Kind 3 is the fade **from white**, a step of four every
 		// frame -- the original's sub_02017E54(3, 1, 4, 0x1F).
 		CHECK(g.fade_kind == 3 && g.fade_step == 4 && g.fade_period == 1);
 		CHECK(g.fade_layers == 0x1F && g.fade_counter == 0);
-		CHECK(g.script_on == 0 && ctx.window_shown == 0);
-		// The request it makes (0x0C) is not asserted: whether the
-		// touch machine takes one is its own rules' business, and this
-		// harness stands in touch state 3.
+		CHECK(g.script_on == 0 && ctx.window_shown == 0 && g.ui2_byte1 == 0x39);
 
-		// And `[4]` takes 0F's pair: the window goes away when the
-		// flag is clear, and the go-to lands on word58.
-		g.ui2_word4 = 0;
+		// `[4]`: 0x39 frames of "Hold it!", then the slide's set-up;
+		// once the slide has stopped it takes 0F's pair: the window
+		// goes away when the flag is clear, and the go-to lands on
+		// word58.
+		touch.request = 0;
+		for (f = 0; f < 0x39; ++f)
+			AaState_Run(&ctx, &g, &idle);
+		CHECK(g.state_b2 == 0 && g.ui2_byte1 == 0);
+		AaState_Run(&ctx, &g, &idle);
+		CHECK(g.state_b2 == 1 && g.slide->kind == 1 && g.slide->character == 2);
+		g.slide->running = 1;
 		ctx.byte5a = 0;
 		AaState_Run(&ctx, &g, &idle);
-		CHECK(ctx.message == 0xA0 && g.sub_state == 1 && g.state_b2 == 0);
+		CHECK(g.state_b2 == 1);         // the slide still running
+		g.slide->running = 0;
+		AaState_Run(&ctx, &g, &idle);
+		CHECK(ctx.message == 0x82 && g.sub_state == 1 && g.state_b2 == 0);
 
 		// **`[5]`, the testimony's ending**: a fade, then 0x2E frames
 		// counted off the block's byte 1, then the character slide is
@@ -4133,7 +4414,7 @@ static void test_game_state(void)
 		AaState_Run(&ctx, &g, &idle);
 		CHECK(g.state_b2 == 2 && slide.kind == 1);
 		CHECK(slide.character == 2 && slide.slot == 0x0B);
-		g.ui2_word4 = 0;
+		slide.running = 0;              // the slide block's +4, which [2] waits on
 		AaState_Run(&ctx, &g, &idle);
 		CHECK(g.state_b2 == 3 && g.ui2_byte1 == 0x14);
 		// Case 3: the panel numbers go back, the window is slid in
@@ -4383,6 +4664,9 @@ void test_vm(void)
 	test_record_popup();
 	test_section_end();
 	test_part_start();
+	test_testimony();
+	test_xe_screen();
+	test_trial_present();
 	test_trial_text();
 	test_record_away();
 	test_controls_and_66();

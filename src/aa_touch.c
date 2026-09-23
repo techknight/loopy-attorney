@@ -410,13 +410,14 @@ void AaTouch_Frame(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case AA_TS_TALK:     AaTouch_State08(ctx, g, pad); break;
 	case AA_TS_PRESENT:  AaTouch_State09(ctx, g); break;
 	case AA_TS_TEXT:     AaTouch_State02(ctx, g, pad); break;
+	case AA_TS_TEXT2:    AaTouch_State04(ctx, g, pad); break;
 	case AA_TS_DIALOGUE: AaTouch_State0A(ctx, g, pad); break;
 	case AA_TS_RECORD:   AaTouch_State0B(ctx, g, pad); break;
 	case AA_TS_DETAIL:   AaTouch_State0C(ctx, g, pad); break;
 	case AA_TS_MENU:     AaTouch_State0F(g); break;
 	default:
-		// 03, 04, 0D, 19, 1C: the choice, the cross-examination, the
-		// fifth case's viewer and the save menus are driven elsewhere
+		// 03, 0D, 19, 1C: the choice, the fifth case's viewer and the
+		// save menus are driven elsewhere
 		// (src/aa_state.c, the platform); the machine leaves them
 		// alone.
 		break;

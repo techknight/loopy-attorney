@@ -22,6 +22,23 @@ void AaState_Suspend(AaCtx *ctx, AaGlobals *g);
 // state's (game state 10's) way from it to the next part.
 void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g);
 void AaState_Menu(AaCtx *ctx, AaGlobals *g);
+// src/aa_trial.c: state_05, the testimony's banner and its marker, and
+// state_06, the cross-examination.
+void AaState_Testimony(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+void AaState_CrossExamination(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+// sub_02031514: the record's X in a trial (b3 1: present against the
+// statement; b3 2: back to the investigation). Called by the record's
+// screens (src/aa_touch_record.c) while they wait.
+void AaState_TrialPresent(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+// state7_sub7 (0x020311C0): the record presenting the item itself --
+// "Take That!", two flashes, the message the pair earns, and the state
+// the record interrupted put back.
+void AaState_RecordPresent(AaCtx *ctx, AaGlobals *g);
+// sub_0202CF70: the penalty bar's five marks drawn at `bar_x`, and
+// sub_0202D16C(globals, ui2, force): the bar's slide and draw, which
+// the talk state and the cross-examination share (src/aa_state.c).
+void AaState_PenaltyBar(AaGlobals *g, unsigned bar_x);
+void AaState_PenaltyPanel(AaCtx *ctx, AaGlobals *g, int force);
 // src/aa_part.c: state_13, the part's start card.
 void AaState_PartStart(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // The backup's two per-language bytes the part's start reads

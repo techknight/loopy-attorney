@@ -32,6 +32,13 @@ Several sections share one table (the pointer repeats), so the rows are
 emitted once and the sections index a range.  Cases 1-4 are sections
 0..16; the fifth case's rows are not read (workspace CLAUDE.md).
 
+**The trial's table** is the other one (TRIAL_PRESENT_TABLE, walked by
+`sub_0203054C(message, item)` from the trial's present, sub_02031514):
+eight-byte rows of the statement (a 16-bit message), the item, the
+message the pair earns, a flag of group 0 the row needs set (0xFF:
+none) and a byte that keeps the window up when 0 (the context's +0x5F);
+a statement of 0xFFFF ends a table.  No row: the present was wrong.
+
 The output is the game's data: it is written under src/aa_gen/, which is
 never committed, and carries the stamp the commit guard refuses.
 """
@@ -91,21 +98,64 @@ def one_table(rd, at, section):
             raise RomError(f'section {section}: more than {MAX_ROWS} rows')
 
 
-def present_tables(rom):
+def one_trial_table(rd, at, section):
+    """-> [(statement, item, hit, flag, window)] up to the terminator."""
+    rows = []
+    while True:
+        if not rd.ok(at, ROW):
+            raise RomError(f'section {section}: the trial present table runs '
+                           f'off the ARM9 at {at:#010x}')
+        b = rd.bytes(at, ROW)
+        statement = int.from_bytes(b[0:2], 'little')
+        if statement == 0xFFFF:
+            return rows
+        rows.append((statement, int.from_bytes(b[2:4], 'little'),
+                     int.from_bytes(b[4:6], 'little'), b[6], b[7]))
+        at += ROW
+        if len(rows) > MAX_ROWS:
+            raise RomError(f'section {section}: more than {MAX_ROWS} trial rows')
+
+
+def walk_tables(rom, key, one):
     """-> (rows, [(first, count)] per section), the shared tables once."""
     rd = Reader(rom)
-    table = facts(rom)['PRESENT_TABLE']
+    table = facts(rom)[key]
     rows = []
     ranges = []
     seen = {}
     for section in range(SECTIONS):
         ptr = rd.u32(table + section * 4)
         if ptr not in seen:
-            got = one_table(rd, ptr, section)
+            got = one(rd, ptr, section)
             seen[ptr] = (len(rows), len(got))
             rows += got
         ranges.append(seen[ptr])
     return rows, ranges
+
+
+def present_tables(rom):
+    return walk_tables(rom, 'PRESENT_TABLE', one_table)
+
+
+def trial_tables(rom):
+    return walk_tables(rom, 'TRIAL_PRESENT_TABLE', one_trial_table)
+
+
+def check_trial(rows, ranges):
+    if len(ranges) != SECTIONS:
+        raise RomError('not one trial range a section')
+    for first, count in ranges:
+        if first + count > len(rows):
+            raise RomError('a section indexes past the trial rows')
+    for statement, item, hit, flag, window in rows:
+        # Section 10's row (0xD6, 0xFFFF, 0xFFFF) names no item and no
+        # message: the exact compare never matches it, so it is dead.
+        if item == 0xFFFF and hit == 0xFFFF:
+            continue
+        if statement < 0x80 or hit < 0x80:
+            raise RomError(f'trial row {statement:#x} -> {hit:#x}: not messages')
+        if item >= 0x80:
+            raise RomError(f'trial item {item:#x} is not an item number')
 
 
 def check(rows, ranges):
@@ -133,12 +183,15 @@ def main(argv):
         rom = Rom.open()
         rows, ranges = present_tables(rom)
         check(rows, ranges)
+        trows, tranges = trial_tables(rom)
+        check_trial(trows, tranges)
     except RomError as e:
         print(f'aa_present_gen: {e}', file=sys.stderr)
         return 1
     if argv == ['--check']:
         print(f'aa_present_gen: {len(rows)} rows over {SECTIONS} sections, '
-              f'{len(set(ranges))} distinct tables')
+              f'{len(set(ranges))} distinct tables; the trial\'s {len(trows)} '
+              f'rows, {len(set(tranges))} tables')
         return 0
 
     stamp = 'DO NOT' + ' COMMIT:'
@@ -180,13 +233,41 @@ def main(argv):
     ]
     for section, (first, count) in enumerate(ranges):
         lines.append(f'\t{{ {first}u, {count}u }},  // section {section}')
+    lines += [
+        '};',
+        '',
+        f'#define AA_TRIAL_PRESENT_ROWS {len(trows)}',
+        '',
+        '// One row of the trial table sub_0203054C walks: the statement',
+        '// (a message), the item presented against it, the message the',
+        '// pair earns, a flag of group 0 the row needs set (0xFF: none)',
+        '// and a byte that keeps the window up when 0.',
+        'typedef struct AaTrialPresentRow {',
+        '\tuint16_t statement, item, hit;',
+        '\tuint8_t flag, window;',
+        '} AaTrialPresentRow;',
+        '',
+        f'static const AaTrialPresentRow aa_trial_present_rows[{max(len(trows), 1)}] = {{',
+    ]
+    for statement, item, hit, flag, window in trows:
+        lines.append(f'\t{{ {statement}u, {item}u, {hit}u, {flag}u, {window}u }},')
+    if not trows:
+        lines.append('\t{ 0u, 0u, 0u, 0u, 0u },')
+    lines += [
+        '};',
+        '',
+        f'static const AaPresentRange aa_trial_present_range[{SECTIONS}] = {{',
+    ]
+    for section, (first, count) in enumerate(tranges):
+        lines.append(f'\t{{ {first}u, {count}u }},  // section {section}')
     lines += ['};', '', '#endif', '']
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write('\n'.join(lines))
     print(f'aa_present_gen: {len(rows)} rows, {len(set(ranges))} tables '
-          f'over {SECTIONS} sections -> {os.path.relpath(OUT, REPO)}')
+          f'over {SECTIONS} sections; the trial\'s {len(trows)} rows, '
+          f'{len(set(tranges))} tables -> {os.path.relpath(OUT, REPO)}')
     return 0
 
 

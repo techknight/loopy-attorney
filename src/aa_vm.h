@@ -77,6 +77,12 @@ typedef struct AaCtx {
 	uint16_t pen_x;                 // +0x24
 	uint16_t line;                  // +0x26
 	uint8_t second_screen;          // +0x2C  non-zero in the touch screen's context (not ported)
+	// +0x34..+0x42: eight halfwords the trial's present (sub_02031514)
+	// copies out of the display block -- layer 1's and 2's offsets,
+	// the text layer's scroll, and its two before that -- unless flags1
+	// bit 0 is set. Written here as the original does; their reader is
+	// not yet found.
+	uint16_t layers_saved[8];
 	uint8_t window_shown;           // +0x2D
 	uint8_t blip_hold;              // +0x32
 	uint8_t voice;                  // +0x33  0, 1, 2
@@ -514,8 +520,14 @@ typedef struct AaGlobals {
 	// individually is still open.
 	uint8_t ui2_byte0, ui2_byte1, ui2_byte2, ui2_byte3;
 	uint16_t ui2_word4;
+	uint8_t ui2_byte6;              // +6: game state 5's parting speed
+	// Byte 0 of the 0x14-byte block at 0x020CDF10 (the pop-up's, kept
+	// with the backup): set to 1 by the cross-examination's title card
+	// and the shout. Its reader is not yet found.
+	uint8_t byte_df10;
 	uint8_t tag_side;               // +0x239 the name tag's side, as the speaker opcode last drew it
 	uint8_t byte244;                // +0x244 set by the window opcode's mode 3; not yet traced
+	uint8_t byte245;                // +0x245 game state 7's sub-state 7 counts its frames here
 } AaGlobals;
 
 // The interface's 69 pieces, the wish list at touch block + 0xE38
@@ -598,6 +610,7 @@ typedef struct AaTouchSlot {
 	int16_t x, y;                   // +8, +0xA
 	uint16_t angle;                 // +0x10  0..0x8000, the flip or the rise
 	uint16_t size;                  // +0x16  percent
+	uint8_t byte18;                 // +0x18  a speed or a count (the cross-examination's title)
 	uint8_t frame;                  // the port's: where it is in a slide table
 } AaTouchSlot;
 
@@ -618,6 +631,10 @@ typedef struct AaTouchScreen {
 	// as +0x8A.
 	uint8_t panel_phase;            // +0x84
 	uint8_t panel_bits;             // +0x8A  bit 0 arrived, bit 1 gone
+	// The cross-examination's two plates (src/aa_touch_xe.c) are slots
+	// 4 and 5 (+0x84.. and +0x9E..): slot 4's phase, sub and bits are
+	// the three panel bytes above, and the rest of both live here.
+	AaTouchSlot plate[2];
 	uint8_t byte87, byte89;         // +0x87, +0x89
 	uint16_t word7a;                // +0x7A  the last slot's angle, as tested
 	uint16_t word8c, word8e;        // +0x8C, +0x8E  Move: the thumbnail's x, y
@@ -760,6 +777,7 @@ int AaTouch_Request(AaTouch *t, unsigned request, int lives);
 #define AA_GF1_BIT11     0x00000800u    // +0x90 bit 11 (sub-command 3A); meaning not yet read
 #define AA_GF1_BITS89    0x00000300u    // +0x90 bits 8 and 9 (opcode 21); likewise
 #define AA_GF1_BIT8      0x00000100u    // +0x90 bit 8 alone: the record's screens read it as "presenting"
+#define AA_GF1_BIT9      0x00000200u    // +0x90 bit 9: the trial's present hands the item to the record's own state (7.7)
 
 // sub_0201A170 / sub_0201A144: set or clear, and test, bit `bit` of a group.
 void AaGlobals_FlagSet(AaGlobals *g, unsigned group, unsigned bit, int value);

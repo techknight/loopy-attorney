@@ -64,9 +64,11 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 {
 	// The walker has no animation data, and the pass steps every object, so
 	// the stand-in blob has to be a valid animation wherever a slot's offset
-	// lands in it: a frame record of layout 0 that loops, repeated. (Zeroes
-	// would not do: every record would be over at once and the walk would
-	// step off the end of the blob.)
+	// lands in it: a frame record of layout 0 that **stops**, repeated.
+	// (Zeroes would not do: every record would be over at once and the walk
+	// would step off the end of the blob. A looping one would not either:
+	// the states that wait for a card to finish -- game state 5's joined
+	// banner, 6's title -- waited for ever, 2026-09-23.)
 	static uint8_t no_animations[0x10000];
 	static AaTouch touch;
 	static AaElements elements;
@@ -155,6 +157,10 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	// own opcode 74 brings the text screen up.
 	touch.state[0] = 0;
 	AaTouch_Request(&touch, SCENE_REQUEST, g.lives);
+	// state3_sub0's sub_02031AE8: the record seeded with what the part
+	// starts with -- the trial's presents need it (2026-09-23).
+	AaRecord_Start(g.record, 1);
+	WalkInvest_Begin(1);                    // the tried set: choices, in script mode
 	loaded_section = invest ? invest : 1u;
 	if (invest) {
 		// The investigation for real: game state 4's [0] does the
@@ -170,11 +176,12 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	for (op = 0; op < sizeof no_animations; op += 4) {
 		no_animations[op] = 0;          // the layout, and
 		no_animations[op + 1] = 0;
-		no_animations[op + 2] = AA_FRAME_LOOP;
+		no_animations[op + 2] = AA_FRAME_STOP;  // over at once, and it stays
 		no_animations[op + 3] = 0;      // no cues
 	}
 	port_pair_animations = no_animations;
 	memset(skipped, 0, sizeof skipped);
+	WalkXe_Begin();
 	memset(skipped_subs, 0, sizeof skipped_subs);
 	memset(wanted, 0, sizeof wanted);
 	memset(dropped, 0, sizeof dropped);
@@ -192,7 +199,12 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// as good as A to the pop-up's forced show -- but A again on
 		// the choice screen, where the choice opcode reads it. The
 		// investigation mode plays its own pad (host/walk_inv.c).
-		if (invest)
+		// In a cross-examination the driver in host/walk_inv.c presses
+		// every statement, presents every pair the trial table names,
+		// and moves on with A.
+		if (WalkXe_Wants(&g))
+			pad.pressed = (uint16_t) WalkXe_Pad(&ctx, &g);
+		else if (invest)
 			pad.pressed = (uint16_t) WalkInvest_Pad(&ctx, &g, frame);
 		else if (!(frame & 1))
 			pad.pressed = 0;
@@ -241,7 +253,9 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// (globals + 0x24) and calling the go-to -- as the court record's
 		// sub_020311C0 does. The walker stands in for that scene code by
 		// taking the 0D that closes every such message: "the next message".
-		if ((ctx.flags & AA_CF_HALTED) && ctx.pc[1] == 0x0D && !invest) {
+		// Not under game state 6: there the halt is a statement's end,
+		// and the testimony's own keys move the script (src/aa_trial.c).
+		if ((ctx.flags & AA_CF_HALTED) && ctx.pc[1] == 0x0D && !invest && g.state != 6) {
 			g.script_on = 1;
 			ctx.window_shown = 1;
 			ctx.halt = 0;
@@ -323,8 +337,9 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			// is still a stand-in (host/walk_inv.c, and here the pad's
 			// A), which is why the request is answered at once.
 			touch.request = 0;
-			if (invest)
-				ctx.selection = (uint8_t) WalkInvest_Choose(&ctx, &g);
+			// Every branch in turn, in both modes (host/walk_inv.c);
+			// the script walk took the first for ever until 2026-09-23.
+			ctx.selection = (uint8_t) WalkInvest_Choose(&ctx, &g);
 			AaVm_ChoiceResolve(&ctx, &g);
 			++choices;
 		} else if (!invest && touch.request != 0) {
@@ -419,6 +434,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 
 	if (invest)
 		WalkInvest_Report();
+	WalkXe_Report();
 	printf("walk: %u frames, %u messages of %u visited, %u choices taken, "
 	       "%u halts resumed, %u glyphs typed, %u effects\n",
 	       frame, messages, ctx.message_count, choices, resumed,

@@ -28,6 +28,7 @@
 #include "aa_touch_inv.h"
 #include "aa_spot.h"
 #include "aa_talk.h"
+#include "aa_gen/aa_present_gen.h"
 #include "aa_move.h"
 #include "aa_anim.h"
 #include "walk.h"
@@ -774,3 +775,204 @@ void WalkInvest_Report(void)
 	if (inv.overflow)
 		printf("walk: the tried set overflowed %u times\n", inv.overflow);
 }
+
+// -- the cross-examination, in script mode ---------------------------------
+//
+// Under a testimony (game state 6's sub-state 1, the statement halted,
+// touch state 04 on top) every statement opcode 0F gave a message to is
+// pressed once (L); every row of the trial table (tools/aa_present_gen.py)
+// naming this statement and an item the record holds is presented once
+// (R, then the list steered to the item and X); A moves on. The record
+// opened by opcode 21 (state 7 with b3 1 and flags1 bits 8-9) is driven
+// the same way, and with no row for it the first item goes, so the
+// script's put-down and its loop are walked too.
+#define XE_ROWS_MAX 256
+
+static struct {
+	uint8_t pressed[0x200 / 8];     // statements pressed, by message
+	uint8_t presented[XE_ROWS_MAX / 8];
+	int want;                       // the evidence index the list is steered to
+	int row;                        // the table row it presents, or -1
+	unsigned hold, stuck, last_cursor_item;
+	unsigned presses, presents, giveups;
+} xe;
+
+void WalkXe_Begin(void)
+{
+	memset(&xe, 0, sizeof xe);
+	xe.want = -1;
+	xe.row = -1;
+}
+
+static int XeBit(const uint8_t *set, unsigned n)
+{
+	return (set[n >> 3] >> (n & 7)) & 1;
+}
+
+static void XeSet(uint8_t *set, unsigned n)
+{
+	set[n >> 3] |= (uint8_t) (1u << (n & 7));
+}
+
+// The evidence index of `item`, or -1.
+static int EvidenceIndex(const AaGlobals *g, unsigned item)
+{
+	unsigned k;
+
+	for (k = 0; k < g->screen->evidence_count && k < AA_RECORD_SLOTS; ++k)
+		if (g->screen->evidence[k] == item)
+			return (int) k;
+	return -1;
+}
+
+// A row of the section's trial table for `statement` whose item the
+// record holds and which has not been presented; its evidence index in
+// *want. -1 when none.
+static int NextXeRow(const AaGlobals *g, unsigned statement, int *want)
+{
+	unsigned section = g->section < AA_PRESENT_SECTIONS ? g->section : 0u;
+	const AaPresentRange *r = &aa_trial_present_range[section];
+	unsigned i;
+
+	for (i = 0; i < r->count; ++i) {
+		unsigned n = r->first + i;
+		const AaTrialPresentRow *row = &aa_trial_present_rows[n];
+		int k;
+
+		if (n >= XE_ROWS_MAX || XeBit(xe.presented, n))
+			continue;
+		if (row->statement != statement || row->item >= 0x80)
+			continue;
+		k = EvidenceIndex(g, row->item);
+		if (k < 0)
+			continue;
+		*want = k;
+		return (int) n;
+	}
+	return -1;
+}
+
+int WalkXe_Wants(const AaGlobals *g)
+{
+	const AaTouch *t = g->touch;
+	unsigned kind = t->state[t->depth];
+
+	if (kind == AA_TS_TEXT2)
+		return 1;
+	if ((kind == AA_TS_RECORD || kind == AA_TS_DETAIL) && g->state == 7 && g->state_b3 == 1)
+		return 1;
+	return 0;
+}
+
+unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+	unsigned kind = t->state[d], mode = t->mode[d];
+	int busy = AaTouch_Busy(t);
+
+	if (xe.hold) {
+		xe.hold--;
+		return 0;
+	}
+	if (kind == AA_TS_TEXT2) {
+		unsigned m = ctx->message & 0x1FFu;
+		int want, row;
+
+		if (busy)
+			return 0;
+		// While the statement types, A is the tap on the panel that
+		// advances its text; the choice below is the halted one's.
+		if (g->state != 6 || g->sub_state != 1 || !(ctx->flags & AA_CF_HALTED))
+			return AA_KEY_A;
+		if (ctx->word58 != 0 && !XeBit(xe.pressed, m)) {
+			XeSet(xe.pressed, m);
+			xe.presses++;
+			xe.hold = KEY_HOLD;
+			printf("walk: statement 0x%X pressed\n", ctx->message);
+			return AA_KEY_L;
+		}
+		row = NextXeRow(g, ctx->message, &want);
+		if (row >= 0) {
+			xe.want = want;
+			xe.row = row;
+			xe.hold = KEY_HOLD;
+			return AA_KEY_R;
+		}
+		xe.hold = KEY_HOLD;
+		return AA_KEY_A;
+	}
+	if (kind == AA_TS_DETAIL)
+		return AA_KEY_B;
+	if (kind == AA_TS_RECORD) {
+		int cur;
+
+		if (mode == 6)          // the pop-up's forced show: any key
+			return AA_KEY_A;
+		if (mode != 2 || busy || t->phase[d] != 0)
+			return 0;
+		if (xe.row < 0) {
+			// Opened by the script (opcode 21): the row for the
+			// statement, or the first item to take the put-down.
+			int want;
+
+			xe.row = NextXeRow(g, ctx->message, &want);
+			xe.want = xe.row >= 0 ? want : 0;
+			if (xe.row < 0) {
+				xe.giveups++;
+				printf("walk: statement 0x%X: no row for the record's prompt; "
+				       "the first item goes\n", ctx->message);
+			}
+		}
+		if (g->screen->evidence_count == 0) {
+			xe.hold = KEY_HOLD;
+			return AA_KEY_B;
+		}
+		cur = EvidenceIndex(g, AaRecord_CursorItem(g));
+		if (cur < 0)
+			cur = 0;
+		if (cur != xe.want) {
+			unsigned cp = (unsigned) cur % 8u, wp = (unsigned) xe.want % 8u, key;
+
+			if ((unsigned) xe.want / 8u > (unsigned) cur / 8u)
+				key = AA_KEY_RIGHT;
+			else if ((unsigned) xe.want / 8u < (unsigned) cur / 8u)
+				key = AA_KEY_LEFT;
+			else if ((wp & 3u) != (cp & 3u))
+				key = (wp & 3u) > (cp & 3u) ? AA_KEY_RIGHT : AA_KEY_LEFT;
+			else
+				key = (wp >> 2) > (cp >> 2) ? AA_KEY_DOWN : AA_KEY_UP;
+			if (AaRecord_CursorItem(g) == xe.last_cursor_item) {
+				if (++xe.stuck >= 4u) {
+					printf("walk: item %u out of the cursor's reach; the cursor's own goes\n",
+					       g->screen->evidence[xe.want]);
+					xe.stuck = 0;
+					xe.want = cur;
+				}
+			} else {
+				xe.stuck = 0;
+			}
+			xe.last_cursor_item = AaRecord_CursorItem(g);
+			xe.hold = KEY_HOLD;
+			return key;
+		}
+		printf("walk: statement 0x%X: item %u presented%s\n", ctx->message,
+		       g->screen->evidence[xe.want], xe.row >= 0 ? "" : " (no row)");
+		if (xe.row >= 0)
+			XeSet(xe.presented, (unsigned) xe.row);
+		xe.presents++;
+		xe.row = -1;
+		xe.want = -1;
+		xe.hold = KEY_HOLD;
+		return AA_KEY_X;
+	}
+	return AA_KEY_A;
+}
+
+void WalkXe_Report(void)
+{
+	if (xe.presses || xe.presents)
+		printf("walk: cross-examinations: %u statements pressed, %u presented, "
+		       "%u prompts with no row\n", xe.presses, xe.presents, xe.giveups);
+}
+

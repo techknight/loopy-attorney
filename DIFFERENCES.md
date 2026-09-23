@@ -140,6 +140,19 @@ entries are added as each part of the game is ported, and the ones marked
   plate of its mode 7 is taken by A, the button every shout has beside
   the microphone.
 
+- **The cross-examination's touch screen draws nothing.** Under a
+  testimony the DS's touch screen shows its own "Cross-Examination"
+  title, then a tap panel while each statement types, then two plates
+  for the previous and next statement (touch state `04`,
+  src/aa_touch_xe.c). The port keeps the machine -- its title's timing
+  is interlocked with the top screen's card, its plates are what the
+  next-statement and previous-statement requests land on -- and draws
+  none of it: the pad's A and B are the plates, L presses, R presents,
+  and the two arrows at the top screen's foot are the original's own
+  (OAM 34 and 35). The DS's Y, held under a cross-examination, swaps
+  the plates for a second layout (`0x15`); the Loopy's pad has no Y and
+  the plates stay as they are.
+
 - **The choice screen is in the view, and its arrows are gone.** The DS
   puts the question text and the 256x24 "Select your answer" bar on the
   top screen -- the bar sliding up out of the bottom edge into lines
