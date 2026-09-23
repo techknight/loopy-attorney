@@ -1,0 +1,336 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The game loop on the Loopy: boot into the part's card (game state 13,
+// part 0) and run the original's frame from there, with the game's own
+// states, screens and script.
+//
+// The frame is the ARM9 main loop's tail (0x02000E40-0x02000F20,
+// notes\docs\frame.md "The order of a frame"), in its order:
+//
+//   sub_0202513C   the script, then its sprites        (AaVm_Frame)
+//   sub_0201C5EC   the window's slide                  (AaFrame_Window)
+//   sub_02030290   the item icon window                (AaFrame_IconWindow)
+//   sub_0202FBE4   (untraced, counted nowhere: it moves nothing the port
+//                  models)
+//   sub_02019490   the shake, then the game state      (AaFrame_Shake,
+//                                                       AaState_Run)
+//   sub_0203C250   the touch machine's frame           (AaTouch_Frame)
+//   sub_02020B1C   the object pass                     (AaAnim_Pass)
+//   sub_0201F110   the scene's frame: the pan          (AaFrame_Scroll)
+//   sub_02017ADC   the fade                            (AaFrame_Fade)
+//   sub_02016F04   the palette effect                  (AaFrame_PaletteFx)
+//
+// and one branch: **when the script has asked for a picture** (the scene's
+// +0x14, `scene->picture_changed`, set by opcodes 1B and 4D) the loop runs
+// none of the script, the game state, the objects or the fades that frame
+// and calls the picture loader instead (sub_0201EE94 at 0x02000ED8, over
+// as many frames as its transfers take); only the touch machine runs.
+// The port's loader is AaPort_Background, which unpacks the whole picture
+// in one call, so the pause is one long frame where the DS had several
+// short ones (DIFFERENCES.md, "Loading pauses").
+//
+// What is still a stand-in is marked **stand-in** below, with the reason;
+// each goes when what it stands for is ported. The trap tally on the
+// status strip (platform/lp_port.c) counts everything the game asked for
+// that this backend does not do yet, and the strip reads zero for a path
+// that is whole.
+//
+
+#include <stdint.h>
+#include <string.h>
+
+#include "aa_anim.h"
+#include "aa_render.h"
+#include "aa_screen.h"
+#include "aa_sound.h"
+#include "aa_vm.h"
+#include "aa_state.h"
+#include "aa_touch.h"
+#include "aa_element.h"
+#include "aa_move.h"
+#include "aa_inflate.h"
+#include "aa_script_data.h"
+#include "aa_gen/aa_script_gen.h"
+#include "aa_ops_gen.h"
+
+#include "lp_anim.h"
+#include "lp_clock.h"
+#include "lp_fade.h"
+#include "lp_layer2.h"
+#include "lp_choice.h"
+#include "lp_cursor.h"
+#include "lp_game.h"
+#include "lp_menu.h"
+#include "lp_record.h"
+#include "lp_scene.h"
+#include "lp_text.h"
+#include "lp_window.h"
+#include "lp_port.h"
+#include "lp_video.h"
+
+// The part the ROM boots into: 0 is case 1's trial. The title and the
+// episode select (game states 0-2, Phase E) will choose it; until then
+// the boot goes straight to the part's card, as the probe's
+// start_game.lua does (13 with the part in the globals).
+#ifndef LP_GAME_PART
+#define LP_GAME_PART 0
+#endif
+
+// **stand-in**: the typing speed. The original takes it from the player's
+// options (M9); entry 5 of aa_text_speed is three frames a glyph
+// (platform/lp_message.c has the same, and why 0 will not do).
+#define GAME_TEXT_SPEED 5
+
+// A request no screen answers is dropped after this many frames unchanged
+// and counted, rather than holding AaTouch_Busy() for ever (host/walk.c
+// does the same).
+#define REQUEST_LIMIT 240u
+
+static AaCtx ctx;
+static AaGlobals g;
+static AaPad pad;
+static AaTouch touch;
+static AaElements elements;
+static AaMove move_list;
+static AaSound sound;
+static AaScene scene;
+static AaSlide slide;
+static AaDisplay display;
+static AaObject objects[AA_OBJECTS];
+// The court record's block: the lists and the screen are one object
+// (sub_02031AE8 seeds rec + 0x18 and rec + 0x38, state7_sub6 reads them
+// back; notes\docs\frame.md).
+static AaScreen screen;
+
+static unsigned step_ms, step_ms_max;
+static unsigned frames_run, traps_stepped, states_wanted, choices_taken;
+static unsigned request_age, request_last, requests_dropped;
+static int unpack_error;
+
+unsigned LP_GameFrames(void) { return frames_run; }
+unsigned LP_GameStepMS(void) { return step_ms; }
+unsigned LP_GameStepPeak(void) { return step_ms_max; }
+unsigned LP_GameTrapsStepped(void) { return traps_stepped; }
+unsigned LP_GameStatesWanted(void) { return states_wanted; }
+unsigned LP_GameRequestsDropped(void) { return requests_dropped; }
+unsigned LP_GameChoices(void) { return choices_taken; }
+const AaCtx *LP_GameCtx(void) { return &ctx; }
+const AaGlobals *LP_GameGlobals(void) { return &g; }
+int LP_GameUnpackError(void) { return unpack_error; }
+
+void LP_GameInit(void)
+{
+	unpack_error = 0;
+	// The resident section (the parts' cards, the save prompt, "Load
+	// failed."; tools/aa_script_gen.py) is open from the start; the
+	// part's own section is opened by AaPort_SceneText when the part's
+	// set-up asks for it (sub_020251E8; platform/lp_port.c).
+	if (!AaScript_Open(0, AA_SCRIPT_RESIDENT)) {
+		unpack_error = AA_INFLATE_ERR_DATA;
+		return;
+	}
+	LP_AnimReset();
+
+	memset(&ctx, 0, sizeof ctx);
+	memset(&g, 0, sizeof g);
+	AaRecord_Clear(&screen);
+	sound.state = AA_MUS_STOP_PENDING;
+	sound.track = AA_NO_TRACK;
+	AaTouch_Reset(&touch);
+	g.touch = &touch;
+	g.elements = &elements;
+	g.move = &move_list;
+	g.sound = &sound;
+	g.record = &screen;
+	g.screen = &screen;
+	AaScene_Clear(&scene);
+	g.scene = &scene;
+	g.slide = &slide;
+	g.display = &display;
+	g.objects = objects;
+	g.character = &objects[AA_OBJECT_CHARACTER];
+	g.rng = AA_RNG_SEED;
+	g.lives = 5;
+
+	// **The boot: game state 13, sub-state 0, the part in the globals**
+	// (notes\docs\frame.md, "Who enters 13"). The part's card comes up,
+	// A takes the part table's state, which does the section's whole
+	// set-up (state3_sub0 / state 4's [0]) -- the record seeded, the
+	// object pass switched on, message 0x80. Nothing is stood in for
+	// here that those do.
+	g.section = LP_GAME_PART;
+	g.state = 13;
+	g.sub_state = 0;
+	g.script_on = 0;
+	touch.state[0] = 0;
+
+	ctx.message = 0xFFFF;
+	ctx.speed = GAME_TEXT_SPEED;
+	ctx.speed_saved = ctx.speed;
+	AaPort_TextClear();
+	AaPort_TextPlace(9, 0x86);
+
+	// The screen starts black: 13's [1] fades the card in from it, and
+	// the scene set-ups end by writing the same brightness = 0x10
+	// (platform/lp_fade.c takes it from here). **The palette in hand is
+	// the one to fade towards**: the fade composes from its snapshot,
+	// and the first frame applies brightness 0x10 before any fade call
+	// has taken one -- so the boot's colours went black for good on
+	// 2026-09-24 (the strip, the dialogue, every picture). The harness
+	// never met this because its init starts a fade itself.
+	display.brightness = 0x10;
+	display.blend_control = 0x1F | 0xC0;
+	LP_FadeResync();
+}
+
+// One frame, in the loop's own order; then the port's drawing, in the
+// DS's layer order, and the palette last.
+void LP_GameStep(unsigned held, unsigned pressed)
+{
+	uint32_t began;
+
+	if (unpack_error)
+		return;
+	began = LP_ClockMS();
+
+	LP_TextStepBegin();
+	g.frames = frames_run;
+	pad.held = (uint16_t) held;
+	pad.pressed = (uint16_t) pressed;
+
+	if (scene.picture_changed) {
+		// 0x02000EA8-0x02000F0C: the loader's frame. The original's
+		// sub_0201EE94 spreads the picture's transfers over several
+		// frames with +0x14 counting them; the port's loader takes the
+		// whole picture in one, and the frame is as long as it is.
+		AaPort_Background(scene.picture);
+		scene.picture_changed = 0;
+		AaTouch_Frame(&ctx, &g, &pad);          // sub_0203C250, always
+	} else {
+		AaVm_Frame(&ctx, &g, &pad);             // sub_0202513C
+
+		// **stand-in**: an opcode, or a sub-command of mode 0x62,
+		// this port has no handler for is stepped over and counted,
+		// as host/walk.c steps it; the tally on the strip shows it.
+		if (ctx.trap_op == AA_TRAP_MODE && ctx.mode == 0x62) {
+			if ((ctx.mode_hi & 0x0F) == 1)
+				ctx.pc += 3;
+			ctx.mode_hi = (uint8_t) (ctx.mode_hi & 0xF0);
+			ctx.mode = 0x63;
+			ctx.trap_op = 0;
+			traps_stepped++;
+			LP_PortTrap(LP_TRAP_OPCODE);
+		} else if (ctx.trap_op == AA_TRAP_MODE) {
+			// A state function the VM hands over to and the port has
+			// not got: nothing steps it. It shows on the strip, and
+			// the script stays where it is.
+			ctx.trap_op = 0;
+			LP_PortTrap(LP_TRAP_OPCODE);
+		} else if (ctx.trap_op) {
+			unsigned op = ctx.trap_op - 1u;
+
+			ctx.pc += aa_op_words[op & 0x7Fu];
+			ctx.trap_op = 0;
+			traps_stepped++;
+			LP_PortTrap(LP_TRAP_OPCODE);
+		}
+
+		AaFrame_Window(&ctx, &g);               // sub_0201C5EC
+		AaFrame_IconWindow(&ctx, &g);           // sub_02030290
+		AaFrame_Shake(&g);                      // sub_02019490's head
+		LP_SceneShake(g.shake_dx, g.shake_dy);
+		AaState_Run(&ctx, &g, &pad);            // sub_02019490's dispatch
+		// **stand-in**: a game state this port has no code for is
+		// handed straight back in the talk state and counted, as the
+		// harness and the walker do (game states 0, 1, 2, 10's menu
+		// and 14 are Phase E's; 12 the title's).
+		if (g.state_trap) {
+			g.state_trap = 0;
+			states_wanted++;
+			LP_PortTrap(LP_TRAP_STATE);
+			g.state = 3;
+			g.sub_state = 1;
+			g.state_b2 = 0;
+			g.state_b3 = 0;
+			g.script_on = 1;
+		}
+		AaFrame_SlideStep(&ctx, &g);            // sub_02017E88, sub_02019490's tail
+		AaTouch_Frame(&ctx, &g, &pad);          // sub_0203C250
+		AaAnim_Pass(&g, scene.picture);         // sub_02020B1C
+		AaFrame_Scroll(&g);                     // sub_0201F110's tail
+		LP_SceneScroll(g.scene->scroll_x, g.scene->scroll_y);
+		AaFrame_Fade(&g);                       // sub_02017ADC
+		AaFrame_PaletteFx(&g);                  // sub_02016F04
+	}
+
+	// The choice's confirm: opcode 08/09 raises request 8 on the
+	// player's A, the platform's answer screen plays its confirm and
+	// then the resolve pops the choice screen, as sub_0203A070's steps
+	// do (platform/lp_choice.c, D13).
+	if (touch.request == 8) {
+		LP_ChoiceConfirm(ctx.selection);
+		if (LP_ChoiceStep()) {
+			touch.request = 0;
+			LP_ChoiceClose();
+			AaVm_ChoiceResolve(&ctx, &g);
+			choices_taken++;
+		}
+	} else if (touch.request != 0) {
+		if (touch.request == request_last && ++request_age > REQUEST_LIMIT) {
+			requests_dropped++;
+			LP_PortTrap(LP_TRAP_REQUEST);
+			touch.request = 0;
+			request_age = 0;
+		}
+	}
+	if (touch.request != request_last)
+		request_age = 0;
+	request_last = touch.request;
+	// **stand-in**: the choice screen (03) has no machine yet; its
+	// set-up's clearing of the request and the busy word is done here
+	// while it is on top (sub_0203A7DC).
+	if (touch.state[touch.depth] == AA_TS_CHOICE) {
+		if (touch.request == 7)
+			touch.request = 0;
+		touch.busy_word = 0;
+	}
+
+	// -- the port's drawing, in the DS's layer order -------------------
+	// The backdrop is in the framebuffer already (LP_FbClear put it
+	// back); the objects go over it, then layer 2 (the gavel's burst,
+	// an overlay), the choice's answers, the court record or the
+	// pop-up (the whole view, D12), the investigation's menus, the
+	// dialogue box, the Examine cursor.
+	LP_AnimDraw(&g);
+	LP_Layer2Draw(&display);
+	if (ctx.token == 0x08u || ctx.token == 0x09u)
+		LP_ChoiceOpen(&ctx, &g);
+	if (LP_ChoiceUp())
+		LP_ChoiceDraw(ctx.selection);
+	if (LP_PopupUp(&g))
+		LP_PopupDraw(&g);
+	else if (LP_RecordUp(&g))
+		LP_RecordDraw(&g);
+	else
+		LP_RecordAway();
+	if (LP_MenuUp())
+		LP_MenuDraw(LP_MenuSelected());
+	LP_WindowDraw(&display);
+	LP_CursorDraw(&g);
+	LP_MenuSync(&g);
+	LP_RecordSync(&g);
+	// The fade the core stepped, on the palette: last, after every other
+	// palette writer this frame (the Loopy has no brightness register).
+	LP_FadeApply(&display);
+
+	LP_TextStepEnd();
+	LP_TextMark();
+	frames_run++;
+	step_ms = (unsigned) (LP_ClockMS() - began);
+	// A picture's load is one long frame (above); the peak is for what
+	// an ordinary frame costs.
+	if (step_ms > step_ms_max && step_ms < 100u)
+		step_ms_max = step_ms;
+}

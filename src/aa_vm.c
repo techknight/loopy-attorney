@@ -91,9 +91,12 @@ int AaGlobals_WasRead(const AaGlobals *g, unsigned message)
 // AaPort_Script* is what the VM asks through.)
 
 // sub_02024D58: set a context up at the start of message ctx->message.
-// (Its display side -- sub_020244D0 placing the text's sprites at margin,
-// text_y; sub_02024484 resetting eight per-message objects -- is the host's
-// when those are ported; see notes: text.md.)
+// Its display side: sub_020244D0 places the text's sprites at (margin,
+// text_y), which is AaPort_TextPlace -- without it the text stayed where
+// the part's card had put it, 72 rows above its box, once the game ran
+// from the card into the scene (2026-09-24); sub_02024484's reset of the
+// eight per-message objects is the host's when those are ported (notes:
+// text.md).
 static void MessageStart(AaCtx *ctx, const AaGlobals *g)
 {
 	unsigned index;
@@ -102,6 +105,7 @@ static void MessageStart(AaCtx *ctx, const AaGlobals *g)
 	AaPort_TextClear();                     // sub_0202424C
 	ctx->margin = 9;                        // the English values
 	ctx->text_y = 0x86;
+	AaPort_TextPlace((unsigned) ctx->margin, ctx->text_y);  // sub_020244D0
 	ctx->token = 0;
 	ctx->prev_token = 0;
 	ctx->column = 0;

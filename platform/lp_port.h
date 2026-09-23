@@ -30,6 +30,9 @@ enum {
 	LP_TRAP_PENALTY,
 	LP_TRAP_SAVE,
 	LP_TRAP_VERDICT,        // the verdict letters: read and baked, not drawn
+	LP_TRAP_STATE,          // a game state with no code (platform/lp_game.c)
+	LP_TRAP_OPCODE,         // an opcode or sub-command stepped over
+	LP_TRAP_REQUEST,        // a touch request no screen answered
 	LP_PORT_TRAPS
 };
 

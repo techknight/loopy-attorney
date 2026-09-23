@@ -350,6 +350,14 @@ entries are added as each part of the game is ported, and the ones marked
   original's own transition, the extra pause is to be listed here with its
   length as measured on the console.
 
+  The shape of the pause is the original's: when the script asks for a
+  picture, the DS's main loop runs neither the script nor the game state
+  nor the objects until the picture's transfers are done (its loader
+  `sub_0201EE94` spreads them over several frames; `0x02000EA8`-
+  `0x02000F0C`), and the port's loop does the same around its own
+  unpacking (`platform/lp_game.c`) -- one long frame instead of several
+  short ones. The lengths are the console's to give (`notes`).
+
 ## Saving
 
 - One save in the cartridge's 8 KB battery-backed RAM. The format differs

@@ -39,6 +39,7 @@
 #include <string.h>
 
 #include "aa_pack.h"
+#include "aa_screen.h"
 #include "aa_inflate.h"
 #include "aa_render.h"
 
@@ -294,8 +295,13 @@ void LP_SceneScroll(int x, int y)
 		y = 0;
 	if ((unsigned) x + LP_FB_W > backdrop_w)
 		x = (int) (backdrop_w - LP_FB_W);
-	if (backdrop_h > LP_FB_H && (unsigned) y + LP_FB_H > backdrop_h)
-		y = (int) (backdrop_h - LP_FB_H);
+	// Against the **view's** height: the framebuffer has the strip
+	// under the view, and clamping against its 224 put a tall picture's
+	// bottom rest 32 rows too high (case 1's opening statue,
+	// 2026-09-24). The rows under the view read past the picture and
+	// come out black, and the strip is drawn over them anyway.
+	if (backdrop_h > AA_VIEW_H && (unsigned) y + AA_VIEW_H > backdrop_h)
+		y = (int) (backdrop_h - AA_VIEW_H);
 	if (x == view_x && y == view_y)
 		return;
 	view_x = x;

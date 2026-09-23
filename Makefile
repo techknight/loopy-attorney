@@ -115,12 +115,16 @@ BENCH ?=
 ifeq ($(BENCH),inflate)
 CFLAGS += -DLP_BENCH_INFLATE
 endif
-# SCENE= boots straight into a scene instead of the title; FROM= is a
-# scene-specific starting point. Scenes are added as they are ported.
-SCENE ?=
+# SCENE=game (the default) is the game, booting into the part's card
+# (platform/lp_game.c). The bring-up ROMs are still here: SCENE=message
+# runs one section from one message (platform/lp_message.c, with its
+# LP_MESSAGE_* knobs through CFLAGS_EXTRA), SCENE=text the font,
+# SCENE=picture the backgrounds, SCENE=testcard the test card. FROM= is a
+# scene-specific starting point.
+SCENE ?= game
 FROM ?= 0
 CFLAGS += -DLP_SCENE_FROM=$(FROM)
-ifneq ($(SCENE),)
+ifneq ($(SCENE),testcard)
 CFLAGS += -DLP_SCENE_$(SCENE)
 endif
 

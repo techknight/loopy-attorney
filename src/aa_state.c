@@ -299,7 +299,11 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	//                 it. The Loopy's uPD937 has no PCM path of that kind
 	//                 and 3.10 MB could not go in the cartridge anyway,
 	//                 so it is **deliberately not ported** (M7 replaces
-	//                 the whole audio path).
+	//                 the whole audio path). **One line of it is the
+	//                 game's**: at 0x02023504 it sets bits 0-1 of
+	//                 globals + 0x37, which is what switches the object
+	//                 pass on (src/aa_anim.c) after the part's card
+	//                 cleared them (state 13's [1]). Below.
 	//   sub_020251E8  loads the font and the part's own text. The font is
 	//                 baked into the cartridge already
 	//                 (tools/aa_font_gen.py), and "the part's text" is
@@ -309,6 +313,7 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	//                 section lives, and how much of it is unpacked at
 	//                 once, is the host's business and no part of the
 	//                 game's.
+	g->byte37 |= 3;                 /* sub_020234E4, 0x02023504 */
 	AaPort_SceneText(g->section);
 
 	// The display record: [+0x50] = 0x40211F10, then the eight presets

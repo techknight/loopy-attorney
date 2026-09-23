@@ -40,6 +40,7 @@
 
 #include "lp_video.h"
 #include "lp_port.h"
+#include "aa_script_data.h"
 #include "lp_menu.h"
 
 // What the backend was asked for and could not do. Counted rather than
@@ -226,11 +227,13 @@ void AaPort_ClearOam(void) { LP_OamHideAll(); }
 // this routine uses, and found them to be the sections the cartridge
 // already carries.
 //
-// Which section is resident and which is being played is the host's, and
-// platform/lp_message.c has opened both by the time a scene starts. So
-// all this has to do is say whether the part it is asked for is the one
-// in hand; a mismatch is a real fault and is counted rather than
-// silently drawing somebody else's words.
+// Which section is resident and which is being played is the host's.
+// sub_020251E8 loads the part's text at the section's set-up, and that
+// is what this does: the part's section is opened into the playing slot
+// when it is not the one in hand (src/aa_script_data.c keeps its table
+// in ROM and a two-chunk window over its body). The harness
+// (platform/lp_message.c) opens its section itself and says so with
+// LP_PortSectionLoaded. An open that fails is counted.
 static unsigned section_loaded = 0xFFFFu;
 
 void LP_PortSectionLoaded(unsigned section)
@@ -240,7 +243,11 @@ void LP_PortSectionLoaded(unsigned section)
 
 void AaPort_SceneText(unsigned part)
 {
-	if (part != section_loaded)
+	if (part == section_loaded)
+		return;
+	if (AaScript_Open(1, part))
+		section_loaded = part;
+	else
 		Trap(LP_TRAP_TRANSFER);
 }
 

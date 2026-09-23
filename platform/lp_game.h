@@ -1,0 +1,29 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The game loop on the Loopy (platform/lp_game.c): boot into the part's
+// card and run the game's own frame from there.
+
+#ifndef __LP_GAME_H__
+#define __LP_GAME_H__
+
+void LP_GameInit(void);
+void LP_GameStep(unsigned held, unsigned pressed);
+
+unsigned LP_GameFrames(void);
+unsigned LP_GameStepMS(void);
+unsigned LP_GameStepPeak(void);
+unsigned LP_GameTrapsStepped(void);
+unsigned LP_GameStatesWanted(void);
+unsigned LP_GameRequestsDropped(void);
+unsigned LP_GameChoices(void);
+
+struct AaCtx;
+struct AaGlobals;
+const struct AaCtx *LP_GameCtx(void);
+const struct AaGlobals *LP_GameGlobals(void);
+
+int LP_GameUnpackError(void);
+
+#endif

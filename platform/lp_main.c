@@ -27,8 +27,28 @@
 
 #include "aa_screen.h"
 #include "lp_text.h"
-#ifdef LP_SCENE_message
+#if defined(LP_SCENE_message) || defined(LP_SCENE_game)
+// SCENE=game is the game (platform/lp_game.c); SCENE=message the
+// bring-up harness that runs one section from one message
+// (platform/lp_message.c). Both step the same core and share this
+// loop, the pad's mapping and the strip.
+#ifdef LP_SCENE_game
+#include "lp_game.h"
+#define SceneInit       LP_GameInit
+#define SceneStep       LP_GameStep
+#define SceneCtx        LP_GameCtx
+#define SceneGlobals    LP_GameGlobals
+#define SceneStepMS     LP_GameStepMS
+#define SceneStepPeak   LP_GameStepPeak
+#else
 #include "lp_message.h"
+#define SceneInit       LP_MessageInit
+#define SceneStep       LP_MessageStep
+#define SceneCtx        LP_MessageCtx
+#define SceneGlobals    LP_MessageGlobals
+#define SceneStepMS     LP_MessageStepMS
+#define SceneStepPeak   LP_MessageStepPeak
+#endif
 #include "lp_port.h"
 #include "lp_anim.h"
 #include "lp_fade.h"
@@ -40,7 +60,7 @@
 #include "lp_window.h"
 #include "aa_vm.h"
 #endif
-#if defined(LP_SCENE_picture) || defined(LP_SCENE_message)
+#if defined(LP_SCENE_picture) || defined(LP_SCENE_message) || defined(LP_SCENE_game)
 #include "aa_pack.h"
 #include "aa_render.h"
 #include "lp_scene.h"
@@ -53,7 +73,7 @@ void LP_BenchInflate(void);
 #endif
 
 // Palette: 0 black; 1..15 a grey ramp; 16.. solid colours.
-#ifdef LP_SCENE_message
+#if defined(LP_SCENE_message) || defined(LP_SCENE_game)
 // **Not 16..31 in a scene**: that is the character's palette bank
 // (platform/lp_anim.c), and the first character to arrive repaints it --
 // which turned the strip and its lamps the judge's colours before this was
@@ -229,7 +249,8 @@ int main(void)
 	for (i = 0; i < 8; ++i)
 		LP_PalSet(C_BAR0 + i, bars[i]);
 
-#if defined(LP_SCENE_text) || defined(LP_SCENE_message) || defined(LP_SCENE_picture)
+#if defined(LP_SCENE_text) || defined(LP_SCENE_message) || defined(LP_SCENE_picture) \
+    || defined(LP_SCENE_game)
 	// The font's ink lands on colour number 3 + 3c of the text palette
 	// (docs\text.md), so those are the entries a text ROM has to make
 	// legible; the grey ramp above leaves 3 nearly black.
@@ -238,7 +259,7 @@ int main(void)
 	LP_PalSet(9, RGB555(12, 31, 12));
 	LP_PalSet(12, RGB555(31, 16, 16));
 #endif
-#ifdef LP_SCENE_message
+#if defined(LP_SCENE_message) || defined(LP_SCENE_game)
 	// The scene ROM's own four, in the entries the text and the window
 	// leave free (above).
 	LP_PalSet(C_DARK, RGB555(4, 4, 10));
@@ -246,9 +267,9 @@ int main(void)
 	LP_PalSet(C_FRAME, RGB555(31, 31, 31));
 	LP_PalSet(C_STRIP, RGB555(2, 6, 14));
 #endif
-#ifdef LP_SCENE_message
+#if defined(LP_SCENE_message) || defined(LP_SCENE_game)
 	LP_CursorInit();
-	LP_MessageInit();
+	SceneInit();
 #endif
 #ifdef LP_SCENE_picture
 	// The first picture the pack carries at or after FROM= (make), so a
@@ -269,7 +290,7 @@ int main(void)
 
 		LP_FbClear();
 
-#ifdef LP_SCENE_message
+#if defined(LP_SCENE_message) || defined(LP_SCENE_game)
 		// The VM writes into the canvas through AaPort_Glyph; all this
 		// has to do is step it and show the result.
 		// One VM frame a display frame, which is what the original
@@ -312,7 +333,8 @@ int main(void)
 			if (edges & GAMEPAD_BTN_LEFT) apressed |= AA_KEY_LEFT;
 			if (edges & GAMEPAD_BTN_RIGHT) apressed |= AA_KEY_RIGHT;
 			if (edges & GAMEPAD_BTN_LTRIG) apressed |= AA_KEY_L;
-			LP_MessageStep(aheld, apressed);
+			SceneStep(aheld, apressed);
+#ifdef LP_SCENE_message
 			// The held-through opening runs several frames a
 			// present (LP_MESSAGE_RUSH): the same frames, fewer
 			// waits for the screen.
@@ -322,6 +344,7 @@ int main(void)
 				for (k = 1; k < LP_MessageRush() && LP_MessageSkipping(); ++k)
 					LP_MessageStep(aheld, apressed);
 			}
+#endif
 		}
 		// The readout fought the VM for the canvas -- it cleared the
 		// lines the game was typing into, which is why the first runs
@@ -360,13 +383,13 @@ int main(void)
 		// frame, and the penalty bar (platform/lp_strip.c, decision
 		// D12). Everything below it on this strip is a bring-up
 		// readout and lives in the rows the labels do not use.
-		LP_StripDraw(LP_MessageCtx(), LP_MessageGlobals());
+		LP_StripDraw(SceneCtx(), SceneGlobals());
 #if defined(LP_MESSAGE_READOUT) && LP_MESSAGE_READOUT == 2
 		{
 			// state/sub kind mode phase halt message, hex, on the strip.
 			static const char hex[] = "0123456789ABCDEF";
-			const AaGlobals *dg = LP_MessageGlobals();
-			const AaCtx *dc = LP_MessageCtx();
+			const AaGlobals *dg = SceneGlobals();
+			const AaCtx *dc = SceneCtx();
 			const AaTouch *dt = dg->touch;
 			unsigned dd = dt->depth;
 			char db[24];
@@ -393,9 +416,21 @@ int main(void)
 			db[9] = hex[dg->state & 15];
 			db[10] = hex[dg->sub_state & 15];
 			// And the sequence knob's step and its wait's low nibble.
+#ifdef LP_SCENE_message
 			db[11] = hex[LP_MessageSeq() & 15];
 			db[12] = hex[(LP_MessageSeq() >> 8) & 15];
-			db[13] = 0;
+#else
+			// The game: the message's low byte instead.
+			db[11] = hex[(dc->message >> 4) & 15];
+			db[12] = hex[dc->message & 15];
+#endif
+			// The fade's kind and the brightness, the script switch,
+			// the traps' total (low digit).
+			db[13] = hex[dg->fade_kind & 15];
+			db[14] = hex[dg->display->brightness & 15];
+			db[15] = hex[dg->script_on & 15];
+			db[16] = hex[LP_PortTraps() & 15];
+			db[17] = 0;
 			LP_StripDebug(db);
 		}
 #endif
@@ -471,8 +506,8 @@ int main(void)
 			FbBox(4, AA_STRIP_Y + 29, (int) (right_edges * 8u), 1, C_FRAME);
 			FbBox(4, AA_STRIP_Y + 31, (int) right_frames, 1, C_HELD);
 		}
-		FbBox(70, AA_STRIP_Y + 21, (int) LP_MessageStepPeak(), 8, C_DARK);
-		FbBox(70, AA_STRIP_Y + 23, (int) LP_MessageStepMS(), 4, C_HELD);
+		FbBox(70, AA_STRIP_Y + 21, (int) SceneStepPeak(), 8, C_DARK);
+		FbBox(70, AA_STRIP_Y + 23, (int) SceneStepMS(), 4, C_HELD);
 		FbBox(70 + 16, AA_STRIP_Y + 21, 1, 8, C_FRAME);
 		// The fade, told by difference rather than by eye: the level
 		// on the palette, the backgrounds loaded, and the resyncs.
@@ -496,7 +531,8 @@ int main(void)
 			unsigned c = LP_PortTrapCount(i);
 			int h = c ? 2 + (int) (c > 8) + (int) (c > 64) : 1;
 
-			FbBox(184 + (int) i * 5, AA_STRIP_Y + 30 - h, 4, h,
+			FbBox((int) (AA_STRIP_W - 4u - LP_PORT_TRAPS * 5u) + (int) i * 5,
+			      AA_STRIP_Y + 30 - h, 4, h,
 			      c ? C_FRAME : C_DARK);
 		}
 		LP_TextBlit();
