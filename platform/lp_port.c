@@ -41,6 +41,7 @@
 #include "lp_video.h"
 #include "lp_port.h"
 #include "lp_sprite.h"
+#include "lp_window.h"
 #include "aa_script_data.h"
 #include "lp_menu.h"
 
@@ -269,6 +270,7 @@ void LP_PortSectionLoaded(unsigned section)
 
 void AaPort_SceneText(unsigned part)
 {
+	LP_WindowTextPalette();         /* its transfer to OBJ palette 0 */
 	if (part == section_loaded)
 		return;
 	if (AaScript_Open(1, part))
@@ -433,17 +435,52 @@ void AaPort_TilemapRow(unsigned buffer, unsigned row, uint32_t source)
 // AaPort_IconLoad, IconBox, IconBoxClear, IconShown, IconCorners: the
 // item icon window, platform/lp_icon.c.
 
-// -- the interface's own controls -------------------------------------
+// -- opcode 5D's ornaments ---------------------------------------------
 //
-// On the DS these are touch-screen widgets; on the Loopy they are the
-// status strip's business, and which of them it shows is an M5 design
-// question the user has still to see mockups for (notes\todo.md).
+// Not controls at all, whatever the plan once called them: **the
+// caption's bracket**, four sprites on the main screen at y 0x90 that
+// opcode 5D puts round the date and place ({5D 0001} before "August 3,
+// 9:47 AM", {5D 0000} after). Group 0 (sub_0202CD98) is OAM entries 30
+// to 33: a 64x64 piece at x, its mirror at x + 0x80, and between them
+// a 32x64 piece and its mirror, tiles 0x1CE and 0x1DE in palette 4 --
+// the art sub_0202CEE4 transfers to 0xE700 (0xC00 bytes) with its
+// palette to 0x80. Groups 1 and 2 (sub_0202CBDC, sub_0202CAA4, art
+// sub_0202CD08) are still to be read: counted.
+#define CONTROL0_ART     0x01A9A674u
+#define CONTROL0_ART_LEN 0xC00u
+#define CONTROL0_PAL     0x01AB10F4u
+#define CONTROL0_ENTRY   30u
 
 void AaPort_Control(unsigned which, int x, int y, int on)
 {
-	(void) which; (void) x; (void) y; (void) on; Trap(LP_TRAP_CONTROL);
+	unsigned y8 = ((unsigned) y + 8u) & 0xFFu, xx = (unsigned) x & 0x1FFu;
+
+	if (which != 0) {
+		Trap(LP_TRAP_CONTROL);
+		return;
+	}
+	if (!on) {
+		LP_SpriteHide(CONTROL0_ENTRY);
+		LP_SpriteHide(CONTROL0_ENTRY + 1);
+		LP_SpriteHide(CONTROL0_ENTRY + 2);
+		LP_SpriteHide(CONTROL0_ENTRY + 3);
+		return;
+	}
+	LP_SpriteOam(CONTROL0_ENTRY, y8, xx + 0xC000u, 0x4DCEu);
+	LP_SpriteOam(CONTROL0_ENTRY + 1, y8 + 0x8000u, xx + 0xC040u, 0x4DDEu);
+	LP_SpriteOam(CONTROL0_ENTRY + 2, y8 + 0x8000u, xx + 0xD060u, 0x4DDEu);
+	LP_SpriteOam(CONTROL0_ENTRY + 3, y8, xx + 0xD080u, 0x4DCEu);
 }
-void AaPort_ControlArt(unsigned which) { (void) which; Trap(LP_TRAP_CONTROL); }
+void AaPort_ControlArt(unsigned which)
+{
+	if (which != 0) {
+		Trap(LP_TRAP_CONTROL);
+		return;
+	}
+	if (!LP_SpriteTransfer(CONTROL0_ART, 0xE700u, CONTROL0_ART_LEN, 0x0Fu)
+	    || !LP_SpriteTransfer(CONTROL0_PAL, 0x80u, 0x20u, 0x0Eu))
+		Trap(LP_TRAP_CONTROL);
+}
 
 // -- the penalty meter and the save -----------------------------------
 

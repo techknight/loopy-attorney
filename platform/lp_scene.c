@@ -221,8 +221,18 @@ static void LoadBackdrop(unsigned picture)
 	// (it would have snapshotted the dimmed cast and compounded it).
 }
 
+// 0xFFF is "no picture" for opcode 1B as it is for the scene set-up's
+// show (below): the backdrop goes black. Case 1's captions ask for it
+// (message 0x82's {1B 0FFF}), and it used to be looked up in the pack
+// and counted as a missing picture, leaving the last scene up.
 void AaPort_Background(unsigned picture)
 {
+	if ((picture & 0x7FFFu) == 0xFFFu) {
+		LP_FbBackdrop(0);
+		LP_AnimBackdropChanged();
+		last_picture = 0xFFFFu;
+		return;
+	}
 	LoadBackdrop(picture);
 }
 

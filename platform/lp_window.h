@@ -14,6 +14,9 @@ struct AaDisplay;
 // Lay the box down, at the display record's text scroll. Between
 // LP_FbClear() and the text, like any other writer.
 void LP_WindowDraw(const struct AaDisplay *d);
+// The text's four inks on the palette (sub_020251E8's, the scene's font
+// set-up): called from AaPort_SceneText.
+void LP_WindowTextPalette(void);
 
 int LP_WindowShown(void);
 unsigned LP_WindowDraws(void);

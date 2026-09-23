@@ -114,9 +114,9 @@ void AaPort_CommandMenu(unsigned cursor, unsigned count, int on)
 // window's box took three of them for its browns (tools/aa_window_gen.py),
 // and the band's dark blue, 11, is the one left.
 #define C_LABEL   3             // a label's letters, white
-#define C_KEY     6             // the key's own name, yellow
+#define C_KEY     6             // the key's own name, orange
 #define C_MARK    3             // a penalty mark still held
-#define C_SPENT   12            // and one spent, red
+#define C_SPENT   6             // and one spent: hollow, orange
 
 static unsigned draws;
 unsigned LP_StripDraws(void) { return draws; }

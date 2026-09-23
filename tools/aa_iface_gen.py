@@ -55,6 +55,12 @@ BLOCKS = [
     ('POPUP_PENALTY_PAL', 0x01AB0BB4, 0x20),
     ('POPUP_THIRD_AT', 0x01C043B4, 0x20),
     ('ITEM_LAST_PAL', 0x01AB13B4, 0x20),
+    # platform/lp_port.c: opcode 5D's caption bracket, group 0's art and
+    # palette (sub_0202CEE4), and groups 1-2's (sub_0202CD08)
+    ('CONTROL0_ART', 0x01A9A674, 0xC00),
+    ('CONTROL0_PAL', 0x01AB10F4, 0x20),
+    ('CONTROL1_ART', 0x01A9B274, 0x1900),
+    ('CONTROL1_PAL', 0x01AB1114, 0x20),
 ]
 SPRITE_COUNT = 0x20             # opcode 39's IDs cases 1-4 use
 NO_VARIANT = 9

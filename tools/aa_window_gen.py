@@ -80,6 +80,11 @@ from aa_rom import Rom, RomError             # noqa: E402
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_window_gen.h')
 
 TILES = 0x01A807D4              # /data.bin: state3_sub0's second transfer
+# The text sprites' palette: sub_020251E8 (the scene's font set-up,
+# docs\frame.md) transfers these 0x20 bytes to OBJ palette 0, and the
+# glyphs' ink is colour 3 + 3c for text colour c (docs\text.md): white,
+# orange, blue and green, each the top of a three-step ramp.
+TEXT_PALETTE = 0x01BCB354
 PALETTE = 0x01A807B4            # opcode 1C mode 0's transfer, 0x20 bytes
 TAGS = 0x01A87454               # the English name tags
 TAG_BYTES = 0xC0                # six 4bpp tiles: one row of a tag
@@ -273,6 +278,15 @@ def main(argv):
               f'\taa_window_colour[{len(loopy)}] = {{']
     for entry, rgb in loopy:
         lines.append(f'\t{{ {entry}u, 0x{rgb:04X}u }},')
+    tpal = data[TEXT_PALETTE:TEXT_PALETTE + 0x20]
+    lines += ['};', '',
+              '// The text sprites\' palette (sub_020251E8 -> OBJ palette 0), the',
+              '// Loopy\'s RGB555: the ink is entry 3 + 3c for text colour c.',
+              'static const uint16_t aa_text_palette[16] = {']
+    for i in range(16):
+        w = struct.unpack_from('<H', tpal, 2 * i)[0]
+        r, g, b = w & 31, (w >> 5) & 31, (w >> 10) & 31
+        lines.append(f'\t0x{(r << 10) | (g << 5) | b:04X}u,')
     lines += ['};', '',
               '// The tag\'s joining row, by side.',
               f'static const uint8_t aa_tag_join[2][{TAG_COLS}] = {{']

@@ -80,6 +80,18 @@ void AaPort_WindowShow(void)
 		LP_PalSetFaded(aa_window_colour[i].at, aa_window_colour[i].rgb);
 }
 
+// The text's four inks (entries 3, 6, 9, 12: white, orange, blue,
+// green), as sub_020251E8's transfer to OBJ palette 0 has them. The
+// bring-up ROMs used to set four of their own here and the thoughts
+// came out green and the captions red.
+void LP_WindowTextPalette(void)
+{
+	unsigned c;
+
+	for (c = 0; c < 4u; ++c)
+		LP_PalSetFaded(3u + 3u * c, aa_text_palette[3u + 3u * c]);
+}
+
 void AaPort_WindowClear(void)
 {
 	shown = 0;

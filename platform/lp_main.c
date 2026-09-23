@@ -252,8 +252,9 @@ int main(void)
 	for (i = 0; i < 8; ++i)
 		LP_PalSet(C_BAR0 + i, bars[i]);
 
-#if defined(LP_SCENE_text) || defined(LP_SCENE_message) || defined(LP_SCENE_picture) \
-    || defined(LP_SCENE_game)
+#if defined(LP_SCENE_text) || defined(LP_SCENE_picture)
+	// (The game and the harness take the text's real inks from
+	// sub_020251E8's palette, platform/lp_window.c.)
 	// The font's ink lands on colour number 3 + 3c of the text palette
 	// (docs\text.md), so those are the entries a text ROM has to make
 	// legible; the grey ramp above leaves 3 nearly black.
