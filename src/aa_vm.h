@@ -360,6 +360,7 @@ typedef struct AaGlobals {
 	uint32_t flags23c;              // +0x23C bit 0: the answer banner is up
 	uint16_t word2e;                // +0x2E  set by opcode 6F; not yet traced
 	uint8_t byte240;                // +0x240 opcode 65's two arguments, a nibble each
+	uint8_t byte241;                // +0x241 the save prompt's own phase (sub_02028634)
 	uint8_t byte23a;                // +0x23A read where a character is placed; not yet traced
 	uint8_t script_on;              // +0x24  zero: sub_0202513C does not run the script
 	uint8_t second_ctx;             // +0x25  which context go-to acts on; 1 also lets the wait take input

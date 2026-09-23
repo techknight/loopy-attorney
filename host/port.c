@@ -188,6 +188,10 @@ void AaPort_SaveState(void)
 	port_trace.state_saves++;
 }
 
+void AaPort_SaveProgress(void) { port_trace.save_progress++; }
+void AaPort_SaveDone(void) { port_trace.save_done++; }
+int AaPort_SavePrompt(void) { port_trace.save_prompts++; return 1; }
+
 void AaPort_SaveGlobals(void)
 {
 	port_trace.global_saves++;

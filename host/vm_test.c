@@ -3608,6 +3608,63 @@ static void test_record_popup(void)
 	CHECK(!(g.scene->flags & 0x04));
 }
 
+// **The section's ending** (state3_sub2) and the menu's way to the next
+// part (game state 10's [5]): part 0 ending closes case 1 -- the
+// progress byte up, the backup written, the prompt answered, game state
+// 11 with the case in b3 and request 0x31; part 1 ending goes on to part
+// 2 -- the backup, the prompt, game state 10 for 0x3C frames, then the
+// part table's state at sub-state 0 with message 0x80 and request 0x24.
+static void test_section_end(void)
+{
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned touch_last = 0, i, saves;
+
+	// Case 1's one part has just ended: opcode 16 counted the section
+	// to 1 and put game state 3 at sub-state 2.
+	StartBig(&ctx, &g);
+	g.section = 1;
+	g.progress = 0x10;
+	g.place[0] = 7;
+	g.state = 3;
+	g.sub_state = 2;
+	g.state_b2 = 0;
+	g.state_b3 = 0;
+	saves = port_trace.save_progress;
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(g.progress == 0x20 && port_trace.save_progress == saves + 1);
+	CHECK(g.place[0x1E] == 7);
+	CHECK(g.state == 3 && g.sub_state == 2 && g.state_b2 == 1 && g.state_b3 == 1);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(g.state == 11 && g.state_b3 == 1 && touch.request == 0x31);
+	CHECK(sound.track == 0x10);
+
+	// Part 1 (case 2's first day) has ended: the section is 2 now.
+	StartBig(&ctx, &g);
+	g.section = 2;
+	g.progress = 0x20;
+	g.state = 3;
+	g.sub_state = 2;
+	g.state_b2 = 0;
+	g.state_b3 = 0;
+	saves = port_trace.save_progress;
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(g.progress == 0x20 && port_trace.save_progress == saves + 1);
+	CHECK(g.state_b2 == 1 && g.state_b3 == 0xFF);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(g.state == 10 && g.sub_state == 0 && g.state_b2 == 1 && g.state_b3 == 1);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(g.state == 10 && g.sub_state == 7);
+	for (i = 0; i < 0x40 && g.sub_state == 7; ++i)
+		TouchFrame(&ctx, &g, &idle);
+	CHECK(g.state == 10 && g.sub_state == 5 && i >= 0x3A && i <= 0x3C);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(g.state == AaSection_PartState(2) && g.sub_state == 0);
+	CHECK((g.state == 3 || g.state == 4) && ctx.message == 0x80);
+	CHECK(touch.request == 0x24);
+	(void) touch_last;
+}
+
 static void test_record_check(void)
 {
 	static const AaPad a_key = { 0, AA_KEY_A };
@@ -4179,6 +4236,7 @@ void test_vm(void)
 	test_record_flow();
 	test_record_check();
 	test_record_popup();
+	test_section_end();
 	test_record_away();
 	test_controls_and_66();
 	test_script_sprites();

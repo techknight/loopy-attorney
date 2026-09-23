@@ -155,6 +155,11 @@ int AaSection_Room(AaCtx *ctx, AaGlobals *g, unsigned section, unsigned room)
 	return AaSection_Run(ctx, g, &aa_section_code[r->enter]);
 }
 
+unsigned AaSection_PartState(unsigned part)
+{
+	return part < AA_PARTS ? aa_part_state[part] : 0u;
+}
+
 int AaSection_Frame(AaCtx *ctx, AaGlobals *g, unsigned section, unsigned room)
 {
 	const AaSectionRoom *r = Find(section, room);

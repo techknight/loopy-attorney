@@ -429,6 +429,12 @@ void AaPort_PenaltySpin(void) { Trap(LP_TRAP_PENALTY); }
 // The cartridge has 8 KB of battery-backed SRAM (Makefile) and
 // platform/lp_save.c drives it; wiring the game's own save to it is M9.
 void AaPort_SaveState(void) { Trap(LP_TRAP_SAVE); }
+// The section ending's three (src/aa_state.h): the backup is not written
+// yet (M9), and the prompt answers "done" at once, which is the prompt
+// declined. The write is what the tally counts as unanswered.
+void AaPort_SaveProgress(void) { Trap(LP_TRAP_SAVE); }
+void AaPort_SaveDone(void) {}
+int AaPort_SavePrompt(void) { return 1; }
 void AaPort_SaveGlobals(void) { Trap(LP_TRAP_SAVE); }
 
 // The touch machine (src/aa_touch.h): what it asks its host to draw,

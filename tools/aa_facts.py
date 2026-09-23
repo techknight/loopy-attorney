@@ -82,6 +82,9 @@ ARM9 = {
         # item is presented (tools/aa_present_gen.py): the third of the
         # three per-section data pointers notes\docs\frame.md names.
         'PRESENT_TABLE': 0x020B43C0,
+        # game state 10's sub-state 5 (0x02027198): the game state each part
+        # starts in, one byte a part (3 the dialogue, 4 the investigation)
+        'PART_STATE_TABLE': 0x020AAAE8,
         # The court record's Check table (sub_020905B8): twelve-byte rows
         # of (picture, pages, kind), indexed by an item's +0xA; a paged
         # entry's pages follow the first other row with the same picture.

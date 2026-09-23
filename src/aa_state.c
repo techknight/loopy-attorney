@@ -10,6 +10,7 @@
 // Only the states cases 1-4 reach are here, and of those only the parts that
 // are not the renderer's; anything else traps, as an unported opcode does.
 
+#include <string.h>
 #include "aa_state.h"
 #include "aa_anim.h"
 #include "aa_render.h"
@@ -410,9 +411,10 @@ static void State3(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case 1:
 		Talk(ctx, g, pad);
 		break;
+	case 2:
+		AaState_SceneEnd(ctx, g);
+		break;
 	default:
-		// 2 is the section's ending: it saves, and the save's shape is
-		// read (frame.md) but the port has no save yet.
 		g->state_trap = 1;
 		break;
 	}
@@ -1858,6 +1860,9 @@ void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		break;
 	case 9:
 		State9(g);
+		break;
+	case 10:
+		AaState_Menu(ctx, g);
 		break;
 	case 12:
 		State12(g);

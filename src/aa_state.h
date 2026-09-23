@@ -18,6 +18,10 @@ void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // sub_02025C24: put the game by and hand over to game state 10, as the menu
 // key does from the talk state.
 void AaState_Suspend(AaCtx *ctx, AaGlobals *g);
+// src/aa_part.c: state3_sub2, the section's ending, and the menu
+// state's (game state 10's) way from it to the next part.
+void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g);
+void AaState_Menu(AaCtx *ctx, AaGlobals *g);
 // sub_02025CE4: the part just started recorded as how far the player has
 // got (`progress`, `place`), which the episode select and the Move screen
 // read.
@@ -122,6 +126,22 @@ void AaPort_SaveGlobals(void);
 // One frame of the penalty mark being taken away: 0x80 bytes from /data.bin
 // 0x01A8D174 + frame * 0x80 to sprite VRAM 0xE380.
 void AaPort_PenaltyFrame(unsigned frame);
+
+// **The save's other three calls**, at a section's end (state3_sub2) and
+// in the menu (game state 10), stubs until the save arrives (M9):
+//
+//   sub_020688AC: the backup written (the progress byte with it) -- the
+//                 platform counts it;
+//   sub_02068850: the backup's write acknowledged, its handle freed;
+//   sub_02028634: the save prompt, a screen of its own with the
+//                 backup's set-up (sub_02028340) and its poll
+//                 (sub_020686C0): answers 0 while up, 1 when done, -1
+//                 when cancelled. Until M9 the port answers 1 at once,
+//                 which is the prompt declined -- the story goes on and
+//                 nothing is written (DIFFERENCES.md).
+void AaPort_SaveProgress(void);
+void AaPort_SaveDone(void);
+int AaPort_SavePrompt(void);
 // The mark turns as it goes: the four affine words of OAM entries 0 to 3
 // from a sine of 0x200 (sub_0201A28C, sub_0201A2B4).
 void AaPort_PenaltySpin(void);

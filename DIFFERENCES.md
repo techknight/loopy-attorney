@@ -318,6 +318,15 @@ entries are added as each part of the game is ported, and the ones marked
 
 - One save in the cartridge's 8 KB battery-backed RAM. The format differs
   from the DS's; what is saved does not.
+
+  **Until the save exists** (2026-09-23): a section's ending
+  (`state3_sub2`) runs as the original does -- the progress byte, the
+  places carried over, the 716 bytes of globals put by -- but its save
+  prompt (`sub_02028634`) is answered "done" the frame it is asked, which
+  is the prompt declined, and the backup write (`sub_020688AC`) is
+  counted, not made. The story goes on to the next part through game
+  state 10's own path (its sub-state 5, the part table at `0x020AAAE8`),
+  and a case's end through game state 11 as on the DS.
 ## Still being measured
 
 - **How long the gavel's burst stays up.** The port draws it exactly while

@@ -64,6 +64,9 @@ int AaSection_Room(AaCtx *ctx, AaGlobals *g, unsigned section, unsigned room);
 // C (sec03_c, sec09_c): once a frame, from game state 4 in every
 // sub-state but 5. Most rooms have nothing here and answer 1 anyway.
 int AaSection_Frame(AaCtx *ctx, AaGlobals *g, unsigned section, unsigned room);
+// The game state a part begins in, 3 or 4, from the table game state
+// 10's sub-state 5 (0x02027198) indexes by the part; 0 past the table.
+unsigned AaSection_PartState(unsigned part);
 
 // Run one tree at `code`; exposed so a test can hand it a tree of its
 // own. Returns 0 on a byte the interpreter does not know.

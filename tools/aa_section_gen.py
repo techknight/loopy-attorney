@@ -57,7 +57,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
-import aa_room_gen                          # noqa: E402
+import aa_room_gen
+from aa_facts import facts                          # noqa: E402
 import aa_spot_gen                          # noqa: E402
 from aa_rom import Rom, RomError            # noqa: E402
 
@@ -431,7 +432,20 @@ def flatten(tree):
             yield a
 
 
-def emit(trees):
+PARTS = 0x20
+
+
+def part_states(rom):
+    """The byte a part starts the next section's game state with, from the
+    table game state 10's sub-state 5 indexes by the part (0x02027198)."""
+    at = facts(rom)['PART_STATE_TABLE'] - rom.arm9_base
+    data = rom.arm9()[at:at + PARTS]
+    if len(data) != PARTS or any(b not in (3, 4) for b in data):
+        raise Refuse('the part-state table is not 3s and 4s')
+    return list(data)
+
+
+def emit(trees, parts):
     code = []
     index = []
     for (sec, room), (enter, frame) in sorted(trees.items()):
@@ -475,6 +489,14 @@ def emit(trees):
     lines += ['};', '', f'static const uint8_t aa_section_code[{len(code)}] = {{']
     for i in range(0, len(code), 16):
         lines.append('\t' + ', '.join(f'{b}' for b in code[i:i + 16]) + ',')
+    lines += ['};', '',
+              "// The game state each part begins in -- 3 the dialogue, 4 the",
+              "// investigation -- which game state 10's sub-state 5 (0x02027198)",
+              "// writes whole into globals + 8 after a part's ending.",
+              f'#define AA_PARTS {len(parts)}u',
+              f'static const uint8_t aa_part_state[{len(parts)}] = {{']
+    for i in range(0, len(parts), 16):
+        lines.append('\t' + ', '.join(f'{b}' for b in parts[i:i + 16]) + ',')
     lines += ['};', '', '#endif', '']
     return '\n'.join(lines)
 
@@ -489,7 +511,7 @@ def main(argv):
         return 1
     try:
         trees, tables = walk_all(rom)
-        text = emit(trees)
+        text = emit(trees, part_states(rom))
     except Refuse as e:
         print(f'aa_section_gen: REFUSED: {e}', file=sys.stderr)
         return 1

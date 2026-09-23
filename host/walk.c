@@ -91,6 +91,10 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	unsigned op;
 	const uint16_t *last_pc = 0;
 	const char *why = "frame limit";
+	static char section_dir[512];
+	size_t section_dir_len;
+	unsigned loaded_section;
+	unsigned parts_walked = 0;
 	int trace = getenv("WALK_TRACE") != 0;
 	uint32_t trace_word = ~0u, trace_top = ~0u;
 
@@ -98,6 +102,19 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		free(resident);
 		free(current);
 		return 1;
+	}
+	// For the next part: its file is the section's neighbour, NN.bin.
+	{
+		const char *slash = strrchr(section_path, '/');
+		const char *bslash = strrchr(section_path, '\\');
+
+		if (bslash > slash)
+			slash = bslash;
+		section_dir_len = slash ? (size_t) (slash - section_path + 1) : 0u;
+		if (section_dir_len >= sizeof section_dir)
+			section_dir_len = 0;
+		memcpy(section_dir, section_path, section_dir_len);
+		section_dir[section_dir_len] = 0;
 	}
 	memset(&ctx, 0, sizeof ctx);
 	memset(&g, 0, sizeof g);
@@ -129,6 +146,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	g.byte37 = 1;                           // stand-in: the object pass is switched on
 	g.script_on = 1;
 	touch.state[0] = 3;                     // stand-in: so a choice's request is accepted
+	loaded_section = invest ? invest : 1u;
 	if (invest) {
 		// The investigation for real: game state 4's [0] does the
 		// section's whole set-up (the rooms, the record, message 0x80,
@@ -324,6 +342,28 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		if (invest && WalkInvest_Done()) {
 			why = WalkInvest_Why();
 			break;
+		}
+		// The section's ending counts the part up (opcode 16) and
+		// game state 10 starts the next one: give it the next file.
+		if (invest && g.section != loaded_section && g.section < 100u) {
+			char path[560];
+			long size;
+			uint8_t *next;
+
+			snprintf(path, sizeof path, "%s%02u.bin", section_dir, g.section);
+			next = Load(path, &size);
+			if (!next) {
+				why = "the next part's section file is missing";
+				break;
+			}
+			free(current);
+			current = next;
+			Port_SetSection(1, current);
+			loaded_section = g.section;
+			parts_walked++;
+			printf("walk: part %u: section file %s loaded (game state %u.%u)\n",
+			       g.section, path, g.state, g.sub_state);
+			WalkInvest_Begin(g.section);
 		}
 		AaFrame_Fade(&g);
 		AaFrame_PaletteFx(&g);          // 0x02000F08, right after it
