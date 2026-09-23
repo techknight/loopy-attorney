@@ -149,6 +149,8 @@ int AaPack_RecordMark(uint8_t *dst, unsigned cap);
 // Where a mark starts inside that picture. 0 is the left-hand one and 1
 // the right; which piece each is stays in src/aa_pack.c with the rest of
 // the generated names.
+// 0 the "!", 1 the "?", 2 and 3 the white triangles the list's
+// page arrows are drawn with.
 unsigned AaPack_RecordMarkOffset(unsigned which);
 
 // -- the verdict's word (game state 9) ----------------------------------

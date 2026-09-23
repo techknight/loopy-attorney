@@ -2,19 +2,34 @@
 // Copyright (C) 2026 Derek Quenneville
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// **The court record's screen.**
+// **The court record's screens on the Loopy.**
 //
 // Decision D12 (answered by the user 2026-09-22): the record takes the
-// **whole view** and the scene comes back after it, which is what the
-// original does with its own screen -- `state7_sub2` is four
-// instructions that put the interrupted game state back
-// (notes\docs\frame.md).
+// **whole view** and the scene comes back after it. On the DS the scene
+// stays on the top screen and the record is the touch screen's
+// (`ref-ds-inv-record.png`, `ref-ds-investigation-0C.png`); the Loopy
+// has one screen, so the touch screen's contents go where the scene
+// was, at the touch screen's own coordinates -- it is 192 lines tall,
+// the same as the view.
+//
+// Two screens, told apart by the touch machine's kind
+// (src/aa_touch_record.c):
+//
+//   * **the list** (state 0B): the item's name bar, the eight-slot grid
+//     of icons at the rectangles of 0x020B12E4 -- (34, 62) (82, 62)
+//     (130, 62) (178, 62) and the row below at 110, 44 square -- the
+//     cursor frame round the slot the cursor is on, and the two page
+//     arrows when the list has more than one page. The tab's own word
+//     and the plates are the strip's (platform/lp_strip.c);
+//   * **the detail** (state 0C): the item's icon, name and detail text
+//     over the panel, which is the layout the port has drawn since M5
+//     (below).
 //
 // ## Nothing here is designed
 //
-// The layout is the original's, down to the pixel, and it came out of the
-// OAM `src/aa_state.c` has carried since the pop-up was ported
-// (`AaScreen_Sprites`) read against the loader `sub_02030A3C`:
+// The detail's layout came out of the OAM `src/aa_state.c` has carried
+// since the pop-up was ported (`AaScreen_Sprites`) read against the
+// loader `sub_02030A3C`:
 //
 //   | block  | sprite entries | tile        | at              | size    |
 //   |--------|----------------|-------------|-----------------|---------|
@@ -22,21 +37,28 @@
 //   | name   | 43..46         | 0x60 = 0x3000 | (96 + x, 24)  | 128 x 16|
 //   | detail | 41..42         | 0x40 = 0x2000 | (96 + x, 40)  | 128 x 64|
 //
-// Every tile number resolves to the address the loader uploads to, at the
-// **128-byte** OBJ boundary this screen uses (`DISPCNT` bits 20-21 are 2
-// -- the same fact that found the advance arrow). `x` is `rec->x`, the
-// slide, so the whole panel arrives together.
+// The list's grid is the element table's, to the pixel, and its icons
+// are the same 64 x 64 blocks the DS textures its 44-square slots with
+// (sub_02084090: the icon's texture on a quad the slot's size), scaled
+// the same way -- nearest, at load. The name bar's block is the one the
+// DS textures the bar with (sub_02084298). What is **not** drawn is the
+// touch screen's own furniture: the wooden shelf, the tab plates and
+// the bar's frame (the `sai_11` / `sai_13` texture sets, VRAM mode 9),
+// which is art the port has not unpacked; the slots sit on the fill.
 //
 // ## The palettes
 //
-// Three, and they are not alike: the icon's own, a fixed one for the
-// detail and a fixed one for the name whose three colours draw the title
-// **orange**. The pack bakes each block with its own
-// (tools/aa_pack_gen.py), and they land in the background's range --
-// which is free, because the record is over the whole view and there is
-// no background under it.
+// The whole background range is free while the record is up (no scene
+// shows), and the two screens lay it out differently:
 //
-
+//   * the list: eight banks for the eight slots, one for the name, one
+//     for the arrows, and the last bank for the cursor frame's sprites;
+//   * the detail: the panel, the icon, the name, the detail and the two
+//     marks, as before.
+//
+// Switching screens reloads them, which is what the DS does with its
+// textures at the same moments.
+//
 #include <stdint.h>
 #include <string.h>
 
@@ -45,12 +67,17 @@
 #include "aa_state.h"
 #include "aa_vm.h"
 #include "aa_screen.h"
+#include "aa_touch.h"
+#include "aa_list.h"
 
+#include "lp_anim.h"
+#include "lp_cursor.h"
 #include "lp_fade.h"
 #include "lp_record.h"
+#include "lp_scene.h"
 #include "lp_video.h"
 
-// Where each block goes, from the OAM above.
+// Where each of the detail's blocks goes, from the OAM above.
 #define ICON_X    0
 #define ICON_Y    24
 #define PANEL_X   96
@@ -63,6 +90,9 @@
 #define ICON_BYTES   (64 * 64 / 2 + 32)
 #define NAME_BYTES   (128 * 16 / 2 + 32)
 #define DETAIL_BYTES (128 * 64 / 2 + 32)
+#define ICON_SIDE    64u
+#define NAME_W       128u
+#define NAME_H       16u
 
 static uint8_t icon[ICON_BYTES];
 static uint8_t name[NAME_BYTES];
@@ -74,31 +104,65 @@ static uint8_t detail[DETAIL_BYTES];
 #define PANEL_BYTES  (272 * 96 / 2 + 32)
 static uint8_t panel[PANEL_BYTES];
 static int panel_have;
-// Its own bank, after the three the blocks use. They all sit in the
-// background's range, which is free precisely because no background is
-// showing while the record has the view.
+
+// The detail's banks, at the background's base.
 #define PANEL_BANK   3u
+#define MARK_BANK    4u                 // after the three blocks and the panel
+
+// **The list's banks**: the eight slots first, then the name, then the
+// arrows; the frame's sprites take the last bank of the palette.
+#define GRID_SLOTS   8u
+#define GRID_BANK0   0u
+#define LIST_NAME_BANK 8u
+#define LIST_MARK_BANK 9u
+#define FRAME_BANK   15u                // absolute: 240..255
+
+// The grid, from the element table at 0x020B12E4 (src/aa_list.h).
+#define GRID_X0      34
+#define GRID_Y0      62
+#define GRID_STEP    48
+#define GRID_SIDE    44u
+// The name bar: the DS centres the 128-wide block on the bar, whose
+// rest is x 0xC0 in its own units; on the view it is centred.
+#define LIST_NAME_X  ((LP_FB_W - (int) NAME_W) / 2)
+#define LIST_NAME_Y  36
+// The page arrows' elements are (0, 0x28) and (0xEC, 0x28), 0x14 x 0x40
+// (sub_02084A1C); the sprites sit in their middles.
+#define ARROW_LEFT_X  2
+#define ARROW_RIGHT_X 238
+#define ARROW_Y       64
 
 static unsigned loaded_item = 0xFFFFu;
 static int have;
 static unsigned loads;
 static int last_result;
 
+// The slots' icons, scaled to their squares at load and kept as
+// palette indices with the bank already in, 0 transparent.
+static uint8_t grid_px[GRID_SLOTS][GRID_SIDE * GRID_SIDE];
+static uint8_t grid_item[GRID_SLOTS];
+static unsigned grid_count;
+static uint32_t grid_key = 0xFFFFFFFFu;         // (tab, row, count, first item)
+static uint8_t scratch[ICON_BYTES];
+
+// Which screen's palettes are loaded: 0 none, 1 the list's, 2 the
+// detail's; and for which item.
+static unsigned pal_mode;
+static unsigned pal_item = 0xFFFFu;
+
 unsigned LP_RecordLoads(void) { return loads; }
 int LP_RecordLastResult(void) { return last_result; }
 unsigned LP_RecordItem(void) { return loaded_item; }
 
-// The three banks the blocks' colours go in, at the background's base --
-// which is free while the record has the view.
-static unsigned BankOf(unsigned which)
+static unsigned BankAt(unsigned bank)
 {
-	return AaPack_PaletteBase() + which * 16u;
+	return AaPack_PaletteBase() + bank * LP_PAL_BANK_SIZE;
 }
 
-static void Palette(const uint8_t *block, unsigned pixels, unsigned which)
+static void Palette(const uint8_t *block, unsigned pixels, unsigned bank)
 {
 	const uint8_t *pal = block + pixels / 2;
-	unsigned base = BankOf(which);
+	unsigned base = BankAt(bank);
 	unsigned i;
 
 	for (i = 0; i < 16u; ++i)
@@ -106,8 +170,9 @@ static void Palette(const uint8_t *block, unsigned pixels, unsigned which)
 		               (uint16_t) ((pal[2 * i] << 8) | pal[2 * i + 1]));
 }
 
-// sub_02030A3C(item): an item's own art, which state 7's sub-state 6 and
-// game state 8's pop-up both ask for.
+// sub_02030A3C(item): an item's own art, which game state 8's pop-up
+// asks for and the record's screens ask for as the cursor moves
+// (sub_02083868 loads the same three as textures).
 void AaPort_ItemArt(unsigned item)
 {
 	uint8_t *bufs[3];
@@ -120,13 +185,10 @@ void AaPort_ItemArt(unsigned item)
 
 	// The panel comes once and stays: nothing about it depends on the
 	// item.
-	if (!panel_have) {
-		if (AaPack_RecordPanel(panel, PANEL_BYTES) >= 0) {
-			panel_have = 1;
-			Palette(panel, AaPack_RecordPanelWidth()
-			               * AaPack_RecordPanelHeight(), PANEL_BANK);
-		}
-	}
+	if (!panel_have && AaPack_RecordPanel(panel, PANEL_BYTES) >= 0)
+		panel_have = 1;
+	if (item == loaded_item && have)
+		return;
 	have = 0;
 	if (!AaPack_ItemHas(item)) {
 		last_result = AA_INFLATE_ERR_DATA;
@@ -141,21 +203,32 @@ void AaPort_ItemArt(unsigned item)
 	loaded_item = item;
 	loads++;
 	have = 1;
+	pal_item = 0xFFFFu;             // the palettes follow at the next draw
+}
+
+// The detail's palettes: the three blocks, the panel, the marks.
+static void DetailPalettes(void)
+{
+	unsigned which;
+
 	for (which = 0; which < 3u; ++which) {
 		unsigned w, h;
 
 		AaPack_ItemShape(which, &w, &h);
-		Palette(bufs[which], w * h, which);
+		Palette(which == 0 ? icon : (which == 1 ? name : detail), w * h, which);
 	}
+	if (panel_have)
+		Palette(panel, AaPack_RecordPanelWidth() * AaPack_RecordPanelHeight(),
+		        PANEL_BANK);
 }
 
 // One 4bpp block into the frame, colour 0 transparent, lifted into its
 // own bank.
 static void Blit(const uint8_t *block, unsigned w, unsigned h,
-                 int x0, int y0, unsigned which)
+                 int x0, int y0, unsigned bank)
 {
 	uint8_t *fb = LP_Fb();
-	unsigned base = BankOf(which);
+	unsigned base = BankAt(bank);
 	unsigned y;
 
 	for (y = 0; y < h; ++y) {
@@ -178,7 +251,8 @@ static void Blit(const uint8_t *block, unsigned w, unsigned h,
 	}
 }
 
-// **The record's two marks** (sub_02030C68, through AaPort_ScreenMark).
+// **The record's four marks** (sub_02030C68 and the page arrows,
+// through AaPort_ScreenMark and the list's own draw).
 //
 // The original writes OAM 34 and 35 and lets the hardware draw them; the
 // port composites, so the core says where they go and whether they are
@@ -193,12 +267,30 @@ static void Blit(const uint8_t *block, unsigned w, unsigned h,
 #define MARK_PIXELS (MARK_SIDE * MARK_SIDE)
 #define MARK_COUNT  4u
 #define MARK_BYTES  (MARK_COUNT * MARK_PIXELS / 2 + 32)
-#define MARK_BANK   4u                  // after the three blocks and the panel
 
 static uint8_t marks[MARK_BYTES];
 static int marks_have;
 static int mark_shown[2];
 static int mark_x[2], mark_y[2];
+
+static int MarksLoad(void)
+{
+	if (marks_have)
+		return 1;
+	if (AaPack_RecordMarksRaw() == MARK_BYTES
+	    && AaPack_RecordMarkSide() == MARK_SIDE
+	    && AaPack_RecordMark(marks, MARK_BYTES) >= 0)
+		marks_have = 1;
+	return marks_have;
+}
+
+// 0 the "!", 1 the "?", 2 and 3 the triangles (AaPack_RecordMarkOffset).
+static const uint8_t *MarkSprite(unsigned which)
+{
+	return &marks[AaPack_RecordMarkOffset(which)];
+}
+#define MARK_LEFT  2u
+#define MARK_RIGHT 3u
 
 void AaPort_ScreenMark(unsigned which, int shown, int x, int y)
 {
@@ -207,89 +299,240 @@ void AaPort_ScreenMark(unsigned which, int shown, int x, int y)
 	mark_shown[which] = shown;
 	mark_x[which] = x;
 	mark_y[which] = y;
-	if (shown && !marks_have
-	    && AaPack_RecordMarksRaw() == MARK_BYTES
-	    && AaPack_RecordMarkSide() == MARK_SIDE
-	    && AaPack_RecordMark(marks, MARK_BYTES) >= 0) {
-		marks_have = 1;
-		Palette(marks, MARK_COUNT * MARK_PIXELS, MARK_BANK);
+	if (shown)
+		MarksLoad();
+}
+
+// -- the list's grid -----------------------------------------------------
+
+// The eight icons of the page the cursor is on, each unpacked, given a
+// bank and scaled 64 to 44 by nearest sampling. Done when the page
+// changes -- the DS loads the page's textures at the same moments
+// (0x0208455C, 0x02084480, 0x02083B4C).
+static void GridLoad(const AaGlobals *g)
+{
+	const AaTouch *t = g->touch;
+	const AaListCursor *c = &t->cursor;
+	const uint8_t *list = c->profiles ? g->screen->profile : g->screen->evidence;
+	unsigned count = c->profiles ? g->screen->profile_count : g->screen->evidence_count;
+	unsigned row = c->profiles ? c->profile_row : c->row;
+	unsigned first = row * AA_LIST_ACROSS;
+	unsigned n = count > first ? count - first : 0u;
+	uint32_t key;
+	unsigned i;
+
+	if (n > GRID_SLOTS)
+		n = GRID_SLOTS;
+	key = ((uint32_t) c->profiles << 24) | ((uint32_t) row << 16) | ((uint32_t) n << 8)
+	      | (n ? list[first] : 0xFFu);
+	if (key == grid_key)
+		return;
+	grid_key = key;
+	grid_count = 0;
+	for (i = 0; i < n; ++i) {
+		unsigned item = list[first + i];
+		unsigned y;
+
+		grid_item[i] = (uint8_t) item;
+		if (item >= AA_RECORD_SLOTS * 4u || !AaPack_ItemHas(item)
+		    || AaPack_ItemBlock(item, AA_ITEM_ICON, scratch, sizeof scratch) < 0) {
+			memset(grid_px[i], 0, sizeof grid_px[i]);
+			continue;
+		}
+		Palette(scratch, ICON_SIDE * ICON_SIDE, GRID_BANK0 + i);
+		for (y = 0; y < GRID_SIDE; ++y) {
+			unsigned sy = y * ICON_SIDE / GRID_SIDE;
+			const uint8_t *src = &scratch[sy * (ICON_SIDE / 2)];
+			uint8_t *dst = &grid_px[i][y * GRID_SIDE];
+			unsigned x;
+
+			for (x = 0; x < GRID_SIDE; ++x) {
+				unsigned sx = x * ICON_SIDE / GRID_SIDE;
+				unsigned v = (src[sx >> 1] >> ((sx & 1u) * 4u)) & 15u;
+
+				dst[x] = (uint8_t) (v ? BankAt(GRID_BANK0 + i) + v : 0u);
+			}
+		}
+	}
+	grid_count = n;
+}
+
+static void GridDraw(void)
+{
+	uint8_t *fb = LP_Fb();
+	unsigned i, y;
+
+	for (i = 0; i < grid_count; ++i) {
+		int x0 = GRID_X0 + (int) (i & 3u) * GRID_STEP;
+		int y0 = GRID_Y0 + (int) (i >> 2) * GRID_STEP;
+
+		for (y = 0; y < GRID_SIDE; ++y) {
+			const uint8_t *src = &grid_px[i][y * GRID_SIDE];
+			uint8_t *dst = &fb[(y0 + (int) y) * LP_FB_W + x0];
+			unsigned x;
+
+			for (x = 0; x < GRID_SIDE; ++x)
+				if (src[x])
+					dst[x] = src[x];
+		}
 	}
 }
 
-// The screen, once a frame while game state 7 has it. `rec->x` is the
-// slide the original rides the panel in on.
-void LP_RecordDraw(const AaScreen *rec)
+// -- the two screens ------------------------------------------------------
+
+int LP_RecordUp(const AaGlobals *g)
+{
+	return g && g->touch && AaRecord_ScreenUp(g);
+}
+
+static unsigned Kind(const AaGlobals *g)
+{
+	const AaTouch *t = g->touch;
+
+	return t->state[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
+}
+
+// The fill's palette index. **Not 0**: index 0 is transparent to the
+// text layer beneath the bitmap, and the last message's glyphs showed
+// through the record (`m6-record_46.png`, "...!" under the badge). The
+// frame bank's entry 0 is unused by the frame's art, so it is the
+// record's opaque black. LP_RECORD_FILL overrides it for a capture that
+// needs to see where the fill went.
+#define FILL_INDEX (FRAME_BANK * LP_PAL_BANK_SIZE)
+#ifndef LP_RECORD_FILL
+#define LP_RECORD_FILL FILL_INDEX
+#endif
+
+static void ListDraw(const AaGlobals *g)
+{
+	const AaTouch *t = g->touch;
+	const AaListCursor *c = &t->cursor;
+	unsigned last = c->profiles ? c->profile_last_row : c->last_row;
+
+	if (pal_mode != 1u || pal_item != loaded_item) {
+		grid_key = 0xFFFFFFFFu;
+		if (have)
+			Palette(name, NAME_W * NAME_H, LIST_NAME_BANK);
+		if (MarksLoad())
+			Palette(marks, MARK_COUNT * MARK_PIXELS, LIST_MARK_BANK);
+		pal_mode = 1u;
+		pal_item = loaded_item;
+	}
+	GridLoad(g);
+	if (have)
+		Blit(name, NAME_W, NAME_H, LIST_NAME_X, LIST_NAME_Y, LIST_NAME_BANK);
+	GridDraw();
+	// The page arrows, when there is a page to turn to (sub_02084A1C
+	// takes their elements only then).
+	if (last != 0 && marks_have) {
+		Blit(MarkSprite(MARK_LEFT), MARK_SIDE, MARK_SIDE,
+		     ARROW_LEFT_X, ARROW_Y, LIST_MARK_BANK);
+		Blit(MarkSprite(MARK_RIGHT), MARK_SIDE, MARK_SIDE,
+		     ARROW_RIGHT_X, ARROW_Y, LIST_MARK_BANK);
+	}
+}
+
+static void DetailDraw(const AaGlobals *g)
 {
 	const uint8_t *blocks[3];
-	unsigned which, w, h, bottom = 0;
-	int x;
+	unsigned which, w, h;
 
-	if (!rec || !have)
+	(void) g;
+	if (!have)
 		return;
-
-	// **The view is the record's while it is up**, which is what D12
-	// settled and what the original does with its own screen. Filling it
-	// first is not tidiness: the three blocks' palettes land in the
-	// background's range, which is only free *because* no background is
-	// showing. Leaving the backdrop under them painted the office in the
-	// record's sixteen colours -- `screenshots\m5-record-clash.png`.
-	//
-	// **And the panel goes on top of the fill**, under the blocks. It is
+	if (pal_mode != 2u || pal_item != loaded_item) {
+		DetailPalettes();
+		if (MarksLoad())
+			Palette(marks, MARK_COUNT * MARK_PIXELS, MARK_BANK);
+		pal_mode = 2u;
+		pal_item = loaded_item;
+	}
+	// **The panel goes on top of the fill**, under the blocks. It is
 	// three pieces of the original put back together at build time --
 	// the ARM9's map at 0x020A6D38, /data.bin's 35 tiles at 0x01A817F4
 	// and the palette sub_02030D60 sends to slot 0x11 -- and its two
 	// windows are index 0, so the fill shows through them and the icon,
 	// the name and the detail land in the holes.
-	//
-	// (It was read as animation object 4 for a while. That is "Take
-	// That!", and this comment said so for one wrong afternoon.)
-	//
-	// LP_RECORD_FILL is the fill's palette index, 0 (black) in a real
-	// build: a capture switch, because two attempts at moving this fill
-	// could not say whether it had run or what covered it, and one run
-	// with it set to 3 answered both.
-#ifndef LP_RECORD_FILL
-#define LP_RECORD_FILL 0
-#endif
-	memset(LP_Fb(), LP_RECORD_FILL, (size_t) LP_FB_W * AA_VIEW_H);
-	LP_FbTouch(0, 0, LP_FB_W, AA_VIEW_H);
-
-	// `rec->x` is the slide the original rides the panel in on, so the
-	// panel takes it too and the whole thing arrives together.
-	x = (int) (int16_t) rec->x;
 	if (panel_have)
-		Blit(panel, AaPack_RecordPanelWidth(),
-		     AaPack_RecordPanelHeight(),
-		     AaPack_RecordPanelX() + x, 0, PANEL_BANK);
-
+		Blit(panel, AaPack_RecordPanelWidth(), AaPack_RecordPanelHeight(),
+		     AaPack_RecordPanelX(), 0, PANEL_BANK);
 	blocks[0] = icon;
 	blocks[1] = name;
 	blocks[2] = detail;
 	for (which = 0; which < 3u; ++which) {
-		int bx = (which == AA_ITEM_ICON ? ICON_X : PANEL_X) + x;
+		int bx = which == AA_ITEM_ICON ? ICON_X : PANEL_X;
 		int by = which == AA_ITEM_DETAIL ? DETAIL_Y
 		       : (which == AA_ITEM_NAME ? NAME_Y : ICON_Y);
 
 		AaPack_ItemShape(which, &w, &h);
 		Blit(blocks[which], w, h, bx, by, which);
-		if ((unsigned) by + h > bottom)
-			bottom = (unsigned) by + h;
 	}
 	// The two marks last, over everything, the way the original's OAM
-	// 34 and 35 sit above the item's blocks. They do not take `rec->x`:
-	// sub_02030C68 writes their x as a constant, 0 and 0xE0, so they
-	// stay put while the panel slides.
+	// 34 and 35 sit above the item's blocks (sub_02030C68 writes their x
+	// as a constant, 0 and 0xE0).
 	if (marks_have) {
 		unsigned m;
 
-		for (m = 0; m < 2u; ++m) {
-			if (!mark_shown[m])
-				continue;
-			Blit(&marks[AaPack_RecordMarkOffset(m)], MARK_SIDE,
-			     MARK_SIDE, mark_x[m], mark_y[m], MARK_BANK);
-			if ((unsigned) mark_y[m] + MARK_SIDE > bottom)
-				bottom = (unsigned) mark_y[m] + MARK_SIDE;
-		}
+		for (m = 0; m < 2u; ++m)
+			if (mark_shown[m])
+				Blit(MarkSprite(m), MARK_SIDE, MARK_SIDE, mark_x[m], mark_y[m],
+				     MARK_BANK);
 	}
-	LP_FbTouch(0, ICON_Y, LP_FB_W, (int) bottom - ICON_Y);
+}
+
+void LP_RecordDraw(const AaGlobals *g)
+{
+	if (!LP_RecordUp(g))
+		return;
+	// **The view is the record's while it is up**, which is what D12
+	// settled. Filling it first is not tidiness: the screens' palettes
+	// land in the background's range, which is only free *because* no
+	// background is showing. Leaving the backdrop under them painted
+	// the office in the record's sixteen colours --
+	// `screenshots\m5-record-clash.png`.
+	LP_PalSetFaded(FILL_INDEX, 0);
+	memset(LP_Fb(), LP_RECORD_FILL, (size_t) LP_FB_W * AA_VIEW_H);
+	LP_FbTouch(0, 0, LP_FB_W, AA_VIEW_H);
+	if (Kind(g) == AA_TS_RECORD)
+		ListDraw(g);
+	else
+		DetailDraw(g);
+}
+
+// The cursor frame: sprites, so it is decided after the menus have had
+// their say (LP_MenuSync hides the frame when no menu is up). The list
+// keeps the frame's rectangle in its record (+0x3E, +0x40): the slot's
+// while it waits, easing away as the detail opens (mode 7) and to the
+// middle as the record leaves to present (mode 9).
+void LP_RecordSync(const AaGlobals *g)
+{
+	const AaTouch *t;
+	const AaTouchScreen *s;
+	unsigned d;
+
+	if (!LP_RecordUp(g))
+		return;
+	t = g->touch;
+	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0;
+	s = &t->scr[d];
+	if (Kind(g) == AA_TS_RECORD && t->mode[d] >= 1 && t->mode[d] != 3
+	    && grid_count != 0)
+		LP_FrameShow(s->word3e, s->word40, (int) GRID_SIDE, (int) GRID_SIDE,
+		             FRAME_BANK);
+	else
+		LP_FrameHide();
+}
+
+// The screen has gone: the next time it comes up its palettes are laid
+// out afresh, whichever screen it is.
+void LP_RecordAway(void)
+{
+	if (pal_mode != 0) {
+		// The scene's colours back in the range the record borrowed --
+		// `m6-record_30.png` is the office in the record's palette
+		// without this.
+		LP_SceneRepalette();
+		pal_mode = 0;
+		grid_key = 0xFFFFFFFFu;
+	}
 }

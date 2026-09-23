@@ -1361,15 +1361,26 @@ static void Screen7Present(AaGlobals *g)
 // from the investigation it lands in the same place: `return_state`
 // holds state 4's own packed word, which is what 0x104 spells.
 // DIFFERENCES.md.
-#define SCREEN7_LEAVE  2
+//
+// **Now that the list is transcribed** (src/aa_touch_record.c,
+// 2026-09-23) the exit is the original's own: the list's mode 2 puts
+// the saved word back whole on B or the Back plate (0x020957E4), and
+// the port's B-to-sub-state-2 door is closed again. A is the
+// original's too: with no stylus on the screen -- there never is one
+// -- it hands over with request 0x1A, which the list answers by opening
+// the detail.
+#define SCREEN7_HANDED_OVER 8
+#define SCREEN7_REQUEST_OPEN 0x1Au
 #define SCREEN7_STATE_INVESTIGATION 4
 
 static void Screen7Wait(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	if (AaTouch_Busy(g->touch))
 		return;
-	if (pad->pressed & AA_KEY_B) {          // the port's, per D6
-		g->sub_state = SCREEN7_LEAVE;
+	if (pad->pressed & AA_KEY_A) {
+		/* !sub_02036BA4(0, 0, 0x100, 0xC0): the pen is never down */
+		g->sub_state = SCREEN7_HANDED_OVER;
+		AaTouch_Request(g->touch, SCREEN7_REQUEST_OPEN, g->lives);
 		return;
 	}
 	if (g->state_b3 != 1)

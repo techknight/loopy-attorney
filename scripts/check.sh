@@ -44,6 +44,7 @@ python3 tools/aa_census.py --sound >/dev/null
 python3 tools/aa_spot_gen.py --check
 python3 tools/aa_section_gen.py --check
 python3 tools/aa_cursor_gen.py --check
+python3 tools/aa_present_gen.py --check
 python3 tools/aa_spot_reach.py --check
 python3 tools/aa_golden.py --check
 python3 tools/aa_pack_check.py

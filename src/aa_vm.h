@@ -559,6 +559,30 @@ typedef struct AaHighlight {
 // A screen's four slots (0x1A bytes each at record + 0x1C): a plate, a
 // label, a place. The fields the machine reads and writes; the rest is
 // the DS's 3D quad, which the platform draws its own way.
+// The court record's cursor block, sl + 0xDF0 = 0x020D44C4
+// (src/aa_list.h has the arithmetic; src/aa_touch_record.c the screens).
+// Two cursors and a tab, which is how the screen remembers where you
+// were in each list.
+typedef struct AaListCursor {
+	uint8_t row, col;               // +0, +2 -- the evidence's
+	uint8_t last_row;               // +1 -- its last page
+	uint8_t profile_row, profile_col;       // +3, +5
+	uint8_t profile_last_row;               // +4
+	// +6: the tab's flip angle, 0..0xB4 in tens (the plate turns over),
+	// and the entry's own count-in from 0x5A.
+	uint16_t slide;
+	uint8_t profiles;               // +8 -- the tab: 0 evidence, 1 profiles
+	// +9, found 2026-09-22 with the decode in aa_list.c: **the row a
+	// turn is heading to**, written while the page slides and read
+	// when it lands.
+	uint8_t target_row;
+	// +0xD, +0xE: the evidence cursor saved when an item is presented,
+	// put back by the list's mode 0 when +0xE9C (restore_cursor) says so.
+	uint8_t saved_row, saved_col;
+} AaListCursor;
+
+#define AA_TOUCH_ELEMENTS 22
+
 typedef struct AaTouchSlot {
 	uint8_t phase;                  // +0    the slot's own machine
 	uint8_t sub;                    // +1
@@ -578,7 +602,9 @@ typedef struct AaTouchSlot {
 typedef struct AaTouchScreen {
 	uint8_t count;                  // +3    entries (Move, Talk), or a countdown
 	uint8_t taken;                  // +5    elements taken, and their slots
-	uint8_t element[8];             // +6..
+	// +6..+0x1B: twenty-two, up to where the slots begin -- the court
+	// record's list takes eighteen (two a slot for eight, two arrows).
+	uint8_t element[AA_TOUCH_ELEMENTS];
 	uint8_t byte1d, byte1e, byte1f; // +0x1D..+0x1F  small counters
 	uint8_t flag21;                 // +0x21  Examine: the cursor is hidden
 	uint8_t flags22;                // +0x22  slot 0's bits, as the menu reads them
@@ -594,6 +620,23 @@ typedef struct AaTouchScreen {
 	uint16_t panel_angle;           // +0x94  the panel's own angle (slot 4's +0x10)
 	uint8_t panel_sub;              // +0x85
 	uint8_t byteb8;                 // +0xB8  which screen a request pushes
+	// **The court record's own** (src/aa_touch_record.c), the words its
+	// two screens slide: named by offset, because they are positions
+	// the DS's 3D engine drew and the port only keeps their timing.
+	// +0x24 and +0x26 are cursor_x and cursor_y above (the same
+	// offsets, the tab plates' slides here); +0x8C and +0x8E are word8c
+	// and word8e (the panel's and the Back plate's).
+	int16_t word28, word2a;         // the name bar's x and the other tab's
+	int16_t word3e, word40, word42; // the cursor frame's x, y, and its label's rise
+	int16_t word58;                 // the chosen icon's size, 0..0x100
+	int16_t word78, worda6;         // a countdown, the second bottom plate's y
+	int16_t worda8, wordac;         // the page arrows' x
+	int16_t word5a, word5c, word5e, word60; // the pen's drag, and a turn's angle
+	int8_t dir38;                   // +0x38  the page turn's direction, 1 or -1
+	uint8_t byte39;                 // +0x39  the forced show's blink countdown
+	uint8_t byte3b;                 // +0x3B  the cursor frame is drawn pressed
+	uint8_t byte52, byte55, byte6f; // +0x52 dragging, +0x55, +0x6F
+	uint8_t bytea0;                 // +0xA0  the guided record's step (fifth case)
 } AaTouchScreen;
 
 // The examine block at +0xE00: the cursor's press timing.
@@ -643,6 +686,16 @@ typedef struct AaTouch {
 	// +0xE9C: the court record's mode 0 restores a saved row and column
 	// when this is 1; game state 4's [0] clears it (notes\docs\frame.md).
 	uint8_t restore_cursor;
+	// The court record's (src/aa_touch_record.c):
+	AaListCursor cursor;            // +0xDF0  the cursor block
+	uint8_t tap_verdict;            // +0xE33  an item element's press: 1 moved the cursor, 2 a page back, 3 a page on
+	// +0xE44 bit 0 lets A open an item's Check from the detail. It is
+	// seeded from a parsed data file (0x0209BF54, a text reader) and
+	// the port takes it as set; open in notes\docs\input.md.
+	uint8_t a_opens_check;
+	uint8_t byte_e4e, byte_e73;     // +0xE4E, +0xE73: no writer in the ARM9; read as 0
+	uint8_t demo;                   // +0xE9D  the fifth case's guided record; 0 in cases 1-4
+	uint8_t by_present;             // +0xE9E  the record was opened by the Present command
 	// The screens' own fields, one set a record (src/aa_touch.h).
 	AaTouchScreen scr[AA_TOUCH_DEPTH];
 	AaTouchExamine ex;              // +0xE00
@@ -701,6 +754,7 @@ int AaTouch_Request(AaTouch *t, unsigned request, int lives);
 #define AA_GF1_BIT10     0x00000400u    // +0x90 bit 10 (opcode 43); meaning not yet read
 #define AA_GF1_BIT11     0x00000800u    // +0x90 bit 11 (sub-command 3A); meaning not yet read
 #define AA_GF1_BITS89    0x00000300u    // +0x90 bits 8 and 9 (opcode 21); likewise
+#define AA_GF1_BIT8      0x00000100u    // +0x90 bit 8 alone: the record's screens read it as "presenting"
 
 // sub_0201A170 / sub_0201A144: set or clear, and test, bit `bit` of a group.
 void AaGlobals_FlagSet(AaGlobals *g, unsigned group, unsigned bit, int value);

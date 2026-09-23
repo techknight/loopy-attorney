@@ -785,9 +785,8 @@ static void test_elements(void)
 static void test_record_screen(void)
 {
 	// Game state 7's [1], [2] and [3] -- the screen waiting, leaving and
-	// sliding. Everything here is the original's except the key: D6
-	// settles that **B leaves the record**, because the DS's own exit is
-	// its touch screen's Back plate and the port has no touch screen.
+	// sliding. All the original's: the list screen above it
+	// (test_record_flow) is what B and the Back plate reach.
 	AaCtx ctx;
 	AaGlobals g;
 	AaPad pad;
@@ -806,13 +805,21 @@ static void test_record_screen(void)
 	CHECK(g.state_b2 == 3 && g.state_b3 == 2);
 	CHECK(!g.state_trap);
 
-	// [1]: B leaves, and leaving is sub-state 2.
+	// [1]: A hands over to the touch screen -- sub-state 8, the empty
+	// one, and request 0x1A for the list to open the detail. B does
+	// nothing here: it is the list's (0x020957E4).
 	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
 	g.state = 7;
 	g.sub_state = 1;
+	g.touch->state[0] = AA_TS_RECORD;
 	pad.pressed = AA_KEY_B;
 	AaState_Run(&ctx, &g, &pad);
-	CHECK(g.sub_state == 2 && !g.state_trap);
+	CHECK(g.sub_state == 1 && !g.state_trap);
+	pad.pressed = AA_KEY_A;
+	AaState_Run(&ctx, &g, &pad);
+	CHECK(g.sub_state == 8 && !g.state_trap && g.touch->request == 0x1A);
+	g.touch->request = 0;
+	g.touch->state[0] = 0;
 
 	// ...but not while the touch screen is busy, which is the first
 	// thing the original tests.
@@ -3301,6 +3308,184 @@ static void test_touch_flow(void)
 	CHECK(g.state == 7);
 }
 
+// **The court record's two screens** (src/aa_touch_record.c), from the
+// pad: R from the menu opens the list, the directions walk the grid and
+// turn a page, R flips the tab, A opens the detail, Left and Right
+// step it, B goes back twice, and X presents from the Present command.
+static void test_record_flow(void)
+{
+	static const AaPad a_key = { 0, AA_KEY_A };
+	static const AaPad b_key = { 0, AA_KEY_B };
+	static const AaPad r_key = { 0, AA_KEY_R };
+	static const AaPad x_key = { 0, AA_KEY_X };
+	static const AaPad right_key = { 0, AA_KEY_RIGHT };
+	static const AaPad left_key = { 0, AA_KEY_LEFT };
+	static const AaPad down_key = { 0, AA_KEY_DOWN };
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned touch_last = 0, i;
+
+	StartBig(&ctx, &g);
+	g.section = 1;
+	AaSection_Enter(&g, 1);
+	AaSection_Room(&ctx, &g, 1, 0);
+	g.state = 4;
+	g.sub_state = 1;
+	g.character_shown = 1;
+	the_character.character = 4;
+	the_character.flags = AA_OF_LIVE;
+	scene.picture = 0x1E;
+	// Ten items of evidence -- two pages -- and one profile. The
+	// present table for section 1 in room 0 with character 4 names
+	// items 27, 28 and 30 (messages 146, 147, 148) and 145 for the rest.
+	g.screen->evidence_count = 10;
+	for (i = 0; i < 10; ++i)
+		g.screen->evidence[i] = (uint8_t) (20 + i);
+	g.screen->evidence[7] = 27;
+	g.screen->profile_count = 1;
+	g.screen->profile[0] = 1;
+
+	// The menu, then R: game state 7 with the state to come back to
+	// saved, and the list pushed over the panel.
+	ctx.halt = 1;
+	CHECK(AaTouch_Request(&touch, 0x0D, g.lives) == 1);
+	TOUCH_UNTIL(touch.mode[0] == 4, 120, &idle);
+	CHECK(touch.mode[0] == 4);
+	TouchFrame(&ctx, &g, &r_key);
+	CHECK(g.state == 7 && g.return_state == 0x0104);
+	TOUCH_UNTIL(touch.depth == 1, 150, &idle);
+	CHECK(touch.depth == 1 && touch.state[1] == AA_TS_RECORD);
+	// The entry: the plates rise and the tab flips (mode 1), then the
+	// list waits at mode 2 on the evidence, cursor at nought.
+	TOUCH_UNTIL(touch.mode[1] == 2, 80, &idle);
+	CHECK(touch.mode[1] == 2 && touch_last > 8);
+	CHECK(touch.cursor.profiles == 0 && touch.cursor.row == 0 && touch.cursor.col == 0);
+	CHECK(touch.cursor.last_row == 1 && touch.cursor.profile_last_row == 0);
+	CHECK(port_trace.item_art == 20 && port_trace.touch_layout == 0x0B);
+	CHECK(touch.pieces.flags[7] & AA_PIECE_WANTED);     // the Profiles plate
+	CHECK(!(touch.pieces.flags[0x14] & AA_PIECE_WANTED));
+	CHECK(touch.scr[1].taken == 8 * 2 + 2);             // eight items twice, two arrows
+
+	// Right, three times: column 3; Down: column 7 (the row below);
+	// Right again runs off the page, which turns it.
+	for (i = 0; i < 3; ++i)
+		TouchFrame(&ctx, &g, &right_key);
+	CHECK(touch.cursor.col == 3 && port_trace.item_art == 23);
+	CHECK(port_trace.effect[port_trace.effects - 1] == 0x2A);
+	TouchFrame(&ctx, &g, &down_key);
+	CHECK(touch.cursor.col == 7 && port_trace.item_art == 27);
+	TouchFrame(&ctx, &g, &right_key);
+	CHECK(touch.mode[1] == 4 && touch.scr[1].byteb8 == 0x24);
+	TOUCH_UNTIL(touch.mode[1] == 2, 60, &idle);
+	CHECK(touch.mode[1] == 2 && touch_last >= 16);
+	// 0x02084790: a page of fewer than five lands on column 0.
+	CHECK(touch.cursor.row == 1 && touch.cursor.col == 0);
+	CHECK(port_trace.item_art == 28);
+	CHECK(touch.scr[1].taken == 2 * 2 + 2);
+	// Left: back a page. **The pad's own landing** (0x02084EB4 writes
+	// 0x13 and 0x83, not the detail's 0x17): the first row's last
+	// column, 3, not the page's last slot.
+	TouchFrame(&ctx, &g, &left_key);
+	CHECK(touch.mode[1] == 4 && touch.scr[1].byteb8 == 0x13);
+	TOUCH_UNTIL(touch.mode[1] == 2, 60, &idle);
+	CHECK(touch.cursor.row == 0 && touch.cursor.col == 3 && port_trace.item_art == 23);
+
+	// R: the tab flips over eighteen frames and the profiles list is
+	// up, at its own cursor.
+	TouchFrame(&ctx, &g, &r_key);
+	CHECK(touch.mode[1] == 5 && port_trace.effect[port_trace.effects - 1] == 0x31);
+	TOUCH_UNTIL(touch.mode[1] == 2, 80, &idle);
+	CHECK(touch.mode[1] == 2 && touch_last >= 18);
+	CHECK(touch.cursor.profiles == 1 && port_trace.item_art == 1);
+	CHECK(touch.pieces.flags[0x14] & AA_PIECE_WANTED);
+	CHECK(!(touch.pieces.flags[7] & AA_PIECE_WANTED));
+	// One profile: the directions do nothing.
+	TouchFrame(&ctx, &g, &right_key);
+	CHECK(touch.mode[1] == 2 && touch.cursor.profile_col == 0);
+	TouchFrame(&ctx, &g, &r_key);
+	TOUCH_UNTIL(touch.mode[1] == 2, 80, &idle);
+	CHECK(touch.cursor.profiles == 0 && touch.cursor.col == 3 && port_trace.item_art == 23);
+
+	// A: state 7 hands over with request 0x1A; the list slides into
+	// the detail and pushes it, parked at mode 8 for the way back.
+	TouchFrame(&ctx, &g, &a_key);
+	CHECK(g.sub_state == 8 && touch.mode[1] == 7);
+	CHECK(port_trace.effect[port_trace.effects - 1] == 0x33);
+	TOUCH_UNTIL(touch.depth == 2, 60, &idle);
+	CHECK(touch.depth == 2 && touch.state[2] == AA_TS_DETAIL);
+	CHECK(touch.mode[1] == 8 && touch_last >= 12);
+	TOUCH_UNTIL(touch.mode[2] == 1, 30, &idle);
+	CHECK(touch.mode[2] == 1 && touch.scr[2].taken == 2);
+	CHECK(!(touch.pieces.flags[0x0C] & AA_PIECE_WANTED));       // item 23 has no Check
+	// Right: the next item slides in over sixteen frames.
+	TouchFrame(&ctx, &g, &right_key);
+	CHECK(touch.mode[2] == 2 && touch.scr[2].byteb8 == 4);
+	CHECK(port_trace.effect[port_trace.effects - 1] == 0x36);
+	TOUCH_UNTIL(touch.mode[2] == 1, 60, &idle);
+	CHECK(touch.mode[2] == 1 && touch_last >= 16);
+	CHECK(touch.cursor.row == 0 && touch.cursor.col == 4 && port_trace.item_art == 24);
+	// B: the detail pops, the list comes back over its slide and
+	// waits again at mode 2 on the same item.
+	TouchFrame(&ctx, &g, &b_key);
+	CHECK(touch.depth == 1 && g.sub_state == 1);
+	CHECK(port_trace.effect[port_trace.effects - 1] == 0x2C);
+	TOUCH_UNTIL(touch.mode[1] == 2, 100, &idle);
+	CHECK(touch.mode[1] == 2 && touch_last >= 8);
+	CHECK(touch.cursor.row == 0 && touch.cursor.col == 4);
+	// B: the list leaves -- seven frames of plates dropping -- and the
+	// saved word is back whole: game state 4, sub-state 1.
+	TouchFrame(&ctx, &g, &b_key);
+	CHECK(touch.mode[1] == 3 && g.state == 4 && g.sub_state == 1);
+	TOUCH_UNTIL(touch.depth == 0, 30, &idle);
+	CHECK(touch.depth == 0 && touch_last >= 7);
+	CHECK(touch.state[0] == AA_TS_PANEL);
+
+	// **Present**: the command menu's fourth plate opens the record
+	// with b3 2 and the cursor at nought; X on item 27 presents it,
+	// and the answer is the present table's -- message 146 in the
+	// dialogue screen, with the cursor saved for the record's return.
+	TOUCH_UNTIL(touch.mode[0] == 4, 120, &idle);
+	CHECK(touch.mode[0] == 4);
+	g.ui_bytea = 0;
+	TouchFrame(&ctx, &g, &down_key);
+	TouchFrame(&ctx, &g, &right_key);
+	CHECK(g.ui_bytea == 3);
+	TouchFrame(&ctx, &g, &a_key);
+	TOUCH_UNTIL(touch.depth == 1 && touch.state[1] == AA_TS_RECORD, 130, &idle);
+	CHECK(touch.depth == 1 && g.state == 7 && g.state_b3 == 2);
+	TOUCH_UNTIL(touch.mode[1] == 2, 80, &idle);
+	CHECK(touch.mode[1] == 2 && touch.cursor.row == 0 && touch.cursor.col == 0);
+	// R does not flip the tab while presenting; the directions move.
+	TouchFrame(&ctx, &g, &r_key);
+	CHECK(touch.mode[1] == 2 && touch.cursor.profiles == 0);
+	for (i = 0; i < 3; ++i)
+		TouchFrame(&ctx, &g, &right_key);
+	TouchFrame(&ctx, &g, &down_key);
+	CHECK(touch.cursor.row == 0 && touch.cursor.col == 7 && port_trace.item_art == 27);
+	TouchFrame(&ctx, &g, &x_key);
+	CHECK(g.state == 4 && g.sub_state == 1 && touch.request == 0x1B);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 9 && touch.state_b3[1] == 2);
+	TOUCH_UNTIL(touch.depth == 0, 80, &idle);
+	CHECK(touch.depth == 0 && touch_last >= 18);
+	CHECK(touch.state[0] == AA_TS_DIALOGUE && touch.mode[0] == 0);
+	CHECK(ctx.message == 146 && touch.restore_cursor == 1);
+	CHECK(touch.cursor.saved_row == 0 && touch.cursor.saved_col == 7);
+	CHECK(!g.state_trap);
+	// The answer runs: the box slides in (sub_0201C4B0(5)), the script
+	// comes back on, and the dialogue screen holds at its mode 2 with
+	// the record not yet back.
+	CHECK(ctx.halt == AA_HALT_SLIDE_IN && g.script_on == 0);
+	// (TouchFrame does not step the window; the frame loop does.)
+	for (i = 0; i < 60 && ctx.halt != 0; ++i) {
+		TouchFrame(&ctx, &g, &idle);
+		AaFrame_Window(&ctx, &g);
+	}
+	CHECK(ctx.halt == 0 && g.script_on == 1 && ctx.window_shown == 1);
+	CHECK(touch.state[0] == AA_TS_DIALOGUE && touch.depth == 0);
+	CHECK(!g.state_trap);
+}
+
 // The game state: the talk state's two keys and the penalty bar.
 static void test_game_state(void)
 {
@@ -3789,6 +3974,7 @@ void test_vm(void)
 	test_game_state();
 	test_investigation();
 	test_touch_flow();
+	test_record_flow();
 	test_record_away();
 	test_controls_and_66();
 	test_script_sprites();

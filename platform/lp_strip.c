@@ -60,6 +60,7 @@
 
 #include "lp_cursor.h"
 #include "lp_menu.h"
+#include "lp_record.h"
 #include "lp_strip.h"
 #include "lp_text.h"
 #include "lp_video.h"
@@ -213,7 +214,32 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 	if (!ctx || !g)
 		return;
 
-	if (cmd_on) {
+	if (LP_RecordUp(g)) {
+		// **The court record's two screens** (src/aa_touch_record.c).
+		// The DS's plates are the strip's words, as everywhere (D12):
+		// Back at (0, 160) is B; the plate at (176, 0) that names the
+		// *other* tab is R; Present at (88, 0) is X, on the Loopy's C;
+		// Check at (176, 160) is A on the detail. A on the list opens
+		// the item, which state7_sub1 does with no plate at all. The
+		// second row names the list on show.
+		const AaTouch *t = g->touch;
+		unsigned kind = t->state[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
+		int present = t->by_present || g->state_b3 == 2;
+
+		if (kind == AA_TS_RECORD)
+			x = Label("A", "Open", x, LABEL_Y);
+		else if (AaRecord_HasCheck(g))
+			x = Label("A", "Check", x, LABEL_Y);
+		x = Label("B", "Back", x, LABEL_Y);
+		if (!present)
+			x = Label("R", t->cursor.profiles ? "Evidence" : "Profiles", x, LABEL_Y);
+		if (present)
+			x = Label("C", "Present", x, LABEL_Y);
+		// On the second row's right half: the left is the bring-up
+		// lamps' (platform/lp_main.c).
+		Word(t->cursor.profiles ? "Profiles" : "Evidence", LABEL_X + 124, LABEL2_Y,
+		     C_LABEL);
+	} else if (cmd_on) {
 		// The command menu: the four plates as words (D18). The
 		// Court Record plate is in the menu's pool too (notes,
 		// "The investigation's touch flow"), behind the same flag
@@ -284,4 +310,11 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 			}
 		}
 	}
+}
+
+// A bring-up readout on the second row's right half, in the game's own
+// digits: what a capture cannot otherwise say about the machine.
+void LP_StripDebug(const char *s)
+{
+	Word(s, LABEL_X + 100, LABEL2_Y, C_KEY);
 }

@@ -17,5 +17,7 @@ struct AaGlobals;
 void LP_StripDraw(const struct AaCtx *ctx, const struct AaGlobals *g);
 
 unsigned LP_StripDraws(void);
+// A word on the second row's right half (a bring-up readout).
+void LP_StripDebug(const char *s);
 
 #endif

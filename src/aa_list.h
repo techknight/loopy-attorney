@@ -39,21 +39,11 @@
 #define AA_LIST_SLOT_W 44
 #define AA_LIST_SLOT_H 44
 
-// The cursor block at sl + 0xDF0 = 0x020D44C4, which mode 0 restores
-// from its own saved pair and sub_020837B4 reads. Two cursors and a
-// tab, which is how the screen remembers where you were in each list.
-typedef struct AaListCursor {
-	uint8_t row, col;               // +0, +2 -- the evidence's
-	uint8_t last_row;               // +1 -- its last page
-	uint8_t profile_row, profile_col;       // +3, +5
-	uint8_t profile_last_row;               // +4
-	uint8_t profiles;               // +8 -- the tab
-	// +9, found 2026-09-22 with the decode below: **the row a turn is
-	// heading to**, written while the page slides and read when it
-	// lands. The struct went without it for as long as nothing in the
-	// port turned a page.
-	uint8_t target_row;
-} AaListCursor;
+// The cursor block at sl + 0xDF0 = 0x020D44C4 is AaListCursor in
+// aa_vm.h, where the touch block carries it: two cursors and a tab,
+// which is how the screen remembers where you were in each list, the
+// tab's flip angle, the row a turn is heading to, and the pair mode 0
+// restores after a present.
 
 // What phase 0 writes to r8 + 0xB8 when the column runs off an end
 // (0x02091D54). Anything below AA_LIST_PAGE_BACK is a plain column.

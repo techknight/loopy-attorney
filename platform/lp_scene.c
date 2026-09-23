@@ -91,6 +91,13 @@ void LP_SceneShake(int dx, int dy)
 // The palette sits immediately after the pixels, in the Loopy's own colour
 // order and the SH-1's byte order (tools/aa_pack_gen.py), so this is a
 // plain read.
+// **And it is kept**: the court record borrows the whole background
+// range while it has the view (platform/lp_record.c), so when it leaves
+// the picture's colours have to go in again, and the buffer's copy is
+// gone by then (the tail is cleared after the pixels).
+static uint16_t scene_pal[256];
+static unsigned scene_colours, scene_base;
+
 static void Palette(const uint8_t *at, unsigned colours, unsigned base)
 {
 	const uint16_t *pal = (const uint16_t *) (const void *) at;
@@ -100,8 +107,22 @@ static void Palette(const uint8_t *at, unsigned colours, unsigned base)
 	// many it has, and they start at `base`: the generator re-indexed
 	// the pixels to match (tools/aa_pack_gen.py). Everything below is
 	// the text layer's and the cast's.
-	for (i = 0; i < colours; ++i)
+	if (colours > 256u)
+		colours = 256u;
+	for (i = 0; i < colours; ++i) {
+		scene_pal[i] = pal[i];
 		LP_PalSetFaded(base + i, pal[i]);
+	}
+	scene_colours = colours;
+	scene_base = base;
+}
+
+void LP_SceneRepalette(void)
+{
+	unsigned i;
+
+	for (i = 0; i < scene_colours; ++i)
+		LP_PalSetFaded(scene_base + i, scene_pal[i]);
 }
 
 // 4bpp rows -> one byte a pixel, low nibble first (the order the DS packs

@@ -60,31 +60,51 @@ entries are added as each part of the game is ported, and the ones marked
   are overlaid on the view and driven from the pad, the way the Game Boy
   Advance original did them on its single screen. Each merged function gets
   its own entry here as it is ported.
-- **The court record takes the whole view.** On the DS the record is the
-  entire bottom screen: an item's icon at (0, 24) 64x64, its name at
-  (96, 24) 128x16 and its detail at (96, 40) 128x64, over a panel, with
-  the scene still on the top screen behind it. The port gives the record
-  the **whole 256x192 view** while it is open and brings the scene back
-  after it, which is what the original does with its own screen --
-  `state7_sub2` is four instructions that put the interrupted game state
-  back. The layout is the original's to the pixel; nothing is redrawn or
-  rearranged.
+- **The court record takes the whole view.** On the DS the record is
+  the touch screen's, two screens of it, with the scene still on the
+  top screen behind them: **the list** -- the tab plates across the
+  top, the item's name on a bar, the page's icons on an eight-slot
+  grid at (34, 62) .. (178, 110), 44 square, the page arrows beside it
+  and Back at the bottom -- and **the detail** an item opens into, its
+  icon, name and description with Check and Present beside Back. The
+  port gives the record the **whole 256x192 view** while it is open
+  and brings the scene back after it. The list is drawn at the touch
+  screen's own coordinates (the touch screen is 192 lines tall, the
+  same as the view): the name bar centred, the grid where the element
+  table puts it, the arrows where their elements are. The detail is
+  the item's three blocks over the panel the pop-up uses -- the icon
+  at (0, 24) 64x64, the name at (96, 24) 128x16 and the description at
+  (96, 40) 128x64 -- which is the same three pictures the DS textures
+  its detail screen with. Not drawn: the touch screen's own furniture
+  (the wooden shelf, the tab plates' art, the bar's frame -- the
+  `sai_11` / `sai_13` texture sets), which the port has not unpacked;
+  the slots sit on the fill for now.
 
-  The 32-line strip is the screen's controls, as everywhere else: it
-  names the buttons on offer, and **B leaves the screen**, which is the
-  DS's own `Back` plate. (Decided with the user 2026-09-22, D6, which
-  governs the Move and Talk screens the same way. No switch.)
+  The 32-line strip is the screens' controls, as everywhere else: the
+  DS's plates are its words, on the keys the plates' own rows name.
+  `Back` is B; the plate at (176, 0) that names the *other* list --
+  "Profiles" on the evidence, "Evidence" on the profiles -- is R;
+  `Present` at (88, 0) is the DS's X, which the Loopy has not got, so
+  **C**; `Check` at (176, 160) is A on the detail. A on the list opens
+  the item, which the original does with no plate at all
+  (`state7_sub1` hands over on A with the stylus off the screen). The
+  strip's second row names the list on show. (D6 and D12, decided with
+  the user 2026-09-22; the C-for-X mapping is the port's, no switch.)
 
-  **How it leaves is the port's own.** On the DS, Back pops the touch
-  screen off a stack and sets the game's sub-state to 1; the screen ends
-  when that stack empties. `state7_sub2` -- the four instructions that
-  restore the interrupted game state -- exists, and nothing in the ROM
-  reaches it: every entry to game state 7 is at sub-state 0, and every
-  write of sub-state 2 in the ARM9 is gated on the game being in state
-  8, the pop-up. The port has no screen stack, so **B goes to sub-state
-  2**, which is the original's own routine reached by a door the
-  original leaves shut. Nothing is invented: the code that runs is the
-  original's, and only the way in is the port's.
+  **How it leaves is the original's** (2026-09-23): the list's own mode
+  2 puts the interrupted game state back whole on Back or B, and pops
+  itself off the touch screen's stack over seven frames of its plates
+  dropping. The port's earlier door -- B into `state7_sub2` -- is shut
+  again. In Present mode the DS's pad B is gated off and the Back
+  *plate* is the way out; the port's B stands for that plate there.
+  The detail's B and Back plate pop to the list, which comes back over
+  its own slide.
+
+  **Still to come**: the Check view (touch state `0D`), which thirteen
+  items of cases 1-4 open from the detail's A (the table at
+  0x020AB048's `+0xA`); until it is transcribed A there is a named
+  trap. The trial's present -- the record opened during a
+  cross-examination, `state_b3` 1 -- is Phase B's.
 
 - **The choice screen is in the view, and its arrows are gone.** The DS
   puts the question text and the 256x24 "Select your answer" bar on the
@@ -144,7 +164,10 @@ entries are added as each part of the game is ported, and the ones marked
 ## Input
 
 - **No touch screen.** Everything is on the pad. The mapping table is to be
-  listed here once the original's input handling is documented.
+  listed here once the original's input handling is documented. Settled
+  so far: the DS's A, B, Start, L, R and the four directions are the
+  Loopy's own; the DS's **X** -- Present, from the court record -- is
+  the Loopy's **C**.
 - **No microphone.** The Loopy has none. The DS release listens for three
   shouted words, and at every one of the five places it does, a button
   does the same thing -- at the cross-examination press, L; elsewhere, A,

@@ -124,42 +124,54 @@ void AaTouch_Pop(AaTouch *t)
 }
 
 // The 36 layouts of sub_02037B50, walked out of its branch table
-// (notes\docs\input.md, "The 36 layouts"); 0xFF ends a set. Layouts 6,
-// 7, 15, 17 and 29 also consult the room for the pan arrows (pieces 8
+// (notes\docs\input.md, "The 36 layouts"); 0xFF ends a set. Layouts 5,
+// 6, 14, 16 and 28 also consult the room for the pan arrows (pieces 8
 // and 10), which the states set themselves.
+//
+// **Re-based by address, 2026-09-23.** The switch is `add pc, pc, r1,
+// lsl #2` at 0x02037B6C, so entry N of the table at 0x02037B74 is
+// layout N; the first walk counted from 0x02037B70 and every row from
+// 3 up sat one place too high (layout 7, the Move screen, read as
+// {5, 2}, layout 6's set). The record's layouts made it show: 0xB read
+// as {5}, and the list has eight plates. Each row here was read back
+// from its block in the listing.
+//
+// Two layouts decide inside the routine and the table cannot say so:
+// 0xB picks the tab's plates by the cursor block's +8, and 9 adds 0x30
+// with globals + 0x0B == 1. AaTouch_Layout does both below.
 static const uint8_t layouts[36][11] = {
+	[2]  = { 5, 0xFF },
 	[3]  = { 5, 0xFF },
-	[4]  = { 5, 0xFF },
-	[5]  = { 17, 16, 47, 0xFF },
-	[6]  = { 5, 10, 0xFF },
-	[7]  = { 21, 6, 10, 8, 0xFF },
+	[4]  = { 17, 16, 47, 51, 55, 58, 0xFF },
+	[5]  = { 5, 10, 8, 0xFF },
+	[6]  = { 21, 6, 10, 8, 0xFF },
+	[7]  = { 5, 2, 0xFF },
 	[8]  = { 5, 2, 0xFF },
-	[9]  = { 5, 2, 0xFF },
-	[10] = { 2, 14, 38, 41, 46, 43, 44, 45, 48, 0xFF },
-	[11] = { 5, 0xFF },
-	[12] = { 2, 7, 20, 38, 41, 46, 43, 44, 45, 0xFF },
-	[14] = { 21, 0xFF },
-	[15] = { 10, 8, 3, 0xFF },
-	[17] = { 21, 10, 8, 0xFF },
-	[18] = { 49, 0xFF },
-	[19] = { 21, 0xFF },
-	[20] = { 2, 23, 0xFF },
-	[21] = { 21, 0xFF },
-	[22] = { 51, 55, 58, 0xFF },
-	[23] = { 52, 56, 59, 0xFF },
-	[24] = { 54, 56, 59, 0xFF },
-	[25] = { 32, 39, 42, 46, 43, 44, 45, 0xFF },
-	[26] = { 3, 0xFF },
-	[27] = { 18, 21, 26, 27, 30, 31, 28, 29, 60, 68, 0xFF },
-	[28] = { 15, 24, 25, 0xFF },
-	[29] = { 21, 10, 8, 0xFF },
-	[30] = { 21, 0xFF },
-	[31] = { 3, 6, 19, 9, 11, 0xFF },
-	[32] = { 3, 6, 0, 35, 36, 0xFF },
-	[33] = { 14, 37, 40, 46, 43, 44, 45, 0xFF },
-	[34] = { 4, 6, 21, 0xFF },
-	[35] = { 48, 53, 57, 0xFF },
-	[0]  = { 0xFF }, [1] = { 0xFF }, [2] = { 0xFF }, [13] = { 0xFF }, [16] = { 0xFF },
+	[9]  = { 2, 14, 38, 41, 46, 43, 44, 45, 0xFF },
+	[10] = { 5, 0xFF },
+	[11] = { 2, 46, 43, 44, 45, 0xFF },
+	[13] = { 21, 0xFF },
+	[14] = { 10, 8, 3, 0xFF },
+	[16] = { 21, 10, 8, 0xFF },
+	[17] = { 49, 0xFF },
+	[18] = { 21, 0xFF },
+	[19] = { 2, 23, 0xFF },
+	[20] = { 21, 0xFF },
+	[21] = { 51, 55, 58, 0xFF },
+	[22] = { 52, 56, 59, 0xFF },
+	[23] = { 54, 56, 59, 0xFF },
+	[24] = { 32, 39, 42, 46, 43, 44, 45, 0xFF },
+	[25] = { 3, 0xFF },
+	[26] = { 18, 21, 26, 27, 30, 31, 28, 29, 60, 68, 0xFF },
+	[27] = { 15, 24, 25, 0xFF },
+	[28] = { 21, 10, 8, 0xFF },
+	[29] = { 21, 0xFF },
+	[30] = { 3, 6, 19, 9, 11, 0xFF },
+	[31] = { 3, 6, 0, 35, 36, 0xFF },
+	[32] = { 14, 37, 40, 46, 43, 44, 45, 0xFF },
+	[33] = { 4, 6, 21, 0xFF },
+	[34] = { 48, 53, 57, 0xFF },
+	[0]  = { 0xFF }, [1] = { 0xFF }, [12] = { 0xFF }, [15] = { 0xFF }, [35] = { 0xFF },
 };
 
 void AaTouch_Layout(AaTouch *t, unsigned layout)
@@ -168,9 +180,25 @@ void AaTouch_Layout(AaTouch *t, unsigned layout)
 
 	AaPiece_Remember(&t->pieces);
 	AaPiece_WantNone(&t->pieces);
-	if (layout < 36)
-		for (i = 0; i < 11 && layouts[layout][i] != 0xFF; ++i)
-			AaPiece_Want(&t->pieces, layouts[layout][i]);
+	if (layout >= 36u) {
+		AaPort_TouchLayout(layout);
+		return;
+	}
+	for (i = 0; i < 11u && layouts[layout][i] != 0xFF; ++i)
+		AaPiece_Want(&t->pieces, layouts[layout][i]);
+	// Layout 0xB, the court record's (0x020381F8): the tab's own plates
+	// and furniture, the other tab's plate cleared outright.
+	if (layout == 0x0Bu) {
+		static const uint8_t evidence[] = { 7, 0x26, 0x29, 0x2E, 0x2B, 0x2C, 0x2D };
+		static const uint8_t profile[] = { 0x14, 0x25, 0x28, 0x2E, 0x2B, 0x2C, 0x2D };
+		const uint8_t *set = t->cursor.profiles ? profile : evidence;
+
+		for (i = 0; i < 7u; ++i)
+			AaPiece_Want(&t->pieces, set[i]);
+		AaPiece_Bits(&t->pieces, t->cursor.profiles ? 7u : 0x14u, AA_PIECE_WANTED, 1);
+	}
+	// Layout 9, the trial's record (0x02037FDC): 0x30 with b3 == 1 --
+	// which is the trial's present, Phase B's; not wanted here.
 	AaPort_TouchLayout(layout);
 }
 
@@ -317,21 +345,13 @@ void AaTouch_Frame(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case AA_TS_TALK:     AaTouch_State08(ctx, g, pad); break;
 	case AA_TS_PRESENT:  AaTouch_State09(ctx, g); break;
 	case AA_TS_DIALOGUE: AaTouch_State0A(ctx, g, pad); break;
-	case AA_TS_RECORD:
-	case AA_TS_DETAIL:
-		// The court record's two screens are game state 7's in this port
-		// (src/aa_state.c, the platform's lp_record.c): the record's mode
-		// 9 pops the stack on Back, and here the pop follows the game
-		// state leaving 7. **A bridge, not a transcription**, until 0B
-		// and 0C are transcribed.
-		if (g->state != 7 && t->depth)
-			AaTouch_Pop(t);
-		break;
+	case AA_TS_RECORD:   AaTouch_State0B(ctx, g, pad); break;
+	case AA_TS_DETAIL:   AaTouch_State0C(ctx, g, pad); break;
 	default:
-		// 02, 03, 04, 0A, 0B, 0C, 0F, 19, 1C: the trial's screens,
-		// the record and the menus are driven elsewhere in the port
-		// for now (src/aa_state.c, the platform); the machine leaves
-		// them alone.
+		// 02, 03, 04, 0D, 0F, 19, 1C: the trial's screens, the Check
+		// and the menus are driven elsewhere in the port for now
+		// (src/aa_state.c, the platform); the machine leaves them
+		// alone.
 		break;
 	}
 	HighlightFrame(t);              /* sub_020373B0, at every state's end */

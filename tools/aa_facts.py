@@ -78,6 +78,10 @@ ARM9 = {
         # (sub_02031AE8, which state3_sub0 calls). The second of the three
         # per-section data pointers notes\docs\frame.md names.
         'RECORD_START_TABLE': 0x020B4334,
+        # Per-section pointers to the rows sub_020304CC walks when an
+        # item is presented (tools/aa_present_gen.py): the third of the
+        # three per-section data pointers notes\docs\frame.md names.
+        'PRESENT_TABLE': 0x020B43C0,
         'SPRITE_TABLE': 0x020AAB9C,
         'SPRITE_VARIANTS': 0x020AAB54,
         'SLIDE_TABLES': 0x020AAFD8,

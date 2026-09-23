@@ -293,6 +293,10 @@ int main(void)
 			// keep before it drew its second frame.
 			if (edges & GAMEPAD_BTN_RTRIG) apressed |= AA_KEY_R;
 			if (held & GAMEPAD_BTN_RTRIG) aheld |= AA_KEY_R;
+			// The DS's X presents from the court record
+			// (src/aa_touch_record.c); the Loopy has no X, so C.
+			if (edges & GAMEPAD_BTN_C) apressed |= AA_KEY_X;
+			if (held & GAMEPAD_BTN_C) aheld |= AA_KEY_X;
 			// The investigation's keys: the directions move the
 			// command menu's cursor, the Examine cursor (three
 			// pixels a frame while held) and the Talk and Move
@@ -323,7 +327,7 @@ int main(void)
 		// looked blank while 7,585 glyphs had in fact been drawn. The
 		// counters are still there (LP_Message*, LP_TextGlyphs); a ROM
 		// that wants them needs a surface of its own, not this one.
-#ifdef LP_MESSAGE_READOUT
+#if defined(LP_MESSAGE_READOUT) && LP_MESSAGE_READOUT == 1
 		{
 			// A readout on the third line, in the game's own digits,
 			// because a blank screen says nothing about *why*: the
@@ -356,6 +360,34 @@ int main(void)
 		// D12). Everything below it on this strip is a bring-up
 		// readout and lives in the rows the labels do not use.
 		LP_StripDraw(LP_MessageCtx(), LP_MessageGlobals());
+#if defined(LP_MESSAGE_READOUT) && LP_MESSAGE_READOUT == 2
+		{
+			// state/sub kind mode phase halt message, hex, on the strip.
+			static const char hex[] = "0123456789ABCDEF";
+			const AaGlobals *dg = LP_MessageGlobals();
+			const AaCtx *dc = LP_MessageCtx();
+			const AaTouch *dt = dg->touch;
+			unsigned dd = dt->depth;
+			char db[24];
+
+			db[0] = hex[dg->state & 15]; db[1] = hex[dg->sub_state & 15];
+			db[2] = ' ';
+			db[3] = hex[dt->state[dd] >> 4]; db[4] = hex[dt->state[dd] & 15];
+			db[5] = hex[dt->mode[dd] & 15]; db[6] = hex[dt->phase[dd] & 15];
+			db[7] = ' ';
+			db[8] = hex[dc->halt & 15];
+			db[9] = hex[(unsigned) dg->script_on & 15];
+			db[10] = hex[(unsigned) dc->window_shown & 15];
+			db[11] = ' ';
+			db[12] = hex[(dc->message >> 8) & 15]; db[13] = hex[(dc->message >> 4) & 15];
+			db[14] = hex[dc->message & 15];
+			db[15] = ' ';
+			db[16] = hex[dt->request >> 4]; db[17] = hex[dt->request & 15];
+			db[18] = hex[dg->state_b3 & 15];
+			db[19] = 0;
+			LP_StripDebug(db);
+		}
+#endif
 		// Four lamps in the **strip**, not in the view: an instrument
 		// that shares a surface with what it watches will lie, and this
 		// project has the scars to prove it. Left to right: the window

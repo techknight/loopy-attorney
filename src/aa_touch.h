@@ -55,6 +55,7 @@
 #define AA_TS_DIALOGUE  0x0A    // the text inside the investigation
 #define AA_TS_RECORD    0x0B
 #define AA_TS_DETAIL    0x0C
+#define AA_TS_CHECK     0x0D    // an item's Check, above the detail (not yet transcribed)
 #define AA_TS_MENU      0x0F
 #define AA_TS_REST2     0x1B
 #define AA_TS_ERASE     0x1C
@@ -92,6 +93,14 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 void AaTouch_State09(AaCtx *ctx, AaGlobals *g);
 void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+// The court record's two screens (src/aa_touch_record.c).
+void AaTouch_State0B(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+void AaTouch_State0C(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+// What the platform asks of them: either screen is the current one; the
+// item the cursor is on (AA_RECORD_EMPTY past the list); it has a Check.
+int AaRecord_ScreenUp(const AaGlobals *g);
+unsigned AaRecord_CursorItem(const AaGlobals *g);
+int AaRecord_HasCheck(const AaGlobals *g);
 
 // What the machine asks of its host ---------------------------------------
 

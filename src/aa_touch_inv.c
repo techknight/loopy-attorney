@@ -44,7 +44,7 @@ void AaInv_FreeElements(AaGlobals *g, AaTouchScreen *s)
 {
 	unsigned i;
 
-	for (i = 0; i < s->taken && i < 8; ++i)
+	for (i = 0; i < s->taken && i < AA_TOUCH_ELEMENTS; ++i)
 		AaElement_Free(g->elements, s->element[i]);
 	s->taken = 0;
 }
@@ -245,9 +245,19 @@ static void PlateHighlight(AaTouch *t, unsigned cursor, unsigned kind)
 }
 
 // The plates' block through its phase table (0x020BC53C): 0 is
-// sub_02054ABC's init, 1 the entrance above, 2 in place, 7 the chosen
-// one's flip (sub_02054210, bit 1 at its end), 8 done. Talk and Present
-// are hidden when no character is in the room (init's [+0x39], [+0x53]).
+// sub_02054ABC's init, 1 the entrance above, 2 in place, 5 the four
+// leaving (sub_020546F8, below), 7 the chosen one's flip (sub_02054210,
+// bit 1 at its end), 8 done. Talk and Present are hidden when no
+// character is in the room (init's [+0x39], [+0x53]).
+//
+// Phase 5 is what R from the menu reaches (mode 4 sends the block there
+// on the record's request) and it was a gap until the record's screens
+// were transcribed (2026-09-23): one frame to set the slide up
+// (sub_020540D8(0), the bottom pair's delay of four at +0x37), then
+// each plate walks the nine-frame slide table through sub_02037924,
+// the top pair at once and the bottom pair four frames later; when all
+// four have walked it, bit 1 goes on and the block is at phase 8.
+#define PLATES_OUT_DELAY 4
 static void PlatesInit(AaGlobals *g, AaTouchScreen *s)
 {
 	unsigned i;
@@ -280,13 +290,23 @@ static void PlatesStep(AaTouchScreen *s)
 			s->count = 0;
 		}
 		break;
+	case 5:                         /* leaving: sub_020546F8 */
+		if (s->byte1e == 0) {
+			s->count = 0;
+			s->byte1e = 1;
+		} else if (++s->count >= PLATES_OUT_DELAY + SLIDE_FRAMES) {
+			s->flags22 |= 2;
+			s->byte1d = 8;
+			s->byte1e = 0;
+		}
+		break;
 	case 7:                         /* the chosen one flips */
 		if (++s->count >= FLIP_FRAMES) {
 			s->flags22 |= 2;
 			s->byte1d = 8;
 		}
 		break;
-	default:                        /* 2 in place, 8 done, 5 re-entry: nothing here */
+	default:                        /* 2 in place, 8 done: nothing here */
 		break;
 	}
 }

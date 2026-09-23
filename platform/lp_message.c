@@ -430,6 +430,9 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 		                && g.state == 4 && g.sub_state == 1;
 		int list_idle = (kind == AA_TS_MOVE || kind == AA_TS_TALK) && mode == 2
 		                && !AaTouch_Busy(&touch);
+		int record_idle = ((kind == AA_TS_RECORD && mode == 2)
+		                   || (kind == AA_TS_DETAIL && mode == 1))
+		                  && touch.phase[touch.depth] == 0 && !AaTouch_Busy(&touch);
 
 		if (seq_wait)
 			seq_wait--;
@@ -449,6 +452,20 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 			pad.pressed |= AA_KEY_A;
 			seq_pos++;
 			seq_wait = 30;
+		} else if (step == 7u && menu_idle) {
+			pad.pressed |= AA_KEY_R;        /* the court record */
+			seq_pos++;
+			seq_wait = 30;
+		} else if (step >= 8u && step <= 12u && record_idle) {
+			// 8 A (open the item), 9 Right, 0xA B, 0xB R (the tab),
+			// 0xC X (present), on whichever record screen is idle.
+			static const uint16_t keys[5] = {
+				AA_KEY_A, AA_KEY_RIGHT, AA_KEY_B, AA_KEY_R, AA_KEY_X
+			};
+
+			pad.pressed |= keys[step - 8u];
+			seq_pos++;
+			seq_wait = 40;
 		}
 	}
 	if (g.script_on)
@@ -509,9 +526,12 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	if (LP_ChoiceUp())
 		LP_ChoiceDraw(ctx.selection);
 	// The court record has the **whole** view when it is up (D12), so it
-	// goes over everything the scene drew and under nothing.
-	if (g.state == 7)
-		LP_RecordDraw(&screen);
+	// goes over everything the scene drew and under nothing. Which
+	// screen -- the list or the detail -- is the touch machine's to say.
+	if (LP_RecordUp(&g))
+		LP_RecordDraw(&g);
+	else
+		LP_RecordAway();
 	// The investigation's menus, over the scene and under the box, where
 	// the DS puts its own touch screen's: the Talk and Move rows the
 	// machine asked for (LP_MenuSync, below), or the LP_MESSAGE_MENU
@@ -548,8 +568,12 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// next one, so this does (docs\script_vm.md).
 	// **Not in the investigation**: there the end of a message is game
 	// state 4's own idle ([1] waits for the halt, the script off and
-	// the box away, and puts the command menu up).
-	if ((ctx.flags & AA_CF_HALTED) && ctx.pc[1] == 0x0D && g.state != 4) {
+	// the box away, and puts the command menu up). **Nor under the
+	// court record** (state 7): the record comes back after a present's
+	// answer with the script halted and waits for the player, and the
+	// stand-in was running the scene on underneath it
+	// (`m6-present-sheet.png`, the box over the badge).
+	if ((ctx.flags & AA_CF_HALTED) && ctx.pc[1] == 0x0D && g.state != 4 && g.state != 7) {
 		g.script_on = 1;
 		ctx.window_shown = 1;
 		ctx.halt = 0;
@@ -578,12 +602,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// the game's own lists (drawn with the scene, above).
 	LP_CursorDraw(&g);
 	LP_MenuSync(&g);
-
-	// Sub-state 7 does not name what comes next -- on the DS the list
-	// screen does -- so the stand-in moves it on to 6, the item's art,
-	// the frame after the panel is made.
-	if (g.state == 7 && g.sub_state == 7)
-		g.sub_state = 6;
+	LP_RecordSync(&g);
 
 	// Stand-ins for the states and screens the port has none of yet --
 	// the same ones host/walk.c uses. Whatever the script hands the
@@ -591,33 +610,10 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	if (g.state_trap) {
 		g.state_trap = 0;
 		states_wanted++;
-		// **The court record, which is nearly all there.** Its
-		// sub-state 1 is the touch screen's and calls two routines
-		// nobody has read; everything after it is ported. So the
-		// screen's stand-in is to go to sub-state 6 -- load the item
-		// the cursor is on -- and then sit in 3 with the record up,
-		// which is what the player would see.
-		if (g.state == 7) {
-			// Sub-state 3 is the record **up**: the original sits
-			// there until the touch screen moves it, so the port
-			// sits there too rather than bouncing straight back
-			// out -- which is what the first version did, and it
-			// showed the record for exactly one frame while its
-			// palettes wrecked the scene behind it
-			// (`screenshots\m5-record-clash.png`).
-			// **Sub-state 7 first, then 6**, which is the order
-			// the screen above uses: `0x02047480` -- the
-			// record's list screen -- answers B with
-			// `globals[9] = 7` and `globals[0x0A] = 0`, case 0
-			// of sub-state 7, which makes the panel and takes
-			// the answer banner down; the item's art is
-			// sub-state 6. The port has no list screen yet, so
-			// this stand-in does both in that order.
-			if (g.sub_state != 3) {
-				g.state_b2 = 0;
-				g.sub_state = 7;
-			}
-		} else {
+		// The court record's screens are the machine's now
+		// (src/aa_touch_record.c); what traps here is a state the
+		// port has not got, handed straight back in the talk state.
+		{
 			g.state = 3;
 			g.sub_state = 1;
 			g.state_b2 = 0;
@@ -656,7 +652,14 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 				choices_taken++;
 			}
 		}
-	} else {
+	} else if (g.state != 4 && g.state != 7) {
+		// A stand-in for the screens the port has not got: a request
+		// nobody answers would hold AaTouch_Busy() for ever. **Not in
+		// the investigation or the record**, whose screens are the
+		// machine's and raise requests from inside the touch frame --
+		// the record's X (request 0x1B, sub_02031514) was raised here
+		// and wiped here in the same frame, and the present never
+		// happened (`m6-present-fine-readout.png`).
 		touch.request = 0;
 	}
 	AaFrame_Fade(&g);

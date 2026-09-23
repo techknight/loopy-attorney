@@ -296,9 +296,11 @@ int AaPack_RecordMark(uint8_t *dst, unsigned cap)
 
 unsigned AaPack_RecordMarkOffset(unsigned which)
 {
-	unsigned piece = which == 0 ? AA_PACK_MARK_BANG : AA_PACK_MARK_QUERY;
+	static const unsigned piece[4] = {
+		AA_PACK_MARK_BANG, AA_PACK_MARK_QUERY, AA_PACK_MARK_LEFT, AA_PACK_MARK_RIGHT
+	};
 
-	return piece * AA_PACK_RECORD_MARK_SIDE * AA_PACK_RECORD_MARK_SIDE / 2u;
+	return piece[which & 3u] * AA_PACK_RECORD_MARK_SIDE * AA_PACK_RECORD_MARK_SIDE / 2u;
 }
 
 // -- the verdict's word (game state 9) ----------------------------------

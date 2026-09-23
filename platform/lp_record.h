@@ -2,19 +2,30 @@
 // Copyright (C) 2026 Derek Quenneville
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The court record's screen (platform/lp_record.c). AaPort_ItemArt is
-// declared with the rest of the port interface in src/aa_vm.h; what is
-// here is the Loopy's own half.
+// The court record's screens (platform/lp_record.c). AaPort_ItemArt and
+// AaPort_ScreenMark are declared with the rest of the port interface in
+// src/aa_vm.h; what is here is the Loopy's own half.
 
 #ifndef __LP_RECORD_H__
 #define __LP_RECORD_H__
 
-struct AaScreen;
+struct AaGlobals;
 
-// Composite the loaded item's three blocks at the original's own
-// positions, ridden in on `rec->x`. Between LP_FbClear() and
-// LP_VideoPresent(), like any other writer.
-void LP_RecordDraw(const struct AaScreen *rec);
+// Either record screen is the touch machine's current one.
+int LP_RecordUp(const struct AaGlobals *g);
+
+// Composite the current record screen -- the list's grid or the item's
+// three blocks -- over a fill of the whole view. Between LP_FbClear()
+// and LP_VideoPresent(), like any other writer; draws nothing when no
+// record screen is up.
+void LP_RecordDraw(const struct AaGlobals *g);
+
+// Once a frame after the menus (LP_MenuSync): the cursor frame's
+// sprites round the list's slot.
+void LP_RecordSync(const struct AaGlobals *g);
+
+// The record has left the view: forget which palettes are laid in.
+void LP_RecordAway(void);
 
 // For a bring-up ROM's readout.
 unsigned LP_RecordLoads(void);

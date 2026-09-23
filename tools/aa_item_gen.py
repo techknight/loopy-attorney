@@ -67,9 +67,13 @@ def main(argv):
             break
         icon = struct.unpack_from('<H', arm9, at)[0]
         pic = struct.unpack_from('<H', arm9, at + 6)[0]
+        # +0xA: the item's Check -- an index into the twelve-byte table at
+        # 0x020B1394 that sub_020905B8 opens on A from the detail, 0 for
+        # an item with none (sub_0208368C decides the Check plate by it).
+        check = struct.unpack_from('<H', arm9, at + 0xA)[0]
         head = HEADERS + pic * 8
         offset, length = struct.unpack_from('<2I', data, head)
-        rows.append((icon, ICONS + icon * ICON_SIZE, PICTURES + offset, length))
+        rows.append((icon, ICONS + icon * ICON_SIZE, PICTURES + offset, length, check))
 
     stamp = 'DO NOT' + ' COMMIT:'       # split so this file does not carry it
     lines = [
@@ -94,8 +98,17 @@ def main(argv):
         '',
         f'static const AaItemArt aa_item_art[{len(rows)}] = {{',
     ]
-    for icon, icon_at, pic_at, length in rows:
+    for icon, icon_at, pic_at, length, check in rows:
         lines.append(f'\t{{ 0x{icon_at:08X}u, 0x{pic_at:08X}u, 0x{length:X}u }},')
+    lines += [
+        '};',
+        '',
+        '// +0xA of the same row: the item\'s Check (sub_0208368C), an index',
+        '// into the table at 0x020B1394, or 0 for an item without one.',
+        f'static const uint8_t aa_item_check[{len(rows)}] = {{',
+    ]
+    for n in range(0, len(rows), 16):
+        lines.append('\t' + ' '.join(f'{r[4]}u,' for r in rows[n:n + 16]))
     lines += ['};', '', '#endif', '']
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
