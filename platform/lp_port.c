@@ -129,6 +129,18 @@ static int SlotIsInThePack(unsigned slot)
 	       || slot == 0x12;
 }
 
+// Slot 3 is the sub engine's OBJ palette: the touch screen's plates'
+// colours (the cross-examination's tap panel, the shout, the evidence
+// examine's cursor -- src/aa_touch_xe.c, aa_touch_trial.c,
+// aa_touch_xexam.c), whose sources are the 0x02F5xxxx literals no DS
+// address map has (notes: todo.md, to re-read). The port draws no
+// touch screen (the status strip stands for it, DIFFERENCES.md), so
+// these have nowhere to go and are not a fault.
+static int SlotIsTheTouchScreens(unsigned slot)
+{
+	return slot == 3;
+}
+
 void AaPort_Transfer(uint32_t source, unsigned dest, unsigned len,
                      unsigned slot)
 {
@@ -142,7 +154,7 @@ void AaPort_Transfer(uint32_t source, unsigned dest, unsigned len,
 	last_transfer.slot = slot;
 	if (slot < 32u)
 		last_transfer.slots_seen |= (uint32_t) 1 << slot;
-	if (!SlotIsInThePack(slot))
+	if (!SlotIsInThePack(slot) && !SlotIsTheTouchScreens(slot))
 		Trap(LP_TRAP_TRANSFER);
 }
 
