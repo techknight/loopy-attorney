@@ -188,10 +188,6 @@ void AaPort_SpritePlace(unsigned slot, unsigned attr0, unsigned attr1)
 {
 	(void) slot; (void) attr0; (void) attr1; Trap(LP_TRAP_OBJECT);
 }
-void AaPort_SceneSprite(unsigned id, int on)
-{
-	(void) id; (void) on; Trap(LP_TRAP_OBJECT);
-}
 void AaPort_SlideGraphics(void) { Trap(LP_TRAP_OBJECT); }
 void AaPort_ClearOam(void) { LP_OamHideAll(); }
 

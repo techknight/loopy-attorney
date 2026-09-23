@@ -1247,6 +1247,11 @@ void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 #define REQ_CHOICE     0x07
 #define REQ_EVIDENCE   0x1D     /* state 0E: the fifth case's */
 #define REQ_REENTER    0x27     /* the parent re-shown at its mode 8 */
+// The word the dialogue writes when the record comes back after a
+// present (0x020512EC): game state 7 with b3 2, so the list re-opens in
+// Present mode with its cursor restored. Not a plain 7 -- the port wrote
+// that until 2026-09-23, and the list came back with no way out.
+#define RECORD_AGAIN_WORD 0x02000007u
 
 void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
@@ -1310,19 +1315,24 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			// The record again, with its cursor restored.
 			t->state[d] = AA_TS_RECORD;
 			t->mode[d] = t->phase[d] = t->state_b3[d] = 0;
-			AaInv_SetGameWord(g, STATE_RECORD);
+			AaInv_SetGameWord(g, RECORD_AGAIN_WORD);
 			return;
 		case 1:                         /* the record */
-			t->state[d] = AA_TS_DIALOGUE;   /* 0x0000050A: back at mode 5 */
-			t->mode[d] = 5;
+			// 0x020512F0 = 0x0000040A: back at mode 4, where the
+			// pop-up's forced-show flag is honoured. (The port had
+			// this and the choice's literal the other way round
+			// until 2026-09-23, and an item added inside a dialogue
+			// left the pop-up up for ever.)
+			t->state[d] = AA_TS_DIALOGUE;
+			t->mode[d] = 4;
 			t->phase[d] = 0;
 			t->state_b3[d] = 0;
 			AaTouch_Push(t, AA_TS_RECORD);
 			t->state_b3[t->depth] = t->state_b3[d];
 			return;
 		case 2:                         /* the choice screen */
-			t->state[d] = AA_TS_DIALOGUE;   /* 0x0000040A */
-			t->mode[d] = 4;
+			t->state[d] = AA_TS_DIALOGUE;   /* 0x020512F4 = 0x0000050A: back at mode 5 */
+			t->mode[d] = 5;
 			t->phase[d] = 0;
 			t->state_b3[d] = 0;
 			AaTouch_Push(t, AA_TS_CHOICE);
@@ -1378,7 +1388,7 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				AaPort_TouchArt(5);
 				AaTouch_Layout(t, 9);
 				t->busy_byte = 0x18;
-				AaInv_SetGameWord(g, STATE_RECORD);
+				AaInv_SetGameWord(g, RECORD_AGAIN_WORD);
 			}
 		} else {
 			AaTouch_Layout(t, 10);

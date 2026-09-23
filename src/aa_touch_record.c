@@ -515,7 +515,12 @@ static void Present(AaCtx *ctx, AaGlobals *g)
 	c->saved_row = c->row;
 	c->saved_col = c->col;
 	t->restore_cursor = 1;
-	AaTouch_Pop(t);
+	// **In place, not popped** (0x02093B8C's case 2 writes 0x0A over
+	// this record and leaves the depth alone): the dialogue takes the
+	// list's slot above the panel, and its mode 3 turns the slot back
+	// into the list, in Present mode, when the message halts. The port
+	// popped here until 2026-09-23 and wrote the dialogue over the
+	// panel, which left the record with no way back to the menu.
 	t->state[t->depth] = AA_TS_DIALOGUE;
 	t->mode[t->depth] = 0;
 	t->phase[t->depth] = 0;

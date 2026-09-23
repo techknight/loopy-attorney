@@ -78,11 +78,6 @@ void AaPort_Background(unsigned picture);
 // alone or hang for ever, and DIFFERENCES.md carries the entry.
 void AaPort_Fade(unsigned kind, unsigned layers);
 
-// sub_0201A170(a, id, c): a sprite the *scene* wants rather than the
-// script -- four IDs for part 0x13, a run for 0x19, three for 0x1F, and
-// 0x41 for every part above 1 (state3_sub0).
-void AaPort_SceneSprite(unsigned id, int on);
-
 // sub_02018708(n): one of 37 display-register presets, each writing one or
 // two constants into the shadow at 0x020CE23C. The dispatch is a jump
 // table (`cmp r0, #0x24`, `addls pc, pc, r0 lsl #2`), not a switch the

@@ -509,12 +509,6 @@ void AaPort_Fade(unsigned kind, unsigned layers)
 	port_trace.fade_layers = layers;
 }
 
-void AaPort_SceneSprite(unsigned id, int on)
-{
-	port_trace.scene_sprites++;
-	port_trace.scene_sprite = id;
-	port_trace.scene_sprite_on = on;
-}
 
 void AaPort_DisplayPreset(unsigned n)
 {

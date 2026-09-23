@@ -59,7 +59,8 @@ static uint8_t *Load(const char *path, long *size)
 	return data;
 }
 
-int Walk(const char *resident_path, const char *section_path, unsigned first_message)
+int Walk(const char *resident_path, const char *section_path, unsigned first_message,
+         unsigned invest)
 {
 	// The walker has no animation data, and the pass steps every object, so
 	// the stand-in blob has to be a valid animation wherever a slot's offset
@@ -90,6 +91,8 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	unsigned op;
 	const uint16_t *last_pc = 0;
 	const char *why = "frame limit";
+	int trace = getenv("WALK_TRACE") != 0;
+	uint32_t trace_word = ~0u, trace_top = ~0u;
 
 	if (!resident || !current) {
 		free(resident);
@@ -126,6 +129,17 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	g.byte37 = 1;                           // stand-in: the object pass is switched on
 	g.script_on = 1;
 	touch.state[0] = 3;                     // stand-in: so a choice's request is accepted
+	if (invest) {
+		// The investigation for real: game state 4's [0] does the
+		// section's whole set-up (the rooms, the record, message 0x80,
+		// the first room's tree) with the touch machine at rest.
+		g.section = (uint8_t) invest;
+		g.state = 4;
+		g.sub_state = 0;
+		g.script_on = 0;                // [0] turns it on at message 0x80
+		touch.state[0] = 0;
+		WalkInvest_Begin(invest);
+	}
 	for (op = 0; op < sizeof no_animations; op += 4) {
 		no_animations[op] = 0;          // the layout, and
 		no_animations[op + 1] = 0;
@@ -139,15 +153,20 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	Port_Reset();
 
 	ctx.message = 0xFFFF;
-	AaVm_GoTo(&ctx, &g, first_message);
+	if (!invest)
+		AaVm_GoTo(&ctx, &g, first_message);
 
 	for (frame = 0; frame < MAX_FRAMES; ++frame) {
 		g.frames = frame;
 		pad.held = 0;
 		// A every other frame; B instead while a record screen is up,
 		// which is the way straight back out of the trial's record and
-		// as good as A to the pop-up's forced show.
-		pad.pressed = (frame & 1) ? (touch.depth ? AA_KEY_B : AA_KEY_A) : 0;
+		// as good as A to the pop-up's forced show. The investigation
+		// mode plays its own pad (host/walk_inv.c).
+		if (invest)
+			pad.pressed = (uint16_t) WalkInvest_Pad(&ctx, &g, frame);
+		else
+			pad.pressed = (frame & 1) ? (touch.depth ? AA_KEY_B : AA_KEY_A) : 0;
 
 		if (g.script_on)
 			AaVm_Run(&ctx, &g, &pad);
@@ -189,7 +208,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// (globals + 0x24) and calling the go-to -- as the court record's
 		// sub_020311C0 does. The walker stands in for that scene code by
 		// taking the 0D that closes every such message: "the next message".
-		if ((ctx.flags & AA_CF_HALTED) && ctx.pc[1] == 0x0D) {
+		if ((ctx.flags & AA_CF_HALTED) && ctx.pc[1] == 0x0D && !invest) {
 			g.script_on = 1;
 			ctx.window_shown = 1;
 			ctx.halt = 0;
@@ -200,6 +219,25 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// before the fade.
 		AaState_Run(&ctx, &g, &pad);
 		AaTouch_Frame(&ctx, &g, &pad);            // sub_0203C250, after the game state
+		if (trace) {
+			// WALK_TRACE in the environment: every change of the touch
+			// stack's top or the game state word, one line each.
+			uint32_t word = (uint32_t) (g.state | g.sub_state << 8 | g.state_b2 << 16
+			                            | g.state_b3 << 24);
+			uint32_t top = (uint32_t) (touch.depth << 24 | touch.state[touch.depth] << 16
+			                           | touch.mode[touch.depth] << 8 | touch.phase[touch.depth]);
+
+			if (word != trace_word || top != trace_top) {
+				printf("trace: frame %u msg 0x%X: game %08lX touch d%u %02X.%u.%u b3 %u "
+				       "req %02X busy %u halt %u\n", frame, ctx.message,
+				       (unsigned long) word, touch.depth, touch.state[touch.depth],
+				       touch.mode[touch.depth], touch.phase[touch.depth],
+				       touch.state_b3[touch.depth], touch.request, AaTouch_Busy(&touch),
+				       ctx.halt);
+				trace_word = word;
+				trace_top = top;
+			}
+		}
 		AaFrame_Scroll(&g);                       // sub_0201F110's tail: the pan
 		// Stand-in for the states the port has none of yet. Whatever the
 		// script hands the screen over to -- the court record, a testimony,
@@ -207,6 +245,19 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// in the talk state, with the script running: those states are what
 		// would otherwise decide where the script goes, and a coverage walk
 		// has to keep going.
+		if (g.state_trap && invest) {
+			// Inside the investigation a stand-in would only lose the
+			// place: say where, and stop.
+			printf("walk: game state %u.%u (b2 %u, b3 %u) has no code, "
+			       "at frame %u in message 0x%X, room %u; touch depth %u, "
+			       "screen %02X mode %u phase %u\n",
+			       g.state, g.sub_state, g.state_b2, g.state_b3,
+			       frame, ctx.message, g.room_index, touch.depth,
+			       touch.state[touch.depth], touch.mode[touch.depth],
+			       touch.phase[touch.depth]);
+			why = "a game state with no code, inside the investigation";
+			break;
+		}
 		if (g.state_trap) {
 			g.state_trap = 0;
 			if (wanted[g.state & 0x0Fu] == 0)
@@ -227,17 +278,24 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// Stand-in for the court record's screen: opcode 34 asks it to go
 		// away, and it is the screen that then moves the script on, to a
 		// message of its own choosing. The walker takes the next one.
-		if (touch.request == 0x15) {
+		if (touch.request == 0x15 && !invest) {
 			touch.request = 0;
 			AaVm_GoTo(&ctx, &g, ctx.next_message);
 			++resumed;
 		} else if (touch.request == 8) { // a confirmed choice: the first outcome, at once
+			// (In the investigation the choice screen is on the stack,
+			// pushed by the dialogue's mode 3, and the resolve pops it
+			// as the original's step 3 does.)
 			touch.request = 0;
-			touch.depth = 1;
+			if (!invest)
+				touch.depth = 1;
+			else
+				ctx.selection = (uint8_t) WalkInvest_Choose(&ctx, &g);
 			AaVm_ChoiceResolve(&ctx, &g);
-			touch.depth = 0;
+			if (!invest)
+				touch.depth = 0;
 			++choices;
-		} else if (touch.request == 0x18 && (g.state == 7 || g.state == 8)) {
+		} else if (!invest && touch.request == 0x18 && (g.state == 7 || g.state == 8)) {
 			// Stand-in for the trial's text state (02), which the port
 			// has not got: its mode 2 (sub_02052D28) takes the record
 			// request -- game state 7's and the pop-up's are the same
@@ -250,17 +308,21 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			touch.request = 0;
 			AaTouch_Push(&touch, AA_TS_RECORD);
 			touch.state_b3[touch.depth] = touch.state_b3[0];
-		} else if (touch.depth == 0) {
+		} else if (touch.depth == 0 && !invest) {
 			touch.request = 0;      // any other request is "done" at once
 		}
 		// And 02's mode 4 (0x0205287C), where the list comes back to:
 		// the forced show's flag sends the pop-up on its way out. (The
 		// original also marks the machine busy there, for its own next
 		// mode to clear; the walker has neither, so it does not.)
-		if (touch.depth == 0 && touch.byte_ea8 == 1) {
+		if (touch.depth == 0 && touch.byte_ea8 == 1 && !invest) {
 			if (g.state == 8)
 				g.sub_state = 2;
 			touch.byte_ea8 = 0;
+		}
+		if (invest && WalkInvest_Done()) {
+			why = WalkInvest_Why();
+			break;
 		}
 		AaFrame_Fade(&g);
 		AaFrame_PaletteFx(&g);          // 0x02000F08, right after it
@@ -297,6 +359,8 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		}
 	}
 
+	if (invest)
+		WalkInvest_Report();
 	printf("walk: %u frames, %u messages of %u visited, %u choices taken, "
 	       "%u halts resumed, %u glyphs typed, %u effects\n",
 	       frame, messages, ctx.message_count, choices, resumed,

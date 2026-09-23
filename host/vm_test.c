@@ -3466,9 +3466,12 @@ static void test_record_flow(void)
 	CHECK(g.state == 4 && g.sub_state == 1 && touch.request == 0x1B);
 	TouchFrame(&ctx, &g, &idle);
 	CHECK(touch.mode[1] == 9 && touch.state_b3[1] == 2);
-	TOUCH_UNTIL(touch.depth == 0, 80, &idle);
-	CHECK(touch.depth == 0 && touch_last >= 18);
-	CHECK(touch.state[0] == AA_TS_DIALOGUE && touch.mode[0] == 0);
+	// The list's slot becomes the dialogue, in place (0x02093B8C's
+	// case 2 pops nothing): the panel stays under it at depth 0.
+	TOUCH_UNTIL(touch.state[1] == AA_TS_DIALOGUE, 80, &idle);
+	CHECK(touch.depth == 1 && touch_last >= 18);
+	CHECK(touch.state[1] == AA_TS_DIALOGUE && touch.mode[1] == 0);
+	CHECK(touch.state[0] == AA_TS_PANEL);
 	CHECK(ctx.message == 146 && touch.restore_cursor == 1);
 	CHECK(touch.cursor.saved_row == 0 && touch.cursor.saved_col == 7);
 	CHECK(!g.state_trap);
@@ -3482,7 +3485,29 @@ static void test_record_flow(void)
 		AaFrame_Window(&ctx, &g);
 	}
 	CHECK(ctx.halt == 0 && g.script_on == 1 && ctx.window_shown == 1);
-	CHECK(touch.state[0] == AA_TS_DIALOGUE && touch.depth == 0);
+	CHECK(touch.state[1] == AA_TS_DIALOGUE && touch.depth == 1);
+	CHECK(!g.state_trap);
+	// When the answer halts, the dialogue's mode 3 turns its slot back
+	// into the list, in Present mode (0x020512EC: state 7 with b3 2),
+	// with the cursor where the present left it.
+	TOUCH_UNTIL(touch.mode[1] == 2, 40, &idle);
+	CHECK(touch.mode[1] == 2);
+	ctx.halt = 1;
+	TOUCH_UNTIL(touch.state[1] == AA_TS_RECORD, 40, &idle);
+	CHECK(touch.state[1] == AA_TS_RECORD && touch.depth == 1);
+	CHECK(g.state == 7 && g.state_b3 == 2);
+	TOUCH_UNTIL(touch.mode[1] == 2, 80, &idle);
+	CHECK(touch.mode[1] == 2 && touch.cursor.row == 0 && touch.cursor.col == 7);
+	CHECK(AaRecord_CursorItem(&g) == 27);
+	// The Back plate's request: the saved word rewritten as the
+	// investigation's [9] at b2 3, which hands back to the menu.
+	CHECK(AaTouch_Request(&touch, 0x19, g.lives) == 1);
+	TOUCH_UNTIL(touch.mode[1] == 3, 5, &idle);
+	CHECK(touch.mode[1] == 3);
+	TOUCH_UNTIL(g.state == 4 && g.sub_state == 1, 5, &idle);
+	CHECK(g.state == 4 && g.sub_state == 1);
+	TOUCH_UNTIL(touch.depth == 0, 40, &idle);
+	CHECK(touch.depth == 0 && touch.state[0] == AA_TS_PANEL);
 	CHECK(!g.state_trap);
 }
 
@@ -3947,8 +3972,8 @@ static void test_game_state(void)
 	// every part in the game begins with item 23, the badge.
 	CHECK(record.profile_count == 7 && record.evidence_count == 7);
 	CHECK(record.evidence[0] == 23 && record.profile[0] == 10);
-	// The part is above 1, so it asks for the sprite every later part has.
-	CHECK(port_trace.scene_sprites == 1 && port_trace.scene_sprite == 0x41);
+	// The part is above 1, so it starts with flag 0x41: Examine answers.
+	CHECK(AaGlobals_Flag(&g, 0, 0x41));
 	// It ends by fading in, at message 0x80, in the talk state.
 	CHECK(port_trace.fades == 1 && port_trace.fade_kind == 1);
 	CHECK(g.fade_kind == 1 && display.brightness == 0x10);

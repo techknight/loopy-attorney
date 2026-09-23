@@ -268,8 +268,11 @@ int main(int argc, char **argv)
 	}
 	if (argc >= 4 && strcmp(argv[1], "walk") == 0)
 		return Walk(argv[2], argv[3],
-		            argc >= 5 ? (unsigned) strtoul(argv[4], 0, 0) : 0x80u);
+		            argc >= 5 ? (unsigned) strtoul(argv[4], 0, 0) : 0x80u, 0);
+	if (argc >= 5 && strcmp(argv[1], "invest") == 0)
+		return Walk(argv[2], argv[3], 0x80u, (unsigned) strtoul(argv[4], 0, 0));
 	fprintf(stderr, "usage: aahost selftest | inflate FILE [alt] | "
-	                "walk RESIDENT SECTION [MESSAGE]\n");
+	                "walk RESIDENT SECTION [MESSAGE] | "
+	                "invest RESIDENT SECTION NUMBER\n");
 	return 2;
 }

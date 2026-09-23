@@ -10,6 +10,20 @@
 // Run `section_path` (with `resident_path` as section 0) from message
 // `first_message`; both are dumps written by tools/aa_mes.py --dump.
 // Returns 0 when the walk ran, whatever it found.
-int Walk(const char *resident_path, const char *section_path, unsigned first_message);
+// `invest` 0 walks the script from `first_message` with the game state
+// stood in for; a section number instead plays that section's
+// investigation (game state 4 for real, host/walk_inv.c on the pad).
+int Walk(const char *resident_path, const char *section_path, unsigned first_message,
+         unsigned invest);
+
+// host/walk_inv.c: the investigation mode's pad.
+struct AaCtx;
+struct AaGlobals;
+void WalkInvest_Begin(unsigned section);
+unsigned WalkInvest_Pad(struct AaCtx *ctx, struct AaGlobals *g, unsigned frame);
+unsigned WalkInvest_Choose(const struct AaCtx *ctx, const struct AaGlobals *g);
+int WalkInvest_Done(void);
+const char *WalkInvest_Why(void);
+void WalkInvest_Report(void);
 
 #endif

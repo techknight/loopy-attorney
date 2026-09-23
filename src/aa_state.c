@@ -340,8 +340,13 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	if (g->section < 0x11u) {
 		for (i = 0; i < 8u; ++i)
 			g->flags0[i] = 0;       /* globals + 0x70, 0x20 bytes */
+		// sub_0201A170(0, 0x41, 1): **the flag setter** (group,
+		// bit, value), not a sprite -- read as one until 2026-09-23.
+		// Flag 0x41 is what sub_020353D8 tests before it answers an
+		// examine in any part below 0x11: part 1 earns it, every
+		// later part starts with it.
 		if (g->section > 1)
-			AaPort_SceneSprite(SCENE_SPRITE_LATER_PARTS, 1);
+			AaGlobals_FlagSet(g, 0, EXAMINE_FLAG, 1);
 	}
 
 	g->flags1 = 0;                  /* globals[0x90] = 0 */

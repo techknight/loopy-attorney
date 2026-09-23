@@ -47,7 +47,9 @@ void AaInvest_RoomDetail(AaGlobals *g, unsigned scene);
 #define SCENE_FIRST_PICTURE 1u
 #define SCENE_NO_PICTURE    0xFFFu
 /* sub_0201A170(0, 0x41, 1), which every part above 1 asks for. */
-#define SCENE_SPRITE_LATER_PARTS 0x41u
+// Flag 0x41 of group 0: set by both scene entries for every part above
+// 1, tested by the examine hit test (sub_020353D8) in parts below 0x11.
+#define EXAMINE_FLAG 0x41u
 #define SCENE_FADE_LAYERS   0x1Fu
 
 #define PART_CASE5_FIRST 0x11u

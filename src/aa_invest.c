@@ -230,7 +230,7 @@ static void Invest0(AaCtx *ctx, AaGlobals *g)
 		for (i = 0; i < 8u; ++i)
 			g->flags0[i] = 0;
 		if (g->section > 1)
-			AaPort_SceneSprite(SCENE_SPRITE_LATER_PARTS, 1);
+			AaGlobals_FlagSet(g, 0, EXAMINE_FLAG, 1);     /* sub_0201A170(0, 0x41, 1) */
 	}
 
 	// sub_0203BE50: the investigation's menu, or the other one.
