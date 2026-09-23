@@ -394,12 +394,13 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// The section's ending counts the part up (opcode 16) and
 		// game state 10 starts the next one: give it the next file.
 		// Case 4's last message rolls the credits and counts the part
-		// up into section 17, the fifth case, which the port leaves out
-		// (DIFFERENCES.md): past section 16 the story is over.
+		// up to 0x11 -- which the section ending's own table
+		// (end_last_part, src/aa_part.c) takes for case 4's end, as 1, 5
+		// and 0x0B are the others': nothing of section 17, the fifth
+		// case, is read on the way to the closing card, so no file.
 		if (g.section != loaded_section && g.section > 16u && g.section < 100u) {
-			why = "the credits are over: the story's end (section 17, "
-			      "the fifth case, is out of scope)";
-			break;
+			loaded_section = g.section;
+			printf("walk: part %u: case 4's end, no section loaded\n", g.section);
 		}
 		if (g.section != loaded_section && g.section < 100u) {
 			char path[560];

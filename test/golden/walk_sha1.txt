@@ -9,9 +9,9 @@
 151dcf66f5fa02e763dbea32322cd519c8adb93e  part08  walk rc 0, 483437 frames, 297/98 messages, stopped in 0xDF: the case's closing card is up: the case's end
 fa3a97797a43857cd0f57fe837a2388b27f1ff24  part09  invest rc 0, 274349 frames, 186/98 messages, stopped in 0xDF: the case's closing card is up: the case's end
 6b3e7404f77da907174390e21b6e6aca16f24275  part10  walk rc 0, 171411 frames, 79/98 messages, stopped in 0xDF: the case's closing card is up: the case's end
-43318b0c28921bed15004fd7ceb2e4c8f897d1f6  part11  invest rc 0, 1351357 frames, 660/124 messages, stopped in 0xF6: the credits are over: the story's end
-5bee9125b2af887137a6d8773d4c660c8ef55261  part12  walk rc 0, 1174837 frames, 527/124 messages, stopped in 0xF6: the credits are over: the story's end
-37d303a544edd904d429be86df43d65b4955cec6  part13  invest rc 0, 954121 frames, 432/124 messages, stopped in 0xF6: the credits are over: the story's end
-da7ebab9200d85cc808be530a2f001ee5a2fc5e6  part14  walk rc 0, 613271 frames, 266/124 messages, stopped in 0xF6: the credits are over: the story's end
-c640d806887cd6644d5a82859ed0525f702341a3  part15  invest rc 0, 421493 frames, 182/124 messages, stopped in 0xF6: the credits are over: the story's end
-2fa63bae4c188374e873ff821ac74662ee1315c4  part16  walk rc 0, 225251 frames, 88/124 messages, stopped in 0xF6: the credits are over: the story's end
+b49c1af869d95b82e483671d03c5fe6e29d3f968  part11  invest rc 0, 1351358 frames, 660/124 messages, stopped in 0xF6: the case's closing card is up: the case's end
+18e4a45ce6f22ea03c56d04c9a878a6d2775a5fe  part12  walk rc 0, 1174838 frames, 527/124 messages, stopped in 0xF6: the case's closing card is up: the case's end
+621a13cf161bf8e3432bce04c0d69a35545fafa5  part13  invest rc 0, 954122 frames, 432/124 messages, stopped in 0xF6: the case's closing card is up: the case's end
+06f682690d0d872dc3afec8fae9ca606a9a3b148  part14  walk rc 0, 613272 frames, 266/124 messages, stopped in 0xF6: the case's closing card is up: the case's end
+f04be6490c8ea8de88eee637ff272ae5760b4d14  part15  invest rc 0, 421494 frames, 182/124 messages, stopped in 0xF6: the case's closing card is up: the case's end
+493f35b69c1af14539d59d296a2fdf6b7026f9ca  part16  walk rc 0, 225252 frames, 88/124 messages, stopped in 0xF6: the case's closing card is up: the case's end
