@@ -78,11 +78,15 @@ ROM-derived bytes and screenshots out of the repository.
 - [x] M0: build skeleton, test card, host harness, commit guard
 - [x] M1: extraction tools, archive formats, size census (the 4 MB gate:
       cases 1-4 fit, about 3.9 MB, with DEFLATE-packed assets and nothing cut)
-- [ ] M2: script interpreter and text, running on the host
-- [ ] M3: first scene on the Loopy
-- [ ] M4: characters, animation, effects
-- [ ] M5: court mechanics
-- [ ] M6: investigation mechanics
+- [x] M2: script interpreter and text, running on the host
+- [x] M3: first scene on the Loopy
+- [x] M4: characters, animation, effects
+- [ ] M5: court mechanics (the trial's states and screens are in and
+      case 1 plays from the boot on the emulator; the console's verdict
+      is what closes it)
+- [ ] M6: investigation mechanics (built and walked on the host, the
+      first investigation captured on the emulator; the Loopy playthrough
+      of case 2's first day is what closes it)
 - [ ] M7: audio
 - [ ] M8: all four cases, final packing
 - [ ] M9: title, episode select, save
