@@ -124,6 +124,10 @@ void AaPack_ItemShape(unsigned which, unsigned *w, unsigned *h);
 // **Index 0 is transparent**, so the windows are holes and the three
 // blocks show through them.
 
+// The closing card (game state 11): 8bpp, AA_PACK_CARD_W x _H, its
+// palette after the pixels, as AaPack_Picture lays a picture out.
+int AaPack_ClosingCardInfo(AaPackInfo *out);
+int AaPack_ClosingCard(uint8_t *dst, unsigned cap);
 unsigned AaPack_RecordPanelRaw(void);
 unsigned AaPack_RecordPanelWidth(void);
 unsigned AaPack_RecordPanelHeight(void);

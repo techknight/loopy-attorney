@@ -14,6 +14,8 @@
 // Backgrounds loaded since boot, and the last load's picture ID, result
 // (bytes, or one of src/aa_inflate.h's negative errors) and milliseconds.
 unsigned LP_SceneLoads(void);
+// The closing card into the backdrop (game state 11; AaPort_ClosingCard).
+void LP_SceneCard(void);
 unsigned LP_ScenePaletteEnd(void);      // the first entry above the picture's colours
 unsigned LP_ScenePicture(void);
 int LP_SceneLastResult(void);

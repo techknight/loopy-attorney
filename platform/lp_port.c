@@ -42,6 +42,7 @@
 #include "lp_port.h"
 #include "lp_sprite.h"
 #include "lp_window.h"
+#include "lp_scene.h"
 #include "aa_script_data.h"
 #include "lp_menu.h"
 
@@ -499,9 +500,9 @@ int AaPort_SavePrompt(void) { return 1; }
 // The part's start (game state 13): the backup always "loaded", and
 // never holds a suspended game, until M9 writes one.
 int AaPort_SaveLoaded(void) { return 1; }
-// A case's closing card (game state 11): the picture is not in the pack
-// yet (Phase B.3).
-void AaPort_ClosingCard(void) { Trap(LP_TRAP_BACKGROUND); }
+// A case's closing card (game state 11): the title logo card the pack
+// carries (tools/aa_pack_util.py, bake_card), platform/lp_scene.c.
+void AaPort_ClosingCard(void) { LP_SceneCard(); }
 int AaPort_SaveSuspended(void) { return 0; }
 void AaPort_SaveGlobals(void) { Trap(LP_TRAP_SAVE); }
 

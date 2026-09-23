@@ -80,7 +80,8 @@ import aa_gfx                                # noqa: E402
 from aa_arc import Archive                   # noqa: E402
 from aa_pack_paste import paste_blocks       # noqa: E402
 from aa_pack_util import (PAL_BASE, PAL_COLOURS, bake,   # noqa: E402,F401
-                          loopy_words, median_cut, nearest, quantise)
+                          bake_card, loopy_words, median_cut, nearest,
+                          quantise)
 # The three screens whose art is assembled rather than copied. Two of
 # their constants are named in the header this writes, so they come
 # across with the functions.
@@ -706,6 +707,7 @@ def payloads(rom):
     for n, payload in enumerate(choice_blocks(rom)[0]):
         out.append((f'choice block {n}', payload))
     out.append(('record panel', record_panel(rom)[0]))
+    out.append(('closing card', bake_card(rom, data)[0]))
     for n, (payload, w, h) in enumerate(verdict_word(rom)[0]):
         out.append((f'verdict letter {n} ({w}x{h})', payload))
     return out
@@ -911,6 +913,20 @@ def main(argv):
         return 1
     panel_entry = (len(blob), len(panel_pk), len(panel_payload))
     blob += panel_pk
+
+    # The closing card (game state 11): one more 8bpp picture, outside
+    # the picture table (bake_card).
+    try:
+        card_payload, card_w, card_h, _card_bpp, card_colours = bake_card(rom, data)
+    except ValueError as e:
+        print(f'aa_pack_gen: {e}', file=sys.stderr)
+        return 1
+    card_pk = deflate(card_payload)
+    if zlib.decompress(card_pk, -15) != card_payload:
+        print('aa_pack_gen: the closing card does not round-trip', file=sys.stderr)
+        return 1
+    card_entry = (len(blob), len(card_pk), len(card_payload))
+    blob += card_pk
 
     # The record screen's four marks, beside the panel.
     try:
@@ -1316,6 +1332,16 @@ def main(argv):
         f'#define AA_PACK_RECORD_PANEL_W      {panel_w}',
         f'#define AA_PACK_RECORD_PANEL_H      {panel_h}',
         f'#define AA_PACK_RECORD_PANEL_X      ({RECORD_PANEL_X})',
+        '',
+        '// The closing card (game state 11, sub_02026EA0): the title logo',
+        '// over black, 8bpp with its palette after the pixels, quantised',
+        '// to the picture range like the rest.',
+        f'#define AA_PACK_CARD_AT      {card_entry[0]}u',
+        f'#define AA_PACK_CARD_PACKED  {card_entry[1]}u',
+        f'#define AA_PACK_CARD_RAW     {card_entry[2]}u',
+        f'#define AA_PACK_CARD_W       {card_w}',
+        f'#define AA_PACK_CARD_H       {card_h}',
+        f'#define AA_PACK_CARD_COLOURS {card_colours}',
         '',
     ]
 

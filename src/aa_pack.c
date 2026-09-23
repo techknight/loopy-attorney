@@ -265,6 +265,25 @@ int AaPack_PairAnim(unsigned pair, uint8_t *dst, unsigned cap)
 	return aa_inflate(&aa_pack[p->anim_at], p->anim_packed, dst, cap);
 }
 
+// -- the closing card ---------------------------------------------------
+
+int AaPack_ClosingCardInfo(AaPackInfo *out)
+{
+	out->raw = AA_PACK_CARD_RAW;
+	out->width = AA_PACK_CARD_W;
+	out->height = AA_PACK_CARD_H;
+	out->colours = AA_PACK_CARD_COLOURS;
+	out->bpp = 8;
+	return 1;
+}
+
+int AaPack_ClosingCard(uint8_t *dst, unsigned cap)
+{
+	if (cap < AA_PACK_CARD_RAW)
+		return AA_INFLATE_ERR_OUTPUT;
+	return aa_inflate(&aa_pack[AA_PACK_CARD_AT], AA_PACK_CARD_PACKED, dst, cap);
+}
+
 // -- the court record's panel -------------------------------------------
 
 unsigned AaPack_RecordPanelRaw(void) { return AA_PACK_RECORD_PANEL_RAW; }

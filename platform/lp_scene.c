@@ -221,6 +221,34 @@ static void LoadBackdrop(unsigned picture)
 	// (it would have snapshotted the dimmed cast and compounded it).
 }
 
+// The closing card (game state 11, sub_02026EA0): the pack's one
+// picture outside the table, into the backdrop the way a picture goes.
+void LP_SceneCard(void)
+{
+	AaPackInfo info;
+	unsigned pixels, base = AaPack_PaletteBase();
+	int n;
+
+	AaPack_ClosingCardInfo(&info);
+	pixels = (unsigned) info.width * info.height;
+	n = AaPack_ClosingCard(backdrop, sizeof backdrop);
+	last_result = n;
+	last_picture = 0xFFFEu;                 // not a table picture
+	if (n < 0) {
+		LP_PortTrap(LP_TRAP_BACKGROUND);
+		return;
+	}
+	Palette(backdrop + pixels, info.colours, base);
+	if (pixels < sizeof backdrop)
+		memset(backdrop + pixels, 0, sizeof backdrop - pixels);
+	loads++;
+	backdrop_w = info.width;
+	backdrop_h = info.height;
+	LP_FbBackdrop(backdrop);
+	LP_FbTouchAll();
+	LP_AnimBackdropChanged();
+}
+
 // 0xFFF is "no picture" for opcode 1B as it is for the scene set-up's
 // show (below): the backdrop goes black. Case 1's captions ask for it
 // (message 0x82's {1B 0FFF}), and it used to be looked up in the pack
