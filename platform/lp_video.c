@@ -834,10 +834,59 @@ static const uint8_t *fb_backdrop;
 static uint16_t fb_scroll_x;
 static uint16_t fb_scroll_y;      // the wrapped backdrop's rows exceed 255 (the title's 512)
 static uint16_t fb_rows = LP_FB_H;
+// The window onto a bigger backdrop (LP_FbBackdropView): its row
+// stride, how many rows it has, and where the view's top-left sits.
+static uint16_t fb_stride = LP_FB_W;
+static uint16_t fb_height = LP_FB_H;
+static uint16_t fb_view_x, fb_view_y;
+
+// The backdrop byte under framebuffer (x, y), or NULL past the image's
+// last row.
+static inline const uint8_t *BackdropAt(unsigned x, unsigned y)
+{
+	unsigned sy = y + fb_view_y;
+
+	if (sy >= fb_height)
+		return 0;
+	return fb_backdrop + sy * fb_stride + fb_view_x + x;
+}
+
+// Restore rows [y0, y0 + h) of columns [x, x + w) from the window,
+// zero where the image has no row.
+LP_RAMFUNC static void RestoreRows(unsigned x, unsigned y0, unsigned w, unsigned h)
+{
+	unsigned y;
+
+	for (y = y0; y < y0 + h; ++y) {
+		const uint8_t *src = BackdropAt(x, y);
+		uint8_t *dst = framebuffer + y * LP_FB_W + x;
+
+		if (src)
+			LP_CopyEq(dst, src, w);
+		else
+			memset(dst, 0, w);
+	}
+	stat_restore += w * h;
+}
 
 void LP_FbBackdrop(const uint8_t *image)
 {
 	LP_FbBackdropWrap(image, LP_FB_H);
+}
+
+void LP_FbBackdropView(const uint8_t *image, unsigned stride, unsigned height,
+                       unsigned x, unsigned y)
+{
+	fb_backdrop = image;
+	fb_rows = LP_FB_H;
+	fb_scroll_x = 0;
+	fb_scroll_y = 0;
+	fb_stride = (uint16_t) stride;
+	fb_height = (uint16_t) height;
+	fb_view_x = (uint16_t) x;
+	fb_view_y = (uint16_t) y;
+	dirty_all = 1;
+	BlitMarkAll();
 }
 
 // Source image with `rows` rows (wrap height). The SNES BG maps are
@@ -849,6 +898,9 @@ void LP_FbBackdropWrap(const uint8_t *image, unsigned rows)
 	fb_rows = (uint16_t) rows;
 	fb_scroll_x = 0;
 	fb_scroll_y = 0;
+	fb_stride = LP_FB_W;
+	fb_height = LP_FB_H;
+	fb_view_x = fb_view_y = 0;
 	// What a clear owes is measured against the backdrop, so a new one
 	// owes the whole surface -- and the blits after that clear too.
 	dirty_all = 1;
@@ -861,6 +913,9 @@ void LP_FbBackdropAdopt(const uint8_t *image)
 	fb_rows = LP_FB_H;
 	fb_scroll_x = 0;
 	fb_scroll_y = 0;
+	fb_stride = LP_FB_W;
+	fb_height = LP_FB_H;
+	fb_view_x = fb_view_y = 0;
 	// The caller composed this image into the framebuffer itself, so
 	// the surface already matches and nothing is outstanding.
 	dirty_all = 0;
@@ -887,6 +942,13 @@ LP_RAMFUNC static void FbRestoreAll(void)
 {
 	if (!fb_backdrop) {
 		memset(framebuffer, 0, sizeof framebuffer);
+		return;
+	}
+	if (fb_stride != LP_FB_W || fb_height != LP_FB_H || fb_view_x || fb_view_y) {
+		// The window onto a wider or taller image: a row at a time,
+		// the CPU's copy (the console's number for it is on the
+		// hardware checklist).
+		RestoreRows(0, 0, LP_FB_W, LP_FB_H);
 		return;
 	}
 	if (fb_scroll_x == 0 && fb_scroll_y == 0) {
@@ -939,8 +1001,8 @@ static void DirtyCheck(void)
 			}
 		return;
 	}
-	if (fb_scroll_x || fb_scroll_y)
-		return; // the scrolled path always restores everything
+	if (fb_scroll_x || fb_scroll_y || fb_stride != LP_FB_W)
+		return; // the scrolled paths always restore everything
 	// A pixel inside a promised rectangle (LP_FbClearSkip) is about to
 	// be overwritten by the strip's copy and is not the backdrop yet;
 	// STRIPTEST and CACHETEST check the frame it ends up in.
@@ -989,9 +1051,13 @@ LP_RAMFUNC static void RestoreBand(unsigned b, unsigned lo, unsigned hi)
 		if (next > cur) {
 			unsigned off = b * (FB_BAND * LP_FB_W) + cur, w = next - cur;
 
-			stat_restore += w * FB_BAND;
-			LP_FbCopy2D(framebuffer + off, fb_backdrop + off, w,
-			            FB_BAND, LP_FB_W, LP_FB_W);
+			if (fb_stride != LP_FB_W || fb_height != LP_FB_H) {
+				RestoreRows(cur, (unsigned) y0, w, FB_BAND);
+			} else {
+				stat_restore += w * FB_BAND;
+				LP_FbCopy2D(framebuffer + off, fb_backdrop + off, w,
+				            FB_BAND, LP_FB_W, LP_FB_W);
+			}
 			(void) y;
 		}
 		cur = next;
@@ -1033,6 +1099,11 @@ LP_RAMFUNC void LP_FbClear(void)
 		}
 		off = i * (FB_BAND * LP_FB_W) + lo;
 		w = hi - lo;
+		if (fb_stride != LP_FB_W || fb_height != LP_FB_H) {
+			// The window onto a bigger image: rows, not runs.
+			RestoreRows(lo, i * FB_BAND, w, FB_BAND);
+			continue;
+		}
 		if (w == LP_FB_W) {
 			// The whole band is one 2 KB run: one transfer.
 			RestoreSpan(framebuffer + off, fb_backdrop + off,

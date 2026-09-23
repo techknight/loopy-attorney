@@ -196,6 +196,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// before the fade.
 		AaState_Run(&ctx, &g, &pad);
 		AaTouch_Frame(&ctx, &g, &pad);            // sub_0203C250, after the game state
+		AaFrame_Scroll(&g);                       // sub_0201F110's tail: the pan
 		// Stand-in for the states the port has none of yet. Whatever the
 		// script hands the screen over to -- the court record, a testimony,
 		// an investigation, the pop-up -- the walker hands it straight back,

@@ -287,6 +287,16 @@ void LP_FbBackdropAdopt(const uint8_t *image);
 // starfield passes 256 to keep seam-straddling tiles intact.
 void LP_FbBackdropWrap(const uint8_t *image, unsigned rows);
 
+// **A backdrop bigger than the view**, seen through a window: the image
+// is `stride` bytes a row and `height` rows, and the clear restores the
+// LP_FB_W x LP_FB_H rectangle whose top-left is (x, y) of it -- rows
+// past `height` come back as 0, which is the strip. The investigation's
+// 512 x 192 and 256 x 384 rooms pan this way. Calling it again with the
+// same image and another (x, y) is the pan: every pixel moves, so the
+// next clear is a whole-surface one. No wrapping.
+void LP_FbBackdropView(const uint8_t *image, unsigned stride, unsigned height,
+                       unsigned x, unsigned y);
+
 // Shift the whole displayed page vertically by dy rows at the next
 // present (the bitmap scroll register: no framebuffer work). Rows past
 // the page's end wrap into the other page.

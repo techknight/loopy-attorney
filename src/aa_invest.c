@@ -435,7 +435,7 @@ static void Invest5(AaCtx *ctx, AaGlobals *g)
 	}
 	AaInvest_RoomDetail(g, scene_id);               /* sub_0205D77C */
 	AaPort_PictureShow(scene_id);                   /* sub_0201E164 */
-	scene->picture = (uint16_t) scene_id;
+	AaScene_SetPicture(scene, scene_id);
 	// 0x020D0184: eight entries' first word set to 0x200, hidden;
 	// 0x020D01DC: four 64 x 64 entries laid across the top.
 	for (i = 0; i < INV_OAM_HIDE_COUNT; ++i)

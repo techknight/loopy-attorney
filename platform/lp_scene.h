@@ -26,3 +26,8 @@ const uint8_t *LP_SceneBackdrop(void);
 void LP_SceneShake(int dx, int dy);
 
 #endif
+
+// The view's place on a wide or tall picture, from the scene's own
+// scroll (AaScene.scroll_x / scroll_y, stepped by AaFrame_Scroll). Once
+// a frame; a change moves the window the clear restores from.
+void LP_SceneScroll(int x, int y);

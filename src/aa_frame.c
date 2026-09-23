@@ -12,6 +12,7 @@
 
 #include "aa_vm.h"
 #include "aa_anim.h"                    // the character's flags, for the dim
+#include "aa_gen/aa_picture_gen.h"     // the scene table's flags, for the pan
 
 // sub_0201A1C0. The multiply is a signed 16 x 16 in the original and the
 // high byte is read back signed, but only the low 8 bits of each are kept.
@@ -346,5 +347,96 @@ void AaFrame_Window(AaCtx *ctx, AaGlobals *g)
 		d->text_scroll_y = AA_WINDOW_AWAY;
 		d->flags &= ~AA_DF_TEXT_LAYER;
 		ctx->halt = AA_HALT_PUT_AWAY;
+	}
+}
+
+// =========================================================================
+// The tail of sub_0201F110, the scene's own frame: the pan.
+//
+// Only while +0x16 says the picture scrolls. The direction bit at +0x22
+// says which way the next pan may go -- 0x10 left, 0x20 right, 0x40 up,
+// 0x80 down -- and a step the wrong way ends the pan on the spot. The
+// view moves by +0x24 (or +0x25) a frame; past its far rest the end
+// routine snaps it there, takes the overshoot out of the step (so +0x24
+// reads -4 after a pan that ended at -2: pan_probe.lua), turns the bit
+// round and clears +0x16. The objects are carried by the negative of the
+// step (sub_02021968, sub_020235C4). The tile ring the DS streams
+// (+0x18, +0x1A, +0x26, +0x27) is the renderer's and has no port: the
+// platform draws the whole picture at (+0x1C, +0x1E).
+//
+// Two branches are not here: a picture with scene-table bit 25 (0x4A and
+// 0x4B in cases 1-4) runs a slow, eased vertical drift instead, and
+// picture 0x42 with +0x15 bit 1 wraps a display scroll; both are noted
+// in notes\todo.md and do nothing until read.
+void AaFrame_Scroll(AaGlobals *g)
+{
+	AaScene *scene = g->scene;
+	unsigned pic = scene->picture & 0x7FFFu;
+	uint32_t flags = pic < AA_PICTURES ? aa_picture_flags[pic] : 0;
+	int dx = scene->scroll_dx, dy = scene->scroll_dy;
+
+	if (!scene->scrolling)
+		return;
+	if (flags & 0x02000000u)
+		return;                         // the eased drift: unread
+	if ((scene->flags15 & 2u) && pic == 0x42u)
+		return;                         // the wrapping scroll: unread
+
+	if (scene->flags22 & 0x10u) {           // the next pan goes left
+		if (dx > 0) {
+			scene->scrolling = 0;
+			return;
+		}
+		scene->scroll_x = (int16_t) (scene->scroll_x + dx);
+		if (scene->scroll_x < 0) {      // 0x0202062C: the left end
+			scene->scroll_dx = (int8_t) (dx - scene->scroll_x);
+			scene->scroll_x = 0;
+			scene->scrolling = 0;
+			scene->flags22 = (uint16_t) ((scene->flags22 & ~0x10u) | 0x20u);
+		}
+		AaAnim_Shift(g, -dx, 0);
+	} else if (scene->flags22 & 0x20u) {    // right
+		int rest = (flags & 1u) ? AA_SCROLL_REST_X : AA_SCROLL_REST_X / 2;
+
+		if (dx < 0) {
+			scene->scrolling = 0;
+			return;
+		}
+		scene->scroll_x = (int16_t) (scene->scroll_x + dx);
+		if (scene->scroll_x > rest) {   // 0x020201F0: the right end
+			scene->scroll_dx = (int8_t) (dx - (scene->scroll_x - rest));
+			scene->scroll_x = (int16_t) rest;
+			scene->scrolling = 0;
+			scene->flags22 = (uint16_t) ((scene->flags22 & ~0x20u) | 0x10u);
+		}
+		AaAnim_Shift(g, -dx, 0);
+	} else if (scene->flags22 & 0x40u) {    // up
+		if (dy > 0) {
+			scene->scrolling = 0;
+			return;
+		}
+		scene->scroll_y = (int16_t) (scene->scroll_y + dy);
+		if (scene->scroll_y < 1) {      // 0x0201FE90: the top
+			scene->scroll_dy = (int8_t) (dy - scene->scroll_y);
+			scene->scroll_y = 0;
+			scene->scrolling = 0;
+			scene->flags22 = (uint16_t) ((scene->flags22 & ~0x40u) | 0x80u);
+		}
+		AaAnim_Shift(g, 0, -dy);
+	} else if (scene->flags22 & 0x80u) {    // down
+		int rest = (flags & 4u) ? AA_SCROLL_REST_Y : 0x90;
+
+		if (dy < 0) {
+			scene->scrolling = 0;
+			return;
+		}
+		scene->scroll_y = (int16_t) (scene->scroll_y + dy);
+		if (scene->scroll_y > rest) {   // 0x0201FC60: the bottom
+			scene->scroll_dy = (int8_t) (dy - (scene->scroll_y - rest));
+			scene->scroll_y = (int16_t) rest;
+			scene->scrolling = 0;
+			scene->flags22 = (uint16_t) ((scene->flags22 & ~0x80u) | 0x40u);
+		}
+		AaAnim_Shift(g, 0, -dy);
 	}
 }

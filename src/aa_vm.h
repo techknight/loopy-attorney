@@ -174,6 +174,11 @@ typedef struct AaDisplay {
 // The script's own sprites: eight records of 0x14 bytes at scene + 0x98,
 // searched by ID (sub_0202899C). Opcode 39 puts one up, the rest move it.
 #define AA_SCRIPT_SPRITES 8
+// The far rests of a pan: a 512-wide picture shows x 0 or 0x100, a
+// 256 x 384 one y 0 or 0xC0 (sub_0201F110's ends; the 384-wide kind,
+// rest 0x80, has no picture in cases 1-4).
+#define AA_SCROLL_REST_X 0x100
+#define AA_SCROLL_REST_Y 0xC0
 #define AA_SPRITE_FREE    0xFFu
 #define AA_SPF_BUSY       0x02u         // opcode 3B sets it, 3D waits on it
 #define AA_SPF_HIDDEN     0x04u
@@ -208,6 +213,7 @@ typedef struct AaScene {
 	// (notes\docs\frame.md). That stepping is the renderer's and is
 	// not in src/ yet.
 	int16_t scroll_x;
+	int16_t scroll_y;               // +0x1E  the same for a 256 x 384 picture
 	int8_t scroll_dx, scroll_dy;    // +0x24, +0x25  its speed; the scene code scrolls
 	uint16_t flags22;               // +0x22  bits 0x10, 0x20: the picture is wide to the left, to the right
 	uint8_t talk[AA_TALK_RECORDS][AA_TALK_SIZE];    // +0x5A8 (opcode 37)
@@ -325,6 +331,13 @@ int AaRecord_Start(AaRecord *r, unsigned part);
 // (it allocates by asking sub_0202899C for ID 0xFF). Where the original
 // does this is not traced yet, so the port does it where a scene starts.
 void AaScene_Clear(AaScene *scene);
+// The picture loaders' shared head (sub_0201C888 and its two siblings,
+// through sub_0201EC30): the picture set, and for a wide or tall one the
+// direction bits at +0x22 from the picture's own flags -- swapped end
+// for end when the ID carries bit 15 -- and the view's start: the far
+// rest when the next pan goes left or up, 0 otherwise -- measured on
+// the DS 2026-09-23 with notes\bizhawk\pan_probe.lua.
+void AaScene_SetPicture(AaScene *scene, unsigned picture);
 // sub_02030730: the item's index in its list, or -1.
 int AaRecord_Find(const AaRecord *r, int profiles, unsigned item);
 // sub_020306F4: the first empty slot of a list, or -1.
@@ -710,6 +723,10 @@ void AaFrame_PaletteFx(AaGlobals *g);
 // sub_02017E88, at the end of the frame's update: step the slide's counter
 // and end the slide when it runs out.
 void AaFrame_SlideStep(AaCtx *ctx, AaGlobals *g);
+// The tail of sub_0201F110, the scene's own frame: a wide or tall
+// picture's pan, six pixels a frame between its rests, the objects
+// carried with it. Call once a frame after the game state.
+void AaFrame_Scroll(AaGlobals *g);
 // sub_020193A8: end a shake now, the layers back in place.
 void AaFrame_ShakeStop(AaGlobals *g);
 // sub_02030290: a frame of the item icon window (opcodes 13 and 14). Call

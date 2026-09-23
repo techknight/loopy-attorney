@@ -683,7 +683,7 @@ static int Op1B(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 
 	(void) pad;
 	scene->picture_before = scene->picture;
-	scene->picture = ARG(1);
+	AaScene_SetPicture(scene, ARG(1));
 	scene->picture_changed = 1;
 	ctx->pc += 2;
 	return 1;
@@ -1113,6 +1113,41 @@ void AaScene_Clear(AaScene *scene)
 		scene->sprite[i].id = AA_SPRITE_FREE;
 }
 
+// The 512-wide loader clears +0x16 and +0x1C..+0x1F, keeps the flags
+// word of the scene table (aa_picture_flags) at +0x22 -- with its
+// direction bit turned round when the ID's bit 15 says the picture is
+// shown from its other end -- and, for a picture whose next pan goes
+// left (0x10) or up (0x40), starts the view at the far rest: 0x100 for
+// a 512-wide picture (pan_probe.lua read 256 at the office's entry),
+// 0xC0 for a 256 x 384 one (the tall loader's `[0x1E] = 0xC0`). The
+// 384-wide kind (bit 1) has no picture in cases 1-4 and is not here.
+void AaScene_SetPicture(AaScene *scene, unsigned picture)
+{
+	unsigned id = picture & 0x7FFFu;
+	uint32_t flags = id < AA_PICTURES ? aa_picture_flags[id] : 0;
+	unsigned dir = (unsigned) (flags & 0xF0u);
+
+	scene->picture = (uint16_t) id;         // +0x0C takes the ID bare
+	scene->scrolling = 0;
+	scene->scroll_x = 0;
+	scene->scroll_y = 0;
+	if (picture & 0x8000u) {
+		if (dir & 0x40u)
+			dir = 0x80u;
+		else if (dir & 0x80u)
+			dir = 0x40u;
+		else if (dir & 0x10u)
+			dir = 0x20u;
+		else if (dir & 0x20u)
+			dir = 0x10u;
+	}
+	scene->flags22 = (uint16_t) ((flags & 0xFF0Fu) | dir);
+	if ((dir & 0x10u) && (flags & 1u))
+		scene->scroll_x = AA_SCROLL_REST_X;
+	if ((dir & 0x40u) && (flags & 4u))
+		scene->scroll_y = AA_SCROLL_REST_Y;
+}
+
 // sub_0202899C: the record of this ID, or 0 when there is none. (The original
 // returns an index and its callers then write at index 0xFF, past the eight
 // records; the port hands back nothing instead.)
@@ -1440,7 +1475,7 @@ static int Op4D(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 
 	(void) pad;
 	scene->picture_before = scene->picture;
-	scene->picture = ARG(1);
+	AaScene_SetPicture(scene, ARG(1));
 	scene->picture_changed = 1;
 	if (ARG(2) == 0)
 		scene->flags15 |= 1;

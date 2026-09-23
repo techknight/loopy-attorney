@@ -92,7 +92,15 @@ void AaPort_Fade(unsigned kind, unsigned layers)
 {
 	(void) kind;
 	(void) layers;
-	LP_FadeResync();
+	// **Only when nothing is on the palette.** A fade that starts while
+	// another is applied -- the office's entry message fades out and in
+	// again five times over (section 1, message 0xB4) -- would snapshot
+	// the faded colours as the truth, and the text bank, which nothing
+	// re-sets after boot, stayed black from then on: a black strip and
+	// black dialogue on 2026-09-23. The colours in hand are still in
+	// `base`; the game's own writes went through LP_PalSetFaded.
+	if (!applied && !dim_applied)
+		LP_FadeResync();
 	fades++;
 }
 

@@ -532,3 +532,29 @@ void AaAnim_Slide(AaObject *obj, AaGlobals *g)
 		g->anim_talk = slide->slot;
 	}
 }
+
+void AaAnim_Shift(AaGlobals *g, int dx, int dy)
+{
+	unsigned i;
+
+	for (i = 0; i < AA_OBJECTS; ++i) {
+		AaObject *obj = &g->objects[i];
+
+		if (!(obj->flags & AA_OF_LIVE) || (obj->flags & AA_OF_FIXED))
+			continue;
+		obj->x = (int16_t) (obj->x + dx);
+		obj->y = (int16_t) (obj->y + dy);
+	}
+	// sub_020235C4: the script's sprites, whose OAM words hold their
+	// place -- attr0's low byte the y, attr1's low nine bits the x.
+	for (i = 0; i < AA_SCRIPT_SPRITES; ++i) {
+		AaSprite *sp = &g->scene->sprite[i];
+
+		if (sp->id == AA_SPRITE_FREE)
+			continue;
+		sp->attr0 = (uint16_t) ((sp->attr0 & 0xFF00u)
+		                        | ((sp->attr0 + (unsigned) dy) & 0xFFu));
+		sp->attr1 = (uint16_t) ((sp->attr1 & 0xFE00u)
+		                        | ((sp->attr1 + (unsigned) dx) & 0x1FFu));
+	}
+}

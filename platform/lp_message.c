@@ -194,6 +194,12 @@
 #ifndef LP_MESSAGE_CMD
 #define LP_MESSAGE_CMD (-1)
 #endif
+// With LP_MESSAGE_CMD 1: also take the Move screen's first place (A once
+// the list is idle), and once the new room's menu is idle press L, the
+// pan -- so a capture of a 512-wide room panning needs no key at all.
+#ifndef LP_MESSAGE_CMD_GO
+#define LP_MESSAGE_CMD_GO 0
+#endif
 
 // **The two whole-section buffers are gone.** They were 177,328 and
 // 95,134 -- 272,462 bytes, 56% of this ROM's RAM -- and the VM never
@@ -424,6 +430,19 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 			cmd_done = 1;
 		}
 	}
+	if (LP_MESSAGE_CMD_GO && cmd_done == 1
+	    && touch.state[touch.depth] == AA_TS_MOVE
+	    && touch.mode[touch.depth] == 2 && !AaTouch_Busy(&touch)) {
+		pad.pressed |= AA_KEY_A;
+		cmd_done = 2;
+	}
+	if (LP_MESSAGE_CMD_GO && cmd_done == 2 && g.state == 4 && g.sub_state == 1
+	    && touch.state[touch.depth] == AA_TS_PANEL
+	    && touch.mode[touch.depth] == 4 && !AaTouch_Busy(&touch)
+	    && g.scene->picture != 9) {
+		pad.pressed |= AA_KEY_L;
+		cmd_done = 3;
+	}
 
 	// The auto-advance, if this build asked for one: the script is
 	// waiting for the player, so after LP_MESSAGE_AUTO frames it gets a
@@ -568,6 +587,8 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 
 	AaState_Run(&ctx, &g, &pad);
 	AaTouch_Frame(&ctx, &g, &pad);            // sub_0203C250, after the game state
+	AaFrame_Scroll(&g);                       // sub_0201F110's tail: the pan
+	LP_SceneScroll(g.scene->scroll_x, g.scene->scroll_y);
 	// What the machine asked its host to draw this frame: the Examine
 	// cursor on the sprite and BG layers, the Talk and Move rows from
 	// the game's own lists (drawn with the scene, above).

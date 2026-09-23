@@ -26,11 +26,13 @@
 // source starts past the middle, and the picture's own 4bpp data does
 // exactly that (24,576 source bytes in a 57,344-byte buffer).
 //
-// What is NOT here: the wide pictures. Eleven of the set are 512x192 or
-// 256x384 (notes\docs\gfx_formats.md, settled 2026-09-21), they need a
-// scroll the port has not designed and a buffer it does not have, and
-// the pack leaves them out -- so this traps on one rather than drawing
-// something that is not the game.
+// **The wide pictures** -- five 512 x 192 and six 256 x 384 in cases 1-4
+// (notes\docs\gfx_formats.md) -- unpack into the same buffer, which is
+// sized for them, and are shown through a window the clear restores
+// from (LP_FbBackdropView): the scene's scroll, which the core steps as
+// the DS does (AaFrame_Scroll), is where that window sits. A pan is a
+// whole-surface restore every frame, a row at a time; what that costs
+// on the console is on the hardware checklist.
 //
 
 #include <stdint.h>
@@ -47,10 +49,17 @@
 #include "lp_scene.h"
 #include "lp_video.h"
 
-// The image LP_FbClear() restores. The picture is 256x192 and the screen
+// The image LP_FbClear() restores. A picture is 256x192 and the screen
 // 256x224, so the last 32 rows -- the status strip's -- stay 0, which is
-// transparent in BM0 and shows the VDP's backdrop colour.
-static uint8_t backdrop[LP_FB_W * LP_FB_H];
+// transparent in BM0 and shows the VDP's backdrop colour. The wide ones
+// are 512x192 or 256x384 at 8 bits with a 512-byte palette after the
+// pixels, which is what sizes the buffer.
+#define BACKDROP_WIDE_W 512u
+#define BACKDROP_WIDE_H 384u
+#define BACKDROP_BYTES  (BACKDROP_WIDE_W * (BACKDROP_WIDE_H / 2u) + 512u)
+static uint8_t backdrop[BACKDROP_BYTES];
+static unsigned backdrop_w = LP_FB_W, backdrop_h = LP_FB_H;
+static int view_x, view_y;
 
 static unsigned last_picture = 0xFFFFu;
 static int last_result;
@@ -159,7 +168,14 @@ static void LoadBackdrop(unsigned picture)
 		return;
 	}
 	loads++;
-	LP_FbBackdrop(backdrop);
+	backdrop_w = info.width;
+	backdrop_h = info.height;
+	if (backdrop_w > LP_FB_W || backdrop_h > LP_FB_H) {
+		view_x = view_y = -1;   // so the first LP_SceneScroll places it
+		LP_FbBackdropView(backdrop, backdrop_w, backdrop_h, 0, 0);
+	} else {
+		LP_FbBackdrop(backdrop);
+	}
 	// **The same pointer every time**, because the picture is unpacked
 	// into the same buffer -- so lp_video cannot tell the image changed
 	// and the next clear would be a partial one, leaving whatever was on
@@ -182,4 +198,24 @@ static void LoadBackdrop(unsigned picture)
 void AaPort_Background(unsigned picture)
 {
 	LoadBackdrop(picture);
+}
+
+void LP_SceneScroll(int x, int y)
+{
+	if (backdrop_w <= LP_FB_W && backdrop_h <= LP_FB_H)
+		return;                 // a picture the view holds whole
+	if (x < 0)
+		x = 0;
+	if (y < 0)
+		y = 0;
+	if ((unsigned) x + LP_FB_W > backdrop_w)
+		x = (int) (backdrop_w - LP_FB_W);
+	if (backdrop_h > LP_FB_H && (unsigned) y + LP_FB_H > backdrop_h)
+		y = (int) (backdrop_h - LP_FB_H);
+	if (x == view_x && y == view_y)
+		return;
+	view_x = x;
+	view_y = y;
+	LP_FbBackdropView(backdrop, backdrop_w, backdrop_h, (unsigned) x, (unsigned) y);
+	LP_AnimBackdropChanged();
 }

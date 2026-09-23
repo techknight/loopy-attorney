@@ -19,6 +19,7 @@
 #define AA_OF_MIRRORED   0x00000001u
 #define AA_OF_SECOND     0x00008000u    // the touch screen's; the pass leaves it alone
 #define AA_OF_FADE_OUT   0x00000004u    // the fade (AA_OF_FADING) runs outward
+#define AA_OF_FIXED      0x00000008u    // the pan leaves it in place (sub_02021968)
 #define AA_OF_HELD       0x00000010u    // made not playing (sub_02021BA8)
 #define AA_OF_PAUSED     0x00000100u    // the step does nothing
 #define AA_OF_FADING     0x02000000u    // blended in or out, a level a period (sub_020215E8)
@@ -82,6 +83,10 @@ void AaAnim_Remove(AaObject *obj);
 // so it has no entries to disable: the object's "on screen" bit is
 // cleared and the pass sets it again as it draws.
 void AaAnim_HideSprites(AaGlobals *g);
+// sub_02021968(dx, dy) and sub_020235C4(dx, dy): every live object not
+// flagged fixed (bit 3) moves by (dx, dy), and so does every script
+// sprite -- the pan carries the room's furniture with the picture.
+void AaAnim_Shift(AaGlobals *g, int dx, int dy);
 
 // The pool (0x020D2C54): 32 objects, the second of them the character's.
 #define AA_OBJECTS          32
