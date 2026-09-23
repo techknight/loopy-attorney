@@ -230,9 +230,17 @@ entries are added as each part of the game is ported, and the ones marked
   the judge asking and Phoenix thinking to himself. (Decided with the
   user 2026-09-22, D14. No switch.)
 - **Colour.** The Loopy shows 256 colours at once, shared between the
-  background, the characters and the interface. Art that cannot keep its
-  exact colours within that is re-quantised per asset; the affected assets
-  are to be listed here.
+  background, the characters and the interface; a background gets 176 of
+  them. **53 of the eight-bit pictures** cases 1-4 show use more
+  (193 to 224 colours each, in the DS's own five-bit steps) and are
+  re-quantised to 176 by a weighted median cut when the ROM is built
+  (`tools/aa_pack_util.py`): pictures `0x00`-`0x02`, `0x06`-`0x0C`,
+  `0x11`-`0x16`, `0x18`-`0x1A`, `0x1E`-`0x20`, `0x22`-`0x28`, `0x2C`,
+  `0x3A`-`0x3C`, `0x3F`, `0x46`-`0x49`, `0x4D`-`0x50`, `0x55`, `0x59`,
+  `0x5D`, `0x5F`-`0x61`, `0x68`, `0x69`, `0x6C`, `0x6F` and `0x74`. The
+  four-bit backgrounds, the characters and the items keep their colours;
+  the Move screen's thumbnails are sixteen (D10); the interface sprites
+  take the nearest live colours (above). (No switch.)
 - **The dialogue box is opaque.** On the DS the box's layer is blended
   with what lies under it: the blend control every fade leaves behind
   (`0x1D42`, alpha `0x071F`; `sub_02016F04`) adds seven sixteenths of
