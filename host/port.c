@@ -531,6 +531,7 @@ void AaPort_Dim(unsigned level, unsigned what)
 
 void AaPort_GavelClear(void)
 {
+	Census("gavel-clear", 0, 0);
 	port_trace.gavel_clears++;
 }
 

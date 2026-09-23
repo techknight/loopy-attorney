@@ -40,6 +40,7 @@
 
 #include "aa_pack.h"
 #include "aa_screen.h"
+#include "lp_layer2.h"
 #include "aa_inflate.h"
 #include "aa_render.h"
 
@@ -213,6 +214,7 @@ static void LoadBackdrop(unsigned picture)
 	// Every pixel moved, so whatever the object draw was keeping under
 	// the character is not what is there now.
 	LP_AnimBackdropChanged();
+	LP_Layer2Drop();                // BG2 is the picture's now (lp_layer2.c)
 	// The picture's own colours went in through LP_PalSetFaded above, so
 	// the fade's snapshot already holds them and the screen already has
 	// them scaled by whatever is running -- which is what a scene
@@ -258,6 +260,7 @@ void AaPort_Background(unsigned picture)
 	if ((picture & 0x7FFFu) == 0xFFFu) {
 		LP_FbBackdrop(0);
 		LP_AnimBackdropChanged();
+		LP_Layer2Drop();
 		last_picture = 0xFFFFu;
 		return;
 	}

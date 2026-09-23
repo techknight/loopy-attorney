@@ -16,6 +16,8 @@ struct AaDisplay;
 // Between LP_FbClear() and the dialogue box, like any other writer: the
 // DS puts this layer under the text window too.
 void LP_Layer2Draw(const struct AaDisplay *d);
+// A picture has arrived on the layer BG2 shares with the burst.
+void LP_Layer2Drop(void);
 
 // For a bring-up ROM's readout.
 unsigned LP_Layer2Loads(void);

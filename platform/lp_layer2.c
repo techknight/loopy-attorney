@@ -110,6 +110,19 @@ void AaPort_GavelClear(void)
 	loaded = 0;
 }
 
+// **A picture load takes the layer down too.** BG2 is the background
+// module's own layer as much as the gavel's (sub_0201E360 builds its
+// map there and the loader writes the picture's tiles through it,
+// notes\docs\render.md), so on the DS the burst lasts until the next
+// picture arrives -- which is how case 1's opening gavel goes: sub-
+// command 0x11 leaves the layer on, blended, and {1B 0008} forty frames
+// later replaces it. Nothing in the script clears it (no 0x0F, no 47),
+// and the port kept drawing it over the whole trial (2026-09-24).
+void LP_Layer2Drop(void)
+{
+	loaded = 0;
+}
+
 // Opcode 46: one of two fixed overlays, by bit 0 of its argument. Same
 // layer, same palette bank, same draw -- the core has already set
 // AA_DF_LAYER_2 and, on bit 5, cleared AA_DF_LAYER_1.
