@@ -225,6 +225,17 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		const AaTouch *t = g->touch;
 		unsigned kind = t->state[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
 		int present = t->by_present || g->state_b3 == 2;
+		unsigned mode = t->mode[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
+		static int last_present;
+
+		// The game word is rewritten before the list's plates drop
+		// (0x020957E4, mode 9's present), so for the seven frames of
+		// the leave the row would flip to the other set: the last row
+		// shown stays until the list is gone.
+		if (kind == AA_TS_RECORD && (mode == 3 || mode == 9))
+			present = last_present;
+		else
+			last_present = present;
 
 		if (AaRecord_CheckUp(g)) {
 			// The Check: A and the directions turn a paged one.

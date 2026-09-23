@@ -392,7 +392,10 @@ int main(void)
 			// And the game state's first two bytes.
 			db[9] = hex[dg->state & 15];
 			db[10] = hex[dg->sub_state & 15];
-			db[11] = 0;
+			// And the sequence knob's step and its wait's low nibble.
+			db[11] = hex[LP_MessageSeq() & 15];
+			db[12] = hex[(LP_MessageSeq() >> 8) & 15];
+			db[13] = 0;
 			LP_StripDebug(db);
 		}
 #endif

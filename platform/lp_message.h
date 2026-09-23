@@ -25,6 +25,7 @@ unsigned LP_MessageMessages(void);
 unsigned LP_MessageTrapsStepped(void);
 unsigned LP_MessageStatesWanted(void);
 unsigned LP_MessageChoices(void);
+unsigned LP_MessageSeq(void);           // the sequence knob's step | wait << 8
 unsigned LP_MessageWhere(void);
 unsigned LP_MessageFlags(void);
 unsigned LP_MessageState(void);

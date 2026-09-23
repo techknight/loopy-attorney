@@ -192,6 +192,9 @@
 //     2  Move        5  L           on the plate and A the next frame
 //     3  Talk                       (5 is the pan's key)
 //     6  A on the Move or Talk list once it is idle: the first entry
+//     7  R at the menu: the court record
+//     8  A   9  Right   A  B   B  R   C  X   on an idle record screen
+//     D  Examine's cursor put at LP_MESSAGE_CURSOR and A
 //     0  the end
 //
 // So 0x562 is "open Move, take the place, then pan". Every press is the
@@ -210,6 +213,11 @@
 #endif
 #ifndef LP_MESSAGE_SEQ
 #define LP_MESSAGE_SEQ 0
+#endif
+// Step D's cursor: x << 8 | y in screen coordinates, put into Examine's
+// cursor the way the pen would, then A. 0 is the screen's centre.
+#ifndef LP_MESSAGE_CURSOR
+#define LP_MESSAGE_CURSOR 0x8060
 #endif
 
 // **The two whole-section buffers are gone.** They were 177,328 and
@@ -257,6 +265,7 @@ unsigned LP_MessageMessages(void) { return messages_seen; }
 unsigned LP_MessageTrapsStepped(void) { return traps_stepped; }
 unsigned LP_MessageStatesWanted(void) { return states_wanted; }
 unsigned LP_MessageChoices(void) { return choices_taken; }
+unsigned LP_MessageSeq(void) { return seq_pos | seq_wait << 8; }
 int LP_MessageUnpackError(void) { return unpack_error; }
 unsigned LP_MessageWhere(void) { return ctx.message; }
 unsigned LP_MessageFlags(void) { return ctx.flags; }
@@ -443,6 +452,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 		                && g.state == 4 && g.sub_state == 1;
 		int list_idle = (kind == AA_TS_MOVE || kind == AA_TS_TALK) && mode == 2
 		                && !AaTouch_Busy(&touch);
+		int examine_idle = kind == AA_TS_EXAMINE && mode == 2 && !AaTouch_Busy(&touch);
 		int record_idle = (((kind == AA_TS_RECORD && mode == 2)
 		                    || (kind == AA_TS_DETAIL && mode == 1))
 		                   && touch.phase[touch.depth] == 0
@@ -470,6 +480,14 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 			seq_wait = 30;
 		} else if (step == 7u && menu_idle) {
 			pad.pressed |= AA_KEY_R;        /* the court record */
+			seq_pos++;
+			seq_wait = 30;
+		} else if (step == 13u && examine_idle) {
+			// D: the cursor put where LP_MESSAGE_CURSOR says, as the
+			// pen would put it, and A: an examine at that spot.
+			touch.scr[touch.depth].cursor_x = (int16_t) (LP_MESSAGE_CURSOR >> 8);
+			touch.scr[touch.depth].cursor_y = (int16_t) (LP_MESSAGE_CURSOR & 0xFFu);
+			pad.pressed |= AA_KEY_A;
 			seq_pos++;
 			seq_wait = 30;
 		} else if (step >= 8u && step <= 12u && record_idle) {
