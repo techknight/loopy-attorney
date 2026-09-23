@@ -60,6 +60,24 @@ static uint8_t *Load(const char *path, long *size)
 	return data;
 }
 
+static unsigned messages_seen_total;    // distinct messages this walk has entered
+
+// How many of the element pool's slots are taken: a leak shows here.
+static unsigned ElementsTaken(const AaElements *e)
+{
+	unsigned i, n = 0;
+
+	for (i = 0; i < AA_ELEMENTS; ++i)
+		if (e->slot[i].flags & 1)
+			n++;
+	return n;
+}
+
+unsigned Walk_MessagesSeen(void)
+{
+	return messages_seen_total;
+}
+
 int Walk(const char *resident_path, const char *section_path, unsigned first_message,
          unsigned invest)
 {
@@ -98,11 +116,13 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	size_t section_dir_len;
 	unsigned loaded_section;
 	unsigned parts_walked = 0;
+	unsigned section_number = 1;
+	unsigned last_xe_actions = 0;
 	uint8_t *retired[8];            // the parts walked through, freed at the end
 	unsigned retired_n = 0;
 	unsigned request_age = 0, last_request = 0;
 	unsigned dropped[0x50];
-	int trace = getenv("WALK_TRACE") != 0;
+	int trace = getenv("WALK_TRACE") ? atoi(getenv("WALK_TRACE")) : 0;   /* 2: every frame */
 	uint32_t trace_word = ~0u, trace_top = ~0u;
 
 	if (!resident || !current) {
@@ -110,10 +130,14 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		free(current);
 		return 1;
 	}
-	// For the next part: its file is the section's neighbour, NN.bin.
+	// For the next part: its file is the section's neighbour, NN.bin --
+	// and NN is the section being walked, which the record's seeding and
+	// the trial's tables want (the script walk took 1 for every file
+	// until 2026-09-23, and case 1 presented nothing).
 	{
 		const char *slash = strrchr(section_path, '/');
 		const char *bslash = strrchr(section_path, '\\');
+		const char *name;
 
 		if (bslash > slash)
 			slash = bslash;
@@ -122,6 +146,9 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			section_dir_len = 0;
 		memcpy(section_dir, section_path, section_dir_len);
 		section_dir[section_dir_len] = 0;
+		name = section_path + section_dir_len;
+		if (name[0] >= '0' && name[0] <= '9' && name[1] >= '0' && name[1] <= '9')
+			section_number = (unsigned) ((name[0] - '0') * 10 + (name[1] - '0'));
 	}
 	memset(&ctx, 0, sizeof ctx);
 	memset(&g, 0, sizeof g);
@@ -148,7 +175,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	Port_SetSection(1, current);
 	g.rng = AA_RNG_SEED;
 	g.lives = 5;
-	g.section = 1;
+	g.section = (uint8_t) section_number;
 	g.state = 3;                            // stand-in: the talk state, where waits take input
 	g.byte37 = 1;                           // stand-in: the object pass is switched on
 	g.script_on = 1;
@@ -160,9 +187,9 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	AaTouch_Request(&touch, SCENE_REQUEST, g.lives);
 	// state3_sub0's sub_02031AE8: the record seeded with what the part
 	// starts with -- the trial's presents need it (2026-09-23).
-	AaRecord_Start(g.record, 1);
-	WalkInvest_Begin(1);                    // the tried set: choices, in script mode
-	loaded_section = invest ? invest : 1u;
+	AaRecord_Start(g.record, section_number);
+	WalkInvest_Begin(section_number);       // the tried set: choices, in script mode
+	loaded_section = invest ? invest : section_number;
 	if (invest) {
 		// The investigation for real: game state 4's [0] does the
 		// section's whole set-up (the rooms, the record, message 0x80,
@@ -272,7 +299,13 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// taking the 0D that closes every such message: "the next message".
 		// Not under game state 6: there the halt is a statement's end,
 		// and the testimony's own keys move the script (src/aa_trial.c).
-		if ((ctx.flags & AA_CF_HALTED) && ctx.pc[1] == 0x0D && !invest && g.state != 6) {
+		// Nor under the record (7) or the pop-up (8): the script halts
+		// behind them (opcode 21 then 15) and their own return does the
+		// go-to; fired there, the stand-in moved the message on before
+		// the present, which the table then keyed on the wrong message
+		// (2026-09-23).
+		if ((ctx.flags & AA_CF_HALTED) && ctx.pc[1] == 0x0D && !invest
+		    && g.state != 6 && g.state != 7 && g.state != 8) {
 			g.script_on = 1;
 			ctx.window_shown = 1;
 			ctx.halt = 0;
@@ -292,12 +325,22 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			                           | touch.mode[touch.depth] << 8 | touch.phase[touch.depth]);
 
 			top ^= (uint32_t) (touch.ex.phase ^ touch.ex.x << 8) << 4;   /* the examine block, folded in */
-			if (word != trace_word || top != trace_top) {
+			if (trace >= 2 || word != trace_word || top != trace_top) {
+				if (trace >= 2)
+					printf("trace: piece 16 ph%u cd%u y%d fl%02X; 17 ph%u cd%u y%d fl%02X\n",
+					       touch.piece[16].phase, touch.piece[16].countdown, touch.piece[16].y,
+					       touch.pieces.flags[16], touch.piece[17].phase, touch.piece[17].countdown,
+					       touch.piece[17].y, touch.pieces.flags[17]);
 				printf("trace: frame %u msg 0x%X: game %08lX touch d%u %02X.%u.%u b3 %u "
-				       "req %02X busy %u halt %u ex %u/%u\n", frame, ctx.message,
+				       "req %02X busy %u (w%u b%u bits %u settled %d cleared %d el %u) halt %u ex %u/%u\n",
+				       frame, ctx.message,
 				       (unsigned long) word, touch.depth, touch.state[touch.depth],
 				       touch.mode[touch.depth], touch.phase[touch.depth],
 				       touch.state_b3[touch.depth], touch.request, AaTouch_Busy(&touch),
+				       (unsigned) touch.busy_word, (unsigned) touch.busy_byte,
+				       (unsigned) touch.scr[touch.depth].panel_bits,
+				       AaPiece_Settled(&touch.pieces), AaPiece_Cleared(&touch.pieces),
+				       ElementsTaken(&elements),
 				       ctx.halt, touch.ex.phase, touch.ex.x);
 				trace_word = word;
 				trace_top = top;
@@ -432,6 +475,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 
 			if (!(seen[bit >> 3] & (1u << (bit & 7)))) {
 				seen[bit >> 3] |= (uint8_t) (1u << (bit & 7));
+				messages_seen_total++;
 				++messages;
 				last_new = frame;
 			}
@@ -439,6 +483,14 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// Progress is the pointer moving -- or, in the investigation,
 		// the walker doing something: the script stands still for as
 		// long as the player wanders the rooms.
+		// A press, a present or a spot checked in a cross-examination is
+		// progress too, and keeps the coverage clock: the driver goes
+		// round the statements again for each, seeing no new message
+		// until it has done them all.
+		if (WalkXe_Actions() != last_xe_actions) {
+			last_xe_actions = WalkXe_Actions();
+			last_new = frame;
+		}
 		if (ctx.pc != last_pc || (invest && WalkInvest_Actions() != last_actions)) {
 			last_pc = ctx.pc;
 			last_actions = WalkInvest_Actions();
@@ -529,6 +581,21 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	       touch.request, AaTouch_Busy(&touch), touch.depth,
 	       touch.state[touch.depth], touch.mode[touch.depth],
 	       touch.phase[touch.depth], touch.ex.phase, touch.ex.x);
+	{
+		unsigned i, any = 0;
+
+		for (i = 0; i < AA_PIECES; ++i) {
+			unsigned f = touch.pieces.flags[i];
+
+			if ((f & AA_PIECE_WANTED) && !(f & AA_PIECE_ARRIVED)) {
+				if (!any++)
+					printf("walk: pieces wanted and not arrived:");
+				printf(" %u(%02X ph%u cd%u at %d,%d d%d)", i, f, touch.piece[i].phase, touch.piece[i].countdown, touch.piece[i].x, touch.piece[i].y, touch.piece[i].dx);
+			}
+		}
+		if (any)
+			printf("\n");
+	}
 	free(resident);
 	free(current);
 	while (retired_n)

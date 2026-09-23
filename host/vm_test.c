@@ -3994,6 +3994,25 @@ static void test_xe_screen(void)
 		AaTouch_Frame(&ctx, &g, &idle);
 	CHECK(touch.depth == 0 && touch.state[0] == AA_TS_TEXT && touch.mode[0] == 1);
 	CHECK(port_trace.touch_layout == 2);
+
+	// Back from a press (the record 0x0204): mode 2 lays the screen out
+	// again and brings the plates; arrived, mode 4.
+	AaTouch_Reset(&touch);
+	touch.state[0] = AA_TS_TEXT;
+	touch.mode[0] = 4;
+	AaTouch_Push(&touch, AA_TS_TEXT2);
+	touch.mode[1] = 2;
+	s = AaTouch_Screen(&touch);
+	g.state = 6;
+	g.sub_state = 1;
+	ctx.flags = 0;
+	for (n = 0; n < 200 && touch.mode[1] == 2; ++n)
+		AaTouch_Frame(&ctx, &g, &idle);
+	if (touch.mode[1] != 4)
+		printf("xe mode 2: phase %u bits %u settled %d cleared %d busy_byte %u\n",
+		       touch.phase[1], s->panel_bits, AaPiece_Settled(&touch.pieces),
+		       AaPiece_Cleared(&touch.pieces), touch.busy_byte);
+	CHECK(touch.mode[1] == 4 && touch.busy_word == 0);
 }
 
 // **The trial's present** (sub_02031514, src/aa_trial.c) on the

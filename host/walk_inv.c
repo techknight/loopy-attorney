@@ -79,6 +79,7 @@ static struct {
 	int have_last;
 	unsigned examines, talks, moves, presents, pans, unreachable, choices;
 	unsigned idle_moves;            // fallback moves in a row with nothing else to do
+	unsigned sweep_seen, sweeps;    // messages seen at the last sweep, and sweeps made
 	unsigned rooms_seen;
 	int plan;                       // KIND_* chosen at the menu, 0 none
 	unsigned pans_left;
@@ -443,6 +444,29 @@ static int MenuChoice(AaGlobals *g)
 				printf(" %u", g->screen->evidence[k]);
 			printf(")\n");
 			if (inv.idle_moves > 2u * inv.rooms_seen + 2u) {
+				// Everything tried once -- but a topic or a present
+				// can answer differently once the story has moved
+				// (the tried set keys them without the flags). If
+				// the walk has entered messages since the last
+				// sweep, the topics and presents are untried and it
+				// goes round again; only a sweep that found nothing
+				// new ends it.
+				unsigned seen = Walk_MessagesSeen(), i;
+
+				if (seen > inv.sweep_seen) {
+					inv.sweep_seen = seen;
+					inv.sweeps++;
+					for (i = 0; i < inv.tried_n; )
+						if (inv.tried[i].kind == KIND_TALK ||
+						    inv.tried[i].kind == KIND_PRESENT)
+							inv.tried[i] = inv.tried[--inv.tried_n];
+						else
+							i++;
+					inv.idle_moves = 0;
+					printf("walk: sweep %u: the story moved (%u messages seen); "
+					       "topics and presents tried again\n", inv.sweeps, seen);
+					return -1;
+				}
 				inv.done = 1;
 				inv.why = "every room's hotspots, topics, exits and "
 				          "presents tried: the investigation is exhausted";
@@ -1000,9 +1024,15 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 
 		if (busy)
 			return 0;
+		// Under the testimony's other sub-states (the record opening, a
+		// press playing) nothing. Under game state 3 the plates stay up
+		// through the dialogue after a present, and A is the player's
+		// key there as anywhere.
+		if (g->state == 6 && g->sub_state != 1)
+			return 0;
 		// While the statement types, A is the tap on the panel that
 		// advances its text; the choice below is the halted one's.
-		if (g->state != 6 || g->sub_state != 1 || !(ctx->flags & AA_CF_HALTED))
+		if (g->state != 6 || !(ctx->flags & AA_CF_HALTED))
 			return AA_KEY_A;
 		if (ctx->word58 != 0 && !XeBit(xe.pressed, m)) {
 			XeSet(xe.pressed, m);
@@ -1016,6 +1046,7 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 			xe.want = want;
 			xe.row = row;
 			xe.hold = KEY_HOLD;
+			printf("walk: statement 0x%X: to the record for row %d (item %u)\n", ctx->message, row, (unsigned) aa_trial_present_rows[row].item);
 			return AA_KEY_R;
 		}
 		xe.hold = KEY_HOLD;
@@ -1086,6 +1117,11 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 		return AA_KEY_X;
 	}
 	return AA_KEY_A;
+}
+
+unsigned WalkXe_Actions(void)
+{
+	return xe.presses + xe.presents + xe.xx_checks;
 }
 
 void WalkXe_Report(void)

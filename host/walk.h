@@ -30,9 +30,13 @@ void WalkInvest_Report(void);
 // host/walk_inv.c too: the cross-examination in script mode. Every
 // statement pressed once, every (statement, item) pair the trial table
 // names presented once through the record, A otherwise.
+// host/walk.c: how many distinct messages the walk has entered.
+unsigned Walk_MessagesSeen(void);
+
 void WalkXe_Begin(void);
 int WalkXe_Wants(const struct AaGlobals *g);
 unsigned WalkXe_Pad(struct AaCtx *ctx, struct AaGlobals *g);
+unsigned WalkXe_Actions(void);
 void WalkXe_Report(void);
 
 #endif
