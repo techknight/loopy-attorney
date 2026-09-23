@@ -458,41 +458,70 @@ void AaPort_TilemapRow(unsigned buffer, unsigned row, uint32_t source)
 // 64x64 piece at x, its mirror at x + 0x80, and between them a 32x64
 // piece and its mirror, tiles 0x1CE and 0x1DE in palette 4 -- the art
 // sub_0202CEE4 transfers to 0xE700 (0xC00 bytes) with its palette to
-// 0x80. Groups 1 and 2 (sub_0202CBDC, sub_0202CAA4, art sub_0202CD08)
-// are still to be read: counted.
+// 0x80. Group 1 (sub_0202CBDC, art sub_0202CD08's 0x1900
+// at 0x01A9B274 to 0xE700, palette 0x01AB1114 to 0x80) is three 64x64
+// pieces side by side at (x, y), tiles 0x1CE, 0x1DE, 0x1EE, and a tall
+// piece at x + 0xC0, y + 0x10, tile 0x1FE; group 2 (sub_0202CAA4) is
+// group 1 mirrored: the tall piece first at x + 0x10 (size 2, flipped)
+// and the three 64x64 pieces flipped, tiles 0x1EE, 0x1DE, 0x1CE, at
+// x + 0x10 onward. All four entries hidden (attr0 0x200) when off.
 #define CONTROL0_ART     0x01A9A674u
 #define CONTROL0_ART_LEN 0xC00u
 #define CONTROL0_PAL     0x01AB10F4u
-#define CONTROL0_ENTRY   30u
+#define CONTROL1_ART     0x01A9B274u
+#define CONTROL1_ART_LEN 0x1900u
+#define CONTROL1_PAL     0x01AB1114u
+#define CONTROL_ENTRY    30u
 
 void AaPort_Control(unsigned which, int x, int y, int on)
 {
-	unsigned y8 = ((unsigned) y + 8u) & 0xFFu, xx = (unsigned) x & 0x1FFu;
+	unsigned yy = (unsigned) y & 0xFFu, xx = (unsigned) x & 0x1FFu, k;
 
-	if (which != 0) {
-		Trap(LP_TRAP_CONTROL);
-		return;
-	}
 	if (!on) {
-		LP_SpriteHide(CONTROL0_ENTRY);
-		LP_SpriteHide(CONTROL0_ENTRY + 1);
-		LP_SpriteHide(CONTROL0_ENTRY + 2);
-		LP_SpriteHide(CONTROL0_ENTRY + 3);
+		for (k = 0; k < 4u; ++k)
+			LP_SpriteHide(CONTROL_ENTRY + k);
 		return;
 	}
-	LP_SpriteOam(CONTROL0_ENTRY, y8, xx + 0xC000u, 0x4DCEu);
-	LP_SpriteOam(CONTROL0_ENTRY + 1, y8 + 0x8000u, xx + 0xC040u, 0x4DDEu);
-	LP_SpriteOam(CONTROL0_ENTRY + 2, y8 + 0x8000u, xx + 0xD060u, 0x4DDEu);
-	LP_SpriteOam(CONTROL0_ENTRY + 3, y8, xx + 0xD080u, 0x4DCEu);
+	switch (which) {
+	case 0: {
+		unsigned y8 = ((unsigned) y + 8u) & 0xFFu;
+
+		LP_SpriteOam(CONTROL_ENTRY, y8, xx + 0xC000u, 0x4DCEu);
+		LP_SpriteOam(CONTROL_ENTRY + 1, y8 + 0x8000u, xx + 0xC040u, 0x4DDEu);
+		LP_SpriteOam(CONTROL_ENTRY + 2, y8 + 0x8000u, xx + 0xD060u, 0x4DDEu);
+		LP_SpriteOam(CONTROL_ENTRY + 3, y8, xx + 0xD080u, 0x4DCEu);
+		break;
+	}
+	case 1:
+		for (k = 0; k < 3u; ++k)
+			LP_SpriteOam(CONTROL_ENTRY + k, yy, xx + 0xC000u + k * 0x40u,
+			             0x4DCEu + k * 0x10u);
+		LP_SpriteOam(CONTROL_ENTRY + 3, yy + 0x8010u, xx + 0xC0C0u, 0x4DFEu);
+		break;
+	case 2:
+		LP_SpriteOam(CONTROL_ENTRY, yy + 0x8010u, xx + 0x9000u, 0x4DFEu);
+		for (k = 0; k < 3u; ++k)
+			LP_SpriteOam(CONTROL_ENTRY + 1 + k, yy, xx + 0xD010u + k * 0x40u,
+			             0x4DCEu + (2u - k) * 0x10u);
+		break;
+	default:
+		Trap(LP_TRAP_CONTROL);
+		break;
+	}
 }
 void AaPort_ControlArt(unsigned which)
 {
-	if (which != 0) {
-		Trap(LP_TRAP_CONTROL);
-		return;
-	}
-	if (!LP_SpriteTransfer(CONTROL0_ART, 0xE700u, CONTROL0_ART_LEN, 0x0Fu)
-	    || !LP_SpriteTransfer(CONTROL0_PAL, 0x80u, 0x20u, 0x0Eu))
+	int ok;
+
+	if (which == 0)
+		ok = LP_SpriteTransfer(CONTROL0_ART, 0xE700u, CONTROL0_ART_LEN, 0x0Fu)
+		     && LP_SpriteTransfer(CONTROL0_PAL, 0x80u, 0x20u, 0x0Eu);
+	else if (which == 1)
+		ok = LP_SpriteTransfer(CONTROL1_ART, 0xE700u, CONTROL1_ART_LEN, 0x0Fu)
+		     && LP_SpriteTransfer(CONTROL1_PAL, 0x80u, 0x20u, 0x0Eu);
+	else
+		ok = 0;
+	if (!ok)
 		Trap(LP_TRAP_CONTROL);
 }
 
