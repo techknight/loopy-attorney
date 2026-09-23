@@ -32,6 +32,7 @@ typedef struct PortTrace {
 	unsigned state_saves, penalty_frames, penalty_frame, penalty_spins;
 	unsigned save_progress, save_done, save_prompts;   // the section ending's three
 	unsigned save_missing, save_suspended;  // what the part's start is told (0: loaded, none)
+	unsigned closing_cards;         // game state 11's picture
 	// Game state 9: each letter the verdict drew this frame, and the
 	// scale it drew it at -- which is the whole of what the zoom is.
 	unsigned verdict_letters, verdict_clears;

@@ -411,6 +411,7 @@ void AaTouch_Frame(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case AA_TS_PRESENT:  AaTouch_State09(ctx, g); break;
 	case AA_TS_TEXT:     AaTouch_State02(ctx, g, pad); break;
 	case AA_TS_TEXT2:    AaTouch_State04(ctx, g, pad); break;
+	case AA_TS_XEXAM:    AaTouch_State0E(ctx, g, pad); break;
 	case AA_TS_DIALOGUE: AaTouch_State0A(ctx, g, pad); break;
 	case AA_TS_RECORD:   AaTouch_State0B(ctx, g, pad); break;
 	case AA_TS_DETAIL:   AaTouch_State0C(ctx, g, pad); break;

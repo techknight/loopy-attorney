@@ -89,6 +89,13 @@ ARM9 = {
         # must be set (0xFF: none) and a byte that keeps the window up
         # when 0; the statement 0xFFFF ends a table.
         'TRIAL_PRESENT_TABLE': 0x020B42A8,
+        # The trial's evidence-examine rows (touch state 0E's mode 5,
+        # 0x0204EF00; tools/aa_xexam_gen.py): 0x2C-byte rows indexed by
+        # opcode 3E's byte -- two quadrilaterals of four points, then the
+        # message each earns and the miss's. Cases 1-4 use rows 0-6 of
+        # thirteen; row 13 on is other data.
+        'XEXAM_TABLE': 0x020AAD9C,
+        'XEXAM_ROWS': 13,
         # game state 10's sub-state 5 (0x02027198): the game state each part
         # starts in, one byte a part (3 the dialogue, 4 the investigation)
         'PART_STATE_TABLE': 0x020AAAE8,

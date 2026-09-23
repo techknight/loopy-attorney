@@ -697,7 +697,7 @@ static void Screen7Load(AaGlobals *g)
 // Which word, and how many letters: the byte at globals + 0x0B.
 static const AaVerdictLetter *VerdictWord(const AaGlobals *g, unsigned *n)
 {
-	if (g->verdict_not_guilty) {
+	if (g->state_b3 != 0) {         /* the word's fourth byte, as 0x0202DEA8 reads it */
 		*n = (unsigned) (sizeof aa_verdict_not_guilty /
 		                 sizeof aa_verdict_not_guilty[0]);
 		return aa_verdict_not_guilty;
@@ -775,8 +775,13 @@ static void Verdict2(AaGlobals *g)
 		return;
 	}
 	AaPort_VerdictClear();
-	if (g->verdict_not_guilty) {
-		g->sub_state = 5;       // the confetti, which is not ported
+	// 0x0202DEA8: b3 set (NotGuilty) goes on to the confetti at
+	// sub-state 5; clear, the interrupted state comes back. **The port
+	// read a field of its own here that nothing wrote**, so every
+	// verdict was Guilty until 2026-09-23, and the script's opcode 4A
+	// -- which waits for sub-state 6 or 8 -- never returned.
+	if (g->state_b3 != 0) {
+		g->sub_state = 5;
 		g->state_b2 = 0;
 		return;
 	}
@@ -1406,6 +1411,9 @@ void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		break;
 	case 10:
 		AaState_Menu(ctx, g);
+		break;
+	case 11:
+		AaState_CaseClosing(ctx, g);
 		break;
 	case 12:
 		State12(g);

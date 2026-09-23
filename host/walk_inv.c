@@ -29,6 +29,7 @@
 #include "aa_spot.h"
 #include "aa_talk.h"
 #include "aa_gen/aa_present_gen.h"
+#include "aa_gen/aa_xexam_gen.h"
 #include "aa_move.h"
 #include "aa_anim.h"
 #include "walk.h"
@@ -791,6 +792,11 @@ void WalkInvest_Report(void)
 static struct {
 	uint8_t pressed[0x200 / 8];     // statements pressed, by message
 	uint8_t presented[XE_ROWS_MAX / 8];
+	uint8_t checked[AA_XEXAM_ROWS][3]; // the examine's spots checked: quad a, b, a miss
+	int xx_target;                  // the spot being steered to, or -1
+	int xx_x, xx_y;                 // and where it is
+	unsigned xx_stuck, xx_checks;
+	int xx_last_x, xx_last_y;
 	int want;                       // the evidence index the list is steered to
 	int row;                        // the table row it presents, or -1
 	unsigned hold, stuck, last_cursor_item;
@@ -802,6 +808,117 @@ void WalkXe_Begin(void)
 	memset(&xe, 0, sizeof xe);
 	xe.want = -1;
 	xe.row = -1;
+	xe.xx_target = -1;
+}
+
+// The cursor's box against a quadrilateral of the examine table, as the
+// screen's answer tests it (AaSpot_BoxIn on the scrolled box).
+static int XexamHit(const AaGlobals *g, const int16_t *qx, const int16_t *qy, int px, int py)
+{
+	AaSpot quad;
+	int x = g->scene->scroll_x + px - 8, y = g->scene->scroll_y + py - 8;
+	int w = 0x10, h = 0x10, i;
+
+	memset(&quad, 0, sizeof quad);
+	for (i = 0; i < 4; ++i) {
+		quad.x[i] = qx[i];
+		quad.y[i] = qy[i];
+	}
+	if (x < 0) {
+		w = 8 - x;
+		x = 0;
+	}
+	if (y < 0) {
+		h = 8 - y;
+		y = 0;
+	}
+	return AaSpot_BoxIn(&quad, x, y, w, h);
+}
+
+// Where to put the cursor for spot `k` of row `row`: the centre of quad
+// a or b, or, for the miss, the first point of a grid that neither quad
+// takes. -1 when the miss has nowhere to go.
+static int XexamSpot(const AaGlobals *g, unsigned row, unsigned k, int *x, int *y)
+{
+	const AaXexamRow *r = &aa_xexam_rows[row];
+	const int16_t *qx = k == 0 ? r->ax : r->bx, *qy = k == 0 ? r->ay : r->by;
+	int gx, gy;
+
+	if (k < 2) {
+		*x = (qx[0] + qx[1] + qx[2] + qx[3]) / 4 - g->scene->scroll_x;
+		*y = (qy[0] + qy[1] + qy[2] + qy[3]) / 4 - g->scene->scroll_y;
+		return 0;
+	}
+	for (gy = 0x28; gy < 0xA8; gy += 0x20)
+		for (gx = 0x10; gx < 0xF8; gx += 0x20)
+			if (!XexamHit(g, r->ax, r->ay, gx, gy) && !XexamHit(g, r->bx, r->by, gx, gy)) {
+				*x = gx;
+				*y = gy;
+				return 0;
+			}
+	return -1;
+}
+
+// The evidence examine (touch state 0E, mode 3 idle): the cursor steered
+// three a frame -- the keys are read held there -- to each of the row's
+// two spots and one miss, X once the eased cursor has caught up.
+static unsigned XexamPad(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s)
+{
+	unsigned row = g->ui_byte9 < AA_XEXAM_ROWS ? g->ui_byte9 : 0, k;
+	unsigned d = t->depth;
+	unsigned key = 0;
+
+	(void) ctx;
+	if (t->mode[d] != 3 || t->phase[d] != 0 || t->request != 0 || AaTouch_Busy(t))
+		return 0;
+	if (xe.xx_target < 0) {
+		for (k = 0; k < 3; ++k)
+			if (!xe.checked[row][k] && XexamSpot(g, row, k, &xe.xx_x, &xe.xx_y) == 0)
+				break;
+		if (k >= 3) {
+			// Everything checked: the miss again, to move on.
+			k = 2;
+			if (XexamSpot(g, row, k, &xe.xx_x, &xe.xx_y) < 0) {
+				xe.xx_x = s->cursor_x;
+				xe.xx_y = s->cursor_y;
+			}
+		}
+		xe.xx_target = (int) k;
+		xe.xx_stuck = 0;
+		xe.xx_last_x = -1;
+	}
+	if (s->cursor_x < xe.xx_x - 2)
+		key |= AA_KEY_RIGHT;
+	else if (s->cursor_x > xe.xx_x + 2)
+		key |= AA_KEY_LEFT;
+	if (s->cursor_y < xe.xx_y - 2)
+		key |= AA_KEY_DOWN;
+	else if (s->cursor_y > xe.xx_y + 2)
+		key |= AA_KEY_UP;
+	if (key != 0) {
+		if (s->cursor_x == xe.xx_last_x && s->cursor_y == xe.xx_last_y) {
+			if (++xe.xx_stuck >= 8u) {
+				printf("walk: examine row %u spot %d out of the cursor's reach; checked here\n",
+				       row, xe.xx_target);
+				key = 0;
+			}
+		} else {
+			xe.xx_stuck = 0;
+		}
+		xe.xx_last_x = s->cursor_x;
+		xe.xx_last_y = s->cursor_y;
+		if (key != 0)
+			return key;
+	}
+	if (g->ex_x != s->cursor_x || g->ex_y != s->cursor_y)
+		return 0;               // the eased cursor catching up
+	printf("walk: examine row %u spot %d checked at (%d, %d)\n", row, xe.xx_target,
+	       s->cursor_x, s->cursor_y);
+	xe.checked[row][xe.xx_target] = 1;
+	xe.xx_checks++;
+	xe.xx_target = -1;
+	xe.hold = KEY_HOLD;
+	return AA_KEY_X;
 }
 
 static int XeBit(const uint8_t *set, unsigned n)
@@ -857,7 +974,7 @@ int WalkXe_Wants(const AaGlobals *g)
 	const AaTouch *t = g->touch;
 	unsigned kind = t->state[t->depth];
 
-	if (kind == AA_TS_TEXT2)
+	if (kind == AA_TS_TEXT2 || kind == AA_TS_XEXAM)
 		return 1;
 	if ((kind == AA_TS_RECORD || kind == AA_TS_DETAIL) && g->state == 7 && g->state_b3 == 1)
 		return 1;
@@ -875,6 +992,8 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 		xe.hold--;
 		return 0;
 	}
+	if (kind == AA_TS_XEXAM)
+		return XexamPad(ctx, g, t, AaTouch_Screen(t));
 	if (kind == AA_TS_TEXT2) {
 		unsigned m = ctx->message & 0x1FFu;
 		int want, row;
@@ -971,8 +1090,9 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 
 void WalkXe_Report(void)
 {
-	if (xe.presses || xe.presents)
+	if (xe.presses || xe.presents || xe.xx_checks)
 		printf("walk: cross-examinations: %u statements pressed, %u presented, "
-		       "%u prompts with no row\n", xe.presses, xe.presents, xe.giveups);
+		       "%u prompts with no row, %u evidence spots checked\n",
+		       xe.presses, xe.presents, xe.giveups, xe.xx_checks);
 }
 

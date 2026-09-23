@@ -12,6 +12,7 @@
 #include "aa_anim.h"
 #include "aa_state.h"
 #include "aa_gen/aa_present_gen.h"
+#include "aa_gen/aa_xexam_gen.h"
 #include "aa_section.h"
 #include "aa_touch.h"
 #include "aa_spot.h"
@@ -4137,6 +4138,117 @@ static void test_sprite_pass(void)
 	CHECK(port_trace.sprite_oam_slot == 0);
 }
 
+// **The evidence examine** (touch state 0E, src/aa_touch_xexam.c): the
+// picture slides up over 24 frames, the banner comes in, the cursor
+// eases to the middle, the pad's held keys move it three a frame within
+// the clamps, X closes the box and answers by the row's quads, and the
+// screen pops with the script on its message.
+static void test_xexam_screen(void)
+{
+	static const uint8_t no_animations[0x10000];
+	static const AaPad hold_right = { AA_KEY_RIGHT, 0 };
+	static const AaPad hold_up = { AA_KEY_UP, 0 };
+	AaCtx ctx;
+	AaGlobals g;
+	AaTouchScreen *s;
+	const AaXexamRow *row = &aa_xexam_rows[0];
+	unsigned n;
+	int cx, cy;
+
+	StartBig(&ctx, &g);
+	port_pair_animations = no_animations;
+	memset(&port_trace, 0, sizeof port_trace);
+	AaTouch_Reset(&touch);
+	touch.state[0] = AA_TS_TEXT;
+	touch.mode[0] = 4;
+	AaTouch_Push(&touch, AA_TS_XEXAM);
+	s = AaTouch_Screen(&touch);
+	g.state = 3;
+	g.sub_state = 1;
+	g.ui_byte9 = 0;
+	g.scene->picture = 3;
+	g.scene->scroll_x = 0;
+	g.scene->scroll_y = 0;
+	ctx.flags = 0;
+	AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 1 && s->cursor_x == 0x80 && s->cursor_y == 0x60 && s->flag21 == 1);
+	AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.xexam_picture == 3 && touch.phase[1] == 1);
+	AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.phase[1] == 2 && port_trace.picture_show == 0x70 && (g.display->flags & AA_DF_LAYER_2));
+	AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.phase[1] == 3 && port_trace.picture_show == 3 && ctx.sprite_dy == 8);
+	for (n = 0; n < 40 && touch.mode[1] == 1; ++n)
+		AaTouch_Frame(&ctx, &g, &idle);
+	// From 0 the nine-bit y goes 0x1F8, 0x1F0 ... 0x140 (all past 0x13F)
+	// and stops on the frame it would reach 0x138: 25 frames.
+	CHECK(n == 25 && touch.mode[1] == 2 && g.display->layer2_y == 0x13F);
+	CHECK(ctx.sprite_dy == 8 * 25 && ctx.window_shown == 1 && !(g.display->flags & AA_DF_LAYER_2));
+	// The banner: object 0x44 made, 0x18 frames up, the arrows; then
+	// the eased cursor from (0, 0x18) to the middle.
+	for (n = 0; n < 60 && touch.phase[1] == 0; ++n)
+		AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.phase[1] == 1 && AaAnim_Find(&g, 0x44) && AaAnim_Find(&g, 0x46));
+	CHECK(s->flag21 == 0 && g.ex_x == 0 && g.ex_y == 0x18);
+	for (n = 0; n < 60 && touch.mode[1] == 2; ++n)
+		AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 3 && g.ex_x == 0x80 && g.ex_y == 0x60 && touch.busy_word == 0);
+	// Held Right: three a frame; Up is clamped at 0x20 in the middle.
+	AaTouch_Frame(&ctx, &g, &hold_right);
+	CHECK(s->cursor_x == 0x83);
+	for (n = 0; n < 40; ++n)
+		AaTouch_Frame(&ctx, &g, &hold_up);
+	CHECK(s->cursor_y == 0x20 && g.ex_y == 0x20);
+	// The answer: the cursor put on quad a's middle by hand, then X's
+	// request (0x1E) closes the box (10 frames), flashes (0x29), and
+	// the pop lands the script on the quad's message.
+	cx = (row->ax[0] + row->ax[1] + row->ax[2] + row->ax[3]) / 4;
+	cy = (row->ay[0] + row->ay[1] + row->ay[2] + row->ay[3]) / 4;
+	s->cursor_x = (int16_t) cx;
+	s->cursor_y = (int16_t) cy;
+	g.ex_x = (int16_t) cx;
+	g.ex_y = (int16_t) cy;
+	touch.state_b3[1] = 0;
+	CHECK(AaTouch_Request(&touch, 0x1E, g.lives) == 1);
+	AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 4 && touch.busy_word == 3);
+	AaTouch_Frame(&ctx, &g, &idle);         /* mode 4's phase 0: "Take That!" */
+	CHECK(AaAnim_Find(&g, 4) != 0 && touch.phase[1] == 1 && s->byte1f == 10);
+	// Ten frames closing and the one that flashes, then 0x29 and the
+	// one that moves on: 53 more.
+	for (n = 0; n < 100 && touch.mode[1] == 4; ++n)
+		AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 5 && n == 11 + 0x2A);
+	for (n = 0; n < 60 && touch.depth == 1; ++n)
+		AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.depth == 0 && ctx.message == row->hit_a && g.script_on == 1);
+	CHECK(ctx.sprite_dy == 0 && g.display->layer2_y == 0);
+}
+
+// **A case's closing card** (game state 11, src/aa_part.c): the script
+// off, the card put up with its display word and a fade in, then the
+// wait for the title.
+static void test_case_closing(void)
+{
+	AaCtx ctx;
+	AaGlobals g;
+
+	StartBig(&ctx, &g);
+	memset(&port_trace, 0, sizeof port_trace);
+	g.state = 11;
+	g.sub_state = 0;
+	g.state_b3 = 2;
+	g.fade_kind = 0;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 1 && g.script_on == 0 && ctx.window_shown == 0);
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 2 && port_trace.closing_cards == 1);
+	CHECK(g.display->flags == (0x00211910u | AA_DF_LAYER_2) && g.scene->flags == 9);
+	CHECK(g.fade_kind == 1 && g.fade_period == 0 && g.fade_step == 1);
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 2 && g.state == 11 && !g.state_trap);
+}
+
 static void test_record_check(void)
 {
 	static const AaPad a_key = { 0, AA_KEY_A };
@@ -4581,7 +4693,7 @@ static void test_game_state(void)
 		Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
 		g.state = 9;
 		g.sub_state = 0;
-		g.verdict_not_guilty = 0;
+		g.state_b3 = 0;                 /* the word's fourth byte: Guilty */
 		port_trace.verdict_clears = 0;
 		AaState_Run(&ctx, &g, &idle);
 		CHECK(g.sub_state == 1 && g.verdict_count == 6);
@@ -4625,7 +4737,7 @@ static void test_game_state(void)
 		// "NotGuilty" is nine letters and goes on to the confetti.
 		g.state = 9;
 		g.sub_state = 0;
-		g.verdict_not_guilty = 1;
+		g.state_b3 = 1;                 /* NotGuilty */
 		AaState_Run(&ctx, &g, &idle);
 		CHECK(g.verdict_count == 9);
 
@@ -4736,6 +4848,8 @@ void test_vm(void)
 	test_xe_screen();
 	test_trial_present();
 	test_sprite_pass();
+	test_xexam_screen();
+	test_case_closing();
 	test_trial_text();
 	test_record_away();
 	test_controls_and_66();

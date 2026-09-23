@@ -115,6 +115,16 @@ void AaSprite_Pass(AaCtx *ctx, AaGlobals *g)
 	}
 }
 
+AaSprite *AaSprite_Find(AaGlobals *g, unsigned id)
+{
+	unsigned i;
+
+	for (i = 0; i < AA_SCRIPT_SPRITES; ++i)
+		if (g->scene->sprite[i].id == id)
+			return &g->scene->sprite[i];
+	return 0;
+}
+
 void AaVm_Frame(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	if (g->script_on)

@@ -39,8 +39,15 @@ void AaState_RecordPresent(AaCtx *ctx, AaGlobals *g);
 // the talk state and the cross-examination share (src/aa_state.c).
 void AaState_PenaltyBar(AaGlobals *g, unsigned bar_x);
 void AaState_PenaltyPanel(AaCtx *ctx, AaGlobals *g, int force);
-// src/aa_part.c: state_13, the part's start card.
+// src/aa_part.c: state_13, the part's start card, and state_11, a case's
+// closing card.
 void AaState_PartStart(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+void AaState_CaseClosing(AaCtx *ctx, AaGlobals *g);
+// sub_02026EA0's picture: the closing card, a full-screen 8-bit picture
+// (/data.bin 0x01A7C1CC, 0x3DE7 bytes packed, English; 0x01A77D1C
+// otherwise) unpacked to 0xC200 bytes -- a palette of 256 and 256 x
+// 192 -- and put up whole. Not in the asset pack yet (Phase B.3).
+void AaPort_ClosingCard(void);
 // The backup's two per-language bytes the part's start reads
 // (sub_020287E0: 0x022735F8[lang], sub_02028798: 0x022735FA[lang]):
 // whether the backup loaded, and whether a suspended game is in it. The

@@ -55,6 +55,7 @@
 #define AA_TS_DIALOGUE  0x0A    // the text inside the investigation
 #define AA_TS_RECORD    0x0B
 #define AA_TS_DETAIL    0x0C
+#define AA_TS_XEXAM     0x0E    // the trial's evidence examine (opcode 3F)
 #define AA_TS_CHECK     0x0D    // an item's Check, above the detail (not yet transcribed)
 #define AA_TS_MENU      0x0F
 #define AA_TS_REST2     0x1B
@@ -104,6 +105,8 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 void AaTouch_State02(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // src/aa_touch_xe.c: the cross-examination's screen, modes 0-5.
 void AaTouch_State04(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+// src/aa_touch_xexam.c: the trial's evidence examine, modes 0-7.
+void AaTouch_State0E(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // The court record's two screens (src/aa_touch_record.c).
 void AaTouch_State0B(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 void AaTouch_State0C(AaCtx *ctx, AaGlobals *g, const AaPad *pad);

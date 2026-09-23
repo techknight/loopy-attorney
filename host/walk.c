@@ -203,8 +203,13 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// In a cross-examination the driver in host/walk_inv.c presses
 		// every statement, presents every pair the trial table names,
 		// and moves on with A.
-		if (WalkXe_Wants(&g))
+		if (WalkXe_Wants(&g)) {
 			pad.pressed = (uint16_t) WalkXe_Pad(&ctx, &g);
+			// The evidence examine reads the direction keys held.
+			if (touch.state[touch.depth] == AA_TS_XEXAM)
+				pad.held = (uint16_t) (pad.pressed & (AA_KEY_LEFT | AA_KEY_RIGHT |
+				                                      AA_KEY_UP | AA_KEY_DOWN));
+		}
 		else if (invest)
 			pad.pressed = (uint16_t) WalkInvest_Pad(&ctx, &g, frame);
 		else if (!(frame & 1))
@@ -377,6 +382,12 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		}
 		if (invest && WalkInvest_Done()) {
 			why = WalkInvest_Why();
+			break;
+		}
+		// A case's closing card is up and waiting for the title's
+		// touch state (Phase E): the walk has reached the case's end.
+		if (g.state == 11 && g.sub_state == 2) {
+			why = "the case's closing card is up: the case's end";
 			break;
 		}
 		// The section's ending counts the part up (opcode 16) and

@@ -386,7 +386,6 @@ typedef struct AaGlobals {
 	// zoom step are the port's own -- the original keeps them in the
 	// block at 0x020CED54, four bytes a letter, and the port needs only
 	// these two of the four.
-	uint8_t verdict_not_guilty;     // +0x0B
 	uint8_t verdict_count;
 	uint8_t verdict_delay[AA_VERDICT_LETTERS];
 	uint8_t verdict_step[AA_VERDICT_LETTERS];
@@ -706,6 +705,12 @@ typedef struct AaTouch {
 	// before the two halves come back to rise (0x0202EBDC).
 	uint8_t state_b3[AA_TOUCH_DEPTH];
 	uint8_t byteea0;                // +0xEA0 set by opcode 3F; not yet traced
+	// +0xEA1, +0xEA2: the answer banner's entrance (sub_020373DC): a
+	// phase and a count, the banner (object 0x44) and its arrows (0x46)
+	// rising from y 0x78 by the count to 0x18; phase 10 takes them down.
+	uint8_t banner_phase;
+	int16_t banner_count;
+	uint32_t xexam_picture;         // +0xE98 the picture the evidence examine shows
 	uint8_t byteea4;                // +0xEA4 cleared when a section ends (opcode 16); not yet traced
 	uint8_t skipped;                // +0xEA7 set by the wait opcode when it advances under fast-forward
 	uint8_t byte6ec;                // +0x6EC cleared by sub-command 71; not yet traced
@@ -842,6 +847,8 @@ void AaVm_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 void AaVm_Frame(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // sub_02023E58's first half: the eight script sprites' frame.
 void AaSprite_Pass(AaCtx *ctx, AaGlobals *g);
+// sub_02028F08: the script sprite with this ID, or 0.
+AaSprite *AaSprite_Find(AaGlobals *g, unsigned id);
 
 // aa_fx.c ------------------------------------------------------------------
 

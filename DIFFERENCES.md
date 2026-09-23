@@ -153,6 +153,18 @@ entries are added as each part of the game is ported, and the ones marked
   the plates for a second layout (`0x15`); the Loopy's pad has no Y and
   the plates stay as they are.
 
+- **The evidence examine is in the view.** When the court asks for a
+  spot on a picture (opcodes 3E and 3F, touch state `0E`,
+  src/aa_touch_xexam.c) the DS's top screen shows a desaturated shot of
+  the bench (picture `0x70`) with the examined picture sliding up over
+  it and a cursor sprite, and the touch screen the picture with the
+  cursor the pen moves and the Check plate. The Loopy shows the examined
+  picture with the Examine cursor, moved by the pad three a frame as the
+  original's own pad handling does, and the strip's `A Check`; the
+  machine's timing -- the slide, the banner, the closing box, the flash
+  -- is the original's, drawn where the port has the piece and not
+  otherwise. L pans a wide picture, as on the DS.
+
 - **The choice screen is in the view, and its arrows are gone.** The DS
   puts the question text and the 256x24 "Select your answer" bar on the
   top screen -- the bar sliding up out of the bottom edge into lines

@@ -513,3 +513,46 @@ void AaState_PartStart(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		return;                 // the original returns for anything else
 	}
 }
+
+// state_11 (0x02026E2C): **a case's closing card.** The section ending
+// reaches it with the case in b3 (b3 4 at sub-state 2 straight away)
+// after request 0x31 has reset the touch stack to the title's state 01
+// at mode 5, phase 2 -- which is what takes the game on from here, and
+// is Phase E's. Three sub-states:
+//   0  (0x02026FFC) the script off, the window down; 1.
+//   1  (0x02026EA0) the card: the picture by language unpacked
+//      (sub_020209F8, sub_020076B8), its 256 colours converted
+//      (sub_0201C288) and sent to slot 0x1A at 0x6400, the bitmap to
+//      slot 0x15, DISPCNT 0x00211910, the scene's byte 0 = 9, the OAM
+//      shadow hidden, effect 0x31, a fade in (kind 1, period 0, step 1,
+//      all layers); then layer 2 on and the second screen's fade in
+//      (sub_02017AA8(1, 0, 1, 0x1F)); 2.
+//   2  nothing: the title's touch state ends it.
+#define CLOSING_DISPLAY_FLAGS 0x00211910u
+#define CLOSING_SCENE_FLAGS   9u
+#define CLOSING_EFFECT        0x31u
+
+void AaState_CaseClosing(AaCtx *ctx, AaGlobals *g)
+{
+	switch (g->sub_state) {
+	case 0:                         /* 0x02026FFC */
+		g->script_on = 0;
+		ctx->window_shown = 0;
+		g->sub_state++;
+		return;
+	case 1:                         /* 0x02026EA0 */
+		AaPort_ClosingCard();
+		g->display->flags = CLOSING_DISPLAY_FLAGS;
+		g->scene->flags = CLOSING_SCENE_FLAGS;
+		AaPort_ClearOam();
+		AaSound_Effect(CLOSING_EFFECT);
+		CardFade(g, CARD_FADE_IN);
+		g->display->flags |= AA_DF_LAYER_2;
+		/* sub_02017AA8(1, 0, 1, 0x1F): the second screen's fade */
+		g->sub_state++;
+		return;
+	default:
+		return;
+	}
+}
+
