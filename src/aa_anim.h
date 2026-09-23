@@ -75,6 +75,13 @@ int AaAnim_Step(AaObject *obj, AaGlobals *g);
 void AaAnim_Set(AaObject *obj, unsigned slot, int force);
 // sub_02021440: remove. Nothing happens to no object, or to one not live.
 void AaAnim_Remove(AaObject *obj);
+// sub_020232C0(n): every live object's OAM entries disabled (their first
+// word set to 0x200) until the next object pass draws them again; `n`
+// picks the main screen (0), the touch screen (1) or both (anything
+// else, which is what game state 4's [5] passes). The port composites,
+// so it has no entries to disable: the object's "on screen" bit is
+// cleared and the pass sets it again as it draws.
+void AaAnim_HideSprites(AaGlobals *g);
 
 // The pool (0x020D2C54): 32 objects, the second of them the character's.
 #define AA_OBJECTS          32

@@ -24,6 +24,39 @@ void AaState_Suspend(AaCtx *ctx, AaGlobals *g);
 // Called by the scene's set-up; exposed so a test can reach it.
 void AaState_PartReached(AaGlobals *g);
 
+// The investigation (src/aa_invest.c): state_04, in a file of its own.
+void AaState_Investigation(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+
+// The scene's set-up constants, which state3_sub0 (aa_state.c) and the
+// investigation's [0] (aa_invest.c) share: the same clears, presets and
+// transfers in the same order.
+#define SCENE_REQUEST   0x42            // the request a scene opens with
+#define SCENE_START_MSG 0x80            // every scene begins with this go-to
+#define SCENE_ART_1     0x01A7FFB4u
+#define SCENE_ART_2     0x01A807D4u
+#define SCENE_ART_3     0x01A8D174u     /* the penalty mark's frames */
+#define SCENE_ART_4     0x01AB0BB4u     /* and its palette */
+#define SCENE_FLAGS_0F  0x0Fu
+#define SCENE_LIVES     5
+/* [0x020CE23C + 0x50] = the display's DISPCNT shadow (notes\docs\render.md). */
+#define SCENE_DISPLAY_FLAGS 0x40211F10u
+/* sub_0201EC30(scene, 1) and its two sub_0201E164 calls. */
+#define SCENE_FIRST_PICTURE 1u
+#define SCENE_NO_PICTURE    0xFFFu
+/* sub_0201A170(0, 0x41, 1), which every part above 1 asks for. */
+#define SCENE_SPRITE_LATER_PARTS 0x41u
+#define SCENE_FADE_LAYERS   0x1Fu
+
+#define PART_CASE5_FIRST 0x11u
+#define PROGRESS_CASE(p) ((unsigned) (p) >> 4)
+#define PROGRESS_INDEX(p) ((unsigned) (p) & 0x0Fu)
+
+#define PLACE_CASE2_DAY2 2      /* +0x28E: any part above 2 */
+#define PLACE_CASE4      3      /* +0x28F: the fourth case's parts */
+#define PROGRESS_CASE5_LOW  0x50u
+#define PROGRESS_CASE5_DONE 0x5Fu
+#define PLACES_CASE5        0x15u
+
 // The block at 0x020CDF88, which game states 7 and 8 share: the court
 // record's screen and the "added to the court record" pop-up are one
 // mechanism, not two that resemble each other (notes/docs/frame.md).
@@ -71,6 +104,11 @@ void AaScreen_ItemArt(unsigned item);
 // in state3_sub2 -- every destination is in the 0x0227xxxx region, where
 // a suspended session lives.)
 void AaPort_SaveState(void);
+// sub_02007580(globals, 0x02273600, 0x2CC): the 716 bytes of the globals
+// the game itself carries, put by at the investigation's end (game state
+// 4's [2]) before the menu or the interlude. The other end of the save
+// (M9); the platform counts it until then.
+void AaPort_SaveGlobals(void);
 // One frame of the penalty mark being taken away: 0x80 bytes from /data.bin
 // 0x01A8D174 + frame * 0x80 to sprite VRAM 0xE380.
 void AaPort_PenaltyFrame(unsigned frame);

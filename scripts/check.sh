@@ -34,12 +34,15 @@ echo "== against the ROM"
 python3 tools/aa_script.py --check
 python3 tools/aa_anim.py --check
 python3 tools/aa_census.py --sound >/dev/null
-# The examine hotspots. The generator refuses if a table in cases 1-4
-# ever loses its room -- that would be a room the port silently has no
-# hotspots in -- and the reach check says every hotspot can still be
-# touched, which the original's own test does not guarantee by
-# construction (it has a gap the port keeps).
+# The examine hotspots, and the per-section room code that installs
+# them. The section generator walks the eight "enter a room" routines
+# symbolically and refuses on any instruction, call or store outside the
+# vocabulary it models, and on a hotspot table no room installs; the
+# reach check says every hotspot can still be touched, which the
+# original's own test does not guarantee by construction (it has a gap
+# the port keeps).
 python3 tools/aa_spot_gen.py --check
+python3 tools/aa_section_gen.py --check
 python3 tools/aa_spot_reach.py --check
 python3 tools/aa_golden.py --check
 python3 tools/aa_pack_check.py

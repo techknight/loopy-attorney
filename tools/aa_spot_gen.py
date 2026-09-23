@@ -8,18 +8,22 @@ The per-section "enter a room" code copies a table of `0x14`-byte
 records into `0x020CE888` and game state 4's hit test walks it
 (`notes\\docs\\input.md`). This finds those tables the way
 `tools/aa_spot_report.py` does -- by walking the ARM9 for the copy
-itself, not from a list of addresses -- attributes each to the section
-and room whose branch makes it, and emits the ones cases 1-4 reach.
+itself, not from a list of addresses -- and emits every one that code
+cases 1-4 reach makes.
 
     python3 tools/aa_spot_gen.py            # writes src/aa_gen/aa_spot_gen.h
     python3 tools/aa_spot_gen.py --check    # verify without writing
 
-A table whose room cannot be read is **dropped with a count**, not
-guessed at: the port would rather have no hotspots in a room than
-somebody else's.
+**Keyed by table, not by room.** The first version keyed them by
+(section, room) with "the first table for a room wins", and that was a
+guess that reading the B routines retired: a room installs one of
+several tables **by story flag** -- section 1's first room has three,
+of 5, 5 and 6 hotspots -- and section 3's per-frame routine swaps one
+in mid-room once a flag is set. So a table is a table, `src/aa_section.c`
+installs whichever the section's own tree names (tools/aa_section_gen.py),
+and that generator refuses if any table here is one no room installs.
 """
 import os
-import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,52 +37,40 @@ from aa_rom import Rom, RomError             # noqa: E402
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_spot_gen.h')
 
 
-def collect(rom):
-    """-> (pairs, dropped, dropped that were in cases 1-4).
+class Table:
+    def __init__(self, at, size, site, recs, sections):
+        self.at, self.size, self.site = at, size, site
+        self.recs, self.sections = recs, sections
 
-    As of 2026-09-22 every one of the 23 dropped tables belongs to the
-    fifth case's sections, so the third answer is empty -- and the
-    caller refuses if it ever stops being.
+
+def tables(rom):
+    """-> the hotspot tables code cases 1-4 reach copies, by address.
+
+    A table is one whose copy site sits in a section block of cases 1-4
+    (`aa_spot_report.section_blocks`); the fifth case's are left out
+    with the rest of it.
     """
     arm9, base = rom.arm9(), rom.arm9_base
     blocks = report.section_blocks(arm9, base)
     first, last = aa_census.CASES_1_TO_4
-    rooms, dropped, in_scope_dropped = {}, 0, []
+    out = []
     for at, (size, site) in sorted(report.tables(arm9, base).items()):
         recs = report.records(arm9, base, at, size)
         if not recs:
             continue
-        # **`section_of` answers a tuple, not a section.** Sections run
-        # in contiguous blocks and several share one (17 with 18, 22-24,
-        # 28-30, `aa_spot_report.py`), so a table can serve all of them
-        # and each needs its own way in.
         secs = report.section_of(blocks, site)
-        _b_sec, room = report.room_of(arm9, base, site)
-        if not secs or room is None:
-            # **Which drop this is, matters.** A table whose sections
-            # are all the fifth case's is nothing to us; one in cases
-            # 1-4 would be a room the port silently has no hotspots in,
-            # and main() refuses rather than shipping that.
-            if any(first <= s <= last for s in secs):
-                in_scope_dropped.append((at, site, secs))
-            dropped += 1
+        if not secs or not any(first <= s <= last for s in secs):
             continue
-        for sec in secs:
-            if not (first <= sec <= last):
-                continue                # the fifth case's, out of scope
-            # **The first table for a room wins**, which is the rule
-            # aa_room_gen.py found for the talk records and the same
-            # code shape here: a section's branch makes one copy a room.
-            rooms.setdefault((sec, room), recs)
-    return sorted(rooms.items()), dropped, in_scope_dropped
+        out.append(Table(at, size, site, recs, secs))
+    return out
 
 
-def emit(pairs, dropped):
+def emit(tabs):
     recs = []
     index = []
-    for (sec, room), rs in pairs:
-        index.append((sec, room, len(recs), len(rs)))
-        recs.extend(rs)
+    for t in tabs:
+        index.append((t.at, len(recs), len(t.recs)))
+        recs.extend(t.recs)
     # Split, so this file does not itself carry the stamp the commit
     # guard refuses -- the same trick every generator here uses.
     stamp = 'DO NOT' + ' COMMIT:'
@@ -91,15 +83,15 @@ def emit(pairs, dropped):
         '',
         '#include <stdint.h>',
         '',
-        '// The investigation\'s examine hotspots, by the section and room',
-        '// whose "enter a room" branch copies them (notes\\docs\\input.md).',
-        '// A record is the ROM\'s own 0x14 bytes: the message, the kind',
-        '// (0x00 plain, 0xFD conditional), the flag a conditional tests,',
-        '// and four points -- a quadrilateral, not a rectangle.',
-        f'#define AA_SPOT_ROOMS {len(index)}u',
+        '// The investigation\'s examine hotspots: every table the code of',
+        '// cases 1-4 installs, by table (notes\\docs\\input.md). Which one a',
+        '// room gets, and when, is the section\'s own tree',
+        '// (src/aa_gen/aa_section_gen.h). A record is the ROM\'s own 0x14',
+        '// bytes: the message, the kind (0x00 plain, 0xFD conditional), the',
+        '// flag a conditional tests, and four points -- a quadrilateral, not',
+        '// a rectangle.',
+        f'#define AA_SPOT_TABLES {len(index)}u',
         f'#define AA_SPOT_RECORDS {len(recs)}u',
-        f'// {dropped} table(s) whose room could not be read were dropped',
-        '// rather than guessed at.',
         '',
         'typedef struct AaSpotRec {',
         '\tuint16_t message;',
@@ -107,11 +99,10 @@ def emit(pairs, dropped):
         '\tint16_t x[4], y[4];',
         '} AaSpotRec;',
         '',
-        'typedef struct AaSpotRoom {',
-        '\tuint8_t section, room;',
+        'typedef struct AaSpotTable {',
         '\tuint16_t first;',
         '\tuint8_t count;',
-        '} AaSpotRoom;',
+        '} AaSpotTable;',
         '',
         f'static const AaSpotRec aa_spot_rec[{len(recs)}] = {{',
     ]
@@ -122,9 +113,9 @@ def emit(pairs, dropped):
                      f'{{ {xs} }}, {{ {ys} }} }},')
     lines.append('};')
     lines.append('')
-    lines.append(f'static const AaSpotRoom aa_spot_room[{len(index)}] = {{')
-    for sec, room, at, n in index:
-        lines.append(f'\t{{ {sec}u, {room}u, {at}u, {n}u }},')
+    lines.append(f'static const AaSpotTable aa_spot_table[{len(index)}] = {{')
+    for at, first, n in index:
+        lines.append(f'\t{{ {first}u, {n}u }},\t// {at:#010x}')
     lines.append('};')
     lines.append('')
     lines.append('#endif')
@@ -137,20 +128,10 @@ def main(argv):
     except RomError as e:
         print(f'aa_spot_gen: {e}', file=sys.stderr)
         return 1
-    pairs, dropped, missed = collect(rom)
-    text = emit(pairs, dropped)
-    total = sum(len(r) for _k, r in pairs)
-    print(f'{OUT}: {len(pairs)} rooms, {total} hotspots '
-          f'({dropped} table(s) dropped for want of a room, all of them '
-          'the fifth case\'s)')
-    # **A room in cases 1-4 with no hotspots the port can find is a
-    # silent hole**, so this refuses rather than emitting one.
-    if missed:
-        for at, site, secs in missed:
-            print(f'aa_spot_gen: table {at:#010x} (site {site:#010x}, '
-                  f'sections {secs}) is in cases 1-4 and has no room',
-                  file=sys.stderr)
-        return 1
+    tabs = tables(rom)
+    text = emit(tabs)
+    total = sum(len(t.recs) for t in tabs)
+    print(f'{OUT}: {len(tabs)} tables, {total} hotspots')
     if '--check' in argv:
         try:
             with open(OUT, encoding='utf-8') as fh:

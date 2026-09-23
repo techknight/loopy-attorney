@@ -15,7 +15,10 @@
 #include "aa_render.h"
 #include "aa_gen/aa_item_gen.h"
 #include "aa_sound.h"
+#include "aa_section.h"
+#include "aa_spot.h"
 #include "aa_gen/aa_verdict_gen.h"
+#include "aa_gen/aa_picture_gen.h"
 
 // The penalty bar: the five marks at OAM entries 36 to 40 (the ones opcodes
 // 29 and 43 hide), and the ten frames the breaking one plays.
@@ -184,23 +187,6 @@ void AaState_Suspend(AaCtx *ctx, AaGlobals *g)
 // script section, both of which the cartridge already carries. Three small
 // calls at the end are still untraced and are counted, not skipped
 // silently -- see the tail of this routine.
-#define SCENE_REQUEST   0x42            // the request a scene opens with
-#define SCENE_START_MSG 0x80            // every scene begins with this go-to
-#define SCENE_ART_1     0x01A7FFB4u
-#define SCENE_ART_2     0x01A807D4u
-#define SCENE_ART_3     0x01A8D174u     /* the penalty mark's frames */
-#define SCENE_ART_4     0x01AB0BB4u     /* and its palette */
-#define SCENE_FLAGS_0F  0x0Fu
-#define SCENE_LIVES     5
-/* [0x020CE23C + 0x50] = the display's DISPCNT shadow (notes\docs\render.md). */
-#define SCENE_DISPLAY_FLAGS 0x40211F10u
-/* sub_0201EC30(scene, 1) and its two sub_0201E164 calls. */
-#define SCENE_FIRST_PICTURE 1u
-#define SCENE_NO_PICTURE    0xFFFu
-/* sub_0201A170(0, 0x41, 1), which every part above 1 asks for. */
-#define SCENE_SPRITE_LATER_PARTS 0x41u
-#define SCENE_FADE_LAYERS   0x1Fu
-
 // sub_02025CE4, which state3_sub0 reaches through sub_02025F18's tail
 // call: **how far the player has got**, which is what the episode select
 // and the Move screen both read. Two things come out of one switch.
@@ -230,16 +216,6 @@ void AaState_Suspend(AaCtx *ctx, AaGlobals *g)
 // Cases 1-4 never reach either, so the port's episode select will offer
 // episode 1 alone until the fifth case's parts exist, which they never
 // will here.
-#define PART_CASE5_FIRST 0x11u
-#define PROGRESS_CASE(p) ((unsigned) (p) >> 4)
-#define PROGRESS_INDEX(p) ((unsigned) (p) & 0x0Fu)
-
-#define PLACE_CASE2_DAY2 2      /* +0x28E: any part above 2 */
-#define PLACE_CASE4      3      /* +0x28F: the fourth case's parts */
-#define PROGRESS_CASE5_LOW  0x50u
-#define PROGRESS_CASE5_DONE 0x5Fu
-#define PLACES_CASE5        0x15u
-
 void AaState_PartReached(AaGlobals *g)
 {
 	unsigned part = g->section;
@@ -377,6 +353,11 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	// sub_020250B4(0x80): every scene starts at this message.
 	AaVm_GoTo(ctx, g, SCENE_START_MSG);
 
+	// sub_02025788: the music stopped. (Listed below as untraced until
+	// 2026-09-22; it is AaSound_MusicStop, read for game state 4's
+	// room code, which calls it after every first-visit message.)
+	AaSound_MusicStop(g->sound);
+
 	g->lives = SCENE_LIVES;         /* globals[0x6B] = 5 */
 	g->penalty_from = PENALTY_NONE; /* globals[0x66] = 0xFF */
 
@@ -405,11 +386,10 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	//
 	//   sub_02018054(0x30, 0x0F), two halfwords into the pad block at
 	//                   +0xA and +0xC whose meaning is untraced;
-	//   sub_02025788, which touches the DS-added block's sound side;
 	//   and the tail of AaState_PartReached above, for a part being
 	//                   replayed.
 	//
-	// None of them stops a scene coming up, so the trap is a counter now
+	// Neither stops a scene coming up, so the trap is a counter now
 	// rather than a stop: the scene runs and this says what it went
 	// without.
 	g->scene_start_partial = 1;
@@ -1783,11 +1763,15 @@ static void State5(AaGlobals *g)
 }
 
 // sub_02019490's dispatch, the table at 0x020B3B2C.
+
 void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	switch (g->state) {
 	case 3:
 		State3(ctx, g, pad);
+		break;
+	case 4:
+		AaState_Investigation(ctx, g, pad);
 		break;
 	case 2:
 		State2(g);

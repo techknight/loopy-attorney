@@ -11,6 +11,8 @@
 #include "aa_sound.h"
 #include "aa_anim.h"
 #include "aa_state.h"
+#include "aa_section.h"
+#include "aa_spot.h"
 #include "aa_element.h"
 #include "aa_pointer.h"
 #include "aa_slots.h"
@@ -1112,6 +1114,32 @@ static void StartSection(AaCtx *ctx, AaGlobals *g)
 	Start(ctx, g, Tokens());
 	Port_SetSection(0, (const uint8_t *) section);
 	Port_SetSection(1, (const uint8_t *) section);
+}
+
+// The investigation's room trees go to first-visit messages as high as
+// 0x12D (`tools/aa_section_gen.py --dump`), so their tests want a
+// section with that many: 0x140 messages of eight unported tokens, no
+// labels.
+#define BIG_ENTRIES 0x140
+#define BIG_WORDS   (1 + BIG_ENTRIES)
+#define BIG_TOKENS_AT (4 * BIG_WORDS)
+
+static uint32_t big_section[BIG_WORDS + BIG_ENTRIES * 4];
+
+static void StartBig(AaCtx *ctx, AaGlobals *g)
+{
+	uint16_t *t = (uint16_t *) (void *) ((uint8_t *) big_section + BIG_TOKENS_AT);
+	unsigned m;
+
+	memset(big_section, 0, sizeof big_section);
+	big_section[0] = BIG_ENTRIES;
+	for (m = 0; m < BIG_ENTRIES; ++m)
+		big_section[1 + m] = BIG_TOKENS_AT + 2 * 8 * m;
+	for (m = 0; m < BIG_ENTRIES * 8; ++m)
+		t[m] = 0x7F;
+	Start(ctx, g, t);
+	Port_SetSection(0, (const uint8_t *) big_section);
+	Port_SetSection(1, (const uint8_t *) big_section);
 }
 
 static void test_messages(void)
@@ -2579,6 +2607,442 @@ static void test_record_away(void)
 	CHECK(ctx.trap_op == 0x34 + 1 && ctx.pc == t);
 }
 
+
+// Game state 4, the investigation, and the per-section room code it
+// runs (src/aa_section.c): every sub-state, and the tree interpreter
+// against a tree of its own and against the baked ones.
+static void test_investigation(void)
+{
+	static const AaPad start_key = { 0, AA_KEY_START };
+	static const AaPad r_key = { 0, AA_KEY_R };
+	static const AaPad l_key = { 0, AA_KEY_L };
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned i, count;
+	int wide_scene = -1;
+
+	// -- the interpreter on a tree of its own: TEST, then MSG in the
+	// then-branch, CLEAR and SPOTS in the else.
+	{
+		static const uint8_t tree[] = {
+			AA_SEC_TEST, 0, 5, 5, 0,        /* if flag(0, 5), 5 bytes then */
+			AA_SEC_MSG, 0x82, 0x00, 0x40,
+			AA_SEC_END,
+			AA_SEC_CLEAR,
+			AA_SEC_SPOTS, 3, 0,
+			AA_SEC_MUSIC, 0x0C,
+			AA_SEC_SETFLAG, 2, 0x6D, 1,
+			AA_SEC_END,
+		};
+		static const uint8_t bad[] = { 0x7F };
+
+		StartBig(&ctx, &g);
+		g.spot_table = 9;
+		CHECK(AaSection_Run(&ctx, &g, tree) == 1);
+		CHECK(g.spot_table == 3);               // the else-branch
+		CHECK(port_trace.music_starts == 1 && port_trace.music_number == 0x0C);
+		CHECK(AaGlobals_Flag(&g, 2, 0x6D) == 1);
+		CHECK(!AaGlobals_Flag(&g, 0, 0x40) && ctx.message == 0x81);
+		AaGlobals_FlagSet(&g, 0, 5, 1);
+		g.spot_table = 9;
+		port_trace.music_starts = 0;
+		sound.state = AA_MUS_PLAYING;
+		CHECK(AaSection_Run(&ctx, &g, tree) == 1);
+		CHECK(g.spot_table == 9);               // the then-branch: untouched
+		CHECK(AaGlobals_Flag(&g, 0, 0x40) == 1);        // sub_02028878's flag
+		CHECK(ctx.message == 0x82);                     // and its go-to
+		CHECK(sound.state & AA_MUS_STOP_PENDING);       // and the music stopped
+		CHECK(port_trace.music_starts == 0);
+		CHECK(AaSection_Run(&ctx, &g, bad) == 0);
+	}
+
+	// -- the baked trees, against the ROM's own routines. (The test
+	// section holds three messages, so the branches taken are the ones
+	// that do not go to one; the go-to itself is checked above.)
+	//
+	// sec01_b room 1 (0x02031BC8, case 1): flag 0x41 set plays music
+	// 0x0C and installs the table of 0xF0 bytes -- twelve hotspots.
+	// sec01_b room 0 with flags 0x53 and 0x4F set: the 100-byte table
+	// (five), nothing else. Room 0 with 0x53 clear, 0x48 and 0x4A set:
+	// character 0x14 with slot 0x8C, music 0x19, the same five.
+	StartBig(&ctx, &g);
+	g.section = 1;
+	AaGlobals_FlagSet(&g, 0, 0x41, 1);
+	CHECK(AaSection_Room(&ctx, &g, 1, 1) == 1);
+	CHECK(ctx.message == 0x81 && port_trace.music_starts == 1
+	      && port_trace.music_number == 0x0C);
+	CHECK(AaSpot_Table(g.spot_table, &count) != 0 && count == 12);
+	CHECK(g.spot_table == 5);                       // what spot_test leans on
+	StartBig(&ctx, &g);
+	AaGlobals_FlagSet(&g, 0, 0x53, 1);
+	AaGlobals_FlagSet(&g, 0, 0x4F, 1);
+	CHECK(AaSection_Room(&ctx, &g, 1, 0) == 1);
+	CHECK(ctx.message == 0x81 && port_trace.music_starts == 0);
+	CHECK(AaSpot_Table(g.spot_table, &count) != 0 && count == 5);
+	StartBig(&ctx, &g);
+	AaGlobals_FlagSet(&g, 0, 0x48, 1);
+	AaGlobals_FlagSet(&g, 0, 0x4A, 1);
+	CHECK(AaSection_Room(&ctx, &g, 1, 0) == 1);
+	CHECK(port_trace.music_starts == 1 && port_trace.music_number == 0x19);
+	CHECK(g.anim_talk == 0x8C && g.anim_idle == 0x8C && g.character_shown == 1);
+	CHECK(the_character.character == 0x14);
+	CHECK(AaSpot_Table(g.spot_table, &count) != 0 && count == 5);
+	// A section with no investigation, or a room past the table, is
+	// nothing rather than somebody else's room.
+	CHECK(AaSection_Room(&ctx, &g, 2, 0) == 0);
+	CHECK(AaSection_Room(&ctx, &g, 1, 6) == 0);
+	// sec03_c room 4: nothing until flag 0x70, then the 100-byte table
+	// once, and flag 0x71 says it has happened.
+	StartBig(&ctx, &g);
+	g.spot_table = AA_SPOT_NONE;
+	CHECK(AaSection_Frame(&ctx, &g, 3, 4) == 1 && g.spot_table == AA_SPOT_NONE);
+	AaGlobals_FlagSet(&g, 0, 0x70, 1);
+	CHECK(AaSection_Frame(&ctx, &g, 3, 4) == 1);
+	CHECK(g.spot_table != AA_SPOT_NONE && AaGlobals_Flag(&g, 0, 0x71));
+	CHECK(AaSpot_Table(g.spot_table, &count) != 0 && count == 5);
+	CHECK(AaSection_Frame(&ctx, &g, 1, 0) == 1);   // the shared bx lr
+
+	// -- the A routine: rooms, Talk records, the start room.
+	StartBig(&ctx, &g);
+	CHECK(AaSection_Enter(&g, 2) == 0);             // no investigation
+	CHECK(AaSection_Enter(&g, 1) == 1);
+	CHECK(g.room_index == 0);                       // sec01_a: room 0
+	CHECK(g.room[0][0] == 9 && g.room[0][1] == 0xFF && g.room[0][4] == 1);
+	CHECK(g.room[6][0] == 0);                       // past the six: zero
+	CHECK(scene.talk[0][0] != 0xFF);                // records copied in
+	CHECK(AaSection_Enter(&g, 3) == 1 && g.room_index == 2);
+	CHECK(AaSection_Enter(&g, 5) == 1 && g.room_index == 6);
+
+	// -- sub_02035138, the scene folded to a place, against the map:
+	// from section 5 on the room index *is* the place, so the fold of
+	// a room's scene must be the Move screen's fold of its index.
+	for (i = 5; i <= 15; i += 2) {
+		const AaRoomSection *sec = &aa_room_sections[i];
+		unsigned r;
+
+		for (r = 0; r < sec->count; ++r) {
+			const AaRoom *room = &aa_rooms[sec->first + r];
+
+			if (room->scene == AA_ROOM_NONE)
+				continue;
+			StartBig(&ctx, &g);
+			AaSection_Enter(&g, i);
+			g.room_index = (uint8_t) r;
+			g.state = 4;
+			g.sub_state = 5;
+			ctx.halt = 1;
+			AaState_Run(&ctx, &g, &idle);           // [5]'s first frame marks it seen
+			CHECK(g.place[AaRoom_Location(r)] == 1);
+			if (room->pan == 1 && wide_scene < 0)
+				wide_scene = room->scene;
+		}
+	}
+	CHECK(wide_scene >= 0);
+
+	// -- [0]: entering the investigation.
+	StartBig(&ctx, &g);
+	g.section = 1;
+	g.state = 4;
+	g.sub_state = 0;
+	g.flags1 = 0xFFFF;
+	touch.restore_cursor = 1;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(!g.state_trap);
+	CHECK(port_trace.oam_clears == 1 && port_trace.display_presets == 8);
+	CHECK(port_trace.text_layers == 1 && port_trace.transfers == 2);
+	CHECK(port_trace.scene_texts == 1 && port_trace.scene_text_part == 1);
+	CHECK(g.room_index == 0 && g.room[0][0] == 9);
+	CHECK(port_trace.pictures_now == 1 && port_trace.picture_now == 9);
+	CHECK(port_trace.picture_shows == 2 && scene.picture == 0xFFF);
+	CHECK(touch.request == 0x42);                   // section 1's menu
+	CHECK(g.flags1 == 0 && touch.restore_cursor == 0);
+	// globals[0x24] = 1 and ctx[0x2D] = 1, and then sub_0201C4B0(3)
+	// takes both down again until the slide in arrives -- the same
+	// order the original has them in.
+	CHECK(g.script_on == 0 && ctx.window_shown == 0);
+	CHECK(ctx.halt == AA_HALT_SLIDE_IN && display.text_scroll_y == AA_WINDOW_AWAY);
+	CHECK(ctx.message == 0x80);                     // the go-to, after +0x4A = 0xFFFF
+	CHECK(g.fade_kind == 1 && display.brightness == 0x10 && g.lives == 5);
+	CHECK(g.state == 4 && g.sub_state == 1 && g.state_b2 == 0);
+	CHECK(g.scene_start_partial == 1);
+	CHECK(display.flags & AA_DF_TEXT_LAYER);
+	// Section 11 turns the text layer off at the end.
+	StartBig(&ctx, &g);
+	g.section = 11;
+	g.state = 4;
+	g.sub_state = 0;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(!g.state_trap && touch.request == 0x42 && g.room_index == 6);
+	CHECK(!(display.flags & AA_DF_TEXT_LAYER));
+	StartBig(&ctx, &g);
+	g.section = 3;
+	g.state = 4;
+	g.sub_state = 0;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(!g.state_trap && touch.request == 0x0D && g.room_index == 2);
+	// A section with no investigation traps rather than running on.
+	StartBig(&ctx, &g);
+	g.section = 2;
+	g.state = 4;
+	g.sub_state = 0;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state_trap);
+
+	// -- [1]: the two keys under the first gate (the script waiting).
+	StartBig(&ctx, &g);
+	g.state = 4;
+	g.sub_state = 1;
+	ctx.halt = 3;                                   // still running
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 4 && port_trace.effects == 0); // not waiting: nothing
+	ctx.flags |= AA_CF_IN_WAIT;
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 7 && g.return_state == 0x0104 && port_trace.effect[0] == 0x31);
+	StartBig(&ctx, &g);
+	g.state = 4;
+	g.sub_state = 1;
+	ctx.flags |= AA_CF_IN_WAIT;
+	g.flags1 = AA_GF1_BIT4;                         // both keys behind one flag here
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 4);
+	AaState_Run(&ctx, &g, &start_key);
+	CHECK(g.state == 4);
+	g.flags1 = 0;
+	AaState_Run(&ctx, &g, &start_key);
+	CHECK(g.state == 10 && port_trace.state_saves == 1);
+	// The second gate: the script idle, the box away, the countdown out.
+	StartBig(&ctx, &g);
+	g.state = 4;
+	g.sub_state = 1;
+	ctx.halt = 1;
+	g.script_on = 0;
+	ctx.window_shown = 0;
+	g.byte244 = 2;
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 4 && g.byte244 == 1);
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 4 && g.byte244 == 0);
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 7 && g.return_state == 0x0104);
+	// A fade, or a busy touch screen, has the frame.
+	StartBig(&ctx, &g);
+	g.state = 4;
+	g.sub_state = 1;
+	ctx.flags |= AA_CF_IN_WAIT;
+	g.fade_kind = 1;
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 4);
+	g.fade_kind = 0;
+	touch.busy_word = 1;
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 4);
+
+	// -- [1] and [3]: the pan. A wide room at rest 0, L, and the view
+	// slides right; the wait ends at 0x100 and the idle state returns.
+	StartBig(&ctx, &g);
+	g.state = 4;
+	g.sub_state = 1;
+	ctx.halt = 1;
+	g.script_on = 0;
+	ctx.window_shown = 0;
+	scene.picture = 1;                              // not a wide picture
+	AaState_Run(&ctx, &g, &l_key);
+	CHECK(g.sub_state == 1 && !scene.scrolling);
+	scene.picture = (uint16_t) wide_scene;
+	scene.scroll_x = 7;                             // not at a rest position
+	AaState_Run(&ctx, &g, &l_key);
+	CHECK(g.sub_state == 1 && !scene.scrolling);
+	scene.scroll_x = 0;
+	AaState_Run(&ctx, &g, &l_key);
+	CHECK(g.sub_state == 3 && scene.scrolling && scene.scroll_dx == 6);
+	CHECK(port_trace.effect[0] == 0x2B && g.return_state == 0x0104);
+	CHECK(g.ui_bytec == 3);
+	// [3] waits while the view is between rests (the renderer moves it).
+	scene.scroll_x = 0x60;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 3 && g.state_b2 == 0);
+	scene.scroll_x = 0x80;                          // the 384-wide rest: not this room's
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 3 && g.state_b2 == 0);
+	scene.scroll_x = 0x100;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 3 && g.state_b2 == 1 && g.ui_bytec == 1);
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state == 4 && g.sub_state == 1 && g.state_b2 == 0);
+	// From the far rest the pan runs back, at -6.
+	scene.scroll_x = 0x100;
+	scene.scrolling = 0;
+	AaState_Run(&ctx, &g, &l_key);
+	CHECK(g.sub_state == 3 && scene.scroll_dx == -6);
+	// The one barred room: scene 0x73 in section 0x12 with flag 0x45.
+	StartBig(&ctx, &g);
+	g.state = 4;
+	g.sub_state = 1;
+	ctx.halt = 1;
+	g.script_on = 0;
+	ctx.window_shown = 0;
+	g.section = 0x12;
+	scene.picture = 0x73;
+	AaGlobals_FlagSet(&g, 0, 0x45, 1);
+	AaState_Run(&ctx, &g, &l_key);
+	CHECK(g.sub_state == 1);
+
+	// -- [4]: wait for the halt.
+	StartBig(&ctx, &g);
+	g.state = 4;
+	g.sub_state = 4;
+	ctx.halt = 3;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 4);
+	ctx.halt = 0;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 1);
+
+	// -- [5]: a room entered over two frames.
+	StartBig(&ctx, &g);
+	g.section = 1;
+	AaSection_Enter(&g, 1);
+	g.room_index = 1;                               // scene 0 -- and RoomDetail's flag 0x49
+	g.state = 4;
+	g.sub_state = 5;
+	ctx.halt = 3;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state_b2 == 0 && port_trace.pictures_now == 0); // the script must halt first
+	ctx.halt = 1;
+	sound.state = AA_MUS_STOP_PENDING;
+	sound.track = 5;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state_b2 == 1 && port_trace.pictures_now == 1 && port_trace.picture_now == 0);
+	CHECK(sound.track == 0xFE && sound.volume == 0x7F);    // sub_020259A0
+	CHECK(g.place[0] == 1);                         // sub_02035138(0) is 0
+	CHECK(port_trace.picture_shows == 0);           // not yet shown
+	AaGlobals_FlagSet(&g, 0, 0x49, 1);
+	AaGlobals_FlagSet(&g, 0, 0x41, 1);              // the tree's music branch
+	the_character.flags = AA_OF_LIVE;
+	g.character_shown = 1;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(port_trace.scene_pastes == 1 && port_trace.scene_paste == 3);
+	CHECK(port_trace.picture_shows == 1 && port_trace.picture_show == 0 && scene.picture == 0);
+	CHECK(port_trace.sprites_hidden == 8 && port_trace.sprite_hidden == 45);
+	CHECK(port_trace.sprite_places == 4 && port_trace.sprite_place_slot == 52);
+	CHECK(port_trace.sprite_place_attr[0] == 0x40E0
+	      && port_trace.sprite_place_attr[1] == 0xC000 + 3 * 0x3C);
+	CHECK(g.ui_byted == 0xE0 && g.ui_bytef == 8 && g.ui_bytec == 1);
+	CHECK(!(the_character.flags & AA_OF_LIVE) && g.character_shown == 0);
+	CHECK(g.spot_table == 5);                       // sec01_b room 1's tree ran
+	CHECK(g.fade_kind == 1 && g.state == 4 && g.sub_state == 1 && g.state_b2 == 0);
+	// A room whose scene has no detail routine pastes nothing.
+	StartBig(&ctx, &g);
+	AaSection_Enter(&g, 1);
+	g.room_index = 2;                               // scene 0x1E
+	g.state = 4;
+	g.sub_state = 5;
+	g.state_b2 = 1;
+	ctx.halt = 1;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(port_trace.scene_pastes == 0 && g.sub_state == 1);
+
+	// -- [6]: the keys under the loose gate.
+	StartBig(&ctx, &g);
+	g.state = 4;
+	g.sub_state = 6;
+	ctx.halt = 3;
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 4);                            // neither idle nor waiting
+	ctx.halt = 1;
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 7 && g.return_state == 0x0604);
+	StartBig(&ctx, &g);
+	g.state = 4;
+	g.sub_state = 6;
+	ctx.halt = 3;
+	ctx.flags |= AA_CF_IN_WAIT;
+	g.byte244 = 1;
+	AaState_Run(&ctx, &g, &start_key);
+	CHECK(g.state == 4 && g.byte244 == 0);
+	AaState_Run(&ctx, &g, &start_key);
+	CHECK(g.state == 10);
+
+	// -- [8]: only while b2 is 3, and the clear once the script halts.
+	StartBig(&ctx, &g);
+	g.state = 4;
+	g.sub_state = 8;
+	ctx.flags |= AA_CF_IN_WAIT;
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 4);
+	g.state_b2 = 3;
+	g.state_b3 = 9;
+	ctx.halt = 3;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state_b2 == 3);
+	ctx.halt = 1;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state_b2 == 0 && g.state_b3 == 0);
+	g.state_b2 = 3;
+	AaState_Run(&ctx, &g, &r_key);
+	CHECK(g.state == 7 && g.return_state == 0x00030804);
+
+	// -- [9]: the visit to the record.
+	StartBig(&ctx, &g);
+	g.state = 4;
+	g.sub_state = 9;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state == 7 && g.sub_state == 0 && g.state_b2 == 1 && g.state_b3 == 2);
+	CHECK(g.return_state == 0x0904);
+	g.state = 4;
+	g.sub_state = 9;
+	g.state_b2 = 1;
+	ctx.halt = 3;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state == 4 && g.sub_state == 9);
+	ctx.halt = 0;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 1);
+	g.sub_state = 9;
+	g.state_b2 = 3;
+	touch.request = 0;
+	touch.state[0] = 9;                             // where 0x17 is accepted (aa_touch.c)
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.sub_state == 1 && touch.request == 0x17);
+
+	// -- [2]: the end. The globals put by; then the menu, or once the
+	// interlude after sections 1, 5 and 11.
+	StartBig(&ctx, &g);
+	g.section = 1;
+	g.state = 4;
+	g.sub_state = 2;
+	g.progress = 0;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(port_trace.global_saves == 1);
+	CHECK(g.state == 11 && g.sub_state == 0 && g.state_b2 == 0 && g.state_b3 == 1);
+	g.state = 4;
+	g.sub_state = 2;
+	g.progress = 2;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state == 10 && g.state_b3 == 1);
+	g.state = 4;
+	g.sub_state = 2;
+	g.section = 11;
+	g.progress = 0;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state == 11 && g.state_b3 == 3);
+	g.state = 4;
+	g.sub_state = 2;
+	g.section = 3;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state == 10 && g.state_b3 == 1);
+
+	// -- [7] is bx lr; a sub-state off the table traps.
+	StartBig(&ctx, &g);
+	g.state = 4;
+	g.sub_state = 7;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(!g.state_trap && g.sub_state == 7);
+	g.sub_state = 10;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state_trap);
+}
+
 // The game state: the talk state's two keys and the penalty bar.
 static void test_game_state(void)
 {
@@ -2684,9 +3148,9 @@ static void test_game_state(void)
 	CHECK(g.ui2_word4 == 0xB0);             // 0x100 down to 0xB0, four a frame
 
 	// A state the port has not got says so rather than doing nothing.
-	// **This used to be state 6**, which is now transcribed as far as
-	// its slides; state 4, the investigation, is M6's and has none of it.
-	g.state = 4;
+	// **This used to be state 6**, then state 4; both are transcribed
+	// now. State 14 is read only as far as its dispatch (docs\frame.md).
+	g.state = 14;
 	g.state_trap = 0;
 	AaState_Run(&ctx, &g, &idle);
 	CHECK(g.state_trap == 1);
@@ -3065,6 +3529,7 @@ static void test_game_state(void)
 void test_vm(void)
 {
 	test_game_state();
+	test_investigation();
 	test_record_away();
 	test_controls_and_66();
 	test_script_sprites();

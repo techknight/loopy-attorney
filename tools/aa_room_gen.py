@@ -155,17 +155,16 @@ def read_table(arm9, base, at, size):
     return rooms, dropped
 
 
-def main(argv):
-    if argv:
-        print(__doc__.strip().split('\n\n')[1], file=sys.stderr)
-        return 2
-    try:
-        rom = Rom.open()
-        arm9, base = rom.arm9(), rom.arm9_base
-    except RomError as e:
-        print(f'aa_room_gen: {e}', file=sys.stderr)
-        return 1
+class Refuse(Exception):
+    pass
 
+
+def walk_sections(rom):
+    """-> (tables, order, sections): every section's room table and
+    Talk table, checked. `sections[sec]` is (room table address, start
+    room, (talk table address, size)); `tables[at]` is `read_table`'s
+    answer. Refuses on anything the checks below catch."""
+    arm9, base = rom.arm9(), rom.arm9_base
     tables, order, sections = {}, [], {}
     for sec in range(A_COUNT):
         entry = word(arm9, base, A_TABLE + 4 * sec)
@@ -177,30 +176,28 @@ def main(argv):
             ends = [i for i in range(n)
                     if arm9[talk[0] - base + TALK_STRIDE * i] == TALK_END]
             if not ends:
-                print(f'aa_room_gen: section {sec}\'s Talk table at '
+                raise Refuse(f'section {sec}\'s Talk table at '
                       f'{talk[0]:#010x} has no 0xFF terminator in its '
-                      f'{n} records', file=sys.stderr)
-                return 1
+                      f'{n} records')
             if sec in SCOPE and ends[0] >= TALK_MAX:
-                print(f'aa_room_gen: section {sec}\'s Talk table has its '
+                raise Refuse(f'section {sec}\'s Talk table has its '
                       f'terminator at record {ends[0]}, past '
                       f'AA_TALK_RECORDS ({TALK_MAX}): src/aa_talk.c would '
-                      f'walk off its array', file=sys.stderr)
-                return 1
+                      f'walk off its array')
         if at is None or size is None or start is None:
-            print(f'aa_room_gen: section {sec} ({entry:#010x}) has an A '
+            raise Refuse(f'section {sec} ({entry:#010x}) has an A '
                   f'routine but no copy into {ROOMS:#010x} followed by a '
-                  f'start room', file=sys.stderr)
-            return 1
+                  f'start room')
         if at not in tables:
             tables[at] = read_table(arm9, base, at, size)
             order.append(at)
         elif len(tables[at][0]) * STRIDE != size:
-            print(f'aa_room_gen: section {sec} copies {size:#x} bytes from '
+            raise Refuse(f'section {sec} copies {size:#x} bytes from '
                   f'{at:#010x}, another copies '
-                  f'{len(tables[at][0]) * STRIDE:#x}', file=sys.stderr)
-            return 1
-        sections[sec] = (at, start)
+                  f'{len(tables[at][0]) * STRIDE:#x}')
+        if talk is None or None in talk:
+            raise Refuse(f'section {sec} has no Talk table copy')
+        sections[sec] = (at, start, talk)
 
     # The three checks.
     dropped_total = 0
@@ -212,9 +209,8 @@ def main(argv):
                 continue
             scene, exits, pad = room
             if pad != (NONE, NONE, NONE):
-                print(f'aa_room_gen: {at:#010x} room {i} has {pad} where '
-                      f'every other record has 0xFF thrice', file=sys.stderr)
-                return 1
+                raise Refuse(f'{at:#010x} room {i} has {pad} where '
+                      f'every other record has 0xFF thrice')
             empty = False
             for e in exits:
                 if e == NONE:
@@ -225,25 +221,44 @@ def main(argv):
                     # taking the last index plus one, so it does not
                     # need this -- but the Move screen draws them in
                     # slot order, and a gap would draw a hole.
-                    print(f'aa_room_gen: {at:#010x} room {i} has exits '
-                          f'{exits}: an empty slot before a real one',
-                          file=sys.stderr)
-                    return 1
+                    raise Refuse(f'{at:#010x} room {i} has exits '
+                          f'{exits}: an empty slot before a real one')
                 if e >= len(rooms) or rooms[e] is None:
-                    print(f'aa_room_gen: {at:#010x} room {i} exits to room '
-                          f'{e}, which is not a room of that section',
-                          file=sys.stderr)
-                    return 1
+                    raise Refuse(f'{at:#010x} room {i} exits to room '
+                          f'{e}, which is not a room of that section')
         if len(rooms) > FOLD_HOLE and rooms[FOLD_HOLE] is not None:
-            print(f'aa_room_gen: {at:#010x} room {FOLD_HOLE} is a real room, '
-                  f"so the Move screen's fold would collide", file=sys.stderr)
-            return 1
-    for sec, (at, start) in sections.items():
+            raise Refuse(f'{at:#010x} room {FOLD_HOLE} is a real room, '
+                  f"so the Move screen's fold would collide")
+    for sec, (at, start, _talk) in sections.items():
         rooms = tables[at][0]
         if start >= len(rooms) or rooms[start] is None:
-            print(f'aa_room_gen: section {sec} starts in room {start}, which '
-                  f'is not a room of its table {at:#010x}', file=sys.stderr)
-            return 1
+            raise Refuse(f'section {sec} starts in room {start}, which '
+                  f'is not a room of its table {at:#010x}')
+
+    return tables, order, sections
+
+
+def rooms_per_section(rom):
+    """-> {section: how many room records its table holds}."""
+    tables, _order, secs = walk_sections(rom)
+    return {sec: len(tables[at][0]) for sec, (at, _s, _t) in secs.items()}
+
+
+def main(argv):
+    if argv:
+        print(__doc__.strip().split('\n\n')[1], file=sys.stderr)
+        return 2
+    try:
+        rom = Rom.open()
+        arm9, base = rom.arm9(), rom.arm9_base
+        tables, order, secs = walk_sections(rom)
+    except RomError as e:
+        print(f'aa_room_gen: {e}', file=sys.stderr)
+        return 1
+    except Refuse as e:
+        print(f'aa_room_gen: {e}', file=sys.stderr)
+        return 1
+    sections = secs
 
     def pan(scene):
         return word(arm9, base, SCENES + 16 * scene) & 3
@@ -317,14 +332,52 @@ def main(argv):
         if sec not in sections:
             lines.append('\t{ 0u, 0u, 0u },')
         else:
-            at, start = sections[sec]
+            at, start, _talk = sections[sec]
             lines.append(f'\t{{ {first[at]}u, {len(tables[at][0])}u, '
                          f'{start}u }},\t// section {sec}')
+    lines += ['};', '']
+
+    # The Talk tables, the second copy every A routine makes: 0x14-byte
+    # records into scene + 0x5A8, read by src/aa_talk.c. Only the
+    # in-scope sections' -- the fifth case's are bigger than the port's
+    # array and out of scope besides.
+    talk_first, talk_flat = {}, []
+    for sec in sorted(sections):
+        if sec not in SCOPE:
+            continue
+        t_at, t_size = sections[sec][2]
+        talk_first[sec] = len(talk_flat)
+        for i in range(t_size // TALK_STRIDE):
+            rec = arm9[t_at - base + TALK_STRIDE * i:
+                       t_at - base + TALK_STRIDE * (i + 1)]
+            talk_flat.append(rec)
+    lines += [
+        "// The Talk screen's records, per section (src/aa_talk.h names",
+        '// the fields). first/count index aa_talk_recs.',
+        f'#define AA_TALK_RECS {len(talk_flat)}u',
+        'typedef struct AaTalkSection {',
+        '\tuint16_t first;',
+        '\tuint8_t count;',
+        '} AaTalkSection;',
+        '',
+        f'static const uint8_t aa_talk_recs[{len(talk_flat)}][{TALK_STRIDE}] = {{',
+    ]
+    for rec in talk_flat:
+        lines.append('\t{ ' + ', '.join(f'{b:#04x}' for b in rec) + ' },')
+    lines += ['};', '',
+              f'static const AaTalkSection aa_talk_sections[AA_ROOM_SECTIONS] = {{']
+    for sec in range(A_COUNT):
+        if sec in talk_first:
+            n = sections[sec][2][1] // TALK_STRIDE
+            lines.append(f'\t{{ {talk_first[sec]}u, {n}u }},\t// section {sec}')
+        else:
+            lines.append('\t{ 0u, 0u },')
     lines += ['};', '', '#endif', '']
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write('\n'.join(lines))
+    dropped_total = sum(d for _r, d in tables.values())
     real = sum(1 for r in flat if r is not None)
     pans = sum(1 for r in flat if r is not None and pan(r[0]))
     print(f'{OUT}: {len(order)} tables, {len(sections)} sections, '

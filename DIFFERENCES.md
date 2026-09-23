@@ -153,6 +153,14 @@ entries are added as each part of the game is ported, and the ones marked
   microphone, blowing powder off the touch screen, goes with the fifth
   case.)
 
+- **The rooms that pan.** Eight investigation rooms are wider than
+  the screen and the DS slides the view across them on **L**, six
+  pixels a frame between two rest positions (game state 4's `[1]` and
+  `[3]`). The Loopy pad has no shoulder buttons, so **pushing the
+  cursor against the edge of the view starts the pan** instead; the
+  pan itself -- its speed and where it rests -- is the original's.
+  (No switch.)
+
 ## Sound
 
 - **No sampled sound.** The Loopy's sound chip is a MIDI wavetable synth

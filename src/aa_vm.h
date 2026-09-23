@@ -202,6 +202,12 @@ typedef struct AaScene {
 	uint8_t picture_changed;        // +0x14  set by the script, cleared by the scene code
 	uint8_t flags15;               // +0x15  bit 0, by opcode 4D's second argument
 	uint8_t scrolling;              // +0x16  opcode 1D: the picture is a wide one
+	// +0x1C the view's x across a wide picture. Game state 4's [1] starts
+	// a pan only from 0, 0x80 or 0x100 and its [3] waits for one of them;
+	// sub_0201F110, the scene's own frame, moves it by scroll_dx
+	// (notes\docs\frame.md). That stepping is the renderer's and is
+	// not in src/ yet.
+	int16_t scroll_x;
 	int8_t scroll_dx, scroll_dy;    // +0x24, +0x25  its speed; the scene code scrolls
 	uint16_t flags22;               // +0x22  bits 0x10, 0x20: the picture is wide to the left, to the right
 	uint8_t talk[AA_TALK_RECORDS][AA_TALK_SIZE];    // +0x5A8 (opcode 37)
@@ -467,7 +473,10 @@ typedef struct AaGlobals {
 	uint8_t character_shown;
 	// +6, +0xA, +0xB, +0xC, +0xD, +0xE of the same block; not yet traced
 	uint8_t ui_byte6, ui_byte8, ui_byte9, ui_bytea, ui_byteb;
-	uint8_t ui_bytec, ui_byted, ui_bytee;
+	uint8_t ui_bytec, ui_byted, ui_bytee, ui_bytef;
+	// The port's: which baked hotspot table is installed in place of the
+	// list at 0x020CE888, or AA_SPOT_NONE (src/aa_section.c, src/aa_spot.h).
+	uint16_t spot_table;
 	// The block at 0x020CDEC4. state3_sub0 clears it at a scene's start,
 	// and it belongs to the **cross-examination**: game state 6's entry
 	// writes +4 = 0x100, +2 = 0xE0, +0 = 0 and copies +2 into +3, and
@@ -517,6 +526,9 @@ typedef struct AaTouch {
 	uint8_t byteea4;                // +0xEA4 cleared when a section ends (opcode 16); not yet traced
 	uint8_t skipped;                // +0xEA7 set by the wait opcode when it advances under fast-forward
 	uint8_t byte6ec;                // +0x6EC cleared by sub-command 71; not yet traced
+	// +0xE9C: the court record's mode 0 restores a saved row and column
+	// when this is 1; game state 4's [0] clears it (notes\docs\frame.md).
+	uint8_t restore_cursor;
 } AaTouch;
 
 // sub_0203BE18.
@@ -691,6 +703,14 @@ void AaPort_PictureShow(unsigned word);
 // Its first form pastes a fixed block of 2 x 2 tiles at cell (5, 18)
 // instead: /data.bin 0x01F49D80, 0xBF bytes packed (sub_0205D9BC).
 void AaPort_PictureBlock(void);
+// sub_0205D9BC(record, 1, mode) from the per-scene routines game state
+// 4's [5] runs (sub_0205D77C): a packed block of tiles pasted into the
+// room's picture at the place the record says -- a detail the story
+// changes, such as a poster gone from a wall. `overlay` is which of the
+// ten 16-byte records at 0x020C05B4 (0..9, in address order), `mode`
+// the routine's third argument (bit 0: a 512-wide picture; bit 4: 4bpp).
+// The records' art is not baked yet; the platform counts the call.
+void AaPort_ScenePaste(unsigned overlay, unsigned mode);
 // One of three groups of four sprites (sub_0202CD98, sub_0202CBDC,
 // sub_0202CAA4) put at (x, y), or taken away. They are on the **main**
 // screen, entries 30 to 33 of its OAM, at y 0x90, each with art of its own,
@@ -703,6 +723,9 @@ void AaPort_ControlArt(unsigned which);
 void AaPort_SpriteArt(uint32_t offset, unsigned size, uint32_t dest);
 // The three OAM words of entry `slot` set (opcode 39 and 3C).
 void AaPort_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2);
+// The first two only, the third left as it is (game state 4's [5]: four
+// 64 x 64 entries at y 0xE0 across the top of the room).
+void AaPort_SpritePlace(unsigned slot, unsigned attr0, unsigned attr1);
 // Entry `slot` of the main screen's OAM shadow disabled: its first attribute
 // word set to 0x200. The main screen's shadow is 0x020D0054 and the touch
 // screen's 0x020CFC54 -- sub_02021440, sub_020232C0 and sub_02022CF4 choose

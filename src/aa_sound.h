@@ -38,6 +38,12 @@ typedef struct AaSound {
 void AaSound_Music(AaSound *s, unsigned fade, unsigned track);
 // sub_02025788: stop the music.
 void AaSound_MusicStop(AaSound *s);
+// sub_02025874: start `track` at full volume, no fade -- the investigation's
+// rooms (src/aa_section.c). sub_020254E4 above is the script's way.
+void AaSound_MusicStart(AaSound *s, unsigned track);
+// sub_020259A0: the block put back to "nothing playing", which game state
+// 4's [5] does when it finds the state byte at 1 before loading a room.
+void AaSound_Reset(AaSound *s);
 // sub_020256B8: fade the music out over `frames`.
 void AaSound_MusicFadeOut(AaSound *s, unsigned frames);
 // sub_020253D4 (opcode 47): the music's volume to `volume` over `frames`

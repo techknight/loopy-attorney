@@ -149,6 +149,10 @@ void AaPort_SpriteArt(uint32_t offset, unsigned size, uint32_t dest)
 void AaPort_PictureNow(unsigned picture) { (void) picture; Trap(LP_TRAP_BACKGROUND); }
 void AaPort_PictureShow(unsigned word) { (void) word; Trap(LP_TRAP_BACKGROUND); }
 void AaPort_PictureBlock(void) { Trap(LP_TRAP_BACKGROUND); }
+void AaPort_ScenePaste(unsigned overlay, unsigned mode)
+{
+	(void) overlay; (void) mode; Trap(LP_TRAP_BACKGROUND);
+}
 
 // The DS's second screen. The port has one screen and a 32-line status
 // strip (src/aa_screen.h), so this has no destination at all and its
@@ -176,6 +180,10 @@ void AaPort_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1,
 	Trap(LP_TRAP_OBJECT);
 }
 void AaPort_HideSprite(unsigned slot) { (void) slot; Trap(LP_TRAP_OBJECT); }
+void AaPort_SpritePlace(unsigned slot, unsigned attr0, unsigned attr1)
+{
+	(void) slot; (void) attr0; (void) attr1; Trap(LP_TRAP_OBJECT);
+}
 void AaPort_SceneSprite(unsigned id, int on)
 {
 	(void) id; (void) on; Trap(LP_TRAP_OBJECT);
@@ -391,6 +399,7 @@ void AaPort_PenaltySpin(void) { Trap(LP_TRAP_PENALTY); }
 // The cartridge has 8 KB of battery-backed SRAM (Makefile) and
 // platform/lp_save.c drives it; wiring the game's own save to it is M9.
 void AaPort_SaveState(void) { Trap(LP_TRAP_SAVE); }
+void AaPort_SaveGlobals(void) { Trap(LP_TRAP_SAVE); }
 
 // -- the verdict letters ----------------------------------------------
 //

@@ -170,21 +170,22 @@ void test_spot(void)
 		const AaSpot *t;
 		unsigned n = 99, rooms = 0, i;
 
-		// A room with no hotspots answers nothing rather than
-		// somebody else's -- most rooms are like this.
-		t = AaSpot_Table(200, 200, &n);
+		// Nothing installed answers nothing rather than somebody
+		// else's -- most rooms are like this.
+		t = AaSpot_Table(AA_SPOT_NONE, &n);
+		CHECK(t == 0 && n == 0);
+		t = AaSpot_Table(AA_SPOT_TABLES, &n);
 		CHECK(t == 0 && n == 0);
 
-		// **Every baked room is findable and every record is a real
+		// **Every baked table is findable and every record is a real
 		// quadrilateral**: non-empty, and inside the widest room the
 		// game has (512 x 192).
-		for (i = 0; i < AA_SPOT_ROOMS; ++i) {
+		for (i = 0; i < AA_SPOT_TABLES; ++i) {
 			unsigned count = 0, k;
 
-			t = AaSpot_Table(aa_spot_room[i].section,
-			                 aa_spot_room[i].room, &count);
+			t = AaSpot_Table(i, &count);
 			CHECK(t != 0);
-			CHECK(count == aa_spot_room[i].count);
+			CHECK(count == aa_spot_table[i].count);
 			CHECK(count > 0);
 			++rooms;
 			for (k = 0; k < count; ++k) {
@@ -204,23 +205,22 @@ void test_spot(void)
 				      || t[k].kind == AA_SPOT_CONDITIONAL);
 			}
 		}
-		CHECK(rooms == AA_SPOT_ROOMS);
+		CHECK(rooms == AA_SPOT_TABLES);
 
 		// **And the cursor finds one**, which is the whole chain:
-		// take the first baked room, aim at its first hotspot's
+		// take the first baked table, aim at its first hotspot's
 		// middle, and the walker answers a hotspot.
 		{
-			const AaSpotRoom *r = &aa_spot_room[0];
 			unsigned count = 0;
 			int cx, cy, got;
 
-			t = AaSpot_Table(r->section, r->room, &count);
+			t = AaSpot_Table(0, &count);
 			cx = (t[0].x[0] + t[0].x[2]) / 2;
 			cy = (t[0].y[0] + t[0].y[2]) / 2;
-			got = AaSpot_At(r->section, r->room, 0, 0, cx, cy);
+			got = AaSpot_At(0, 0, 0, cx, cy);
 			CHECK(got >= 0 && (unsigned) got < count);
 			// Far outside the room finds nothing.
-			CHECK(AaSpot_At(r->section, r->room, 0, 0, 0, 0) >= -1);
+			CHECK(AaSpot_At(0, 0, 0, 0, 0) >= -1);
 		}
 
 		// **Examine driven from the pad**, which is the other half of
@@ -237,7 +237,11 @@ void test_spot(void)
 			unsigned count = 0;
 			int wide = 0, k, found = -1;
 
-			t = AaSpot_Table(1, 1, &count);
+			// The table section 1 room 1 installs whatever its
+			// flags say (`tools/aa_section_gen.py --dump`: both
+			// branches end in `spots 0x5`); vm_test checks that
+			// the tree really names it.
+			t = AaSpot_Table(5, &count);
 			CHECK(t != 0 && count > 0);
 			for (k = 0; (unsigned) k < count; ++k) {
 				int j;
@@ -269,7 +273,7 @@ void test_spot(void)
 				int c;
 
 				for (c = 0; c < 256; ++c) {
-					found = AaSpot_At(1, 1, p.pan, 0, c, k);
+					found = AaSpot_At(5, p.pan, 0, c, k);
 					if (found >= 0)
 						break;
 				}

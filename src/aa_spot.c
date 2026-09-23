@@ -125,23 +125,17 @@ int AaSpot_BoxIn(const AaSpot *s, int x, int y, int w, int h)
 
 // -- the room's table ---------------------------------------------------
 
-const AaSpot *AaSpot_Table(unsigned section, unsigned room,
-                           unsigned *count)
+const AaSpot *AaSpot_Table(unsigned table, unsigned *count)
 {
-	unsigned i;
-
-	for (i = 0; i < AA_SPOT_ROOMS; ++i)
-		if (aa_spot_room[i].section == section
-		    && aa_spot_room[i].room == room) {
-			*count = aa_spot_room[i].count;
-			// The generated record is this struct, field for
-			// field; src/aa_spot.h and the generator's header
-			// are written to match and the check below says so.
-			return (const AaSpot *)
-			       &aa_spot_rec[aa_spot_room[i].first];
-		}
-	*count = 0;
-	return 0;
+	if (table >= AA_SPOT_TABLES) {
+		*count = 0;
+		return 0;
+	}
+	*count = aa_spot_table[table].count;
+	// The generated record is this struct, field for field;
+	// src/aa_spot.h and the generator's header are written to match
+	// and the check below says so.
+	return (const AaSpot *) &aa_spot_rec[aa_spot_table[table].first];
 }
 
 // The two layouts have to agree, and a comment saying so is not a
@@ -153,11 +147,11 @@ typedef char aa_spot_layout_check[
 	 && offsetof(AaSpot, x) == offsetof(AaSpotRec, x)
 	 && offsetof(AaSpot, y) == offsetof(AaSpotRec, y)) ? 1 : -1];
 
-int AaSpot_At(unsigned section, unsigned room, int origin_x, int origin_y,
+int AaSpot_At(unsigned table, int origin_x, int origin_y,
               int cursor_x, int cursor_y)
 {
 	unsigned count = 0;
-	const AaSpot *t = AaSpot_Table(section, room, &count);
+	const AaSpot *t = AaSpot_Table(table, &count);
 	int x, y, w, h;
 	unsigned i;
 

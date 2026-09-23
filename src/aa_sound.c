@@ -8,7 +8,7 @@
 #include "aa_sound.h"
 
 // sub_02025874.
-static void Start(AaSound *s, unsigned track)
+void AaSound_MusicStart(AaSound *s, unsigned track)
 {
 	AaPort_MusicStart(track);
 	s->status = 1;
@@ -58,7 +58,7 @@ void AaSound_Music(AaSound *s, unsigned fade, unsigned track)
 				Unfade(s, fade);
 			return;
 		}
-		Start(s, track);
+		AaSound_MusicStart(s, track);
 		AaPort_MusicVolume(0x7F, fade);
 	}
 	s->status = 3;
@@ -164,4 +164,15 @@ void AaSound_Effect(unsigned id)
 void AaSound_EffectStop(unsigned id)
 {
 	AaPort_EffectStop(id);
+}
+
+// sub_020259A0. Of the block's five writes the port keeps three: +0x30
+// and +0x38 (a level and a counter the player's own volume ramp reads)
+// are not modelled, and +0x32 is the track word, set here to 0xFE rather
+// than AA_NO_TRACK -- transcribed, not tidied.
+void AaSound_Reset(AaSound *s)
+{
+	s->volume = 0x7F;
+	s->state = AA_MUS_STOP_PENDING;
+	s->track = 0xFE;
 }

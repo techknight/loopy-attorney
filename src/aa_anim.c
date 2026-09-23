@@ -64,6 +64,20 @@ void AaAnim_Remove(AaObject *obj)
 	obj->layout = 0;
 }
 
+// sub_020232C0: see aa_anim.h. The original walks the pool and, for
+// every object with flag 0x10000000, writes 0x200 into the first word
+// of each of its OAM entries (+0x4E to +0x4F of the object, on the
+// screen its flag 0x8000 names). The port has no entries; the drawn bit
+// is what the object pass sets when it draws.
+void AaAnim_HideSprites(AaGlobals *g)
+{
+	unsigned i;
+
+	for (i = 0; i < AA_OBJECTS; ++i)
+		if (g->objects[i].flags & AA_OF_LIVE)
+			g->objects[i].flags &= ~AA_OF_DRAWN;
+}
+
 // sub_0202178C. The blend uses the screen fade's period, counter and step
 // bytes, the step holding the level. (The two characters with companion
 // objects get the same flags on those; neither is in cases 1-4.)

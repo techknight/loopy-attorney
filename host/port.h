@@ -80,6 +80,9 @@ typedef struct PortTrace {
 	unsigned icon_box_clears, icon_corners;
 	unsigned icon_shows; int icon_shown;
 	unsigned second_pictures, second_picture;
+	unsigned sprite_places, sprite_place_slot, sprite_place_attr[2];
+	unsigned scene_pastes, scene_paste, scene_paste_mode;
+	unsigned global_saves;
 } PortTrace;
 
 extern PortTrace port_trace;

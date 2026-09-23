@@ -99,16 +99,17 @@ int AaSpot_SegCross(int a0x, int a0y, int a1x, int a1y,
 // and the port keeps the behaviour rather than improving on it.
 int AaSpot_BoxIn(const AaSpot *s, int x, int y, int w, int h);
 
-// The room's own table, baked by `tools/aa_spot_gen.py` from the copy
-// the section's "enter a room" branch makes. 0 and a count of 0 when
-// the room has no hotspots -- most do not.
-//
-// **Keyed by section as well as room**, because several sections share
-// one code block and therefore one table; the generator gives each its
-// own way in rather than making the port know which sections are
-// twinned.
-const AaSpot *AaSpot_Table(unsigned section, unsigned room,
-                           unsigned *count);
+// **Which table is installed is the section's business.** The original
+// copies one of several tables into 0x020CE888 when a room is entered --
+// which one depends on story flags, and section 3's per-frame routine
+// swaps one in mid-room -- so a room does not *have* a table, it has
+// whichever its tree last named (src/aa_section.c, AaGlobals.spot_table).
+// AA_SPOT_NONE is the list cleared and nothing installed.
+#define AA_SPOT_NONE 0xFFFFu
+
+// Table `table` of the baked set (tools/aa_spot_gen.py, by address). 0
+// and a count of 0 for AA_SPOT_NONE or anything out of range.
+const AaSpot *AaSpot_Table(unsigned table, unsigned *count);
 
 // The hotspot the cursor is on, or -1: the first in the table whose
 // quadrilateral the box touches. **First in table order**, which is the
@@ -118,7 +119,7 @@ const AaSpot *AaSpot_Table(unsigned section, unsigned room,
 //
 // `origin_x` is the room's pan, so a wide room's hotspots are tested at
 // their own x (`src\aa_pointer.h`).
-int AaSpot_At(unsigned section, unsigned room, int origin_x, int origin_y,
+int AaSpot_At(unsigned table, int origin_x, int origin_y,
               int cursor_x, int cursor_y);
 
 #endif

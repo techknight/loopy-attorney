@@ -186,6 +186,11 @@ void AaPort_SaveState(void)
 	port_trace.state_saves++;
 }
 
+void AaPort_SaveGlobals(void)
+{
+	port_trace.global_saves++;
+}
+
 void AaPort_PenaltyFrame(unsigned frame)
 {
 	port_trace.penalty_frames++;
@@ -250,6 +255,21 @@ void AaPort_PictureShow(unsigned word)
 void AaPort_PictureBlock(void)
 {
 	port_trace.picture_blocks++;
+}
+
+void AaPort_ScenePaste(unsigned overlay, unsigned mode)
+{
+	port_trace.scene_pastes++;
+	port_trace.scene_paste = overlay;
+	port_trace.scene_paste_mode = mode;
+}
+
+void AaPort_SpritePlace(unsigned slot, unsigned attr0, unsigned attr1)
+{
+	port_trace.sprite_places++;
+	port_trace.sprite_place_slot = slot;
+	port_trace.sprite_place_attr[0] = attr0;
+	port_trace.sprite_place_attr[1] = attr1;
 }
 
 void AaPort_Control(unsigned which, int x, int y, int on)
