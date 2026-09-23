@@ -40,6 +40,8 @@
 
 #include "aa_pack.h"
 #include "aa_screen.h"
+#include "aa_gen/aa_slide_gen.h"
+#include "aa_vm.h"
 #include "lp_layer2.h"
 #include "aa_inflate.h"
 #include "aa_render.h"
@@ -350,3 +352,98 @@ void LP_SceneScroll(int x, int y)
 	LP_FbBackdropView(backdrop, backdrop_w, backdrop_h, (unsigned) x, (unsigned) y);
 	LP_AnimBackdropChanged();
 }
+
+// -- the courtroom's slide strip ----------------------------------------
+//
+// Under a character slide (opcode 1A, AaSlide), the scene's own frame
+// sub_0201F110 replaces the background with a window of the 648 x 192
+// strip the pack carries raw (tools/aa_pack_gen.py): on every even
+// counter it takes a **course position** c from a table by the slide's
+// kind and counter / 2 -- table A for kinds 0-1, 0x82 - table B for
+// kinds 2-3, 0x82 - table A for kinds 4-5 (src/aa_gen/aa_slide_gen.h)
+// -- sends the strip's palette to the picture's slot, and streams 32
+// columns of tiles to the picture layer: for c under 0x31 the strip's
+// columns c on; for c from 0x31 to 0x50 the columns c to 80 and then,
+// after them, the columns from 0x82 - c on; for c from 0x51 up the
+// columns from 0x82 - c on (notes\docs\frame.md, 2026-09-24). The
+// port widens that window into the backdrop each time the position
+// moves, the whole 256 x 192 of it, and the picture that was there is
+// gone as it is on the DS (the script loads the next one after the
+// slide). Two branches of the DS's palette handling are not here: the
+// strip's palette black under flags1 bit 0x400 and dimmed under bit
+// 0x200 (notes: todo.md).
+static int strip_running, strip_column = -1;
+
+static unsigned StripSource(unsigned c, unsigned k)
+{
+	if (c < 0x31u)
+		return c + k;
+	if (c < 0x51u) {
+		unsigned first = 0x51u - c;
+
+		return k < first ? c + k : (0x82u - c) + (k - first);
+	}
+	return (0x82u - c) + k;
+}
+
+void LP_SceneSlideFrame(const AaGlobals *g)
+{
+	const AaSlide *slide = g->slide;
+	const uint8_t *strip = AaPack_SlideStrip();
+	unsigned base = AaPack_PaletteBase();
+	unsigned kind, c, k, row;
+
+	if (slide->running == 0) {
+		strip_running = 0;
+		strip_column = -1;
+		return;
+	}
+	strip_running = 1;
+	if (slide->counter < 0 || slide->counter >= AA_SLIDE_STEPS || (slide->counter & 1))
+		return;
+	kind = slide->kind;
+	if (kind >= 6u)
+		return;
+	if (kind < 2u)
+		c = aa_slide_column[0][slide->counter / 2];
+	else if (kind < 4u)
+		c = 0x82u - aa_slide_column[1][slide->counter / 2];
+	else
+		c = 0x82u - aa_slide_column[0][slide->counter / 2];
+	if ((int) c == strip_column)
+		return;
+	strip_column = (int) c;
+	Palette(strip, 16, base);
+	// 32 columns of 24 tile rows, each tile 8 rows of 4 bytes, the low
+	// nibble the left pixel, widened by the picture's base.
+	for (row = 0; row < AA_STRIP_ROWS; ++row) {
+		for (k = 0; k < 32u; ++k) {
+			unsigned col = StripSource(c, k), y;
+			const uint8_t *tile;
+
+			if (col >= AA_STRIP_COLS)
+				continue;
+			tile = strip + 0x20u + (row * AA_STRIP_COLS + col) * 32u;
+			for (y = 0; y < 8u; ++y) {
+				uint8_t *dst = backdrop + (row * 8u + y) * LP_FB_W + k * 8u;
+				unsigned b;
+
+				for (b = 0; b < 4u; ++b) {
+					unsigned v = tile[y * 4u + b];
+
+					dst[b * 2u] = (uint8_t) (base + (v & 15u));
+					dst[b * 2u + 1u] = (uint8_t) (base + (v >> 4));
+				}
+			}
+		}
+	}
+	backdrop_w = LP_FB_W;
+	backdrop_h = AA_VIEW_H;
+	last_picture = 0xFFFDu;                 // the strip, not a table picture
+	LP_FbBackdrop(backdrop);
+	LP_FbTouchAll();
+	LP_AnimBackdropChanged();
+	LP_Layer2Drop();
+}
+
+int LP_SceneSliding(void) { return strip_running; }

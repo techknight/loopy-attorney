@@ -672,6 +672,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	AaTouch_Frame(&ctx, &g, &pad);            // sub_0203C250, after the game state
 	AaFrame_Scroll(&g);                       // sub_0201F110's tail: the pan
 	LP_SceneScroll(g.scene->scroll_x, g.scene->scroll_y);
+	LP_SceneSlideFrame(&g);         // sub_0201F110's head: the strip under a slide
 	// What the machine asked its host to draw this frame: the Examine
 	// cursor on the sprite and BG layers, the Talk and Move rows from
 	// the game's own lists (drawn with the scene, above).

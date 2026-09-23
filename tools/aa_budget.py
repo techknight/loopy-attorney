@@ -296,7 +296,11 @@ ZLIB_SPREAD = 1062
 # to 98 %. 256 KB leaves room for the audio driver's maps, the save, the
 # title and the options; the cartridge still has 130 KB to spare after
 # it (notes\size-budget.md).
-CODE_RESERVE = 262144           # 256 KB
+#
+# **And again (2026-09-24, later)**: the courtroom slide strip's code and
+# the generated slide tables took 256 KB to 99 %%. 288 KB, with the
+# cartridge at 3,848 KB of 4,096 after the strip's 62 KB went in raw.
+CODE_RESERVE = 294912           # 288 KB
 
 RESERVES = (
     ('code (reserve, re-based; see above)', CODE_RESERVE),

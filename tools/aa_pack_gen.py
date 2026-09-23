@@ -713,6 +713,9 @@ def payloads(rom):
     return out
 
 
+STRIP_AT, STRIP_LEN = 0x021F2F00, 0xF320     # the slide strip, raw
+
+
 def main(argv):
     if argv:
         print(__doc__.strip().split('\n\n')[1], file=sys.stderr)
@@ -927,6 +930,19 @@ def main(argv):
         return 1
     card_entry = (len(blob), len(card_pk), len(card_payload))
     blob += card_pk
+
+    # The courtroom's slide strip, **raw**: 648 x 192 at 4bpp as 24 rows
+    # of 81 tiles behind a 0x20-byte palette, the 62,240 bytes at
+    # /data.bin 0x021F2F00 that sub_02017F44 reads whole for opcode 1A
+    # and sub_0201F110 streams sideways (notes\docs\frame.md). Read in
+    # place from the cartridge, a window at a time: there is no RAM to
+    # unpack it into, and it is the one asset stored as it is.
+    strip = data[STRIP_AT:STRIP_AT + STRIP_LEN]
+    if len(strip) != STRIP_LEN:
+        print('aa_pack_gen: the slide strip runs off /data.bin', file=sys.stderr)
+        return 1
+    strip_entry = (len(blob), STRIP_LEN)
+    blob += strip
 
     # The record screen's four marks, beside the panel.
     try:
@@ -1342,6 +1358,13 @@ def main(argv):
         f'#define AA_PACK_CARD_W       {card_w}',
         f'#define AA_PACK_CARD_H       {card_h}',
         f'#define AA_PACK_CARD_COLOURS {card_colours}',
+        '',
+        '// The courtroom\'s slide strip, raw: a 0x20-byte palette, then 24',
+        '// rows of 81 4bpp tiles (648 x 192), read in place.',
+        f'#define AA_PACK_STRIP_AT     {strip_entry[0]}u',
+        f'#define AA_PACK_STRIP_LEN    {strip_entry[1]}u',
+        '#define AA_PACK_STRIP_COLS   81u',
+        '#define AA_PACK_STRIP_ROWS   24u',
         '',
     ]
 

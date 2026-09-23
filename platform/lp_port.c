@@ -255,7 +255,9 @@ void AaPort_SpritePlace(unsigned slot, unsigned attr0, unsigned attr1)
 {
 	(void) slot; (void) attr0; (void) attr1; Trap(LP_TRAP_OBJECT);
 }
-void AaPort_SlideGraphics(void) { Trap(LP_TRAP_OBJECT); }
+// Opcode 1A's 62 KB read (sub_02017F44): the strip is in the pack and
+// platform/lp_scene.c streams it as the scene's frame does.
+void AaPort_SlideGraphics(void) { }
 void AaPort_ClearOam(void) { LP_OamHideAll(); LP_SpriteClear(); }
 
 // **Not a trap, and not a no-op either: it is already done.**

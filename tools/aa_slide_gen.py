@@ -15,6 +15,7 @@ The output is the game's data: it is written under src/aa_gen/, which is
 never committed, and carries the stamp the commit guard refuses.
 """
 import os
+import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -63,6 +64,17 @@ def main(argv):
     ]
     for row in rows:
         lines.append('\t{ ' + ' '.join(f'{v},' for v in row) + ' },')
+    cols = facts(rom)['SLIDE_COLUMNS']
+    lines += ['};', '',
+              '// The courtroom strip\'s column course under a slide (sub_0201F110):',
+              '// by the slide\'s counter / 2, table A for kinds 0-1 (up from 0) and',
+              '// 4-5 (0x82 down), table B for kinds 2-3 (0x82 down).',
+              'static const uint8_t aa_slide_column[2][16] = {']
+    for at in cols:
+        vals = struct.unpack_from('<16H', arm9, at - base)
+        if any(v > 0x82 for v in vals):
+            raise RomError(f'a slide column at {at:#x} is past the course')
+        lines.append('\t{ ' + ', '.join(str(v) for v in vals) + ' },')
     lines += ['};', '', '#endif', '']
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:

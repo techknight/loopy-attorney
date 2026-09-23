@@ -106,6 +106,11 @@ ARM9 = {
         'SPRITE_TABLE': 0x020AAB9C,
         'SPRITE_VARIANTS': 0x020AAB54,
         'SLIDE_TABLES': 0x020AAFD8,
+        # The scene's frame (sub_0201F110) streams the courtroom strip
+        # under a character slide by a column from one of two tables of
+        # sixteen halfwords, indexed by the slide's counter / 2: A for
+        # kinds 0-1 (and 4-5 from 0x82), B for kinds 2-3 (from 0x82).
+        'SLIDE_COLUMNS': (0x020B3BA0, 0x020B3BC0),
         'OPCODE_TABLE': 0x020B3F98,
         'CHOICE_RECORDS': 0x020B4954,
         'CHOICE_BUTTONS': 0x020B52B4,
@@ -146,6 +151,9 @@ ARM9 = {
         'SPRITE_TABLE': 0x020AADD0,
         'SPRITE_VARIANTS': 0x020AAD88,
         'SLIDE_TABLES': 0x020AB20C,
+        # +564 like the tables around it; derived, to be found by content
+        # when a JP image is next to hand.
+        'SLIDE_COLUMNS': (0x020B3DD4, 0x020B3DF4),
         'OPCODE_TABLE': 0x020B41B8,
         'CHOICE_RECORDS': 0x020B4B74,
         'CHOICE_BUTTONS': 0x020B54D4,

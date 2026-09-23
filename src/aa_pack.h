@@ -128,6 +128,11 @@ void AaPack_ItemShape(unsigned which, unsigned *w, unsigned *h);
 // palette after the pixels, as AaPack_Picture lays a picture out.
 int AaPack_ClosingCardInfo(AaPackInfo *out);
 int AaPack_ClosingCard(uint8_t *dst, unsigned cap);
+// The courtroom's slide strip, in place: a 0x20-byte palette then 24
+// rows of 81 4bpp tiles, 648 x 192 (AA_PACK_STRIP_COLS, _ROWS).
+const uint8_t *AaPack_SlideStrip(void);
+#define AA_STRIP_COLS 81u
+#define AA_STRIP_ROWS 24u
 unsigned AaPack_RecordPanelRaw(void);
 unsigned AaPack_RecordPanelWidth(void);
 unsigned AaPack_RecordPanelHeight(void);

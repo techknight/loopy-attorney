@@ -16,6 +16,11 @@
 unsigned LP_SceneLoads(void);
 // The closing card into the backdrop (game state 11; AaPort_ClosingCard).
 void LP_SceneCard(void);
+// The courtroom's slide strip under a character slide: once a frame,
+// where the scene's frame (sub_0201F110) runs, after the pan.
+struct AaGlobals;
+void LP_SceneSlideFrame(const struct AaGlobals *g);
+int LP_SceneSliding(void);
 unsigned LP_ScenePaletteEnd(void);      // the first entry above the picture's colours
 unsigned LP_ScenePicture(void);
 int LP_SceneLastResult(void);

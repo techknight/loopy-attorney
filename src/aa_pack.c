@@ -284,6 +284,13 @@ int AaPack_ClosingCard(uint8_t *dst, unsigned cap)
 	return aa_inflate(&aa_pack[AA_PACK_CARD_AT], AA_PACK_CARD_PACKED, dst, cap);
 }
 
+// -- the courtroom's slide strip ----------------------------------------
+
+const uint8_t *AaPack_SlideStrip(void)
+{
+	return &aa_pack[AA_PACK_STRIP_AT];
+}
+
 // -- the court record's panel -------------------------------------------
 
 unsigned AaPack_RecordPanelRaw(void) { return AA_PACK_RECORD_PANEL_RAW; }
