@@ -5,22 +5,27 @@
 // Video backend interface: BG tile layers, OBJ sprites, palette -- all staged
 // in RAM and published to the VDP inside vertical blanking.
 //
-// Layers as used:
-//   BM0  8bpp bitmap                  - everything: the field, HUD, launcher,
-//                                       crews, cards and effects are composed
-//                                       into this framebuffer over a cached
-//                                       playfield image
-//   BG1   8x8 4bpp tiles, 32x32 map   - the playfield border cells; the
-//                                       ending's chest and grass
-//   BG0   8x8 4bpp tiles, 32x32 map   - the ending's starfield, scrolled by
-//                                       its register (perf.md pass 15)
-//   OBJ  4bpp sprites                 - the ending's chest scene only: its
-//                                       sparkles, characters and letters
-//                                       (perf.md pass 14). The real hardware's
-//                                       per-scanline budget (128 sprite pixels,
-//                                       evaluated by Y before X) cannot carry
-//                                       the launcher (pass 11), so the OAM is
-//                                       parked everywhere else
+// Layers as this port uses them:
+//   BM0  8bpp bitmap                  - everything the game draws: the
+//                                       background picture (the backdrop the
+//                                       clear restores), the characters, the
+//                                       layer-2 picture, the dialogue box and
+//                                       its text, the menus, the court record,
+//                                       the interface sprites, and the status
+//                                       strip under the view (src/aa_screen.h)
+//   BG0   8x8 4bpp tiles              - the Examine cursor's horizontal line,
+//                                       one row scrolled by its register
+//                                       (platform/lp_cursor.c)
+//   OBJ  4bpp sprites                 - the Examine cursor's box and vertical
+//                                       line (platform/lp_cursor.c). The
+//                                       hardware's per-scanline budget (128
+//                                       sprite pixels, evaluated by Y before X)
+//                                       is why the dialogue is not sprites, as
+//                                       it is on the DS (notes: render.md)
+//   BG1                               - not used
+//
+// (The interface held by this file -- tile layers, sprites, the palette --
+// came from the template's Loopy backend; the functions are general.)
 //
 
 #ifndef __LP_VIDEO_H__

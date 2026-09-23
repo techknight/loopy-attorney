@@ -46,13 +46,28 @@ CFLAGS  += -fsanitize=address,undefined -fno-omit-frame-pointer
 LDFLAGS += -fsanitize=address,undefined
 endif
 
+# The generated headers' rules come first below, so the goal is named.
+.DEFAULT_GOAL := all
+
 GEN_HEADERS = src/aa_gen/aa_text_gen.h src/aa_gen/aa_anim_gen.h \
               src/aa_gen/aa_picture_gen.h src/aa_gen/aa_ops_gen.h \
               src/aa_gen/aa_over_gen.h src/aa_gen/aa_slide_gen.h \
               src/aa_gen/aa_verdict_gen.h src/aa_gen/aa_room_gen.h \
               src/aa_gen/aa_sprite_gen.h src/aa_gen/aa_spot_gen.h \
               src/aa_gen/aa_section_gen.h src/aa_gen/aa_piece_gen.h \
-              src/aa_gen/aa_present_gen.h src/aa_gen/aa_xexam_gen.h
+              src/aa_gen/aa_present_gen.h src/aa_gen/aa_xexam_gen.h \
+              src/aa_gen/aa_pack_gen.h
+
+# The asset pack's header: src/aa_fx.c, aa_state.c and aa_pack.h read its
+# constants, so a clean clone's host build needs it made. The same
+# grouped rule as the ROM's Makefile; the pack itself is unused here.
+src/aa_gen/aa_pack_gen.h src/aa_gen/aa_pack.s src/aa_gen/aa_pack.bin &: \
+		tools/aa_pack_gen.py tools/aa_pack_menus.py tools/aa_pack_util.py \
+		tools/aa_pack_paste.py tools/aa_pack_screens.py \
+		tools/aa_gfx.py tools/aa_census.py tools/aa_room_gen.py \
+		tools/aa_codec.py tools/aa_arc.py tools/aa_facts.py \
+		tools/aa_anim.py tools/aa_mes.py tools/aa_rom.py
+	python3 tools/aa_pack_gen.py
 
 src/aa_gen/aa_text_gen.h: tools/aa_text_gen.py tools/aa_rom.py
 	python3 tools/aa_text_gen.py

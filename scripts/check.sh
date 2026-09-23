@@ -56,6 +56,9 @@ python3 tools/aa_audio.py --selftest --check --no-write
 python3 tools/aa_walk_golden.py --check
 python3 tools/aa_spot_reach.py --check
 python3 tools/aa_golden.py --check
+# The sources' citations: none pointing nowhere that is not recorded
+# (needs the Ghidra export; skipped without it).
+python3 tools/aa_cited_check.py --check
 python3 tools/aa_pack_check.py
 echo "== the 4 MB budget"
 python3 tools/aa_budget.py --check
