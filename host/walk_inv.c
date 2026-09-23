@@ -94,6 +94,7 @@ static struct {
 	int done;
 	const char *why;
 	uint8_t last_room;
+	uint8_t room_swept[ROOMS_MAX];  // the sweep whose pans this room has had
 } inv;
 
 static int WasTried(unsigned kind, unsigned room, unsigned a, unsigned b, uint32_t flags)
@@ -105,6 +106,20 @@ static int WasTried(unsigned kind, unsigned room, unsigned a, unsigned b, uint32
 
 		if (t->kind == kind && t->room == room && t->a == a && t->b == b
 		    && t->flags == flags)
+			return 1;
+	}
+	return 0;
+}
+
+// Tried with any outcome at all.
+static int WasTriedAny(unsigned kind, unsigned room, unsigned a, unsigned b)
+{
+	unsigned i;
+
+	for (i = 0; i < inv.tried_n; ++i) {
+		const Tried *t = &inv.tried[i];
+
+		if (t->kind == kind && t->room == room && t->a == a && t->b == b)
 			return 1;
 	}
 	return 0;
@@ -227,6 +242,20 @@ static int SpotPoint(const AaGlobals *g, const AaSpot *s, unsigned table,
 	return seen_on_screen ? 0 : -1;
 }
 
+// An off-screen hotspot is worth a pan when it was never examined, and
+// once more per sweep (a conditional record's answer may have changed
+// while it was out of view). A hotspot already tried used to ask for a
+// pan at every visit, spend the plan's pans, and be reported
+// unreachable at the end.
+static int WantsPan(unsigned room, unsigned table, unsigned i)
+{
+	if (WasTried(KIND_EXAMINE, room, table, i, SPOT_OFF_SCREEN))
+		return 0;
+	if (!WasTriedAny(KIND_EXAMINE, room, table, i))
+		return 1;
+	return inv.room_swept[room] != (uint8_t) (inv.sweeps + 1u);
+}
+
 // The next hotspot worth an examine at this pan. Answers 1 with the
 // cursor placed (in *sx, *sy) and the message it would play, -1 when
 // something untried is off the screen and a pan might bring it on, 0
@@ -241,7 +270,7 @@ static int NextSpot(AaGlobals *g, int *sx, int *sy, unsigned *index, unsigned *m
 		int r = SpotPoint(g, &spots[i], table, i, sx, sy);
 
 		if (r < 0) {
-			if (!WasTried(KIND_EXAMINE, room, table, i, SPOT_OFF_SCREEN))
+			if (WantsPan(room, table, i))
 				off_screen = 1;
 			continue;
 		}
@@ -276,16 +305,20 @@ static int NextSpot(AaGlobals *g, int *sx, int *sy, unsigned *index, unsigned *m
 }
 
 // Everything untried that is off the screen at this pan, once the pans
-// are spent: marked, and reported.
+// are spent: marked, and reported. Hotspots examined before are not:
+// this room has had its pans for the sweep.
 static void GiveUpOffScreen(AaGlobals *g)
 {
 	unsigned count, i, table = g->spot_table, room = Room(g);
 	const AaSpot *spots = AaSpot_Table(table, &count);
 
+	inv.room_swept[room] = (uint8_t) (inv.sweeps + 1u);
 	for (i = 0; i < count; ++i) {
 		int sx, sy;
 
 		if (WasTried(KIND_EXAMINE, room, table, i, SPOT_OFF_SCREEN))
+			continue;
+		if (WasTriedAny(KIND_EXAMINE, room, table, i))
 			continue;
 		if (SpotPoint(g, &spots[i], table, i, &sx, &sy) != -1)
 			continue;
@@ -309,10 +342,12 @@ static int AnySpotUntried(const AaGlobals *g)
 		int sx, sy, r = SpotPoint(g, &spots[i], table, i, &sx, &sy);
 		unsigned key;
 
-		if (r == 1)
-			key = AaSpot_Message(g, g->scene->scroll_x, 0, sx, sy);
-		else
-			key = r < 0 ? SPOT_OFF_SCREEN : SPOT_HIDDEN;
+		if (r < 0) {
+			if (WantsPan(room, table, i))
+				return 1;
+			continue;
+		}
+		key = r == 1 ? AaSpot_Message(g, g->scene->scroll_x, 0, sx, sy) : SPOT_HIDDEN;
 		if (!WasTried(KIND_EXAMINE, room, table, i, key))
 			return 1;
 	}
@@ -519,6 +554,11 @@ unsigned WalkInvest_Pad(AaCtx *ctx, AaGlobals *g, unsigned frame)
 	} else if (inv.list_seen_entry) {
 		inv.list_seen_entry = 0;
 		inv.rights_valid = 0;
+		// The steps that moved nothing are this entry's: carried
+		// over, one dead first press per opening added up to a
+		// give-up on the fourth room (2026-09-23).
+		inv.stuck = 0;
+		inv.last_cursor_item = 0xFFFFu;
 	}
 
 	if (inv.hold) {
@@ -763,13 +803,18 @@ unsigned WalkInvest_Choose(const AaCtx *ctx, const AaGlobals *g)
 	for (k = 0; k < options; ++k)
 		if (!WasTried(KIND_CHOICE, Room(g), ctx->message, k, fl))
 			break;
-	if (k >= options)
+	if (k >= options) {
+		// Every branch taken: the first again, and nothing untried,
+		// or the action that leads here is done for ever (it was,
+		// 2026-09-23: a present and its two-way choice, 190 times).
 		k = 0;
-	MarkTried(KIND_CHOICE, Room(g), ctx->message, k, fl);
-	// Branches left: whatever was done to get here is to be done
-	// again, so the next visit takes the next one.
-	if (k + 1u < options && inv.have_last)
-		Untry(&inv.last_action);
+	} else {
+		MarkTried(KIND_CHOICE, Room(g), ctx->message, k, fl);
+		// Branches left: whatever was done to get here is to be done
+		// again, so the next visit takes the next one.
+		if (k + 1u < options && inv.have_last)
+			Untry(&inv.last_action);
+	}
 	printf("walk: room %u: choice %u of %u in message 0x%X\n", Room(g), k,
 	       options, ctx->message);
 	inv.choices++;
@@ -824,6 +869,7 @@ static struct {
 	int want;                       // the evidence index the list is steered to
 	int row;                        // the table row it presents, or -1
 	unsigned hold, stuck, last_cursor_item;
+	uint8_t on_record;              // the record's steering has begun this entry
 	unsigned presses, presents, giveups;
 } xe;
 
@@ -1010,6 +1056,9 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 	AaTouch *t = g->touch;
 	unsigned d = t->depth;
 	unsigned kind = t->state[d], mode = t->mode[d];
+
+	if (kind != AA_TS_RECORD && kind != AA_TS_DETAIL)
+		xe.on_record = 0;
 	int busy = AaTouch_Busy(t);
 
 	if (xe.hold) {
@@ -1061,6 +1110,12 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 			return AA_KEY_A;
 		if (mode != 2 || busy || t->phase[d] != 0)
 			return 0;
+		if (!xe.on_record) {
+			// Afresh at every entry, as the investigation's.
+			xe.on_record = 1;
+			xe.stuck = 0;
+			xe.last_cursor_item = 0xFFFFu;
+		}
 		if (xe.row < 0) {
 			// Opened by the script (opcode 21): the row for the
 			// statement, or the first item to take the put-down.
