@@ -393,6 +393,14 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		}
 		// The section's ending counts the part up (opcode 16) and
 		// game state 10 starts the next one: give it the next file.
+		// Case 4's last message rolls the credits and counts the part
+		// up into section 17, the fifth case, which the port leaves out
+		// (DIFFERENCES.md): past section 16 the story is over.
+		if (g.section != loaded_section && g.section > 16u && g.section < 100u) {
+			why = "the credits are over: the story's end (section 17, "
+			      "the fifth case, is out of scope)";
+			break;
+		}
 		if (g.section != loaded_section && g.section < 100u) {
 			char path[560];
 			long size;

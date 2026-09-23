@@ -913,7 +913,7 @@ void WalkInvest_Report(void)
 // way to which goes back through the press or the present (section
 // 16: the parrot's 0x98 asks three ways and only the press of 0x95
 // brings it back; the first way yields nothing new).
-#define XE_OPEN_REPEATS 6u
+#define XE_OPEN_REPEATS 24u
 
 static struct {
 	uint16_t pressed_at[0x200];     // messages seen when each statement was last pressed; 0 never
