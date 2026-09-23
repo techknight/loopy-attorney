@@ -71,8 +71,12 @@
 #define PAL_BANK_SIZE   LP_PAL_BANK_SIZE
 #define PAL_BANKS       LP_PAL_BANKS
 
-// The pair cache. A bump allocator over one arena: a scene's cast is small
-// and a scene change resets it, so nothing here needs to be cleverer yet.
+// The pair cache. A bump allocator over one arena, **compacted when it
+// is full**: the pairs no live object uses are dropped, the rest moved
+// down and their objects' pointers into them rebased (Evict). A trial
+// is one scene with a dozen characters through it, and without that the
+// ninth pair went unloaded and the benches stood empty from a quarter
+// of an hour in (2026-09-24, m5-auto-g).
 // The largest pair in the pack is 28,708 + 9,364 bytes
 // (tools/aa_pack_gen.py prints both), so this holds two of the big ones.
 //
@@ -294,6 +298,72 @@ static int Find(unsigned pair)
 	return -1;
 }
 
+// The globals the last draw saw: the objects whose blobs are in use.
+static AaGlobals *anim_g;
+static unsigned evictions;
+unsigned LP_AnimEvictions(void) { return evictions; }
+
+static int PairInUse(unsigned pair)
+{
+	unsigned i;
+
+	if (!anim_g)
+		return 0;
+	for (i = 0; i < AA_OBJECTS; ++i) {
+		const AaObject *o = &anim_g->objects[i];
+
+		if ((o->flags & AA_OF_LIVE) && o->anim && o->pair == pair)
+			return 1;
+	}
+	return 0;
+}
+
+// Keep the pairs live objects use, packed at the arena's start, and
+// point the objects at where their blobs went.
+static void Evict(void)
+{
+	unsigned i, used = 0, kept = 0;
+
+	evictions++;
+	for (i = 0; i < cached_n; ++i) {
+		unsigned gfx_len = cached[i].anim - cached[i].gfx;
+		unsigned anim_len = (i + 1 < cached_n ? cached[i + 1].gfx : arena_used) - cached[i].anim;
+		unsigned new_gfx, new_anim;
+		long delta;
+		unsigned k;
+
+		if (!PairInUse(cached[i].pair))
+			continue;
+		new_gfx = used;
+		new_anim = used + gfx_len;
+		if (new_gfx != cached[i].gfx) {
+			memmove(arena + new_gfx, arena + cached[i].gfx, gfx_len + anim_len);
+		}
+		delta = (long) new_anim - (long) cached[i].anim;
+		if (delta != 0 && anim_g) {
+			for (k = 0; k < AA_OBJECTS; ++k) {
+				AaObject *o = &anim_g->objects[k];
+
+				if (!((o->flags & AA_OF_LIVE) && o->anim && o->pair == cached[i].pair))
+					continue;
+				o->anim += delta;
+				if (o->record)
+					o->record = (const AaFrameRecord *) (const void *)
+					            ((const uint8_t *) (const void *) o->record + delta);
+				if (o->layout)
+					o->layout += delta;
+			}
+		}
+		cached[kept].pair = cached[i].pair;
+		cached[kept].gfx = new_gfx;
+		cached[kept].anim = new_anim;
+		kept++;
+		used = new_anim + anim_len;
+	}
+	cached_n = kept;
+	arena_used = used;
+}
+
 // Unpack a pair into the arena. -1 when the pack has not got it, or the
 // arena has no room -- both of which are traps rather than failures: the
 // core takes a null blob and leaves the object unloaded.
@@ -303,9 +373,11 @@ static int Load(unsigned pair)
 	unsigned gfx_at, anim_at;
 	int n;
 
-	if (cached_n >= PAIRS_CACHED)
-		return -1;
 	if (!AaPack_PairInfo(pair, &info))
+		return -1;
+	if (cached_n >= PAIRS_CACHED || arena_used + info.gfx + info.anim > ARENA_BYTES)
+		Evict();
+	if (cached_n >= PAIRS_CACHED)
 		return -1;
 	gfx_at = arena_used;
 	anim_at = gfx_at + info.gfx;
@@ -647,6 +719,7 @@ static int ObjectBox(AaObject *obj, int *ox, int *oy, int *ow, int *oh)
 
 void LP_AnimDraw(AaGlobals *g)
 {
+	anim_g = g;
 	AaObject *list[AA_OBJECTS];
 	unsigned n = 0, i, j;
 

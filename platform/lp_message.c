@@ -137,6 +137,11 @@
 #ifndef LP_MESSAGE_AUTO
 #define LP_MESSAGE_AUTO 0
 #endif
+// A every this many idle frames, for an unattended capture through a
+// stretch of dialogue (the game ROM has the same as LP_GAME_AUTO).
+#ifndef LP_MESSAGE_AUTOA
+#define LP_MESSAGE_AUTOA 0
+#endif
 // **Put one of the investigation's menus on screen**, for a capture: 1
 // the Talk screen's topics, 2 the Move screen's places, 0 off. The
 // labels are the pack's own first few, taken by number, because this
@@ -460,6 +465,9 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	g.frames = frames_run;
 	pad.held = held;
 	pad.pressed = pressed;
+	if (LP_MESSAGE_AUTOA && (frames_run % (unsigned) (LP_MESSAGE_AUTOA + 0)) == 0u
+	    && !AaTouch_Busy(&touch))
+		pad.pressed |= AA_KEY_A;
 	if (LP_MESSAGE_SKIP && frames_run < LP_MESSAGE_SKIP) {
 		pad.held |= AA_KEY_B;
 		ctx.flags |= AA_CF_SKIP_OK;

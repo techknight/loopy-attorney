@@ -66,6 +66,8 @@ unsigned LP_AnimDrawnCount(void);
 unsigned LP_AnimKept(void);
 unsigned LP_AnimSaved(void);
 unsigned LP_AnimTooBig(void);
+// Times the arena was compacted to the live objects' pairs.
+unsigned LP_AnimEvictions(void);
 
 // **Keep the last banks back**, for a screen that needs sixteen colours
 // of its own over a scene that is still showing. The choice screen is the
