@@ -51,6 +51,9 @@ python3 tools/aa_iface_gen.py --check
 # hashes, every note gets its off and every song fits the wire.
 python3 tools/aa_seq.py --check
 python3 tools/aa_audio.py --selftest --check --no-write
+# Every part walked on the host, its report hashed: a change to the
+# core that moves any path moves a hash (test/golden/walk_sha1.txt).
+python3 tools/aa_walk_golden.py --check
 python3 tools/aa_spot_reach.py --check
 python3 tools/aa_golden.py --check
 python3 tools/aa_pack_check.py
