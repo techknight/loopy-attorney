@@ -369,9 +369,11 @@ void LP_SceneScroll(int x, int y)
 // port widens that window into the backdrop each time the position
 // moves, the whole 256 x 192 of it, and the picture that was there is
 // gone as it is on the DS (the script loads the next one after the
-// slide). Two branches of the DS's palette handling are not here: the
-// strip's palette black under flags1 bit 0x400 and dimmed under bit
-// 0x200 (notes: todo.md).
+// slide). The palette it sends is the strip's own, unless the script
+// context in use (sub_020250CC) has bit 10 of its flags set, when all
+// sixteen go black, or bit 9 (AA_CF_EFFECT_DUE), when each colour goes
+// through sub_0201C088(c, 0x20, 0) -- which clamps its level at 0x1F
+// and so leaves nothing of it: black as well.
 static int strip_running, strip_column = -1;
 
 static unsigned StripSource(unsigned c, unsigned k)
@@ -386,7 +388,7 @@ static unsigned StripSource(unsigned c, unsigned k)
 	return (0x82u - c) + k;
 }
 
-void LP_SceneSlideFrame(const AaGlobals *g)
+void LP_SceneSlideFrame(const AaCtx *ctx, const AaGlobals *g)
 {
 	const AaSlide *slide = g->slide;
 	const uint8_t *strip = AaPack_SlideStrip();
@@ -413,7 +415,14 @@ void LP_SceneSlideFrame(const AaGlobals *g)
 	if ((int) c == strip_column)
 		return;
 	strip_column = (int) c;
-	Palette(strip, 16, base);
+	if (ctx->flags & (AA_CF_BIT10 | AA_CF_EFFECT_DUE)) {
+		for (k = 0; k < 16u; ++k) {
+			scene_pal[k] = 0;
+			LP_PalSetFaded(base + k, 0);
+		}
+	} else {
+		Palette(strip, 16, base);
+	}
 	// 32 columns of 24 tile rows, each tile 8 rows of 4 bytes, the low
 	// nibble the left pixel, widened by the picture's base.
 	for (row = 0; row < AA_STRIP_ROWS; ++row) {

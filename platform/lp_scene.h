@@ -18,8 +18,9 @@ unsigned LP_SceneLoads(void);
 void LP_SceneCard(void);
 // The courtroom's slide strip under a character slide: once a frame,
 // where the scene's frame (sub_0201F110) runs, after the pan.
+struct AaCtx;
 struct AaGlobals;
-void LP_SceneSlideFrame(const struct AaGlobals *g);
+void LP_SceneSlideFrame(const struct AaCtx *ctx, const struct AaGlobals *g);
 int LP_SceneSliding(void);
 unsigned LP_ScenePaletteEnd(void);      // the first entry above the picture's colours
 unsigned LP_ScenePicture(void);
