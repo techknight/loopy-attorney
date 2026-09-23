@@ -57,6 +57,7 @@ ROM-derived bytes and screenshots out of the repository.
   original (Gyakuten Saiban, 2001) already worked them on one screen. That
   game is a reference for behaviour only; the build does not read it.
 - **Every deviation is declared** in [DIFFERENCES.md](DIFFERENCES.md).
+- **How it is built**: [docs/architecture.md](docs/architecture.md).
 - **One 4 MB cartridge.** The SH7021's cartridge window is 4 MB and the
   whole game has to fit it.
 
