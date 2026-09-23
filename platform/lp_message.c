@@ -253,6 +253,7 @@ static unsigned step_ms, step_ms_max;
 static unsigned frames_run, messages_seen, traps_stepped;
 static unsigned seq_pos, seq_wait;
 static unsigned states_wanted, choices_taken, choice_held;
+static unsigned request_age, request_last, requests_dropped;
 static unsigned auto_held;
 static int unpack_error;
 
@@ -331,11 +332,14 @@ void LP_MessageInit(void)
 	g.rng = AA_RNG_SEED;
 	g.lives = 5;
 	g.section = LP_MESSAGE_SECTION;
-	// Two stand-ins host/walk.c uses, and for the same reasons: byte37
-	// switches the object pass on, and touch state 3 is what makes a
-	// choice's request acceptable.
+	// One stand-in host/walk.c uses too: byte37 switches the object
+	// pass on. The touch machine starts at rest; the scene's set-up
+	// makes the request that brings its screens up, and a ROM pointed
+	// at a later message makes it here in the set-up's place.
 	g.byte37 = 1;
-	touch.state[0] = LP_MESSAGE_INVEST ? 0 : 3;
+	touch.state[0] = 0;
+	if (!SCENE_SETUP)
+		AaTouch_Request(&touch, SCENE_REQUEST, g.lives);
 
 	// **State 3, and which sub-state.** Sub-state 0 is the scene's own
 	// set-up (src/aa_state.c), which is real now: it clears the OAM,
@@ -697,21 +701,32 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 				touch.request = 0;
 				choice_held = 0;
 				LP_ChoiceClose();
-				touch.depth = 1;
-				AaVm_ChoiceResolve(&ctx, &g);
-				touch.depth = 0;
+				AaVm_ChoiceResolve(&ctx, &g);   /* pops the choice screen */
 				choices_taken++;
 			}
 		}
-	} else if (g.state != 4 && g.state != 7) {
-		// A stand-in for the screens the port has not got: a request
-		// nobody answers would hold AaTouch_Busy() for ever. **Not in
-		// the investigation or the record**, whose screens are the
-		// machine's and raise requests from inside the touch frame --
-		// the record's X (request 0x1B, sub_02031514) was raised here
-		// and wiped here in the same frame, and the present never
-		// happened (`m6-present-fine-readout.png`).
-		touch.request = 0;
+	} else if (touch.request != 0) {
+		// A request no screen answers would hold AaTouch_Busy() for
+		// ever: after 240 frames unchanged it is dropped and counted
+		// (host/walk.c does the same). It is no longer wiped the frame
+		// it arrives: the screens are the machine's now and raise
+		// their requests from inside the touch frame -- the record's X
+		// (request 0x1B) was once wiped here before it was answered.
+		if (touch.request == request_last && ++request_age > 240u) {
+			requests_dropped++;
+			touch.request = 0;
+			request_age = 0;
+		}
+	}
+	if (touch.request != request_last)
+		request_age = 0;
+	request_last = touch.request;
+	// The choice screen has no machine yet: its set-up's clearing of
+	// the request and the busy word is done here while it is on top.
+	if (touch.state[touch.depth] == AA_TS_CHOICE) {
+		if (touch.request == 7)
+			touch.request = 0;
+		touch.busy_word = 0;
 	}
 	AaFrame_Fade(&g);
 	// The palette effect machine, immediately after the fade because that

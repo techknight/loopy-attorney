@@ -191,6 +191,8 @@ void AaPort_SaveState(void)
 void AaPort_SaveProgress(void) { port_trace.save_progress++; }
 void AaPort_SaveDone(void) { port_trace.save_done++; }
 int AaPort_SavePrompt(void) { port_trace.save_prompts++; return 1; }
+int AaPort_SaveLoaded(void) { return !port_trace.save_missing; }
+int AaPort_SaveSuspended(void) { return port_trace.save_suspended != 0; }
 
 void AaPort_SaveGlobals(void)
 {

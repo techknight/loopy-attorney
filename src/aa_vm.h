@@ -357,6 +357,8 @@ typedef struct AaGlobals {
 	int8_t shake_dx, shake_dy;      // +0x12, +0x13  this frame's offsets
 	uint16_t shake_frames;          // +0x20  opcode 27; counted down by the frame's update
 	uint8_t shake_size;             // +0x22  0, 1, 2: offsets up to 1, 3, 7 pixels
+	uint8_t card_option;            // +0x23  the part card's choice (game state 13):
+	                                //        0 go on from the backup, 1 start the part
 	uint32_t flags23c;              // +0x23C bit 0: the answer banner is up
 	uint16_t word2e;                // +0x2E  set by opcode 6F; not yet traced
 	uint8_t byte240;                // +0x240 opcode 65's two arguments, a nibble each

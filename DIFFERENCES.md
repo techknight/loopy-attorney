@@ -129,6 +129,17 @@ entries are added as each part of the game is ported, and the ones marked
   colours has its last ones borrowed for the pop-up's frames. The
   music duck and the timings are the original's.
 
+- **The trial's touch screen draws no portrait.** Under a courtroom
+  message the DS's touch screen shows a copy of the text box and the
+  speaker's portrait with four strips of eyes (touch state `02`'s modes
+  6 and 8-15, the same table the cross-examination's card uses). The
+  port has the speaker in the view already; the machine behind that
+  screen -- what each of the script's requests opens, and how each
+  screen comes back -- is transcribed (src/aa_touch_trial.c), and the
+  portrait's phases pass without a second screen to fade. The shout
+  plate of its mode 7 is taken by A, the button every shout has beside
+  the microphone.
+
 - **The choice screen is in the view, and its arrows are gone.** The DS
   puts the question text and the 256x24 "Select your answer" bar on the
   top screen -- the bar sliding up out of the bottom edge into lines
@@ -326,7 +337,10 @@ entries are added as each part of the game is ported, and the ones marked
   is the prompt declined, and the backup write (`sub_020688AC`) is
   counted, not made. The story goes on to the next part through game
   state 10's own path (its sub-state 5, the part table at `0x020AAAE8`),
-  and a case's end through game state 11 as on the DS.
+  and a case's end through game state 11 as on the DS. The system menu
+  that path pushes (touch state `0F`) is not drawn: a stand-in answers
+  its two requests (`0x24` the next part, `0x36` the title) as the
+  menu's own mode 3 does.
 ## Still being measured
 
 - **How long the gavel's burst stays up.** The port draws it exactly while

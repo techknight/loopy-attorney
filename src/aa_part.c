@@ -208,6 +208,7 @@ void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g)
 // port holds the 0x3C frames and does 5. Anything else traps until M9.
 #define MENU_HOLD_FRAMES 0x3C
 #define MENU_NEXT_MESSAGE 0x80u
+#define MENU_REQUEST_OPEN 0x22u
 #define MENU_REQUEST_NEXT 0x24u
 #define MENU_STATE_CASE_END 0x0Cu
 
@@ -221,6 +222,12 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g)
 			g->state_trap = 1;      // the Start menu: M9
 			return;
 		}
+		// Sub-state 2 (0x02027084) makes request 0x22 with the
+		// prompt's message: the text or dialogue screen pushes the
+		// menu (0F) at once, and it is the menu that answers 0x24
+		// below (src/aa_touch.c, AaTouch_State0F). The prompt itself
+		// waits for Phase E.
+		AaTouch_Request(g->touch, MENU_REQUEST_OPEN, g->lives);
 		g->sub_state = 7;
 		g->state_b2 = 0;
 		return;
@@ -256,5 +263,253 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g)
 	default:
 		g->state_trap = 1;
 		return;
+	}
+}
+
+// state_13 (0x02025F30): **the part's start** -- the card that names
+// the part ("The First Turnabout / Day 1 - Trial": resident message
+// 8 + part, run by the script) and, when the backup holds a suspended
+// game of it, the choice between going on from there and starting the
+// part over. Sub-states 0-9 through the table at 0x02025F5C, and 0x1E
+// off it; the table's 0x1E entry was reached by writing 0x1D and
+// stepping. Everything below cites its address.
+//
+//   0  (0x02026FFC) the script off, the window down; 1.
+//   1  (0x02025FB0) once no fade runs: the part read back from the
+//      backup's copy of the globals (0x02273600 + 0x69); backdrop
+//      picture 0x43 loaded and shown (sub_0201EC30, sub_0201E164);
+//      byte37 &= ~3; the OAM shadow hidden; the text tilemap at
+//      0x020D5580 cleared; the screen record's slide, kind 5 step 8;
+//      effect 0x31; DISPCNT 0x40211C10 and the scene's byte 0 = 0xC;
+//      preset 0xD; the option 0; a fade in (kind 1, period 0, step 1,
+//      all layers); 2.
+//   2  (0x02026094) the screen record stepped until its slide stops;
+//      then the script on, the window shown, the message 0xFFFF, and
+//      the go-to: resident 7 ("Load failed.") with sub-state 0x1D
+//      when the backup did not load (sub_020287E0), else 8 + part.
+//      The text at (9, 0x34) (0x26 when not English; sub_020243F0);
+//      the fade fields reused as a blend counter (counter 0, period 1,
+//      level 0x10), BLDCNT 0x840, BLDALPHA (16 - level) | level << 8;
+//      sub-state + 1: 3, or 0x1E.
+//   3  (0x020261E4) once the message has halted (context flag 8): Up
+//      or Down with a suspended game (sub_02028798) toggles the option
+//      with effect 0x2A; A takes the script off and shows the window,
+//      then without a suspended game fades out (kind 2, period 0, step
+//      1) to 5, with one resets the counter (period 1, level 0) and b2
+//      for 7; B fades out to 6. Still at 3 with the level above 0, the
+//      counter runs the level down one a period, BLDALPHA following:
+//      the card blends in over 16 frames.
+//   4  (0x02026338) the fade done: sub_020426F0(0x02278624) starts the
+//      backup's read; 9.
+//   9  (0x02026368) sub_02042610() non-zero: 8.
+//   8  (0x02026384) **going on from the backup**: the system reset
+//      (sub_02018694, sub_02020878, sub_020234E4, sub_020259A0,
+//      sub_020251E8), three transfers, the 0x2CC globals, the two
+//      contexts and the 0xEAC-byte touch block copied back from
+//      0x02273600, 0x022744B4, 0x02276FD4 and 0x02277554, the request
+//      cleared and the touch stack popped once, then by game state:
+//      4 with the dialogue over the examine screen drops display bits
+//      0x200 and 0x800; 5 and 6 load their own pictures; the record's
+//      lists (0x0227414C.. -> 0x020CDF88..), the room, the pop-up
+//      block, sub_020289D0, the name tag, sub_0202FA74, the scene
+//      record from 0x02273974, sub_02027C88 for a room of kind 0x1D or
+//      0x1E, the backdrop from 0x022738FC + 0x84, the OAM shadow from
+//      0x022747D4, sub_020437CC, sub_020444E0, the pad cleared, the
+//      music from +0x32 rising over 0x14, the slide group by +0x240,
+//      the banner, the character's palette, sub_02025CE4, a fade in on
+//      both screens, the scene's byte 0 |= 4. **M9**: the port has no
+//      backup to read, so 4, 9 and 8 trap here.
+//   5  (0x020269B8) the fade done: parts 0x12 and up (the fifth case,
+//      out of scope) map to their first section (0x11; 0x13; 0x16;
+//      0x19; 0x1C; 0x1F); then the game state the part table gives
+//      (0x020AAAE8) at sub-state 0.
+//   6  (0x02026A84) the fade done: game state 1, the title.
+//   7  (0x02026AA0) b2 counts 0x30 frames; then 4 for option 0 (go on)
+//      or 5, b2 0, the row of plates not chosen hidden, a fade out.
+//      Meanwhile the two plates are 2 x 2 OAM entries from 38 (attr0
+//      0x4062 + row * 0x20, 0x4462 for the row not chosen; attr1
+//      0xC038 + column * 0x40; tile 0x91A0 or 0xA1A0 + column * 0x20 +
+//      row * 0x40), and the level runs up to 0x10 as 3 ran it down.
+//      Only reached with a suspended game: the plates and their art
+//      are M9's, and the port draws none yet.
+//   0x1E (0x02026184) "Load failed." halted and A: the script off, the
+//      window shown, a fade out; 6.
+#define CARD_PICTURE        0x43u
+#define CARD_SLIDE_KIND     5u
+#define CARD_SLIDE_STEP     8
+#define CARD_EFFECT_OPEN    0x31u
+#define CARD_EFFECT_TOGGLE  0x2Au
+#define CARD_DISPLAY_FLAGS  0x40211C10u
+#define CARD_SCENE_FLAGS    0x0Cu
+#define CARD_PRESET         0x0Du
+#define CARD_TEXT_X         9
+#define CARD_TEXT_Y         0x34u   /* English; 0x26 otherwise */
+#define CARD_BLEND_CONTROL  0x0840u
+#define CARD_BLEND_LEVELS   0x10u
+#define CARD_MESSAGE_FAILED 7u
+#define CARD_MESSAGE_FIRST  8u
+#define CARD_HOLD_FRAMES    0x30
+#define CARD_FADE_IN        1u
+#define CARD_FADE_OUT       2u
+#define CARD_FADE_LAYERS    0x1Fu
+#define CARD_SUB_FAILED     0x1Du   /* + 1 = 0x1E */
+#define CARD_SUB_LOAD_FAILED 0x1Eu
+#define CARD_STATE_TITLE    1u
+#define CARD_FIFTH_CASE     0x12u
+#define CARD_NO_MESSAGE     0xFFFFu
+
+// sub_02017E54(kind, 0, 1, 0x1F), as game state 12 has it.
+static void CardFade(AaGlobals *g, unsigned kind)
+{
+	g->fade_kind = (uint16_t) kind;
+	g->fade_period = 0;
+	g->fade_step = 1;
+	g->fade_counter = 0;
+	g->fade_layers = CARD_FADE_LAYERS;
+	AaPort_Fade(kind, CARD_FADE_LAYERS);
+}
+
+static void CardBlend(AaGlobals *g)
+{
+	unsigned level = g->fade_step;
+
+	g->display->blend_alpha = (uint16_t) ((CARD_BLEND_LEVELS - level) | level << 8);
+}
+
+void AaState_PartStart(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaDisplay *d = g->display;
+	unsigned next;
+
+	switch (g->sub_state) {
+	case 0:                         /* 0x02026FFC */
+		g->script_on = 0;
+		ctx->window_shown = 0;
+		g->sub_state++;
+		return;
+	case 1:                         /* 0x02025FB0 */
+		if (g->fade_kind != 0)
+			return;
+		// [0x02273600 + 0x69], the backup's copy of the part: the
+		// port's globals are that copy until the backup exists (M9).
+		AaPort_PictureNow(CARD_PICTURE);
+		AaPort_PictureShow(CARD_PICTURE);
+		g->scene->picture = CARD_PICTURE;
+		g->byte37 &= (uint8_t) ~3u;
+		AaPort_ClearOam();      /* the 128 entries' attr0 = 0x200 */
+		AaPort_TextClear();     /* the 0x400 halfwords at 0x020D5580 */
+		AaScreen_SlideStart(g->screen, CARD_SLIDE_KIND, CARD_SLIDE_STEP);
+		AaSound_Effect(CARD_EFFECT_OPEN);
+		d->flags = CARD_DISPLAY_FLAGS;
+		g->scene->flags = CARD_SCENE_FLAGS;
+		AaPort_DisplayPreset(CARD_PRESET);
+		g->card_option = 0;
+		CardFade(g, CARD_FADE_IN);
+		g->sub_state++;
+		return;
+	case 2:                         /* 0x02026094 */
+		AaScreen_Step(g, g->screen);
+		if (g->screen->step != 0)
+			return;
+		g->script_on = 1;
+		ctx->window_shown = 1;
+		ctx->message = CARD_NO_MESSAGE;
+		if (!AaPort_SaveLoaded()) {
+			AaVm_GoTo(ctx, g, CARD_MESSAGE_FAILED);
+			g->sub_state = CARD_SUB_FAILED;
+		} else {
+			AaVm_GoTo(ctx, g, CARD_MESSAGE_FIRST + g->section);
+		}
+		ctx->margin = CARD_TEXT_X;
+		ctx->text_y = CARD_TEXT_Y;
+		AaPort_TextPlace(CARD_TEXT_X, CARD_TEXT_Y);
+		g->fade_counter = 0;
+		g->fade_period = 1;
+		g->fade_step = CARD_BLEND_LEVELS;
+		d->blend_control = CARD_BLEND_CONTROL;
+		CardBlend(g);
+		g->sub_state++;
+		return;
+	case CARD_SUB_LOAD_FAILED:      /* 0x02026184 */
+		if (!(ctx->flags & AA_CF_HALTED) || !(pad->pressed & AA_KEY_A))
+			return;
+		g->script_on = 0;
+		ctx->window_shown = 1;
+		CardFade(g, CARD_FADE_OUT);
+		g->sub_state = 6;
+		return;
+	case 3:                         /* 0x020261E4 */
+		if (ctx->flags & AA_CF_HALTED) {
+			if (AaPort_SaveSuspended() && (pad->pressed & (AA_KEY_UP | AA_KEY_DOWN))) {
+				AaSound_Effect(CARD_EFFECT_TOGGLE);
+				g->card_option ^= 1;
+			} else if (pad->pressed & AA_KEY_A) {
+				g->script_on = 0;
+				ctx->window_shown = 1;
+				if (!AaPort_SaveSuspended()) {
+					CardFade(g, CARD_FADE_OUT);
+					g->sub_state = 5;
+				} else {
+					g->fade_counter = 0;
+					g->fade_period = 1;
+					g->fade_step = 0;
+					g->sub_state = 7;
+					g->state_b2 = 0;
+				}
+			} else if (pad->pressed & AA_KEY_B) {
+				CardFade(g, CARD_FADE_OUT);
+				g->sub_state = (uint8_t) (g->sub_state + 3);
+			}
+		}
+		if (g->sub_state != 3 || g->fade_step == 0)
+			return;
+		if (++g->fade_counter >= g->fade_period) {
+			g->fade_counter = 0;
+			g->fade_step--;
+		}
+		CardBlend(g);
+		return;
+	case 4:                         /* 0x02026338: the backup's read, M9 */
+	case 9:                         /* 0x02026368 */
+	case 8:                         /* 0x02026384 */
+		g->state_trap = 1;
+		return;
+	case 5:                         /* 0x020269B8 */
+		if (g->fade_kind != 0)
+			return;
+		if (g->section >= CARD_FIFTH_CASE) {
+			g->state_trap = 1;      // the fifth case's sections: out of scope
+			return;
+		}
+		next = AaSection_PartState(g->section);
+		if (next == 0) {
+			g->state_trap = 1;      // past the table: not a part
+			return;
+		}
+		EndWord(g, next);
+		return;
+	case 6:                         /* 0x02026A84 */
+		if (g->fade_kind == 0)
+			EndWord(g, CARD_STATE_TITLE);
+		return;
+	case 7:                         /* 0x02026AA0 */
+		if (++g->state_b2 >= CARD_HOLD_FRAMES) {
+			g->sub_state = (uint8_t) (g->card_option == 0 ? 4 : 5);
+			g->state_b2 = 0;
+			/* the row of plates not chosen: entries 38-39 or 40-41 hidden */
+			CardFade(g, CARD_FADE_OUT);
+			return;
+		}
+		/* the plates: 2 x 2 OAM entries from 38 (see above), M9 */
+		if (g->fade_step >= CARD_BLEND_LEVELS)
+			return;
+		if (++g->fade_counter >= g->fade_period) {
+			g->fade_counter = 0;
+			g->fade_step++;
+		}
+		CardBlend(g);
+		return;
+	default:
+		return;                 // the original returns for anything else
 	}
 }

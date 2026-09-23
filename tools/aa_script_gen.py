@@ -63,8 +63,19 @@ from aa_script import Script                # noqa: E402
 
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_script_gen.h')
 
-SECTIONS = 17                   # 0-16: cases 1-4
-RESIDENT = 0                    # the section the VM always has loaded
+SECTIONS = 17                   # 0-16: cases 1-4, one a part
+# **The resident section is the archive's last pair, 36**, not 0.
+# sub_020251E8 unpacks it to 0x020DAD80 through the descriptor at
+# 0x020B41D4, whose entry is `[0x02279FA4 + lang * 8]` -- 0x240 bytes
+# into the 8-byte-entry table at 0x02279D64, entry 72 or 73, the pair
+# for section 36 (notes\docs\frame.md, "sub_020251E8 read"). Its 51
+# messages are the system's: the save prompt's two (0, 1), "Load
+# failed." (7) and the parts' cards (8 + part: "The First Turnabout /
+# Day 1 - Trial"), which game state 13 runs by number below 0x80. Case
+# 1's own section 0 stood here until 2026-09-23.
+RESIDENT = 36
+PACKED = list(range(SECTIONS)) + [RESIDENT]
+INDEX = RESIDENT + 1            # the index is by section number
 
 # The body's chunk, and the reason for the number is in the docstring.
 # **It must stay larger than the largest message** or two chunks would not
@@ -132,14 +143,14 @@ def main(argv):
         print(f'aa_script_gen: {e}', file=sys.stderr)
         return 1
 
-    little = [script.raw(n) for n in range(SECTIONS)]
+    little = [script.raw(n) for n in PACKED]
     raws = [to_sh1(b) for b in little]          # the cartridge is big-endian
 
     # Split each section into its table and its body. The table's length
     # is 4 + 4 * count, which to_sh1 has already checked is exactly where
     # the lowest message offset is.
     tables, bodies = [], []
-    for n, raw in enumerate(raws):
+    for n, raw in zip(PACKED, raws):
         count = int.from_bytes(raw[0:4], 'big')
         end = 4 + 4 * count
         if end > len(raw):
@@ -172,8 +183,8 @@ def main(argv):
     # reassemble: a generator that emits what it has not round-tripped is
     # how bad data reaches a cartridge.
     at = 0
-    for n, (table, body, rows, orig) in enumerate(
-            zip(tables, bodies, chunks, little)):
+    for n, table, body, rows, orig in zip(
+            PACKED, tables, bodies, chunks, little):
         rebuilt = bytearray(table)
         want = 0
         for pk, raw_len in rows:
@@ -185,7 +196,7 @@ def main(argv):
             rebuilt += got
             want += raw_len
             at += len(pk)
-        if bytes(rebuilt) != raws[n]:
+        if bytes(rebuilt) != raws[PACKED.index(n)]:
             print(f'aa_script_gen: section {n} does not reassemble',
                   file=sys.stderr)
             return 1
@@ -205,7 +216,8 @@ def main(argv):
         '',
         '#include <stdint.h>',
         '',
-        f'#define AA_SCRIPT_SECTIONS     {SECTIONS}',
+        f'#define AA_SCRIPT_SECTIONS     {INDEX}',
+        f'#define AA_SCRIPT_PARTS        {SECTIONS}',
         f'#define AA_SCRIPT_RESIDENT     {RESIDENT}',
         f'#define AA_SCRIPT_CHUNK        {CHUNK}',
         '// Two chunks hold any message, because the chunk is bigger than',
@@ -233,7 +245,7 @@ def main(argv):
         '} AaScriptSection;',
         '',
     ]
-    for n, table in enumerate(tables):
+    for n, table in zip(PACKED, tables):
         lines.append(f'static const uint8_t aa_script_table_{n}'
                      f'[{len(table)}] = {{')
         for i in range(0, len(table), 16):
@@ -241,7 +253,7 @@ def main(argv):
         lines.append('};')
     lines.append('')
     at = 0
-    for n, rows in enumerate(chunks):
+    for n, rows in zip(PACKED, chunks):
         lines.append(f'static const AaScriptChunk aa_script_chunk_{n}'
                      f'[{len(rows)}] = {{')
         for pk, raw_len in rows:
@@ -249,8 +261,13 @@ def main(argv):
             at += len(pk)
         lines.append('};')
     lines.append('')
-    lines.append(f'static const AaScriptSection aa_script_index[{SECTIONS}] = {{')
-    for n, (table, rows) in enumerate(zip(tables, chunks)):
+    lines.append(f'static const AaScriptSection aa_script_index[{INDEX}] = {{')
+    by_number = dict(zip(PACKED, zip(tables, chunks)))
+    for n in range(INDEX):
+        if n not in by_number:
+            lines.append(f'\t{{ 0, 0u, 0u, 0u, 0 }},  // section {n}: not carried')
+            continue
+        table, rows = by_number[n]
         lines.append(f'\t{{ aa_script_table_{n}, {len(table)}u, '
                      f'{sum(r[1] for r in rows)}u, {len(rows)}u, '
                      f'aa_script_chunk_{n} }},  // section {n}')
@@ -266,12 +283,13 @@ def main(argv):
         fh.write('\n'.join(lines))
     raw_total = sum(len(b) for b in raws)
     table_total = sum(len(t) for t in tables)
-    print(f'{OUT}: {SECTIONS} sections, {raw_total} raw -> '
+    print(f'{OUT}: {len(PACKED)} sections, {raw_total} raw -> '
           f'{len(blob)} packed + {table_total} of table '
           f'({100.0 * (len(blob) + table_total) / raw_total:.1f}%), '
           f'chunk {CHUNK}, at most {max(len(r) for r in chunks)} chunks a '
           f'section')
-    print(f'  the port now holds {f'{2 * CHUNK * 2} bytes of script, against {raw_total and max(len(b) for b in raws) + len(raws[RESIDENT])} before'}')
+    print(f'  the port now holds {2 * CHUNK * 2} bytes of script, against '
+          f'{max(len(b) for b in raws) + len(raws[PACKED.index(RESIDENT)])} before')
     return 0
 
 

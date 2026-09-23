@@ -435,6 +435,10 @@ void AaPort_SaveState(void) { Trap(LP_TRAP_SAVE); }
 void AaPort_SaveProgress(void) { Trap(LP_TRAP_SAVE); }
 void AaPort_SaveDone(void) {}
 int AaPort_SavePrompt(void) { return 1; }
+// The part's start (game state 13): the backup always "loaded", and
+// never holds a suspended game, until M9 writes one.
+int AaPort_SaveLoaded(void) { return 1; }
+int AaPort_SaveSuspended(void) { return 0; }
 void AaPort_SaveGlobals(void) { Trap(LP_TRAP_SAVE); }
 
 // The touch machine (src/aa_touch.h): what it asks its host to draw,

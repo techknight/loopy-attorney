@@ -245,11 +245,15 @@ void AaTouch_State00(AaGlobals *g)
 
 // State 1B (0x0203AB9C): the other resting one, with the backdrop for
 // mode 2 loaded on its first frame; 02 -> 01, 05 -> 02 (with the second
-// screen's fade), 0D -> 05.
+// screen's fade), 0D -> 05. Each is a `str r0, [r4]` of the whole
+// record word: the new kind at mode 0, phase 0, b3 0 (this one's mode
+// is 1 by then, and state 02's mode 1 is a return from a screen, not
+// its start).
 void AaTouch_State1B(AaGlobals *g)
 {
 	AaTouch *t = g->touch;
 	unsigned d = t->depth;
+	unsigned kind;
 
 	if (t->mode[d] == 0) {
 		AaPort_TouchVram(2);
@@ -258,10 +262,63 @@ void AaTouch_State1B(AaGlobals *g)
 		return;
 	}
 	switch (t->request) {
-	case 0x02: t->state[d] = AA_TS_TITLE; break;
-	case 0x05: t->state[d] = AA_TS_TEXT; /* sub_02017AA8(1, 0, 1, 0x1F) */ break;
-	case 0x0D: t->state[d] = AA_TS_PANEL; break;
-	default: break;
+	case 0x02: kind = AA_TS_TITLE; break;
+	case 0x05: kind = AA_TS_TEXT; /* sub_02017AA8(1, 0, 1, 0x1F) */ break;
+	case 0x0D: kind = AA_TS_PANEL; break;
+	default: return;
+	}
+	t->state[d] = (uint8_t) kind;
+	t->mode[d] = 0;
+	t->phase[d] = 0;
+	t->state_b3[d] = 0;
+}
+
+// State 0F (0x02047EFC), the system menu, and 19 (0x02046B90), its
+// twin for the save prompt: **a stand-in.** The menu itself -- its
+// plates loaded by language in mode 0 (0x02047D38), layout 0x23, Save
+// and Options -- is Phase E's, and DIFFERENCES.md ("Until the save
+// exists") says the port draws none of it. What the port needs of it
+// now is mode 3's phase 3 (0x02047250; 0x02046E80 in 19), which
+// answers game state 10 once the player has chosen:
+//   0x23  the choice taken: the highlight's word 0xB44, [+0xE28] = 1,
+//         the request and the busy word cleared, the screen popped;
+//   0x24  the next part (state 10's sub-state 5): the stack emptied,
+//         [+0x698] = 0 and the record 0x1B -- state 1B at mode 0;
+//   0x36  the title: the stack emptied, the record 0x00050301 (state
+//         01 at mode 3, phase 5).
+// Neither of the last two clears the request: the next scene's 0x42
+// overwrites it. The busy word the push left is cleared here at once,
+// where the plates' arrival would have (modes 1-2, unread).
+void AaTouch_State0F(AaGlobals *g)
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+
+	if (t->mode[d] == 0) {
+		if (t->request == 0x22)
+			t->request = 0;
+		t->busy_word = 0;
+		t->mode[d] = 3;         /* the stand-in has no plates to wait for */
+		t->phase[d] = 3;
+	}
+	switch (t->request) {
+	case 0x24:
+		t->depth = 0;
+		t->byte_698 = 0;
+		t->state[0] = AA_TS_REST2;
+		t->mode[0] = 0;
+		t->phase[0] = 0;
+		t->state_b3[0] = 0;
+		break;
+	case 0x36:
+		t->depth = 0;
+		t->state[0] = AA_TS_TITLE;
+		t->mode[0] = 3;
+		t->phase[0] = 5;
+		t->state_b3[0] = 0;
+		break;
+	default:
+		break;
 	}
 }
 
@@ -352,12 +409,14 @@ void AaTouch_Frame(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case AA_TS_MOVE:     AaTouch_State07(ctx, g, pad); break;
 	case AA_TS_TALK:     AaTouch_State08(ctx, g, pad); break;
 	case AA_TS_PRESENT:  AaTouch_State09(ctx, g); break;
+	case AA_TS_TEXT:     AaTouch_State02(ctx, g, pad); break;
 	case AA_TS_DIALOGUE: AaTouch_State0A(ctx, g, pad); break;
 	case AA_TS_RECORD:   AaTouch_State0B(ctx, g, pad); break;
 	case AA_TS_DETAIL:   AaTouch_State0C(ctx, g, pad); break;
+	case AA_TS_MENU:     AaTouch_State0F(g); break;
 	default:
-		// 02, 03, 04, 0D, 0F, 19, 1C: the trial's screens, the Check
-		// and the menus are driven elsewhere in the port for now
+		// 03, 04, 0D, 19, 1C: the choice, the cross-examination, the
+		// fifth case's viewer and the save menus are driven elsewhere
 		// (src/aa_state.c, the platform); the machine leaves them
 		// alone.
 		break;

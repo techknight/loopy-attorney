@@ -91,12 +91,17 @@ AaTouchScreen *AaTouch_Screen(AaTouch *t);
 // The states, one routine each (src/aa_touch_inv.c has the investigation's).
 void AaTouch_State00(AaGlobals *g);
 void AaTouch_State1B(AaGlobals *g);
+// The system menu (0F, and 19): a stand-in that answers the section
+// ending's requests until Phase E draws the menu.
+void AaTouch_State0F(AaGlobals *g);
 void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 void AaTouch_State09(AaCtx *ctx, AaGlobals *g);
 void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+// src/aa_touch_trial.c: the trial's text screen, modes 0-7.
+void AaTouch_State02(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // The court record's two screens (src/aa_touch_record.c).
 void AaTouch_State0B(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 void AaTouch_State0C(AaCtx *ctx, AaGlobals *g, const AaPad *pad);

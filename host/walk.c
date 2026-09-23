@@ -95,6 +95,10 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	size_t section_dir_len;
 	unsigned loaded_section;
 	unsigned parts_walked = 0;
+	uint8_t *retired[8];            // the parts walked through, freed at the end
+	unsigned retired_n = 0;
+	unsigned request_age = 0, last_request = 0;
+	unsigned dropped[0x50];
 	int trace = getenv("WALK_TRACE") != 0;
 	uint32_t trace_word = ~0u, trace_top = ~0u;
 
@@ -145,7 +149,12 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	g.state = 3;                            // stand-in: the talk state, where waits take input
 	g.byte37 = 1;                           // stand-in: the object pass is switched on
 	g.script_on = 1;
-	touch.state[0] = 3;                     // stand-in: so a choice's request is accepted
+	// The trial's text screen (touch state 02, src/aa_touch_trial.c)
+	// is real: the machine starts at rest and takes the scene's
+	// request, as state3_sub0 would have made it, and the script's
+	// own opcode 74 brings the text screen up.
+	touch.state[0] = 0;
+	AaTouch_Request(&touch, SCENE_REQUEST, g.lives);
 	loaded_section = invest ? invest : 1u;
 	if (invest) {
 		// The investigation for real: game state 4's [0] does the
@@ -168,6 +177,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	memset(skipped, 0, sizeof skipped);
 	memset(skipped_subs, 0, sizeof skipped_subs);
 	memset(wanted, 0, sizeof wanted);
+	memset(dropped, 0, sizeof dropped);
 	Port_Reset();
 
 	ctx.message = 0xFFFF;
@@ -179,12 +189,17 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		pad.held = 0;
 		// A every other frame; B instead while a record screen is up,
 		// which is the way straight back out of the trial's record and
-		// as good as A to the pop-up's forced show. The investigation
-		// mode plays its own pad (host/walk_inv.c).
+		// as good as A to the pop-up's forced show -- but A again on
+		// the choice screen, where the choice opcode reads it. The
+		// investigation mode plays its own pad (host/walk_inv.c).
 		if (invest)
 			pad.pressed = (uint16_t) WalkInvest_Pad(&ctx, &g, frame);
+		else if (!(frame & 1))
+			pad.pressed = 0;
+		else if (touch.depth && touch.state[touch.depth] != AA_TS_CHOICE)
+			pad.pressed = AA_KEY_B;
 		else
-			pad.pressed = (frame & 1) ? (touch.depth ? AA_KEY_B : AA_KEY_A) : 0;
+			pad.pressed = AA_KEY_A;
 
 		if (g.script_on)
 			AaVm_Run(&ctx, &g, &pad);
@@ -302,42 +317,36 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			AaVm_GoTo(&ctx, &g, ctx.next_message);
 			++resumed;
 		} else if (touch.request == 8) { // a confirmed choice: the first outcome, at once
-			// (In the investigation the choice screen is on the stack,
-			// pushed by the dialogue's mode 3, and the resolve pops it
-			// as the original's step 3 does.)
+			// The choice screen (03) is on the stack, pushed by the
+			// text screen's or the dialogue's mode 3, and the resolve
+			// pops it as the original's step 3 does. The screen itself
+			// is still a stand-in (host/walk_inv.c, and here the pad's
+			// A), which is why the request is answered at once.
 			touch.request = 0;
-			if (!invest)
-				touch.depth = 1;
-			else
+			if (invest)
 				ctx.selection = (uint8_t) WalkInvest_Choose(&ctx, &g);
 			AaVm_ChoiceResolve(&ctx, &g);
-			if (!invest)
-				touch.depth = 0;
 			++choices;
-		} else if (!invest && touch.request == 0x18 && (g.state == 7 || g.state == 8)) {
-			// Stand-in for the trial's text state (02), which the port
-			// has not got: its mode 2 (sub_02052D28) takes the record
-			// request -- game state 7's and the pop-up's are the same
-			// one -- and sends the panel down, and its mode 3
-			// (0x020528F4, byteb8 4) then pushes the list with its own
-			// fourth byte. The list itself is real
-			// (src/aa_touch_record.c): the pop-up's forced show runs
-			// to its end, and the trial's record is left by B (the pad
-			// above), which puts the saved state word back.
-			touch.request = 0;
-			AaTouch_Push(&touch, AA_TS_RECORD);
-			touch.state_b3[touch.depth] = touch.state_b3[0];
-		} else if (touch.depth == 0 && !invest) {
-			touch.request = 0;      // any other request is "done" at once
+		} else if (!invest && touch.request != 0) {
+			// A request no screen answers would hold the wait for
+			// ever: after 240 frames unchanged it is dropped and
+			// counted, the way the investigation mode does.
+			if (touch.request == last_request && ++request_age > 240u) {
+				dropped[touch.request < 0x50 ? touch.request : 0]++;
+				touch.request = 0;
+				request_age = 0;
+			}
 		}
-		// And 02's mode 4 (0x0205287C), where the list comes back to:
-		// the forced show's flag sends the pop-up on its way out. (The
-		// original also marks the machine busy there, for its own next
-		// mode to clear; the walker has neither, so it does not.)
-		if (touch.depth == 0 && touch.byte_ea8 == 1 && !invest) {
-			if (g.state == 8)
-				g.sub_state = 2;
-			touch.byte_ea8 = 0;
+		if (touch.request != last_request)
+			request_age = 0;
+		last_request = touch.request;
+		// The choice screen has no machine yet: while it is on top the
+		// pad's A is what the choice opcode reads, and its set-up's
+		// clearing of the request and the busy word is done here.
+		if (!invest && touch.state[touch.depth] == AA_TS_CHOICE) {
+			if (touch.request == 7)
+				touch.request = 0;
+			touch.busy_word = 0;
 		}
 		if (invest && WalkInvest_Done()) {
 			why = WalkInvest_Why();
@@ -356,7 +365,11 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 				why = "the next part's section file is missing";
 				break;
 			}
-			free(current);
+			// The old file stays until the end: the context's pc still
+			// points into it until the next part's start moves the
+			// script (a use after free at the halt check, 2026-09-23).
+			if (retired_n < sizeof retired / sizeof retired[0])
+				retired[retired_n++] = current;
 			current = next;
 			Port_SetSection(1, current);
 			loaded_section = g.section;
@@ -444,6 +457,14 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 				total += wanted[op];
 			}
 		printf(total ? "\n" : " none\n");
+		printf("walk: requests dropped unanswered:");
+		total = 0;
+		for (op = 0; op < 0x50; ++op)
+			if (dropped[op]) {
+				printf(" %02X:%u", op, dropped[op]);
+				total += dropped[op];
+			}
+		printf(total ? "\n" : " none\n");
 		printf("walk: sub-commands of 69 with no handler, skipped:");
 		total = 0;
 		for (op = 0; op < 0x100; ++op)
@@ -471,5 +492,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	       touch.phase[touch.depth], touch.ex.phase, touch.ex.x);
 	free(resident);
 	free(current);
+	while (retired_n)
+		free(retired[--retired_n]);
 	return 0;
 }

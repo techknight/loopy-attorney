@@ -3665,6 +3665,151 @@ static void test_section_end(void)
 	(void) touch_last;
 }
 
+// **The trial's text screen** (touch state 02, src/aa_touch_trial.c):
+// the scene's request rests the machine at 1B, opcode 74's request 05
+// brings the text screen up, a choice request sends its panel down and
+// pushes the choice with the text screen parked at mode 4, and the
+// choice's pop brings it back through mode 1; the record's request
+// pushes the list the same way.
+static void test_trial_text(void)
+{
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned touch_last = 0;
+
+	StartBig(&ctx, &g);
+	g.state = 3;
+	g.sub_state = 1;
+	ctx.halt = 3;
+	CHECK(AaTouch_Request(&touch, 0x42, g.lives) == 0);   /* stored, reported refused */
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(touch.state[0] == AA_TS_REST2);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(AaTouch_Request(&touch, 0x05, g.lives) == 1);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(touch.state[0] == AA_TS_TEXT && touch.mode[0] == 0);
+	TOUCH_UNTIL(touch.mode[0] == 2, 120, &idle);
+	CHECK(touch.mode[0] == 2 && port_trace.touch_layout == 2);
+	CHECK(!AaTouch_Busy(&touch));
+	// A choice: request 7, the panel down, the choice pushed.
+	CHECK(AaTouch_Request(&touch, 7, g.lives) == 1);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(touch.mode[0] == 3 && touch.scr[0].byteb8 == 1);
+	TOUCH_UNTIL(touch.depth == 1, 120, &idle);
+	CHECK(touch.depth == 1 && touch.state[1] == AA_TS_CHOICE);
+	CHECK(touch.state[0] == AA_TS_TEXT && touch.mode[0] == 4);
+	CHECK(touch.request == 0);
+	// The choice resolved pops it; the text screen comes back through
+	// its mode 4 and 1 to the wait.
+	AaTouch_Pop(&touch);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(touch.depth == 0 && touch.mode[0] == 1);
+	TOUCH_UNTIL(touch.mode[0] == 2, 120, &idle);
+	CHECK(touch.mode[0] == 2);
+	// The court record from the script (opcode 21's request 0x18).
+	CHECK(AaTouch_Request(&touch, 0x18, g.lives) == 1);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(touch.mode[0] == 3 && touch.scr[0].byteb8 == 4);
+	TOUCH_UNTIL(touch.depth == 1, 120, &idle);
+	CHECK(touch.depth == 1 && touch.state[1] == AA_TS_RECORD);
+	(void) touch_last;
+}
+
+// **The part's start** (game state 13, src/aa_part.c): the card's
+// message runs from the resident section (8 + part; here message 8 is
+// a halt), the blend runs its 16 levels down, A fades out and the part
+// table's state follows at sub-state 0; B goes to the title; "Load
+// failed." goes through 0x1E to the title.
+static void test_part_start(void)
+{
+	static const AaPad a_key = { 0, AA_KEY_A };
+	static const AaPad b_key = { 0, AA_KEY_B };
+	AaCtx ctx;
+	AaGlobals g;
+	uint16_t *t;
+	unsigned n;
+
+	StartBig(&ctx, &g);
+	t = (uint16_t *) (void *) ((uint8_t *) big_section + BIG_TOKENS_AT);
+	t[7 * 8 + 1] = 0x45;                    /* {45}: the card's halt */
+	t[7 * 8 + 2] = 0x0D;
+	t[8 * 8 + 1] = 0x45;
+	t[8 * 8 + 2] = 0x0D;
+	memset(&port_trace, 0, sizeof port_trace);
+	g.section = 0;
+	g.state = 13;
+	g.sub_state = 0;
+	g.fade_kind = 0;
+	for (n = 0; n < 4 && g.sub_state < 2; ++n) {
+		AaState_Run(&ctx, &g, &idle);
+		AaFrame_Fade(&g);
+	}
+	CHECK(g.sub_state == 2 && g.script_on == 0);
+	CHECK(port_trace.picture_now == 0x43 && g.scene->picture == 0x43);
+	for (n = 0; n < 200 && g.sub_state == 2; ++n) {
+		AaState_Run(&ctx, &g, &idle);
+		AaFrame_Fade(&g);
+	}
+	CHECK(g.sub_state == 3 && g.script_on == 1 && ctx.message == 8);
+	CHECK(g.display->blend_control == 0x0840 && g.display->blend_alpha == 0x1000);
+	for (n = 0; n < 40 && g.fade_step != 0; ++n) {
+		if (g.script_on)
+			AaVm_Run(&ctx, &g, &idle);
+		AaState_Run(&ctx, &g, &idle);
+	}
+	CHECK(g.fade_step == 0 && g.display->blend_alpha == 0x0010);
+	CHECK(ctx.flags & AA_CF_HALTED);
+	AaState_Run(&ctx, &g, &a_key);
+	CHECK(g.sub_state == 5 && g.fade_kind == 2 && g.script_on == 0);
+	for (n = 0; n < 200 && g.fade_kind != 0; ++n)
+		AaFrame_Fade(&g);
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state == AaSection_PartState(0) && g.sub_state == 0);
+
+	// B: the title.
+	StartBig(&ctx, &g);
+	t = (uint16_t *) (void *) ((uint8_t *) big_section + BIG_TOKENS_AT);
+	t[8 * 8 + 1] = 0x45;
+	t[8 * 8 + 2] = 0x0D;
+	g.section = 0;
+	g.state = 13;
+	g.sub_state = 0;
+	g.fade_kind = 0;
+	for (n = 0; n < 240 && g.sub_state != 3; ++n) {
+		AaState_Run(&ctx, &g, &idle);
+		AaFrame_Fade(&g);
+	}
+	for (n = 0; n < 8; ++n)
+		AaVm_Run(&ctx, &g, &idle);
+	AaState_Run(&ctx, &g, &b_key);
+	CHECK(g.sub_state == 6);
+	for (n = 0; n < 200 && g.fade_kind != 0; ++n)
+		AaFrame_Fade(&g);
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state == 1 && g.sub_state == 0);
+
+	// The backup missing: "Load failed." (message 7), then the title.
+	StartBig(&ctx, &g);
+	t = (uint16_t *) (void *) ((uint8_t *) big_section + BIG_TOKENS_AT);
+	t[7 * 8 + 1] = 0x45;
+	t[7 * 8 + 2] = 0x0D;
+	port_trace.save_missing = 1;
+	g.section = 0;
+	g.state = 13;
+	g.sub_state = 0;
+	g.fade_kind = 0;
+	for (n = 0; n < 240 && g.sub_state != 0x1E; ++n) {
+		AaState_Run(&ctx, &g, &idle);
+		AaFrame_Fade(&g);
+	}
+	CHECK(g.sub_state == 0x1E && ctx.message == 7);
+	for (n = 0; n < 8; ++n)
+		AaVm_Run(&ctx, &g, &idle);
+	AaState_Run(&ctx, &g, &a_key);
+	CHECK(g.sub_state == 6 && g.fade_kind == 2);
+	port_trace.save_missing = 0;
+}
+
 static void test_record_check(void)
 {
 	static const AaPad a_key = { 0, AA_KEY_A };
@@ -4237,6 +4382,8 @@ void test_vm(void)
 	test_record_check();
 	test_record_popup();
 	test_section_end();
+	test_part_start();
+	test_trial_text();
 	test_record_away();
 	test_controls_and_66();
 	test_script_sprites();

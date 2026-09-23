@@ -80,8 +80,8 @@ int AaScript_Open(int current, unsigned section)
 {
 	int s = current & 1;
 
-	if (section >= AA_SCRIPT_SECTIONS)
-		return 0;
+	if (section >= AA_SCRIPT_SECTIONS || aa_script_index[section].table == 0)
+		return 0;               // past the index, or a section not carried
 	slot[s].section = section;
 	slot[s].first = 0xFFFFu;        // nothing in the window yet
 	slot[s].filled = 0;

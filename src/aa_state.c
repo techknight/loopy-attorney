@@ -1867,6 +1867,9 @@ void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case 12:
 		State12(g);
 		break;
+	case 13:
+		AaState_PartStart(ctx, g, pad);
+		break;
 	default:
 		g->state_trap = 1;
 		break;

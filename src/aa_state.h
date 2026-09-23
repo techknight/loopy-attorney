@@ -22,6 +22,14 @@ void AaState_Suspend(AaCtx *ctx, AaGlobals *g);
 // state's (game state 10's) way from it to the next part.
 void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g);
 void AaState_Menu(AaCtx *ctx, AaGlobals *g);
+// src/aa_part.c: state_13, the part's start card.
+void AaState_PartStart(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+// The backup's two per-language bytes the part's start reads
+// (sub_020287E0: 0x022735F8[lang], sub_02028798: 0x022735FA[lang]):
+// whether the backup loaded, and whether a suspended game is in it. The
+// port has no backup yet (M9): the host answers 1 and 0.
+int AaPort_SaveLoaded(void);
+int AaPort_SaveSuspended(void);
 // sub_02025CE4: the part just started recorded as how far the player has
 // got (`progress`, `place`), which the episode select and the Move screen
 // read.
