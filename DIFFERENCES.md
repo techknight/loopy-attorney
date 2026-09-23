@@ -301,13 +301,15 @@ entries are added as each part of the game is ported, and the ones marked
   its timbre borrowed, and the rest is dropped -- mostly a fourth drum
   part -- and reported by `tools/aa_audio.py --report`. Over a channel's
   polyphony the oldest note is released early. (No switch.)
-- **Fades thin, pauses keep their place, a bring-back restarts.** The
-  DS ramps the player's volume (opcode 47, the fade-outs of opcode 22);
-  the synth has no channel volume, so a fade thins the notes out over
-  the same time and then stops. A pause (opcode 23) releases every note
-  and resumes from the same event. Bringing faded-out music back (opcode
-  05 with track 0xFF) starts the song from its beginning, since a
-  stopped sequence keeps no place. (No switch.)
+- **Fades thin, fade-ins do not exist, pauses keep their place, a
+  bring-back restarts.** The DS ramps the player's volume (opcode 47,
+  the fade-outs of opcode 22, and every track starts from silence and
+  ramps up over the script's fade); the synth has no channel volume, so
+  a fade-out thins the notes out over the same time and then stops, and
+  a track starts at full strength from its first note. A pause (opcode
+  23) releases every note and resumes from the same event. Bringing
+  faded-out music back (opcode 05 with track 0xFF) starts the song from
+  its beginning, since a stopped sequence keeps no place. (No switch.)
 - **Stopping an effect stops the channel.** The DS stops one effect by
   its id (opcode 06 with the flag clear); the synth plays one gesture at
   a time on its channel, so the port silences the channel when the id is

@@ -5,8 +5,9 @@ of the Nintendo DS release, cases 1 to 4.
 
 **Status: in progress.** The ROM this builds boots into case 1's part card
 and runs the game's own script, states and screens from there
-(`platform/lp_game.c`); no sound yet, no save, no title. See "Milestones"
-below.
+(`platform/lp_game.c`), with the music and effects baked for the synth
+(`tools/aa_audio.py`, not yet listened to); no save, no title. See
+"Milestones" below.
 
 Nothing from the game is in this repository: no code, art, script, music or
 tables. Everything is extracted at build time from a ROM image you supply.
@@ -87,7 +88,8 @@ ROM-derived bytes and screenshots out of the repository.
 - [ ] M6: investigation mechanics (built and walked on the host, the
       first investigation captured on the emulator; the Loopy playthrough
       of case 2's first day is what closes it)
-- [ ] M7: audio
+- [ ] M7: audio (the music and the effects are baked and wired to the
+      synth; the listening session is what closes it)
 - [ ] M8: all four cases, final packing
 - [ ] M9: title, episode select, save
 - [ ] M10: hardware performance pass, release

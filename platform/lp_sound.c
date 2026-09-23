@@ -90,18 +90,24 @@ void AaPort_MusicStart(unsigned number)
 }
 
 // sub_0205EBF8: the player's volume to `target` (0..0x7F) over `frames`.
-// The synth has no channel volume, so a ramp to 0 is the library's fade
-// (the notes thinned over the same time, then a stop), a ramp up over a
-// song still playing is nothing, and a ramp up from silence brings the
-// song back from its start: a stopped sequence keeps no place
-// (DIFFERENCES.md, Sound).
+// The synth has no channel volume. A ramp to 0 **over frames** is the
+// library's fade (the notes thinned over the same time, then a stop). A
+// ramp to 0 **over no frames** is not a stop: sub_020254E4 starts every
+// track that way -- silence at once, then 0x7F over the script's fade --
+// and the synth cannot fade in, so the song plays from its first note
+// at full strength and the ramp up that follows finds it playing. A
+// ramp up over a song still playing is nothing; a ramp up from silence
+// (music faded out, then brought back) starts the song again from its
+// beginning, since a stopped sequence keeps no place (DIFFERENCES.md,
+// Sound).
 void AaPort_MusicVolume(unsigned target, unsigned frames)
 {
 #ifdef AA_HAVE_AUDIO
 	if (!sound_up)
 		return;
 	if (target == 0) {
-		LPS_MusicFadeOut((uint16_t) (frames * 1000u / 60u));
+		if (frames)
+			LPS_MusicFadeOut((uint16_t) (frames * 1000u / 60u));
 		return;
 	}
 	if (music_now && !LPS_MusicPlaying())
