@@ -130,7 +130,7 @@ static unsigned PlaceOfScene(unsigned scene)
 // the ten records). The scenes from 0x72 up are the fifth case's and
 // are not here. The masked argument (`& DAT_0205D9B8`) is the low bits
 // of the scene word; every caller of ours passes a bare scene.
-static void RoomDetail(AaGlobals *g, unsigned scene)
+void AaInvest_RoomDetail(AaGlobals *g, unsigned scene)
 {
 	switch (scene) {
 	case 0x00:                              // 0x02067C5C
@@ -433,7 +433,7 @@ static void Invest5(AaCtx *ctx, AaGlobals *g)
 		/* sub_0203ADD0(0): the strip's. */
 		return;
 	}
-	RoomDetail(g, scene_id);                        /* sub_0205D77C */
+	AaInvest_RoomDetail(g, scene_id);               /* sub_0205D77C */
 	AaPort_PictureShow(scene_id);                   /* sub_0201E164 */
 	scene->picture = (uint16_t) scene_id;
 	// 0x020D0184: eight entries' first word set to 0x200, hidden;

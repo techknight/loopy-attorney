@@ -81,6 +81,23 @@ unsigned AaTalk_Count(const AaGlobals *g, unsigned record)
 	return n;
 }
 
+int AaTalk_Live(const AaGlobals *g, unsigned record, unsigned i)
+{
+	if (record >= AA_TALK_RECORDS || i >= AA_TALK_TOPICS)
+		return 0;
+	return g->scene->talk[record][AA_TALK_FIRST + i] != AA_TALK_NONE;
+}
+
+unsigned AaTalk_Message(const AaGlobals *g, unsigned record, unsigned i)
+{
+	const uint8_t *p;
+
+	if (record >= AA_TALK_RECORDS || i >= AA_TALK_TOPICS)
+		return 0;
+	p = g->scene->talk[record] + AA_TALK_MESSAGE + 2 * i;
+	return p[0] | (unsigned) p[1] << 8;     /* the ROM's own byte order */
+}
+
 unsigned AaTalk_Targets(const AaGlobals *g, unsigned record,
                         struct AaPointerTarget *out, unsigned cap)
 {

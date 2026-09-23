@@ -30,6 +30,7 @@ enum {
 	LP_TRAP_PENALTY,
 	LP_TRAP_SAVE,
 	LP_TRAP_VERDICT,        // the verdict letters: read and baked, not drawn
+	LP_TRAP_TOUCH,          // the touch machine's screens (M6): layouts, art, cursors
 	LP_PORT_TRAPS
 };
 

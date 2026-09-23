@@ -58,6 +58,14 @@ int AaTalk_Find(const AaGlobals *g, unsigned key);
 // with the dead ones drawn greyed, and the six instructions are what
 // say which.
 unsigned AaTalk_Count(const AaGlobals *g, unsigned record);
+// Topic `i` of the record is a real one (byte 4 + i is not 0xFF).
+int AaTalk_Live(const AaGlobals *g, unsigned record, unsigned i);
+// The message topic `i` goes to: the u16 at +0xC + 2i of the record,
+// which is what 0x02055670's go-to passes (sub_020250B4). Bytes 8..11
+// are the group-2 flags "talked about" marks.
+unsigned AaTalk_Message(const AaGlobals *g, unsigned record, unsigned i);
+#define AA_TALK_MARK    8
+#define AA_TALK_MESSAGE 0x0C
 
 // The live topics' rectangles, for a cursor to snap between: the same
 // shared table Move uses, at **Talk's** x, each carrying the record

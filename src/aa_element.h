@@ -17,6 +17,8 @@
 
 #include <stdint.h>
 
+#include "aa_vm.h"
+
 // sub_02036A64 refuses anything at or above 0x20, and sub_0203699C
 // refuses it too, so the pool is exactly 32 whatever else changes.
 #define AA_ELEMENTS 32
@@ -27,15 +29,19 @@ struct AaPointerTarget;
 
 // The pointer's phase, from the three hit tests: sub_02036C18 takes 4
 // alone, sub_02036BA4 takes 4 or 1, sub_02036B3C takes 2 alone.
+// **On the running game 4 is the frame the pen goes down, 1 is held and
+// 2 is the frame after it lifts** (notes\bizhawk\README.md, 2026-09-22),
+// so a kind-0 element fires on the press, not the release. The numbers
+// below were always the ROM's; the words beside them were wrong.
 #define AA_POINTER_UP      0u
 #define AA_POINTER_PRESS   1u
 #define AA_POINTER_HELD    2u
 #define AA_POINTER_RELEASE 4u
 
 // Which phases a test accepts, as the original's three routines do.
-#define AA_HIT_TAP   0u         // sub_02036C18: release only
-#define AA_HIT_PRESS 1u         // sub_02036BA4: release or press
-#define AA_HIT_DRAG  2u         // sub_02036B3C: held only
+#define AA_HIT_TAP   0u         // sub_02036C18: the press frame only (phase 4)
+#define AA_HIT_PRESS 1u         // sub_02036BA4: the press frame or held (4 or 1)
+#define AA_HIT_DRAG  2u         // sub_02036B3C: the release frame (2)
 
 // One 16-byte record of the pool.
 //
@@ -93,18 +99,8 @@ typedef struct AaPointer {
 // each one lands. Bit 1 is how it knows which are newly wanted and
 // which newly unwanted; AaPiece_Settled is what the record's phase 2
 // waits on.
-#define AA_PIECES 69
-
-// The four bits, and they are a pair of pairs: two for what is wanted
-// and two for what has happened.
-#define AA_PIECE_WANTED  0x01u          // bit 0: wanted now
-#define AA_PIECE_BEFORE  0x02u          // bit 1: wanted last frame
-#define AA_PIECE_GONE    0x04u          // bit 2: has finished leaving
-#define AA_PIECE_ARRIVED 0x08u          // bit 3: has finished arriving
-
-typedef struct AaPieces {
-	uint8_t flags[AA_PIECES];
-} AaPieces;
+// AA_PIECES, the four bits and AaPieces are in aa_vm.h: the wish list
+// lives in the touch block (+0xE38), so AaTouch carries it.
 
 // sub_02037A80: bit 0 into bit 1, for all of them.
 void AaPiece_Remember(AaPieces *p);

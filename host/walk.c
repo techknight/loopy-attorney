@@ -24,6 +24,9 @@
 #include "aa_sound.h"
 #include "aa_vm.h"
 #include "aa_state.h"
+#include "aa_touch.h"
+#include "aa_element.h"
+#include "aa_move.h"
 #include "aa_ops_gen.h"
 
 #include "port.h"
@@ -65,6 +68,8 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	// step off the end of the blob.)
 	static uint8_t no_animations[0x10000];
 	static AaTouch touch;
+	static AaElements elements;
+	static AaMove move_list;
 	static AaSound sound;
 	static AaRecord record;
 	static AaScene scene;
@@ -97,6 +102,8 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	sound.state = AA_MUS_STOP_PENDING;
 	sound.track = AA_NO_TRACK;
 	g.touch = &touch;
+	g.elements = &elements;
+	g.move = &move_list;
 	g.sound = &sound;
 	g.record = &record;
 	g.screen = &record;          // one block: the lists and the screen
@@ -188,6 +195,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// The game state, where the frame runs it: after the script and
 		// before the fade.
 		AaState_Run(&ctx, &g, &pad);
+		AaTouch_Frame(&ctx, &g, &pad);            // sub_0203C250, after the game state
 		// Stand-in for the states the port has none of yet. Whatever the
 		// script hands the screen over to -- the court record, a testimony,
 		// an investigation, the pop-up -- the walker hands it straight back,

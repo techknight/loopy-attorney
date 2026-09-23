@@ -474,6 +474,16 @@ typedef struct AaGlobals {
 	// +6, +0xA, +0xB, +0xC, +0xD, +0xE of the same block; not yet traced
 	uint8_t ui_byte6, ui_byte8, ui_byte9, ui_bytea, ui_byteb;
 	uint8_t ui_bytec, ui_byted, ui_bytee, ui_bytef;
+	// +0 and +2 of the same block: Examine's eased cursor (touch state
+	// 06, mode 2); +4 the cursor of Talk and of the command menu's
+	// plates is `ui_bytea`... no: +4 is Talk's and Move's list cursor
+	// (AaMove keeps Move's copy), +0xA the command menu's.
+	int16_t ex_x, ex_y;
+	uint8_t menu_cursor;            // +4
+	// The port's: the interface element pool and the Move screen's
+	// list, which the touch machine reads (src/aa_touch_inv.c).
+	struct AaElements *elements;
+	struct AaMove *move;
 	// The port's: which baked hotspot table is installed in place of the
 	// list at 0x020CE888, or AA_SPOT_NONE (src/aa_section.c, src/aa_spot.h).
 	uint16_t spot_table;
@@ -488,10 +498,74 @@ typedef struct AaGlobals {
 	uint8_t byte244;                // +0x244 set by the window opcode's mode 3; not yet traced
 } AaGlobals;
 
+// The interface's 69 pieces, the wish list at touch block + 0xE38
+// (src/aa_element.h has the routines).
+#define AA_PIECES 69
+
+// The four bits, and they are a pair of pairs: two for what is wanted
+// and two for what has happened.
+#define AA_PIECE_WANTED  0x01u          // bit 0: wanted now
+#define AA_PIECE_BEFORE  0x02u          // bit 1: wanted last frame
+#define AA_PIECE_GONE    0x04u          // bit 2: has finished leaving
+#define AA_PIECE_ARRIVED 0x08u          // bit 3: has finished arriving
+
+typedef struct AaPieces {
+	uint8_t flags[AA_PIECES];
+} AaPieces;
+
 // The touch screen's state machine (the block at DAT_0203BE4C), as far as
 // the interpreter deals with it: requests go in, "busy" comes out. On the
 // one-screen port it is what the status strip and the overlays stand in for.
 #define AA_TOUCH_DEPTH 19               // 0xBC-byte records that fit below +0xE30
+
+// A screen's four slots (0x1A bytes each at record + 0x1C): a plate, a
+// label, a place. The fields the machine reads and writes; the rest is
+// the DS's 3D quad, which the platform draws its own way.
+typedef struct AaTouchSlot {
+	uint8_t phase;                  // +0    the slot's own machine
+	uint8_t sub;                    // +1
+	uint8_t live;                   // +2    Move/Talk: a real entry (0 past the count)
+	uint8_t delay;                  // +3    frames before it starts moving
+	uint8_t pressed;                // +4    chosen
+	uint8_t arrived;                // +5
+	uint8_t bits;                   // +6    bit 1: this slot's animation is done
+	int16_t x, y;                   // +8, +0xA
+	uint16_t angle;                 // +0x10  0..0x8000, the flip or the rise
+	uint16_t size;                  // +0x16  percent
+	uint8_t frame;                  // the port's: where it is in a slide table
+} AaTouchSlot;
+
+// One screen record's fields beyond kind/mode/phase/b3 (which stay in
+// AaTouch's four arrays).
+typedef struct AaTouchScreen {
+	uint8_t count;                  // +3    entries (Move, Talk), or a countdown
+	uint8_t taken;                  // +5    elements taken, and their slots
+	uint8_t element[8];             // +6..
+	uint8_t byte1d, byte1e, byte1f; // +0x1D..+0x1F  small counters
+	uint8_t flag21;                 // +0x21  Examine: the cursor is hidden
+	uint8_t flags22;                // +0x22  slot 0's bits, as the menu reads them
+	int16_t cursor_x, cursor_y;     // +0x24, +0x26  Examine's cursor
+	AaTouchSlot slot[4];            // +0x1C..: four slots of 0x1A
+	// +0x84..: the fifth slot (the panel), whose bits the machine reads
+	// as +0x8A.
+	uint8_t panel_phase;            // +0x84
+	uint8_t panel_bits;             // +0x8A  bit 0 arrived, bit 1 gone
+	uint8_t byte87, byte89;         // +0x87, +0x89
+	uint16_t word7a;                // +0x7A  the last slot's angle, as tested
+	uint16_t word8c, word8e;        // +0x8C, +0x8E  Move: the thumbnail's x, y
+	uint8_t byteb8;                 // +0xB8  which screen a request pushes
+} AaTouchScreen;
+
+// The examine block at +0xE00: the cursor's press timing.
+typedef struct AaTouchExamine {
+	uint8_t phase;                  // +0xE00  the leave's countdown, and a phase
+	uint16_t x, y;                  // +0xE04, +0xE06
+	int16_t dx, dy;                 // +0xE08, +0xE0A  accumulated movement
+	uint8_t examinable;             // +0xE0C  something is under the cursor
+	uint8_t held;                   // +0xE0D  frames the pen has been down
+	uint8_t dragging;               // +0xE0E
+} AaTouchExamine;
+
 
 typedef struct AaTouch {
 	uint8_t request;                // +0xE30 the pending request; 0: none
@@ -529,6 +603,20 @@ typedef struct AaTouch {
 	// +0xE9C: the court record's mode 0 restores a saved row and column
 	// when this is 1; game state 4's [0] clears it (notes\docs\frame.md).
 	uint8_t restore_cursor;
+	// The screens' own fields, one set a record (src/aa_touch.h).
+	AaTouchScreen scr[AA_TOUCH_DEPTH];
+	AaTouchExamine ex;              // +0xE00
+	AaPieces pieces;                // +0xE38: the 69-piece wish list
+	uint8_t byte_698;               // +0x698
+	uint8_t leaving;                // +0xE28  a screen is on its way out (the strip's cue)
+	uint8_t highlight;              // +0xE29  0 placed, 2 following the cursor, 3 off
+	uint8_t highlight_wait;         // the port's: frames since it was placed
+	uint8_t byte_e2a;               // +0xE2A  set once a screen's cursor is live
+	uint8_t hold;                   // +0xE2C  the command menu's ten-frame hold
+	uint16_t picture;               // +0xE98  the picture a screen keeps
+	uint8_t busy_echo;              // +0xEA5  sub_0203C214's one-frame echo of busy
+	uint8_t art;                    // +0xEA6  the art set loaded (sub_020437CC)
+	uint8_t byte_ea8;               // +0xEA8
 } AaTouch;
 
 // sub_0203BE18.

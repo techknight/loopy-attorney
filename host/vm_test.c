@@ -12,6 +12,7 @@
 #include "aa_anim.h"
 #include "aa_state.h"
 #include "aa_section.h"
+#include "aa_touch.h"
 #include "aa_spot.h"
 #include "aa_element.h"
 #include "aa_pointer.h"
@@ -35,6 +36,8 @@ static const AaPad idle = { 0, 0 };
 #define idle_pad idle
 
 static AaTouch touch;
+static AaElements elements;
+static AaMove move_list;
 static AaSound sound;
 static AaRecord record;
 static AaScene scene;
@@ -48,7 +51,11 @@ static void Start(AaCtx *ctx, AaGlobals *g, const uint16_t *tokens)
 	memset(ctx, 0, sizeof *ctx);
 	memset(g, 0, sizeof *g);
 	memset(&touch, 0, sizeof touch);
+	memset(&elements, 0, sizeof elements);
+	memset(&move_list, 0, sizeof move_list);
 	g->touch = &touch;
+	g->elements = &elements;
+	g->move = &move_list;
 	memset(&sound, 0, sizeof sound);
 	sound.state = AA_MUS_STOP_PENDING;      // nothing playing
 	sound.track = AA_NO_TRACK;
@@ -3043,6 +3050,257 @@ static void test_investigation(void)
 	CHECK(g.state_trap);
 }
 
+
+// The touch machine over the investigation (src/aa_touch_inv.c): the
+// command menu from a halt, Examine, Move, Talk and Present in turn, and
+// the returns, each transition bounded and read from the game's own
+// state words.
+static unsigned touch_frames;
+
+static void TouchFrame(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaState_Run(ctx, g, pad);
+	AaTouch_Frame(ctx, g, pad);
+	AaFrame_Fade(g);
+	touch_frames++;
+}
+
+// Run frames until `cond` holds or `max` have gone by; answers how many.
+#define TOUCH_UNTIL(cond, max, pad) do { \
+		unsigned n_ = 0; \
+		while (!(cond) && n_ < (max)) { TouchFrame(&ctx, &g, (pad)); ++n_; } \
+		touch_last = n_; \
+	} while (0)
+
+static void test_touch_flow(void)
+{
+	static const AaPad a_key = { 0, AA_KEY_A };
+	static const AaPad b_key = { 0, AA_KEY_B };
+	static const AaPad right_key = { 0, AA_KEY_RIGHT };
+	static const AaPad down_key = { 0, AA_KEY_DOWN };
+	static const AaPad left_key = { 0, AA_KEY_LEFT };
+	static const AaPad up_key = { 0, AA_KEY_UP };
+	static const AaPad hold_right = { AA_KEY_RIGHT, 0 };
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned touch_last = 0, menu_frames;
+
+	StartBig(&ctx, &g);
+	g.section = 1;
+	AaSection_Enter(&g, 1);
+	AaSection_Room(&ctx, &g, 1, 0);         // no flags: no message, the 100-byte table
+	g.state = 4;
+	g.sub_state = 1;
+	g.character_shown = 1;
+	the_character.character = 4;            // the Talk record's key
+	the_character.flags = AA_OF_LIVE;
+	ctx.halt = 3;                           // the script running
+	scene.picture = 0x1E;                   // a room that does not pan
+
+	// -- state 00 turns request 0x0D into the panel screen.
+	CHECK(AaTouch_Request(&touch, 0x0D, g.lives) == 1);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(touch.state[0] == AA_TS_PANEL && touch.state_b3[0] == 4);
+	CHECK(touch.busy_word == 1);
+
+	// -- the panel comes up: layout 2, the art, and mode 2 waiting.
+	TOUCH_UNTIL(touch.mode[0] == 2 && touch.phase[0] == 0, 40, &idle);
+	CHECK(touch.mode[0] == 2 && port_trace.touch_layout == 2);
+	CHECK(port_trace.touch_arts >= 1 && port_trace.touch_art == 0);
+	// It waits there while the script runs: no menu, no request.
+	TouchFrame(&ctx, &g, &idle);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(touch.mode[0] == 2 && touch.phase[0] == 0);
+
+	// -- the script halts: the menu, with four plates for a room with a
+	// character in it.
+	ctx.halt = 1;
+	touch_frames = 0;
+	TOUCH_UNTIL(touch.mode[0] == 4, 80, &idle);
+	menu_frames = touch_frames;
+	CHECK(touch.mode[0] == 4);
+	TouchFrame(&ctx, &g, &idle);           // one frame in the menu
+	if (port_trace.touch_layout != 5 || port_trace.touch_button_set != 0x3C)
+		fprintf(stderr, "menu: layout %u buttons %#x\n",
+		        port_trace.touch_layout, port_trace.touch_button_set);
+	CHECK(port_trace.touch_layout == 5 && port_trace.touch_button_set == 0x3C);
+	CHECK(port_trace.command_menus > 0 && port_trace.command_count == 4);
+	CHECK(port_trace.command_on == 1 && port_trace.command_cursor == 0);
+	// (The original shows it about 26 frames after the halt; the
+	// panel's exit is a stand-in here, so this is what the model gives.)
+	CHECK(menu_frames > 10 && menu_frames < 40);
+
+	// -- the pad walks the 2 x 2 grid: Right, Down, Left, Up.
+	TouchFrame(&ctx, &g, &right_key);
+	CHECK(g.ui_bytea == 1 && port_trace.effect[port_trace.effects - 1] == 0x2A);
+	TouchFrame(&ctx, &g, &down_key);
+	CHECK(g.ui_bytea == 3);
+	TouchFrame(&ctx, &g, &left_key);
+	CHECK(g.ui_bytea == 2);
+	TouchFrame(&ctx, &g, &up_key);
+	CHECK(g.ui_bytea == 0);
+	// With no character only two plates, and any key toggles.
+	g.character_shown = 0;
+	TouchFrame(&ctx, &g, &down_key);
+	CHECK(g.ui_bytea == 1 && port_trace.command_count == 2);
+	TouchFrame(&ctx, &g, &down_key);
+	CHECK(g.ui_bytea == 0);
+	g.character_shown = 1;
+
+	// -- Examine: A on plate 0. The flip runs its 56 frames after the
+	// ten-frame hold, then game state 4 is at sub-state 6 and the
+	// Examine screen is above the panel.
+	TouchFrame(&ctx, &g, &a_key);
+	CHECK(touch.mode[0] == 5 && port_trace.effect[port_trace.effects - 1] == 0x2B);
+	TOUCH_UNTIL(touch.depth == 1, 120, &idle);
+	CHECK(touch.depth == 1 && touch.state[1] == AA_TS_EXAMINE);
+	CHECK(g.state == 4 && g.sub_state == 6 && g.state_b2 == 0);
+	CHECK(touch.leaving == 1);
+	CHECK(touch_last >= 50 && touch_last < 80);
+	// The panel's record is parked at mode 2 phase 2: the menu again
+	// when Examine pops.
+	CHECK(touch.mode[0] == 2 && touch.phase[0] == 2);
+
+	// Its entry: the room zooms in, the cursor eases to the middle.
+	TOUCH_UNTIL(touch.mode[1] == 2, 200, &idle);
+	CHECK(touch.mode[1] == 2);
+	CHECK(touch.scr[1].cursor_x == 0x80 && touch.scr[1].cursor_y == 0x60);
+	CHECK(port_trace.touch_layout == 6);
+	// The pad moves the cursor three a frame, and it is clamped.
+	TouchFrame(&ctx, &g, &hold_right);
+	CHECK(touch.scr[1].cursor_x == 0x83);
+	CHECK(port_trace.examine_cursors > 0 && port_trace.examine_shown == 1);
+	{
+		unsigned n;
+
+		for (n = 0; n < 100; ++n)
+			TouchFrame(&ctx, &g, &hold_right);
+	}
+	CHECK(touch.scr[1].cursor_x == 0xF9);
+	// Nothing examinable there without flag 0x41: the first-visit
+	// message 0x8D is what the hit test answers, and that is "nothing"
+	// in section 1.
+	CHECK(port_trace.examinable == 0);
+
+	// A: the wipe (25 frames of scroll, then the character's 16-frame
+	// blend), the go-to, and the dialogue screen above.
+	TouchFrame(&ctx, &g, &a_key);
+	CHECK(touch.mode[1] == 5);
+	ctx.halt = 3;
+	TOUCH_UNTIL(touch.depth == 2, 120, &idle);
+	CHECK(touch.depth == 2 && touch.state[2] == AA_TS_DIALOGUE);
+	CHECK(ctx.message == 0x8D);             // sub_020353D8 before flag 0x41
+	CHECK(g.ui_byte6 == 1);
+	CHECK(touch_last > 40 && touch_last < 60);
+	CHECK(touch.state[1] == AA_TS_EXAMINE && touch.mode[1] == 0
+	      && touch.state_b3[1] == 1);
+	// The dialogue runs; when it halts, the screen pops to Examine's
+	// mode 6, which brings the cursor back.
+	TOUCH_UNTIL(touch.mode[2] == 2, 30, &idle);
+	CHECK(touch.mode[2] == 2 && port_trace.touch_layout == 10);
+	ctx.halt = 1;
+	TOUCH_UNTIL(touch.depth == 1, 30, &idle);
+	// The record was put back as 0x01000006: mode 0 with b3 1, the quick
+	// re-entry without the blend.
+	CHECK(touch.depth == 1 && touch.mode[1] == 0 && touch.state_b3[1] == 1);
+	TOUCH_UNTIL(touch.mode[1] == 2, 80, &idle);
+	CHECK(touch.mode[1] == 2 && touch_last < 60);   // the zoom's 24 frames, no blend
+
+	// B: leaving over the fade, back to the panel and the idle
+	// sub-state, and the menu comes back.
+	TouchFrame(&ctx, &g, &b_key);
+	CHECK(touch.mode[1] == 4 && g.sub_state == 1);
+	CHECK(port_trace.effect[port_trace.effects - 1] == 0x2C);
+	TOUCH_UNTIL(touch.depth == 0, 60, &idle);
+	CHECK(touch.depth == 0 && touch_last > 10);
+	TOUCH_UNTIL(touch.mode[0] == 4, 80, &idle);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(touch.mode[0] == 4 && port_trace.command_count == 4);
+
+	// -- Move: plate 1. Room 0 of section 1 has one exit (room 1).
+	TouchFrame(&ctx, &g, &right_key);
+	TouchFrame(&ctx, &g, &a_key);
+	TOUCH_UNTIL(touch.depth == 1, 120, &idle);
+	CHECK(touch.state[1] == AA_TS_MOVE && g.sub_state == 7);
+	TOUCH_UNTIL(touch.mode[1] == 2, 100, &idle);
+	CHECK(touch.mode[1] == 2 && touch.scr[1].count == 1);
+	CHECK(port_trace.touch_layout == 7 && port_trace.touch_vram == 8);
+	// A: the chosen plate flips for 60 frames and the room is entered.
+	TouchFrame(&ctx, &g, &a_key);
+	CHECK(touch.mode[1] == 3);
+	TOUCH_UNTIL(g.state == 4 && g.sub_state == 5, 120, &idle);
+	CHECK(g.sub_state == 5 && g.room_index == 1);
+	CHECK(touch_last >= 60);
+	// Game state 4's [5] takes two frames once the script halts, and
+	// then the Move screen pops itself.
+	ctx.halt = 1;
+	g.fade_kind = 0;
+	TOUCH_UNTIL(touch.depth == 0, 30, &idle);
+	CHECK(touch.depth == 0 && g.sub_state == 1);
+	CHECK(touch.state[0] == AA_TS_PANEL && touch.mode[0] == 0);
+	// Room 1's tree ran: flag 0x41 was clear, so message 0xB4.
+	CHECK(ctx.message == 0xB4 && AaGlobals_Flag(&g, 0, 0x41));
+
+	// -- Talk, from the new room's menu. Section 1's first talk record
+	// is room 0's; room 1 has none for character 4, so put the player
+	// back in room 0 for it.
+	ctx.halt = 1;
+	g.room_index = 0;
+	g.character_shown = 1;                  // room 1's tree placed nobody; put one back
+	the_character.flags = AA_OF_LIVE;
+	TOUCH_UNTIL(touch.mode[0] == 4, 80, &idle);
+	CHECK(touch.mode[0] == 4);
+	g.ui_bytea = 0;
+	TouchFrame(&ctx, &g, &down_key);
+	CHECK(g.ui_bytea == 2);
+	TouchFrame(&ctx, &g, &a_key);
+	TOUCH_UNTIL(touch.depth == 1, 120, &idle);
+	CHECK(touch.state[1] == AA_TS_TALK && g.sub_state == 8);
+	TOUCH_UNTIL(touch.mode[1] == 2, 100, &idle);
+	CHECK(touch.mode[1] == 2 && touch.scr[1].count == 2);
+	CHECK(port_trace.touch_layout == 8 && port_trace.touch_vram == 9);
+	// Down, then A on the second topic: its message, its mark, game
+	// state 4 at sub-state 8 with b2 3, and the dialogue above.
+	TouchFrame(&ctx, &g, &down_key);
+	CHECK(g.menu_cursor == 1);
+	TouchFrame(&ctx, &g, &a_key);
+	CHECK(touch.mode[1] == 3);
+	ctx.halt = 3;
+	TOUCH_UNTIL(touch.depth == 2, 120, &idle);
+	CHECK(touch.depth == 2 && touch.state[2] == AA_TS_DIALOGUE);
+	CHECK(ctx.message == 0x90);             // record 0's second message
+	CHECK(AaGlobals_Flag(&g, 2, scene.talk[0][8 + 1]));
+	CHECK(g.state_b2 == 3 && g.sub_state == 8);
+	CHECK(touch.mode[1] == 6);
+	TOUCH_UNTIL(touch.mode[2] == 2, 30, &idle);
+	ctx.halt = 1;
+	TOUCH_UNTIL(touch.depth == 1, 30, &idle);
+	CHECK(touch.depth == 1 && touch.mode[1] == 6);
+	TOUCH_UNTIL(touch.mode[1] == 2, 60, &idle);
+	CHECK(touch.mode[1] == 2);
+	// B leaves Talk: the labels fall, and the idle sub-state.
+	TouchFrame(&ctx, &g, &b_key);
+	CHECK(touch.mode[1] == 4);
+	TOUCH_UNTIL(touch.depth == 0, 80, &idle);
+	CHECK(touch.depth == 0 && g.sub_state == 1);
+
+	// -- Present: plate 3. The panel goes to its mode 6 and waits for
+	// the record's request, which game state 4's [9] makes through
+	// state 7's entry.
+	TOUCH_UNTIL(touch.mode[0] == 4, 80, &idle);
+	g.ui_bytea = 0;                         // the cursor persists; start it over
+	TouchFrame(&ctx, &g, &down_key);
+	TouchFrame(&ctx, &g, &right_key);
+	CHECK(g.ui_bytea == 3);
+	TouchFrame(&ctx, &g, &a_key);
+	TOUCH_UNTIL(touch.mode[0] == 6, 120, &idle);
+	CHECK(touch.mode[0] == 6 && touch.depth == 0);
+	CHECK(g.sub_state == 9 && g.state_b3 == 2);
+	TOUCH_UNTIL(touch.depth == 1, 10, &idle);
+	CHECK(touch.depth == 1 && touch.state[1] == AA_TS_RECORD);
+	CHECK(g.state == 7);
+}
+
 // The game state: the talk state's two keys and the penalty bar.
 static void test_game_state(void)
 {
@@ -3530,6 +3788,7 @@ void test_vm(void)
 {
 	test_game_state();
 	test_investigation();
+	test_touch_flow();
 	test_record_away();
 	test_controls_and_66();
 	test_script_sprites();

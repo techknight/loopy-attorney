@@ -7,6 +7,7 @@
 #include <stddef.h>
 
 #include "aa_spot.h"
+#include "aa_vm.h"
 #include "aa_gen/aa_spot_gen.h"
 
 // sub_020353D8's first twenty instructions, in order.
@@ -165,4 +166,51 @@ int AaSpot_At(unsigned table, int origin_x, int origin_y,
 		if (AaSpot_BoxIn(&t[i], x, y, w, h))
 			return (int) i;
 	return -1;
+}
+
+// -- sub_020353D8 whole ------------------------------------------------------
+
+#define SPOT_MSG_NOTHING 0x2Bu
+#define SPOT_MSG_FIRST   0x8Du
+#define SPOT_FLAG_FIRST  0x41u
+
+static int Conditional(const AaGlobals *g, unsigned rule)
+{
+	switch (rule) {
+	case 0x0D: return AaGlobals_Flag(g, 0, 0x49);
+	case 0x0E: return !AaGlobals_Flag(g, 0, 0x72);
+	case 0x0F: return 0;
+	case 0x10: return 1;
+	case 0x11: return !AaGlobals_Flag(g, 0, 0xA0);
+	case 0x12: return g->section > 0x10 && g->section < 0x13
+	                  && !AaGlobals_Flag(g, 0, 0x43);
+	case 0x13: return g->section > 0x10 && g->section < 0x13
+	                  && !AaGlobals_Flag(g, 0, 0x44);
+	case 0xBA: return AaGlobals_Flag(g, 0, 0x44);
+	default: return 0;
+	}
+}
+
+unsigned AaSpot_Message(const struct AaGlobals *g, int origin_x, int origin_y,
+                        int cursor_x, int cursor_y)
+{
+	unsigned count = 0;
+	const AaSpot *t = AaSpot_Table(g->spot_table, &count);
+	int x, y, w, h;
+	unsigned i;
+
+	AaSpot_Box(origin_x, origin_y, cursor_x, cursor_y, &x, &y, &w, &h);
+	if (g->section < 0x11 && !AaGlobals_Flag(g, 0, SPOT_FLAG_FIRST))
+		return SPOT_MSG_FIRST;
+	if (!t)
+		return SPOT_MSG_NOTHING;
+	for (i = 0; i < count; ++i)
+		if (t[i].kind == AA_SPOT_CONDITIONAL && AaSpot_BoxIn(&t[i], x, y, w, h)
+		    && Conditional(g, t[i].flag))
+			return t[i].message;
+	for (i = 0; i < count; ++i)
+		if (t[i].kind != AA_SPOT_CONDITIONAL && t[i].kind != 0xFEu
+		    && AaSpot_BoxIn(&t[i], x, y, w, h))
+			return t[i].message;
+	return SPOT_MSG_NOTHING;
 }

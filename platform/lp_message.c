@@ -33,6 +33,9 @@
 #include "aa_sound.h"
 #include "aa_vm.h"
 #include "aa_state.h"
+#include "aa_touch.h"
+#include "aa_element.h"
+#include "aa_move.h"
 #include "aa_inflate.h"
 #include "aa_script_data.h"
 #include "aa_gen/aa_script_gen.h"
@@ -160,6 +163,8 @@ static AaCtx ctx;
 static AaGlobals g;
 static AaPad pad;
 static AaTouch touch;
+static AaElements elements;
+static AaMove move_list;
 static AaSound sound;
 static AaScene scene;
 static AaSlide slide;
@@ -231,6 +236,8 @@ void LP_MessageInit(void)
 	sound.state = AA_MUS_STOP_PENDING;
 	sound.track = AA_NO_TRACK;
 	g.touch = &touch;
+	g.elements = &elements;
+	g.move = &move_list;
 	g.sound = &sound;
 	g.record = &screen;
 	g.screen = &screen;
@@ -493,6 +500,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	}
 
 	AaState_Run(&ctx, &g, &pad);
+	AaTouch_Frame(&ctx, &g, &pad);            // sub_0203C250, after the game state
 
 	// Sub-state 7 does not name what comes next -- on the DS the list
 	// screen does -- so the stand-in moves it on to 6, the item's art,

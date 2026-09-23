@@ -12,6 +12,7 @@
 #include "aa_render.h"
 #include "aa_script_data.h"
 #include "port.h"
+#include "aa_touch.h"
 
 // -- the script (aa_vm.h, AaPort_Script*) ------------------------------
 //
@@ -189,6 +190,56 @@ void AaPort_SaveState(void)
 void AaPort_SaveGlobals(void)
 {
 	port_trace.global_saves++;
+}
+
+void AaPort_TouchLayout(unsigned layout)
+{
+	port_trace.touch_layouts++;
+	port_trace.touch_layout = layout;
+}
+
+void AaPort_TouchVram(unsigned mode)
+{
+	port_trace.touch_vrams++;
+	port_trace.touch_vram = mode;
+}
+
+void AaPort_TouchArt(unsigned set)
+{
+	port_trace.touch_arts++;
+	port_trace.touch_art = set;
+}
+
+void AaPort_TouchButtons(unsigned set)
+{
+	port_trace.touch_buttons++;
+	port_trace.touch_button_set = set;
+}
+
+void AaPort_Highlight(int x, int y, int w, int h, unsigned kind)
+{
+	(void) w; (void) h;
+	port_trace.highlights++;
+	port_trace.highlight_x = x;
+	port_trace.highlight_y = y;
+	port_trace.highlight_kind = kind;
+}
+
+void AaPort_ExamineCursor(int x, int y, int examinable, int shown)
+{
+	port_trace.examine_cursors++;
+	port_trace.examine_x = x;
+	port_trace.examine_y = y;
+	port_trace.examinable = examinable;
+	port_trace.examine_shown = shown;
+}
+
+void AaPort_CommandMenu(unsigned cursor, unsigned count, int on)
+{
+	port_trace.command_menus++;
+	port_trace.command_cursor = cursor;
+	port_trace.command_count = count;
+	port_trace.command_on = on;
 }
 
 void AaPort_PenaltyFrame(unsigned frame)

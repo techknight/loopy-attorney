@@ -122,4 +122,16 @@ const AaSpot *AaSpot_Table(unsigned table, unsigned *count);
 int AaSpot_At(unsigned table, int origin_x, int origin_y,
               int cursor_x, int cursor_y);
 
+// **The whole of sub_020353D8**: the message an examine at the cursor
+// plays. Before any hotspot, sections below 0x11 answer 0x8D until flag
+// 0x41 is set. Then **two passes over the installed table**: first the
+// conditional records (kind 0xFD), each with its own rule keyed by the
+// flag byte -- 0x0D flag 0x49 set, 0x0E flag 0x72 clear, 0x10 always,
+// 0x11 flag 0xA0 clear, 0x12 and 0x13 sections 0x11-0x12 with flag
+// 0x43 / 0x44 clear, 0xBA flag 0x44 set -- then the plain ones (kind 0),
+// and 0x2B when nothing is hit. First hit in table order in each pass.
+struct AaGlobals;
+unsigned AaSpot_Message(const struct AaGlobals *g, int origin_x, int origin_y,
+                        int cursor_x, int cursor_y);
+
 #endif

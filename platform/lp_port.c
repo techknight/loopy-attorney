@@ -32,6 +32,7 @@
 #include <string.h>
 
 #include "aa_vm.h"
+#include "aa_touch.h"
 #include "aa_sound.h"
 #include "aa_anim.h"
 #include "aa_render.h"
@@ -400,6 +401,25 @@ void AaPort_PenaltySpin(void) { Trap(LP_TRAP_PENALTY); }
 // platform/lp_save.c drives it; wiring the game's own save to it is M9.
 void AaPort_SaveState(void) { Trap(LP_TRAP_SAVE); }
 void AaPort_SaveGlobals(void) { Trap(LP_TRAP_SAVE); }
+
+// The touch machine (src/aa_touch.h). Every one of these is the strip's
+// or an overlay's; each counts until it is drawn.
+void AaPort_TouchLayout(unsigned layout) { (void) layout; Trap(LP_TRAP_TOUCH); }
+void AaPort_TouchVram(unsigned mode) { (void) mode; }
+void AaPort_TouchArt(unsigned set) { (void) set; Trap(LP_TRAP_TOUCH); }
+void AaPort_TouchButtons(unsigned set) { (void) set; Trap(LP_TRAP_TOUCH); }
+void AaPort_Highlight(int x, int y, int w, int h, unsigned kind)
+{
+	(void) x; (void) y; (void) w; (void) h; (void) kind; Trap(LP_TRAP_TOUCH);
+}
+void AaPort_ExamineCursor(int x, int y, int examinable, int shown)
+{
+	(void) x; (void) y; (void) examinable; (void) shown; Trap(LP_TRAP_TOUCH);
+}
+void AaPort_CommandMenu(unsigned cursor, unsigned count, int on)
+{
+	(void) cursor; (void) count; (void) on; Trap(LP_TRAP_TOUCH);
+}
 
 // -- the verdict letters ----------------------------------------------
 //
