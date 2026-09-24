@@ -154,9 +154,23 @@ ARM9 = {
         'SPRITE_TABLE': 0x020AADD0,
         'SPRITE_VARIANTS': 0x020AAD88,
         'SLIDE_TABLES': 0x020AB20C,
-        # +564 like the tables around it; derived, to be found by content
-        # when a JP image is next to hand.
-        'SLIDE_COLUMNS': (0x020B3DD4, 0x020B3DF4),
+        # **+544, not the +564 once derived for them**: found by content
+        # (2026-09-23), the USA tables' first 32 bytes once each here. The
+        # derived address was past the course and failed the JP build.
+        'SLIDE_COLUMNS': (0x020B3DC0, 0x020B3DE0),
+        # The rest found the same way on 2026-09-23, one match each: the
+        # data tables by their bytes, the pointer tables by their words
+        # with every ARM9 pointer moved +564 (the tables themselves sit
+        # +544, as RECORD_START_TABLE does). /data.bin is byte-identical
+        # in the two images, so the font offsets into it are the USA's.
+        'FONT_ROWS': 0x020B3EA8,
+        'FONT_ENGLISH': 0x01BFC374,
+        'FONT_JAPANESE': 0x01BCB374,
+        'PRESENT_TABLE': 0x020B45E0,
+        'TRIAL_PRESENT_TABLE': 0x020B44C8,
+        'XEXAM_TABLE': 0x020AAFD0,
+        'XEXAM_ROWS': 13,
+        'PART_STATE_TABLE': 0x020AAD1C,
         'OPCODE_TABLE': 0x020B41B8,
         'CHOICE_RECORDS': 0x020B4B74,
         'CHOICE_BUTTONS': 0x020B54D4,
