@@ -17,14 +17,21 @@ tables. Everything is extracted at build time from a ROM image you supply.
 ## What you need
 
 - Your own dump of **Phoenix Wright: Ace Attorney (USA)** for the Nintendo
-  DS, game code `AGYE`. The build checks it by SHA-1 and reads nothing else:
+  DS, game code `AGYE`, or of the Japanese release, **Gyakuten Saiban:
+  Yomigaeru Gyakuten** (`AGYJ`), which carries the same English script.
+  The build checks the image by SHA-1 and reads nothing else:
 
   | Image | SHA-1 |
   |---|---|
   | Phoenix Wright - Ace Attorney (USA).nds | `0631d0cd418ac4f1cbc387a85303c8ad8b104d58` |
+  | Gyakuten Saiban - Yomigaeru Gyakuten (Japan) (En,Ja).nds | `056070f41424f4a7f1613edcc97f4118db01c186` |
 
-  Put it in `../resources` (beside this repository), or point
-  `ATTORNEY_ROM_DIR` at the directory that holds it.
+  Either builds the same cartridge, byte for byte: the tables the tools
+  read are at different ARM9 addresses in the two, and
+  `tools/aa_facts.py` holds both sets. With both present the USA image
+  is used; `ATTORNEY_ROM_SHA1` picks the other. Put the image in
+  `../resources` (beside this repository), or point `ATTORNEY_ROM_DIR` at
+  the directory that holds it.
 - Linux, macOS or WSL2 with GNU make 4.3+, python3, rsync and dd.
 - The [Wonderful Toolchain](https://wonderful.asie.pl/)'s `sh-elf-gcc`;
   `scripts/setup-toolchain.sh` installs it. The build finds it in
