@@ -148,6 +148,14 @@ static const Step script[] = {
 #define DEADLINE   1800u        // frames an actuation may take
 #define ADVANCE_GAP 6u          // frames between clicks on the view
 #define STEP_GAP    10u         // frames between steps
+// Frames the pointer must stay inside a target before the press. On a
+// heavy screen the emulator can apply a queued move more than once, so a
+// pointer that only passes through the target would be clicked wherever
+// it lands. The likely story of a run where the record list's "R
+// Profiles" ended as a click at (255, 187) -- A on the list, and the item
+// opened (m9-mousetour1d_*).
+#define SETTLE      4u
+static unsigned inside;
 
 enum { PH_IDLE, PH_CHASE, PH_PRESS, PH_RELEASE };
 
@@ -232,6 +240,7 @@ static void Actuate(int x, int y, uint16_t button, int slack_x, int slack_y)
 	tgt_y = aim_y;
 	pending_button = button;
 	age = 0;
+	inside = 0;
 	if (button == MOUSE_BTN_RIGHT) {
 		tgt_valid = 0;
 		req = button;
@@ -273,11 +282,18 @@ void LP_MouseAutoTick(void)
 		x = LP_MouseX();
 		y = LP_MouseY();
 		if (x >= box_x0 && x <= box_x1 && y >= box_y0 && y <= box_y1) {
+			// Held where it is until it has stayed (SETTLE).
+			if (++inside < SETTLE) {
+				tgt_x = x;
+				tgt_y = y;
+				break;
+			}
 			req = pending_button;
 			tgt_valid = 0;
 			phase = PH_PRESS;
 			break;
 		}
+		inside = 0;
 		// **Halfway, each time.** The emulator re-sends a move when the
 		// game's frame outlasts its wait, and on a heavy screen the
 		// same move landed twice: the pointer rocked either side of

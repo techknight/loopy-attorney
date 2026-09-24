@@ -401,7 +401,8 @@ void LP_SceneScroll(int x, int y)
 // context in use (sub_020250CC) has bit 10 of its flags set, when all
 // sixteen go black, or bit 9 (AA_CF_EFFECT_DUE), when each colour goes
 // through sub_0201C088(c, 0x20, 0) -- which clamps its level at 0x1F
-// and so leaves nothing of it: black as well.
+// and so leaves nothing of it: black as well -- or, failing both, bit 12,
+// when all sixteen go white.
 static int strip_running, strip_column = -1;
 
 static unsigned StripSource(unsigned c, unsigned k)
@@ -447,6 +448,13 @@ void LP_SceneSlideFrame(const AaCtx *ctx, const AaGlobals *g)
 		for (k = 0; k < 16u; ++k) {
 			scene_pal[k] = 0;
 			LP_PalSetFaded(base + k, 0);
+		}
+	} else if (ctx->flags & AA_CF_BIT12) {
+		// 0x0201F2C0: bit 12 turns all sixteen white (0xFFFF there,
+		// the Loopy's 0x7FFF here).
+		for (k = 0; k < 16u; ++k) {
+			scene_pal[k] = 0x7FFFu;
+			LP_PalSetFaded(base + k, 0x7FFFu);
 		}
 	} else {
 		Palette(strip, 16, base);

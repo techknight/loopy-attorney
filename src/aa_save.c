@@ -101,10 +101,13 @@ static struct {
 	unsigned count;
 	// The second put-by (state 10's sub-state 0): the script context
 	// and the script's switch (+0x24), put back after No from Start.
-	// And the display record (0x020CE23C, 0xA8 bytes to 0x022738CC).
+	// And the display record (0x020CE23C, 0xA8 bytes to 0x022738CC), and
+	// the objects (sub_02021D64 to 0x02276FD4 at 0x02027BC8;
+	// sub_02021DE8 puts them back on No).
 	AaCtx ctx;
 	uint8_t script_on;
 	AaDisplay display;
+	AaObject objects[AA_OBJECTS];
 } sv;
 
 // sub_02017E54(kind, 1, 1, 0x1F).
@@ -138,10 +141,21 @@ static void Word(AaGlobals *g, uint32_t word)
 // A message on the touch screen's context: sub_020250F0(1), the
 // context's +0x4A = 0xFFFF (so the go-to marks nothing read), +0x2D = 1,
 // g[0x24] = 1 and sub_020250B4(n).
+// The context's +0x82 (mode word 7): 0xFFFC once an answer banner is up
+// (src/aa_fx.c), which makes the next jump take the banner down.
+#define CTX_WORD_82      7u
+
 static void Say(AaCtx *ctx, AaGlobals *g, unsigned message)
 {
 	g->second_ctx = 1;
 	ctx->message = (uint16_t) AA_TITLE_NO_MESSAGE;
+	// The DS types the question in the **second** context (0x020CF114),
+	// whose +0x82 never holds a banner's 0xFFFC, so its jump leaves the
+	// answer banner of a choice waiting in the first alone. The port has
+	// one context for both, put back whole on No; the question's jump
+	// must not read the banner's word in it, or it takes the banner down
+	// -- the "Select your answer" bar gone and the box lowered.
+	ctx->mode_words[CTX_WORD_82] = 0;
 	AaTitle_Message(ctx, g, message);
 }
 
@@ -640,7 +654,9 @@ static void Restore(AaCtx *ctx, AaGlobals *g)
 {
 	*ctx = sv.ctx;
 	*g->display = sv.display;
+	memcpy(g->objects, sv.objects, sizeof sv.objects);  /* sub_02021DE8, 0x0202740C */
 	g->script_on = sv.script_on;
+	g->byte37 |= 3;                 /* 0x02027424: the object pass back on */
 	AaPort_RestoreState();
 	AaPort_NameTag(ctx->speaker, g->tag_side);      /* with the window's map */
 	AaPort_MenuScreen(0);
@@ -671,6 +687,7 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		sv.ctx = *ctx;
 		sv.display = *g->display;
 		sv.script_on = g->script_on;
+		memcpy(sv.objects, g->objects, sizeof sv.objects);  /* 0x02027BC8 */
 		g->script_on = 0;
 		if (g->state_b2 != 1 && g->state_b2 != 2) {
 			Fade(g, 2);
@@ -683,6 +700,12 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		if (g->fade_kind != 0)
 			return;
 		AaPort_MenuScreen(1);
+		// The object pass off for the question (0x02027A48, after the
+		// third put-by): the objects stay as they were, to be drawn
+		// again on No -- the DS copies them away and back
+		// (sub_02021DE8), and with the pass off the port's are simply
+		// left alone.
+		g->byte37 &= (uint8_t) ~3u;
 		ctx->window_shown = 0;          /* +0x2D of a context = 0 */
 		// The two maps cleared take the name tag with them (it is on
 		// the window's map); the touch context names no speaker.

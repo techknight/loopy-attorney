@@ -3800,6 +3800,17 @@ static void test_save(void)
 	ctx.message = 0x85;
 	g.display->text_scroll_y = 0x78;        /* a choice's risen box */
 	{
+		static const uint8_t blob[0x2000];
+
+		port_pair_animations = blob;
+		CHECK(AaAnim_Object(&g, 0x45, 0) != 0);  /* "Select your answer" */
+		// What opcode 65 leaves once the banner is up (+0x82). The
+		// question's jump must not take the banner down (the DS types
+		// the question in its second context).
+		ctx.mode = 0x63;                /* idle, as the rise ends it */
+		ctx.mode_words[7] = 0xFFFC;
+	}
+	{
 		// The question (message 1) shows the window first, as the
 		// game's does: opcode 1C 0 sets the text layer's scroll to 0.
 		uint16_t *q = (uint16_t *) (void *) ((uint8_t *) big_section + BIG_TOKENS_AT);
@@ -3814,12 +3825,17 @@ static void test_save(void)
 	SAVE_UNTIL(TOP_MODE(2), 400, &idle);
 	CHECK(g.card_option == 1 && ctx.message == 1);
 	CHECK(g.display->text_scroll_y == 0);   /* the question's window */
+	CHECK((g.byte37 & 3) == 0);             /* the object pass off */
+	CHECK(AaAnim_Find(&g, 0x45) != 0);      /* the question left the banner */
 	CHECK(port_trace.title_count & AA_SAVE_SHOW_B);
 	SaveFrame(&ctx, &g, &b_key);
 	SAVE_UNTIL(g.state != 10, 600, &idle);
 	CHECK(g.state == 3 && g.sub_state == 1 && ctx.message == 0x85 && g.script_on == 1);
 	CHECK(port_save.restores == 1 && port_save.menu_screen == 0);
 	CHECK(g.display->text_scroll_y == 0x78);        /* the display record back */
+	CHECK((g.byte37 & 3) == 3);                     /* and the pass on */
+	CHECK(AaAnim_Find(&g, 0x45) != 0);              /* and the objects */
+	port_pair_animations = 0;
 	// 0F, waiting since its No, pops in the frame the request is made.
 	CHECK(port_save.slot_writes == 0);
 	CHECK(touch.depth == 0 && touch.state[0] == AA_TS_TEXT && touch.request == 0);
