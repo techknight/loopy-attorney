@@ -63,6 +63,8 @@ python3 tools/aa_cited_check.py --check
 python3 tools/aa_pack_check.py
 echo "== the 4 MB budget"
 python3 tools/aa_budget.py --check
+echo "== the hot code in work RAM"
+python3 tools/aa_ramfunc_check.py --check
 
 echo "== tree guard"
 bash scripts/hooks/pre-commit --all
