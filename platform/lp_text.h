@@ -39,6 +39,9 @@ void LP_TextClearLine(unsigned line);
 // Composite the canvas into the frame, index 0 transparent. Between
 // LP_FbClear() and LP_VideoPresent(), like any other writer.
 void LP_TextBlit(void);
+// The canvas put by and put back (the save question from Start).
+void LP_TextKeep(void);
+void LP_TextRestore(void);
 
 // The text layer's scroll, in screen rows: the window's slide moves the
 // box and the text together on the DS, because there they are one layer.

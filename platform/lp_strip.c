@@ -62,6 +62,7 @@
 #include "aa_touch.h"
 #include "aa_font_gen.h"
 #include "aa_title.h"
+#include "aa_save.h"
 #include "aa_title_gen.h"
 
 #include "lp_cursor.h"
@@ -266,7 +267,53 @@ static void TitleDraw(void)
 			x += 60;
 		x = Label("A", "OK", x + LABEL_GAP, LABEL_Y);
 		Label("B", "Back", x, LABEL_Y);
+	} else if (what == AA_TITLE_MENU_QUESTION) {
+		// The save question and the erase prompt (src/aa_save.c): Yes
+		// and No side by side as the DS's plates are, Left or Right
+		// between them; "Saving..." takes Yes's place. B is offered
+		// where it answers No (from Start, and the erase).
+		if (title_count & AA_SAVE_SHOW_SAVING) {
+			x = Word("Saving...", x, LABEL_Y, C_KEY);
+		} else {
+			if (title_count & AA_SAVE_SHOW_YES)
+				Word("Yes", x, LABEL_Y, title_cursor == 0 ? C_KEY : C_LABEL);
+			if (title_count & AA_SAVE_SHOW_NO)
+				Word("No", x + 48, LABEL_Y, title_cursor == 1 ? C_KEY : C_LABEL);
+			if ((title_count & (AA_SAVE_SHOW_YES | AA_SAVE_SHOW_NO))
+			    == (AA_SAVE_SHOW_YES | AA_SAVE_SHOW_NO)) {
+				x = Label("<>", "Choose", LABEL_X, LABEL2_Y);
+				x = Label("A", "OK", x, LABEL2_Y);
+				if (title_count & AA_SAVE_SHOW_B)
+					Label("B", "No", x, LABEL2_Y);
+			}
+		}
+	} else if (what == AA_TITLE_MENU_REVEAL) {
+		// The case-end reveal (touch 01 mode 5): the carousel's centred
+		// plate, "? ? ?" on the new case until it has turned.
+		char num[12] = "Episode ";
+
+		num[8] = (char) ('1' + (title_cursor < 9u ? title_cursor : 0u));
+		num[9] = 0;
+		Word(num, x, LABEL_Y, C_LABEL);
+		if (title_count && title_cursor < AA_EPISODES)
+			Word(aa_episode_name[title_cursor], LABEL_X, LABEL2_Y, C_KEY);
+		else
+			Word("? ? ?", LABEL_X, LABEL2_Y, C_KEY);
 	}
+}
+
+// Whether the strip is the title's: the boot and the title, the save
+// question (state 10) and the erase (14), a case's end -- the closing
+// card with the reveal over it (11), and the episode select after the
+// question (12).
+static int TitleStrip(const AaGlobals *g)
+{
+	const AaTouch *t = g->touch;
+
+	if (g->state <= 1 || g->state == 10 || g->state == 12 || g->state == 14)
+		return 1;
+	return g->state == 11 && t && t->state[t->depth < AA_TOUCH_DEPTH ? t->depth : 0]
+	       == AA_TS_TITLE;
 }
 
 void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
@@ -277,8 +324,9 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 	draws++;
 	if (!ctx || !g)
 		return;
-	if (g->state <= 1) {
-		// The boot and the title: the plates' words, or nothing.
+	if (TitleStrip(g)) {
+		// The boot, the title and the save's questions: the plates'
+		// words, or nothing.
 		if (title_what != AA_TITLE_MENU_OFF)
 			TitleDraw();
 		return;

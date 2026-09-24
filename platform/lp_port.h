@@ -62,8 +62,4 @@ uint32_t LP_PortTraps(void);
 unsigned LP_PortTrapCount(unsigned which);
 void LP_PortTrapsReset(void);
 
-// The port's save record written (platform/lp_port.c, decision D24).
-struct AaGlobals;
-void LP_PortSaveWrite(const struct AaGlobals *g, unsigned part);
-
 #endif

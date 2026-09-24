@@ -15,6 +15,7 @@
 
 #include "aa_vm.h"
 #include "aa_title.h"
+#include "aa_save.h"
 #include "aa_touch.h"
 #include "aa_element.h"
 
@@ -274,58 +275,6 @@ void AaTouch_State1B(AaGlobals *g)
 	t->state_b3[d] = 0;
 }
 
-// State 0F (0x02047EFC), the system menu, and 19 (0x02046B90), its
-// twin: **a stand-in.** The menu itself -- its five containers loaded
-// by language in mode 0 (0x02047D38): Yes (sai_1d), No (sai_1e), the
-// hint "Press START at any time during the game to save your data."
-// (sai_0a), a panel (conti2) and "Saving..." (sai_20); layout 0x23 --
-// asks the resident questions "Save cleared stage data up to this
-// point?" and "Save game and suspend play?". There is no options screen.
-// DIFFERENCES.md ("Saving") says the port draws none of it yet. What the port needs of it
-// now is mode 3's phase 3 (0x02047250; 0x02046E80 in 19), which
-// answers game state 10 once the player has chosen:
-//   0x23  the choice taken: the highlight's word 0xB44, [+0xE28] = 1,
-//         the request and the busy word cleared, the screen popped;
-//   0x24  the next part (state 10's sub-state 5): the stack emptied,
-//         [+0x698] = 0 and the record 0x1B -- state 1B at mode 0;
-//   0x36  the title: the stack emptied, the record 0x00050301 (state
-//         01 at mode 3, phase 5).
-// Neither of the last two clears the request: the next scene's 0x42
-// overwrites it. The busy word the push left is cleared here at once,
-// where the plates' arrival would have (modes 1-2, unread).
-void AaTouch_State0F(AaGlobals *g)
-{
-	AaTouch *t = g->touch;
-	unsigned d = t->depth;
-
-	if (t->mode[d] == 0) {
-		if (t->request == 0x22)
-			t->request = 0;
-		t->busy_word = 0;
-		t->mode[d] = 3;         /* the stand-in has no plates to wait for */
-		t->phase[d] = 3;
-	}
-	switch (t->request) {
-	case 0x24:
-		t->depth = 0;
-		t->byte_698 = 0;
-		t->state[0] = AA_TS_REST2;
-		t->mode[0] = 0;
-		t->phase[0] = 0;
-		t->state_b3[0] = 0;
-		break;
-	case 0x36:
-		t->depth = 0;
-		t->state[0] = AA_TS_TITLE;
-		t->mode[0] = 3;
-		t->phase[0] = 5;
-		t->state_b3[0] = 0;
-		break;
-	default:
-		break;
-	}
-}
-
 // sub_020373B0's dispatch on [+0xE29], the highlight rectangle's own
 // machine (0x020B47E4): 0 resets it to the whole screen and steps to 1;
 // 1 waits for [+0xE2A] and then moves a quarter of the way a frame
@@ -420,12 +369,12 @@ void AaTouch_Frame(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case AA_TS_DIALOGUE: AaTouch_State0A(ctx, g, pad); break;
 	case AA_TS_RECORD:   AaTouch_State0B(ctx, g, pad); break;
 	case AA_TS_DETAIL:   AaTouch_State0C(ctx, g, pad); break;
-	case AA_TS_MENU:     AaTouch_State0F(g); break;
+	case AA_TS_MENU:     AaTouch_State0F(ctx, g, pad); break;
+	case AA_TS_ERASE:    AaTouch_State1C(ctx, g, pad); break;
 	default:
-		// 03, 0D, 19, 1C: the choice, the fifth case's viewer and the
-		// save menus are driven elsewhere
-		// (src/aa_state.c, the platform); the machine leaves them
-		// alone.
+		// 03 and 0D: the choice (the platform's, D13) and the fifth
+		// case's viewer. 19, the GBA cartridge's offer, is unreachable
+		// as read (notes\docs\menu.md).
 		break;
 	}
 	HighlightFrame(t);              /* sub_020373B0, at every state's end */

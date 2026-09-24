@@ -228,6 +228,39 @@ void LP_TextBlit(void)
 	LP_FbTouch((int) canvas_x, top, CANVAS_W, CANVAS_H);
 }
 
+// **The text put by** at Start (AaPort_SaveState) and put back after No
+// (AaPort_RestoreState): the question is typed over the box's canvas,
+// and the DS restores its text tilemap from the copy it made. The canvas
+// holds 0 and the ink numbers 3, 6, 9, 12 only, so two pixels go in a
+// byte: 6 KB rather than 12.
+static uint8_t kept[CANVAS_W * CANVAS_H / 2];
+static unsigned kept_x, kept_y;
+static int kept_dy;
+
+void LP_TextKeep(void)
+{
+	unsigned i;
+
+	for (i = 0; i < sizeof kept; ++i)
+		kept[i] = (uint8_t) ((canvas[2 * i] & 0x0Fu) | (canvas[2 * i + 1] & 0x0Fu) << 4);
+	kept_x = canvas_x;
+	kept_y = canvas_y;
+	kept_dy = canvas_dy;
+}
+
+void LP_TextRestore(void)
+{
+	unsigned i;
+
+	for (i = 0; i < sizeof kept; ++i) {
+		canvas[2 * i] = (uint8_t) (kept[i] & 0x0Fu);
+		canvas[2 * i + 1] = (uint8_t) (kept[i] >> 4);
+	}
+	canvas_x = kept_x;
+	canvas_y = kept_y;
+	canvas_dy = kept_dy;
+}
+
 // Where a glyph's pen lands next. The advance table is the original's
 // (0x020B3D08, tools/aa_text_gen.py); a glyph at or above its length
 // advances 14, English (docs\text.md). The space (0xFF) is in the table

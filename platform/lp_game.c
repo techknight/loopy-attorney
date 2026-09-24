@@ -91,6 +91,21 @@
 #define LP_GAME_AUTO 0
 #endif
 
+// For a capture of the save's questions, which a key script cannot time:
+// LP_GAME_ERASE holds B and R for the first frames, as a player holding
+// them at power-on does (the erase prompt, game state 14); and
+// LP_GAME_START_AT presses Start on every frame from that frame on, in
+// the talk state, until the question has come up once (game state 10):
+// the talk state takes it on the first frame of a wait that A has not
+// already ended.
+// Both 0, the default, leave the pad to the player.
+#ifndef LP_GAME_ERASE
+#define LP_GAME_ERASE 0
+#endif
+#ifndef LP_GAME_START_AT
+#define LP_GAME_START_AT 0
+#endif
+
 // A request no screen answers is dropped after this many frames unchanged
 // and counted, rather than holding AaTouch_Busy() for ever (host/walk.c
 // does the same).
@@ -213,6 +228,16 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	g.frames = frames_run;
 	pad.held = (uint16_t) held;
 	pad.pressed = (uint16_t) pressed;
+	if (LP_GAME_ERASE && frames_run < 4u)
+		pad.held |= AA_KEY_B | AA_KEY_R;
+	if (LP_GAME_START_AT) {
+		static int asked;
+
+		if (g.state == 10)
+			asked = 1;
+		if (!asked && g.state == 3 && frames_run >= (unsigned) LP_GAME_START_AT)
+			pad.pressed |= AA_KEY_START;
+	}
 	if (LP_GAME_AUTO && (frames_run % (unsigned) (LP_GAME_AUTO + 0)) == 0u
 	    && !AaTouch_Busy(&touch)) {
 		// A choice goes round its answers, one more each time one is
@@ -339,9 +364,13 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// an overlay), the choice's answers, the court record or the
 	// pop-up (the whole view, D12), the investigation's menus, the
 	// dialogue box, the Examine cursor.
-	LP_AnimDraw(&g);
-	LP_SpriteDrawUnder();           // OBJ priority 3: under BG2 and the box
-	LP_Layer2Draw(&display);
+	// Under a question (the save's, the erase's) the top is blank to the
+	// box (AaPort_MenuScreen): nothing of the scene is drawn.
+	if (!LP_MenuBlank()) {
+		LP_AnimDraw(&g);
+		LP_SpriteDrawUnder();   // OBJ priority 3: under BG2 and the box
+		LP_Layer2Draw(&display);
+	}
 	if (ctx.token == 0x08u || ctx.token == 0x09u)
 		LP_ChoiceOpen(&ctx, &g);
 	if (LP_ChoiceUp())
@@ -361,9 +390,11 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// caption's bracket sits on it) and below the text, which is OAM
 	// 0-23 (platform/lp_text.c blits it after the step). The ones at
 	// priority 3 went in above, under the box.
-	LP_SpriteDraw();
-	LP_VerdictDraw();
-	LP_CursorDraw(&g);
+	if (!LP_MenuBlank()) {
+		LP_SpriteDraw();
+		LP_VerdictDraw();
+		LP_CursorDraw(&g);
+	}
 	LP_MenuSync(&g);
 	LP_RecordSync(&g);
 	// The fade the core stepped, on the palette: last, after every other

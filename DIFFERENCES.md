@@ -435,24 +435,35 @@ entries are added as each part of the game is ported, and the ones marked
 
 ## Saving
 
-- **The game is saved at each section's end, and only there.** The DS's
-  save is a snapshot of the whole running game, 21,896 bytes a slot,
-  written after "Yes" to a question at every section's end and from the
-  Start menu at any moment; Continue then resumes a Start save at the
-  very line, and restarts a section-end save's part from its beginning.
-  The Loopy's cartridge has 8 KB of battery RAM, so the port keeps what
-  a section-end save needs -- the part the story goes on to, the
+- **A save from Start restarts its part.** The DS's save is a snapshot
+  of the whole running game, 21,896 bytes a slot, written after "Yes" to
+  "Save cleared stage data up to this point?" at every section's end or
+  to "Save game and suspend play?" from Start; Continue then resumes a
+  Start save at the very line, and restarts a section-end save's part
+  from its beginning. The Loopy's cartridge has 8 KB of battery RAM, so
+  the port keeps what a section-end save needs -- the part, the
   progress byte that unlocks the episodes, the places -- in one record,
-  checked as the DS checks its header. **Continue always starts the
-  saved part from its beginning**; there is no mid-part resume
-  (decision D24).
-
-  **For now the record is written at the section's end without the
-  question** ("Save cleared stage data up to this point?"): the system
-  menu that asks it (touch state `0F`) is not drawn yet, and a stand-in
-  answers its two requests (`0x24` the next part, `0x36` the title) as
-  the menu's own mode 3 does. The Start menu's "Save game and suspend
-  play?" is not offered either.
+  checked as the DS checks its header. Both questions are asked, with
+  the DS's keys, timings and messages, and both "Yes" answers write that
+  record; Start's then ends at the title, as the DS's does. **Continue
+  always starts the saved part from its beginning**; a save from Start
+  loses the progress made within its part (decision D24). (No switch.)
+- **The questions are typed in the dialogue box.** The DS types them on
+  its touch screen, over a panel, with Yes and No as plates and "Press
+  START at anytime during the game to save your data." along the
+  bottom, while its top screen is blank. The port blanks everything
+  above the box as the DS blanks its top screen, types the question in
+  the box, and shows Yes, No and "Saving..." as the strip's words, the
+  chosen one in the key's colour; the hint has no room and is not shown.
+  The DS fades its touch screen in and out around the question; the
+  port runs those fades on its one screen. The erase prompt at power-on
+  (B and R held) is shown the same way. (No switch.)
+- **The save takes as long as "Saving..." takes to come up.** The
+  DS's backup is written through a routine it polls until done, and the
+  save screen counts on that write outlasting the "Saving..." plate's
+  arrival (its answer would otherwise be lost). The cartridge's battery
+  RAM is written at once, so the port reports the write as busy until
+  "Saving..." is up, about a second after "Yes". (No switch.)
 
 ## The title
 
@@ -468,10 +479,15 @@ entries are added as each part of the game is ported, and the ones marked
   for the case in progress, on its top screen; those five pictures cost
   more than the cartridge has left, and what gives way for them is
   decision D23. (No switch.)
-- **After a case, the episode select at the new case.** The DS turns
-  the new case's plate over with "A brand new Episode has been added."
-  (its touch state `01`, mode 5, not yet read); the port opens the
-  select at rest on that case. (No switch.)
+- **After a case, the new episode's plate on the strip.** The DS walks
+  its carousel of episode plates to the new case and turns its plate
+  from "? ? ?" to the name, with "A brand new Episode has been added."
+  typed on the touch screen, over the title's logo. The port keeps the
+  walk's and the turn's timing and types the message in the box over
+  the logo; the plate is the strip's words -- the episode's number, and
+  "? ? ?" until the turn gives its name. After case 4 the DS plays a
+  fanfare whose routines are not read; the port plays the effect and
+  the music the reading names and nothing else. (No switch.)
 
 ## Still being measured
 

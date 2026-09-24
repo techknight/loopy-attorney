@@ -30,7 +30,7 @@ typedef struct PortTrace {
 	unsigned picture_blocks;
 	unsigned overlays, overlay, banner_arts, banner_readys;
 	unsigned state_saves, penalty_frames, penalty_frame, penalty_spins;
-	unsigned save_progress, save_done, save_prompts;   // the section ending's three
+	unsigned save_locks, save_unlocks, save_headers;   // the section ending's three
 	unsigned save_missing, save_suspended;  // what the part's start is told (0: loaded, none)
 	unsigned closing_cards;         // game state 11's picture
 	// Game state 9: each letter the verdict drew this frame, and the
@@ -97,13 +97,18 @@ typedef struct PortTrace {
 
 extern PortTrace port_trace;
 
-// The host's backup, for the title's tests: `valid` 0 is a fresh
-// cartridge (src/aa_title.h, AaPort_Save*).
+// The host's backup, for the title's and the save's tests: `valid` is
+// "a save exists" (the slot), `header` a written header (its progress);
+// both 0 is a fresh cartridge (src/aa_title.h, src/aa_save.h). `fail`
+// makes that many of the next writes answer -1.
 typedef struct PortSave {
-	int valid;
+	int valid, header, suspended;
 	unsigned part;
 	uint8_t progress;
 	uint8_t place[0x1E];
+	unsigned fail;
+	unsigned slot_writes, header_writes, erases;
+	unsigned menu_screen, restores;
 } PortSave;
 extern PortSave port_save;
 

@@ -37,6 +37,7 @@
 #include "aa_sound.h"
 #include "aa_anim.h"
 #include "aa_render.h"
+#include "aa_save.h"
 
 #include "lp_video.h"
 #include "lp_port.h"
@@ -47,6 +48,7 @@
 #include "lp_menu.h"
 #include "lp_save.h"
 #include "lp_strip.h"
+#include "lp_text.h"
 #include "aa_title.h"
 
 // What the backend was asked for and could not do. Counted rather than
@@ -530,19 +532,17 @@ void AaPort_ControlArt(unsigned which)
 void AaPort_PenaltyFrame(unsigned frame) { (void) frame; }
 void AaPort_PenaltySpin(void) { }
 
-// The cartridge has 8 KB of battery-backed SRAM (Makefile) and
-// platform/lp_save.c drives it; wiring the game's own save to it is M9.
-void AaPort_SaveState(void) { Trap(LP_TRAP_SAVE); }
-// The section ending's three (src/aa_state.h): the lock, the header's
-// write -- where the port writes its record, the part the story goes on
-// to, the progress and the places (decision D24) -- and the release.
-void AaPort_SaveProgress(void) {}
-void AaPort_SaveDone(void) {}
-int AaPort_SavePrompt(const AaGlobals *g)
-{
-	LP_PortSaveWrite(g, g->section);
-	return 1;
-}
+// sub_02025C24's put-by, at Start: what the question will overwrite
+// and No must put back. The port's display is drawn from the core's
+// records every frame, so of the DS's four blocks only the text needs
+// keeping -- the box's canvas, which the question is typed over
+// (platform/lp_text.c). AaPort_RestoreState is state 10's restore.
+void AaPort_SaveState(void) { LP_TextKeep(); }
+void AaPort_RestoreState(void) { LP_TextRestore(); }
+// The backup's lock (sub_020688AC) and its release (sub_02068850): the
+// cartridge's SRAM has no card to share, so neither has anything to do.
+void AaPort_SaveLock(void) {}
+void AaPort_SaveUnlock(void) {}
 // The part's start (game state 13): the backup always "loaded", and
 // never holds a suspended game, until M9 writes one.
 int AaPort_SaveLoaded(void) { return 1; }
@@ -550,7 +550,11 @@ int AaPort_SaveLoaded(void) { return 1; }
 // carries (tools/aa_pack_util.py, bake_card), platform/lp_scene.c.
 void AaPort_ClosingCard(void) { LP_SceneCard(); }
 int AaPort_SaveSuspended(void) { return 0; }
-void AaPort_SaveGlobals(void) { Trap(LP_TRAP_SAVE); }
+// sub_02007580(globals, 0x02273600, 0x2CC): the globals put by for the
+// slot to copy. The port's slot takes what it keeps (decision D24)
+// straight from the globals when it is written, so there is nothing to
+// put by.
+void AaPort_SaveGlobals(void) {}
 
 // The touch machine (src/aa_touch.h): what it asks its host to draw,
 // and where each answer lives on the Loopy.
@@ -622,15 +626,20 @@ void AaPort_TitleMenu(unsigned what, unsigned cursor, unsigned count)
 // **The save** (decision D24, option A): what a section-end save keeps
 // -- the part, the progress byte and the 30 places -- in one block of
 // the cartridge's SRAM, checked as the DS checks its header (the sum of
-// the words after the first, plus 0x927, sub_020282F0). The DS's
-// mid-part suspend is a snapshot of the whole game, 21,896 bytes; the
-// port has 8 KB and does not keep one (DIFFERENCES.md).
+// the words after the first, plus 0x927, sub_020282F0). The DS keeps a
+// header (the progress, "a save exists") and a slot (a snapshot of the
+// whole game, 21,896 bytes); the port's block holds the header's two and
+// the slot's part and places, and the DS's writes each fill their half:
+// the header's at a section's end and after the question's Yes, the
+// slot's after Yes (src/aa_save.c). The port has 8 KB and keeps no
+// snapshot, so a save from Start restarts its part (DIFFERENCES.md).
 #define SAVE_SUM_SEED 0x927u
 #define SAVE_PLACES   0x1Eu
+#define SAVE_VERSION  2u                // 1 wrote the slot's half at every section end
 
 typedef struct PortSaveBlock {
 	uint32_t sum;
-	uint8_t part, progress, version, pad;
+	uint8_t part, progress, version, exists;
 	uint8_t place[SAVE_PLACES];
 	uint8_t pad2[2];
 } PortSaveBlock;
@@ -651,7 +660,70 @@ static int SaveLoad(PortSaveBlock *b)
 {
 	if (!LP_SaveRead(LP_SAVE_OFF_RECORD, b, (uint16_t) sizeof *b))
 		return 0;
-	return b->version == 1 && b->sum == SaveSum(b);
+	return b->version == SAVE_VERSION && b->sum == SaveSum(b);
+}
+
+// The block as it stands, or a fresh one; and written back.
+static void SaveBase(PortSaveBlock *b)
+{
+	if (!SaveLoad(b))
+		memset(b, 0, sizeof *b);
+}
+
+static void SaveStore(PortSaveBlock *b)
+{
+	b->version = SAVE_VERSION;
+	b->sum = SaveSum(b);
+	LP_SaveWrite(LP_SAVE_OFF_RECORD, b, (uint16_t) sizeof *b);
+}
+
+// sub_02028634: the header -- the progress byte.
+int AaPort_SaveWriteHeader(const AaGlobals *g)
+{
+	PortSaveBlock b;
+
+	SaveBase(&b);
+	b.progress = g->progress;
+	SaveStore(&b);
+	return 1;
+}
+
+// sub_0202859C and sub_020287FC(1): the slot -- the part the player
+// continues from, the places as the section's end left them (its copy
+// at +0x2AA, the half state3_sub2 filled) -- and "a save exists". The
+// suspended flag (sub_020287B4) is not kept: Continue restarts the part
+// either way (decision D24).
+int AaPort_SaveWriteSlot(const AaGlobals *g, unsigned suspended)
+{
+	PortSaveBlock b;
+	unsigned i;
+
+	(void) suspended;
+	SaveBase(&b);
+	b.exists = 1;
+	b.part = g->section;
+	for (i = 0; i < SAVE_PLACES && SAVE_PLACES + i < AA_PLACES; ++i)
+		b.place[i] = g->place[SAVE_PLACES + i];
+	SaveStore(&b);
+	return 1;
+}
+
+// sub_02028748, the header zeroed: the checksum fails and the cartridge
+// reads as fresh, as the DS's does. The slots (sub_020286EC) are in the
+// same block, so the header's zeroing has taken them too.
+int AaPort_SaveEraseHeader(void)
+{
+	PortSaveBlock b;
+
+	memset(&b, 0, sizeof b);
+	LP_SaveWrite(LP_SAVE_OFF_RECORD, &b, (uint16_t) sizeof b);
+	return 1;
+}
+
+int AaPort_SaveEraseSlot(unsigned n)
+{
+	(void) n;
+	return 1;
 }
 
 int AaPort_SaveHeader(uint8_t *progress)
@@ -668,14 +740,14 @@ int AaPort_SaveExists(void)
 {
 	PortSaveBlock b;
 
-	return SaveLoad(&b);
+	return SaveLoad(&b) && b.exists;
 }
 
 int AaPort_SaveRead(unsigned *part, uint8_t *progress)
 {
 	PortSaveBlock b;
 
-	if (!SaveLoad(&b))
+	if (!SaveLoad(&b) || !b.exists)
 		return -1;
 	*part = b.part;
 	*progress = b.progress;
@@ -687,7 +759,7 @@ void AaPort_SavePlaces(AaGlobals *g)
 	PortSaveBlock b;
 	unsigned i;
 
-	if (!SaveLoad(&b))
+	if (!SaveLoad(&b) || !b.exists)
 		return;
 	// 0x022738AA, the section end's copy, to both halves (+0x28C and
 	// +0x2AA), as the DS's Continue does.
@@ -695,23 +767,4 @@ void AaPort_SavePlaces(AaGlobals *g)
 		g->place[i] = b.place[i];
 		g->place[SAVE_PLACES + i] = b.place[i];
 	}
-}
-
-// Write the record: the part the player will continue from, the
-// progress, the places.
-void LP_PortSaveWrite(const AaGlobals *g, unsigned part)
-{
-	PortSaveBlock b;
-	unsigned i;
-
-	memset(&b, 0, sizeof b);
-	b.part = (uint8_t) part;
-	b.progress = g->progress;
-	b.version = 1;
-	// The places as the section's end left them: its copy at +0x2AA,
-	// the half state3_sub2 has just filled.
-	for (i = 0; i < SAVE_PLACES && SAVE_PLACES + i < AA_PLACES; ++i)
-		b.place[i] = g->place[SAVE_PLACES + i];
-	b.sum = SaveSum(&b);
-	LP_SaveWrite(LP_SAVE_OFF_RECORD, &b, (uint16_t) sizeof b);
 }

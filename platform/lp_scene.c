@@ -45,6 +45,7 @@
 #include "lp_layer2.h"
 #include "aa_inflate.h"
 #include "aa_render.h"
+#include "aa_save.h"
 
 #include "lp_anim.h"
 #include "lp_clock.h"
@@ -74,6 +75,30 @@ unsigned LP_SceneLoads(void) { return loads; }
 int LP_SceneLastResult(void) { return last_result; }
 uint32_t LP_SceneLastMS(void) { return last_ms; }
 unsigned LP_ScenePicture(void) { return last_picture; }
+
+// **The top screen under a question** (AaPort_MenuScreen, src/aa_save.h):
+// state 10's sub-state 1 puts the DS's display to its defaults and hides
+// every object, and the question goes up on the other screen. The port
+// types the question in its one box, so everything under the box goes:
+// the backdrop black, and the objects, layer 2 and the overlays not
+// drawn (platform/lp_game.c) until a picture is shown again -- the next
+// part's, the title's logo, or the scene's own after No.
+static int menu_blank;
+
+int LP_MenuBlank(void) { return menu_blank; }
+
+void AaPort_MenuScreen(unsigned on)
+{
+	menu_blank = on != 0;
+	if (!menu_blank)
+		return;
+	LP_FbBackdrop(0);
+	LP_AnimBackdropChanged();
+	LP_Layer2Drop();
+	last_picture = 0xFFFFu;
+	LP_FbTouchAll();
+	LP_FbClear();
+}
 const uint8_t *LP_SceneBackdrop(void) { return backdrop; }
 
 // The shake (opcode 27), which the core has already worked out for this
@@ -162,6 +187,7 @@ static void LoadBackdrop(unsigned picture)
 	int n;
 
 	picture &= 0x7FFFu;             // opcodes 1B and 55 carry a flag in bit 15
+	menu_blank = 0;
 	if (!AaPack_PictureInfo(picture, &info)) {
 		last_picture = picture;
 		last_result = AA_INFLATE_ERR_DATA;
@@ -233,6 +259,7 @@ void LP_SceneCard(void)
 	unsigned pixels, base = AaPack_PaletteBase();
 	int n;
 
+	menu_blank = 0;
 	AaPack_ClosingCardInfo(&info);
 	pixels = (unsigned) info.width * info.height;
 	n = AaPack_ClosingCard(backdrop, sizeof backdrop);

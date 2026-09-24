@@ -50,20 +50,13 @@ case "$SRC" in
     /mnt/*)
         WORK="$HOME/.cache/loopy-attorney-build"
         mkdir -p "$WORK"
-        # Deliberately not --delete: obj/ lives here and is what makes an
-        # incremental build incremental.
-        #
-        # **The cost of that, so it is not paid twice**: a source file
-        # *removed* from the tree stays here, and its object stays in
-        # obj/, and the link picks it up. Renaming platform/lp_gavel.c to
-        # lp_layer2.c on 2026-09-22 linked both -- two copies of a 24 KB
-        # buffer, and 4.8% of the RAM budget gone for no visible reason.
-        # After deleting or renaming a source, remove its copy and its
-        # object here:
-        #
-        #   rm -f ~/.cache/loopy-attorney-build/platform/lp_gone.[ch] \
-        #         ~/.cache/loopy-attorney-build/obj/platform/lp_gone.[od]
-        rsync -a --exclude obj/ --exclude build/ --exclude '.git/' \
+        # --delete, so a source removed from the tree goes from the copy
+        # too and the link no longer picks it up (a renamed file once
+        # linked twice, and a deleted one went on being linked). The
+        # excluded directories are not touched by it: obj/ stays, and
+        # with it the incremental build; the objects of removed sources
+        # left in obj/ are not in the makefile's list and are not linked.
+        rsync -a --delete --exclude obj/ --exclude build/ --exclude '.git/' \
               "$SRC/" "$WORK/"
         "$MAKE" -C "$WORK" WONDERFUL_TOOLCHAIN="$WF" "$@"
         for f in LoopyAttorney.bin LoopyAttorney-byteswapped.bin LoopyAttorney.elf; do

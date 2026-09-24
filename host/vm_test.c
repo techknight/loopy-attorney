@@ -31,6 +31,7 @@
 
 #include "check.h"
 #include "aa_title.h"
+#include "aa_save.h"
 #include "port.h"
 
 #define G(n) ((uint16_t) (0x80 + (n)))
@@ -3642,9 +3643,9 @@ static void test_section_end(void)
 	g.sub_state = 2;
 	g.state_b2 = 0;
 	g.state_b3 = 0;
-	saves = port_trace.save_progress;
+	saves = port_trace.save_locks;
 	TouchFrame(&ctx, &g, &idle);
-	CHECK(g.progress == 0x20 && port_trace.save_progress == saves + 1);
+	CHECK(g.progress == 0x20 && port_trace.save_locks == saves + 1);
 	CHECK(g.place[0x1E] == 7);
 	CHECK(g.state == 3 && g.sub_state == 2 && g.state_b2 == 1 && g.state_b3 == 1);
 	TouchFrame(&ctx, &g, &idle);
@@ -3659,22 +3660,234 @@ static void test_section_end(void)
 	g.sub_state = 2;
 	g.state_b2 = 0;
 	g.state_b3 = 0;
-	saves = port_trace.save_progress;
+	saves = port_trace.save_locks;
 	TouchFrame(&ctx, &g, &idle);
-	CHECK(g.progress == 0x20 && port_trace.save_progress == saves + 1);
+	CHECK(g.progress == 0x20 && port_trace.save_locks == saves + 1);
 	CHECK(g.state_b2 == 1 && g.state_b3 == 0xFF);
 	TouchFrame(&ctx, &g, &idle);
 	CHECK(g.state == 10 && g.sub_state == 0 && g.state_b2 == 1 && g.state_b3 == 1);
-	TouchFrame(&ctx, &g, &idle);
-	CHECK(g.state == 10 && g.sub_state == 7);
-	for (i = 0; i < 0x40 && g.sub_state == 7; ++i)
-		TouchFrame(&ctx, &g, &idle);
-	CHECK(g.state == 10 && g.sub_state == 5 && i >= 0x3A && i <= 0x3C);
-	TouchFrame(&ctx, &g, &idle);
-	CHECK(g.state == AaSection_PartState(2) && g.sub_state == 0);
-	CHECK((g.state == 3 || g.state == 4) && ctx.message == 0x80);
-	CHECK(touch.request == 0x24);
+	// What follows is the save question's (test_save).
 	(void) touch_last;
+	(void) i;
+}
+
+// **The save question, the erase, the reveal** (src/aa_save.c, the
+// reveal in src/aa_title.c; notes\docs\menu.md). The frame runs the
+// script too, since the questions are typed and the plates wait for the
+// halt, and stands in for the screen under the question: the text
+// screens push 0F on request 0x22 (src/aa_touch_trial.c and others).
+static void SaveFrame(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	unsigned top = touch.state[touch.depth];
+
+	AaVm_Frame(ctx, g, pad);
+	if (touch.request == 0x22 && top != AA_TS_MENU && top != AA_TS_TITLE)
+		AaTouch_Push(&touch, AA_TS_MENU);
+	TouchFrame(ctx, g, pad);
+}
+
+#define SAVE_UNTIL(cond, max, pad) do { \
+		unsigned n_ = 0; \
+		while (!(cond) && n_ < (max)) { SaveFrame(&ctx, &g, (pad)); ++n_; } \
+		touch_last = n_; \
+	} while (0)
+
+#define TOP_MODE(m) (touch.state[touch.depth] == AA_TS_MENU && touch.mode[touch.depth] == (m))
+
+static void SaveStart(AaCtx *ctx, AaGlobals *g, unsigned part, uint32_t word)
+{
+	uint16_t *t;
+	unsigned m;
+
+	StartBig(ctx, g);
+	// The questions and the other resident lines (0-6) typed and halted,
+	// as the part card's test does: {45} then {0D}.
+	t = (uint16_t *) (void *) ((uint8_t *) big_section + BIG_TOKENS_AT);
+	for (m = 0; m <= 6u; ++m) {
+		t[m * 8 + 1] = 0x45;
+		t[m * 8 + 2] = 0x0D;
+	}
+	ctx->pc = &t[1];                /* the dialogue waits on a halt */
+	memset(&port_trace, 0, sizeof port_trace);
+	memset(&port_save, 0, sizeof port_save);
+	AaTouch_Reset(&touch);
+	touch.state[0] = AA_TS_TEXT;
+	g->section = (uint8_t) part;
+	g->progress = 0x20;
+	g->place[0x1E] = 9;
+	g->fade_kind = 0;
+	g->state = (uint8_t) word;
+	g->sub_state = (uint8_t) (word >> 8);
+	g->state_b2 = (uint8_t) (word >> 16);
+	g->state_b3 = (uint8_t) (word >> 24);
+}
+
+static void test_save(void)
+{
+	static const AaPad a_key = { 0, AA_KEY_A };
+	static const AaPad b_key = { 0, AA_KEY_B };
+	static const AaPad left_key = { 0, AA_KEY_LEFT };
+	static const AaPad right_key = { 0, AA_KEY_RIGHT };
+	static const AaPad chord = { AA_KEY_B | AA_KEY_R, 0 };
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned touch_last = 0, frames;
+
+	// A section's end (part 2 reached), Yes: the default. The question
+	// is message 0, the top screen blanked, B does nothing here.
+	SaveStart(&ctx, &g, 2, 0x0101000Au);
+	SAVE_UNTIL(TOP_MODE(2), 400, &idle);
+	CHECK(TOP_MODE(2) && g.card_option == 0 && ctx.message == 0);
+	CHECK(port_save.menu_screen == 1 && touch.request == 0);
+	CHECK(port_trace.title_menu == AA_TITLE_MENU_QUESTION);
+	CHECK((port_trace.title_count & 7u) == (AA_SAVE_SHOW_YES | AA_SAVE_SHOW_NO));
+	CHECK(!(port_trace.title_count & AA_SAVE_SHOW_B));
+	SaveFrame(&ctx, &g, &b_key);
+	CHECK(TOP_MODE(2) && g.sub_state == 3 && g.state_b2 == 0);
+	SaveFrame(&ctx, &g, &a_key);
+	CHECK(g.state_b2 == 1);
+	SAVE_UNTIL(g.state != 10, 600, &idle);
+	CHECK(port_save.valid && port_save.part == 2 && !port_save.suspended);
+	CHECK(port_save.header && port_save.progress == 0x20 && port_save.place[0] == 9);
+	CHECK(g.state == AaSection_PartState(2) && ctx.message == 0x80);
+	CHECK(touch.request == 0x24);
+	// 0F answers it once "Saving..." has turned away: 0x24 is left
+	// standing until then, as the DS leaves it.
+	for (frames = 0; frames < 20 && touch.depth != 0; ++frames)
+		AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.depth == 0 && touch.state[0] == AA_TS_REST2 && frames < 12);
+
+	// No: Right and A. Nothing is written; the next part all the same,
+	// after the 60 frames.
+	SaveStart(&ctx, &g, 2, 0x0101000Au);
+	SAVE_UNTIL(TOP_MODE(2), 400, &idle);
+	SaveFrame(&ctx, &g, &right_key);
+	CHECK(g.card_option == 1);
+	SaveFrame(&ctx, &g, &a_key);
+	CHECK(g.sub_state == 7);
+	SAVE_UNTIL(g.sub_state != 7, 100, &idle);
+	CHECK(g.sub_state == 5 && touch_last == 0x3C);
+	SAVE_UNTIL(g.state != 10, 50, &idle);
+	CHECK(port_save.slot_writes == 0 && port_save.header_writes == 0);
+	CHECK(g.state == AaSection_PartState(2) && touch.request == 0x24);
+
+	// From Start: the question is message 1 with the cursor on No, and B
+	// is No. The restore puts the context, the text and the state back
+	// and 0F pops.
+	SaveStart(&ctx, &g, 3, 0x00000103u);
+	g.script_on = 1;
+	ctx.message = 0x85;
+	AaState_Suspend(&ctx, &g);
+	CHECK(g.state == 10 && g.sub_state == 0 && g.state_b3 == 0);
+	SAVE_UNTIL(TOP_MODE(2), 400, &idle);
+	CHECK(g.card_option == 1 && ctx.message == 1);
+	CHECK(port_trace.title_count & AA_SAVE_SHOW_B);
+	SaveFrame(&ctx, &g, &b_key);
+	SAVE_UNTIL(g.state != 10, 600, &idle);
+	CHECK(g.state == 3 && g.sub_state == 1 && ctx.message == 0x85 && g.script_on == 1);
+	CHECK(port_save.restores == 1 && port_save.menu_screen == 0);
+	// 0F, waiting since its No, pops in the frame the request is made.
+	CHECK(port_save.slot_writes == 0);
+	CHECK(touch.depth == 0 && touch.state[0] == AA_TS_TEXT && touch.request == 0);
+
+	// From Start, Yes: Left, A. Written as suspended, "Suspending
+	// game.", and the title -- never back to the part.
+	SaveStart(&ctx, &g, 3, 0x00000103u);
+	AaState_Suspend(&ctx, &g);
+	SAVE_UNTIL(TOP_MODE(2), 400, &idle);
+	SaveFrame(&ctx, &g, &left_key);
+	CHECK(g.card_option == 0);
+	SaveFrame(&ctx, &g, &a_key);
+	SAVE_UNTIL(g.sub_state == 7, 400, &idle);
+	CHECK(ctx.message == 6 && port_save.valid && port_save.suspended && port_save.part == 3);
+	SAVE_UNTIL(g.state != 10, 200, &idle);
+	CHECK(g.state == 1 && g.sub_state == 0);
+	SaveFrame(&ctx, &g, &idle);
+	CHECK(touch.depth == 0 && g.script_on == 0 && g.sub_state == 1);
+
+	// A write that fails: "Save failed.", A, the question again with the
+	// cursor on Yes, and this time it is written.
+	SaveStart(&ctx, &g, 2, 0x0101000Au);
+	port_save.fail = 1;
+	SAVE_UNTIL(TOP_MODE(2), 400, &idle);
+	SaveFrame(&ctx, &g, &a_key);
+	SAVE_UNTIL(g.sub_state == 6, 400, &idle);
+	CHECK(g.sub_state == 6 && ctx.message == 3 && !port_save.valid);
+	// The cartridge's SRAM fails at once where the DS's backup takes its
+	// time; A is only read once 0F's "Saving..." is waiting for the
+	// answer (its phase 7), as it always is on the DS.
+	SAVE_UNTIL(touch.mode[touch.depth] == 4 && touch.phase[touch.depth] == 7, 200, &idle);
+	SAVE_UNTIL(ctx.flags & AA_CF_HALTED, 50, &idle);
+	SaveFrame(&ctx, &g, &a_key);
+	CHECK(g.sub_state == 3 && ctx.message == 0 && g.card_option == 0);
+	SAVE_UNTIL(TOP_MODE(2), 400, &idle);
+	CHECK(TOP_MODE(2) && touch.request == 0);
+	SaveFrame(&ctx, &g, &a_key);
+	SAVE_UNTIL(g.state != 10, 600, &idle);
+	CHECK(port_save.valid && port_save.header && port_save.slot_writes == 2);
+
+	// The erase: B and R held at power-on, No highlighted, Left and A.
+	SaveStart(&ctx, &g, 0, 0x00000300u);
+	AaTouch_Reset(&touch);
+	port_save.valid = 1;
+	port_save.header = 1;
+	port_save.progress = 0x30;
+	SaveFrame(&ctx, &g, &chord);
+	CHECK(g.state == 14 && g.sub_state == 0);
+	SAVE_UNTIL(touch.state[touch.depth] == AA_TS_ERASE && touch.mode[touch.depth] == 2,
+	           400, &idle);
+	CHECK(touch.mode[touch.depth] == 2 && g.card_option == 1 && ctx.message == 4);
+	CHECK(port_trace.title_count & AA_SAVE_SHOW_B);
+	SaveFrame(&ctx, &g, &left_key);
+	SaveFrame(&ctx, &g, &a_key);
+	SaveFrame(&ctx, &g, &idle);
+	CHECK(g.sub_state >= 3 && g.card_option == 0);
+	SAVE_UNTIL(g.state != 14, 600, &idle);
+	CHECK(g.state == 0 && g.sub_state == 4);
+	CHECK(!port_save.valid && !port_save.header && port_save.erases == 1);
+	CHECK(touch.depth == 0 && touch.state[0] == AA_TS_REST2);
+
+	// ... and B: nothing erased, the logo all the same.
+	SaveStart(&ctx, &g, 0, 0x00000300u);
+	AaTouch_Reset(&touch);
+	port_save.valid = 1;
+	SaveFrame(&ctx, &g, &chord);
+	SAVE_UNTIL(touch.state[touch.depth] == AA_TS_ERASE && touch.mode[touch.depth] == 2,
+	           400, &idle);
+	SaveFrame(&ctx, &g, &b_key);
+	SAVE_UNTIL(g.state != 14, 600, &idle);
+	CHECK(g.state == 0 && g.sub_state == 4 && port_save.valid && port_save.erases == 0);
+
+	// **The reveal** after case 1 (part 1 reached): the carousel walks
+	// to case 2, the plate turns, message 5 once the window stops; A
+	// takes it to the question (in the reveal's own record), and the
+	// answer to the episode select at rest on the newest case.
+	SaveStart(&ctx, &g, 1, 0x0100020Bu);
+	AaTouch_Reset(&touch);
+	touch.state[0] = AA_TS_TITLE;
+	touch.mode[0] = 5;
+	SAVE_UNTIL(ctx.message == 5, 400, &idle);
+	CHECK(ctx.message == 5 && g.reveal == 1);
+	frames = touch_last;
+	SAVE_UNTIL(touch.phase[0] == 1, 400, &idle);
+	CHECK(touch.phase[0] == 1 && g.card_option == 1);
+	CHECK(port_trace.title_menu == AA_TITLE_MENU_REVEAL && port_trace.title_count == 1);
+	// 43 frames to centre case 1, then 70 at 3 a frame to case 2, then
+	// the turn's 30 + 29: well past the window's stop.
+	CHECK(frames + touch_last > 150);
+	SAVE_UNTIL(ctx.flags & AA_CF_HALTED, 50, &idle);
+	SaveFrame(&ctx, &g, &a_key);
+	SAVE_UNTIL(g.state == 10, 200, &idle);
+	CHECK(g.state == 10 && g.state_b2 == 2 && g.state_b3 == 1);
+	SAVE_UNTIL(TOP_MODE(2), 400, &idle);
+	CHECK(TOP_MODE(2) && touch.depth == 0 && g.card_option == 0 && ctx.message == 0);
+	SaveFrame(&ctx, &g, &a_key);
+	SAVE_UNTIL(g.state == 12, 600, &idle);
+	CHECK(g.state == 12 && g.state_b3 == 1 && port_save.part == 1);
+	SAVE_UNTIL(touch.state[0] == AA_TS_TITLE && touch.mode[0] == 3 && touch.phase[0] == 1,
+	           300, &idle);
+	CHECK(touch.mode[0] == 3 && touch.phase[0] == 1 && g.card_option == 1);
+	CHECK(port_trace.title_art == AA_TITLE_ART_LOGO);
 }
 
 // **The trial's text screen** (touch state 02, src/aa_touch_trial.c):
@@ -4532,9 +4745,9 @@ static void test_game_state(void)
 	CHECK(g.ui2_word4 == 0xB0);             // 0x100 down to 0xB0, four a frame
 
 	// A state the port has not got says so rather than doing nothing.
-	// **This used to be state 6**, then state 4; both are transcribed
-	// now. State 14 is read only as far as its dispatch (docs\frame.md).
-	g.state = 14;
+	// **This used to be state 6**, then 4, then 14; all are transcribed
+	// now. There is no state 15.
+	g.state = 15;
 	g.state_trap = 0;
 	AaState_Run(&ctx, &g, &idle);
 	CHECK(g.state_trap == 1);
@@ -4943,6 +5156,7 @@ void test_vm(void)
 	test_section_end();
 	test_part_start();
 	test_title();
+	test_save();
 	test_testimony();
 	test_xe_screen();
 	test_trial_present();

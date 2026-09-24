@@ -22,6 +22,8 @@
 //     settled the title's logo stays up behind it (AaPort_TitleArt).
 
 #include "aa_title.h"
+#include "aa_anim.h"
+#include "aa_render.h"
 #include "aa_sound.h"
 #include "aa_state.h"
 #include "aa_touch.h"
@@ -110,13 +112,20 @@ void AaState_Boot(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 
 void AaState_Title(AaCtx *ctx, AaGlobals *g)
 {
-	(void) ctx;
 	switch (g->sub_state) {
 	case 0:         /* 0x0201A3C8: sub_02018A84, the whole reset */
 		// The part and the progress a fresh cartridge starts with. The
-		// rest of the DS's reset (the OAM, the palettes, the contexts,
-		// the display defaults) is the platform's own start-up; the
-		// language byte it keeps is English here, always.
+		// rest of the DS's reset (the OAM, the palettes, the display
+		// defaults) is the platform's own start-up; the language byte it
+		// keeps is English here, always. After a save from Start the
+		// game comes back here with a part behind it: the reset's
+		// touch machine (depth 0, state 00), its contexts (the box
+		// down) and its OAM (the objects hidden) are done here.
+		AaTouch_Reset(g->touch);
+		AaTitle_Message(ctx, g, AA_TITLE_NO_MESSAGE);
+		g->second_ctx = 0;
+		g->reveal = 0;
+		AaAnim_HideSprites(g);
 		g->section = 0;
 		g->progress = TITLE_PROGRESS_FRESH;
 		g->card_option = 0;
@@ -536,16 +545,325 @@ static void SelectMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	}
 }
 
-// The end-of-case reveal (mode 5, 0x020497E4, entered at phase 2 by the
-// trial's reset 0x00020501): it scrolls the carousel to the case the
-// finished part leads to, turns its plate, and shows resident message
-// 5, "A brand new Episode has been added." Read only by its shape
-// (docs\title.md, Open); **stand-in**: the select at rest on that case,
-// as its own phase 5 enters it.
+// -- mode 5, the case-end reveal (0x020497E4; phases 0x020BBB74) --------
+//
+// Request 0x31 at a case's end puts touch 01 here, at phase 0 after
+// cases 1-3 and at phase 2 after case 4 (src/aa_touch_trial.c), while
+// game state 11 shows the closing card. The carousel of episode plates
+// walks from the first case to the new one, whose plate turns from
+// "? ? ?" to its name; "A brand new Episode has been added." is typed
+// once the window's slide stops; A, B, Select or Start takes the game to
+// the save question (game state 10, 0x0102000A) and, after it, the
+// episode select. notes\docs\menu.md reads every step; the plates'
+// spacing and positions below are its numbers, stepped as the DS steps
+// them so the walk takes the DS's frames.
+#define REVEAL_MESSAGE    5u            // resident 36: "A brand new Episode has been added."
+#define REVEAL_NOW_X      0x128         // "now" at b3 1
+#define REVEAL_ARRIVED_X  0x29          // a plate is centred once x < 0x29
+#define REVEAL_SNAP_NOW   0x28
+#define REVEAL_SNAP_NEXT  0xF9
+#define REVEAL_SPACING    (REVEAL_SNAP_NEXT - REVEAL_SNAP_NOW)
+#define REVEAL_FAST       6             // while the cursor is short of the target
+#define REVEAL_FAST_LAST  12            // phase 2's
+#define REVEAL_SLOW       3
+#define REVEAL_TURN       3             // degrees a frame
+#define REVEAL_WINDOW_IN  5u            // sub_0201B378(5, 8)
+#define REVEAL_WINDOW_OUT 7u            // sub_0201B378(7, 8)
+#define REVEAL_WINDOW_STEP 8
+#define REVEAL_LOGO_FADE  0x20u         // +0xB9: 32 steps of the logo's palette
+#define REVEAL_HOLD       0x3Cu         // phase 2's two waits
+#define REVEAL_KEYS       (AA_KEY_A | AA_KEY_B | 0x0004u | AA_KEY_START)   /* & 0xF */
+#define REVEAL_WORD       0x0102000Au   // game state 10, b2 2, b3 1
+#define REVEAL_EFFECT_LAST  0x47u
+#define REVEAL_EFFECT_TURNED 0x0Eu
+#define REVEAL_TRACK_LAST 0x0Cu         // sub_020254E4(0, 0xC)
+#define REVEAL_FADE_LAYERS 0x08u        // BG3, the logo's layer
+
+static struct {
+	int16_t now_x, next_x, angle;
+	uint8_t target, named, fade, said;
+	unsigned count;
+} rv;
+
+// b3 0's target by the part just reached: 1 -> 1, 5 -> 2, 0xB -> 3,
+// 0x11 -> 4 (the new case's index), else 0.
+static unsigned RevealTarget(unsigned part)
+{
+	switch (part) {
+	case 0x01: return 1;
+	case 0x05: return 2;
+	case 0x0B: return 3;
+	case 0x11: return 4;
+	default:   return 0;
+	}
+}
+
+static void RevealShow(const AaGlobals *g)
+{
+	AaPort_TitleMenu(AA_TITLE_MENU_REVEAL, g->card_option,
+	                 g->card_option < rv.target || rv.named ? 1u : 0u);
+}
+
+// The walk (b3 2-4 of phase 0): all the plates slide left, `fast` a frame
+// while the cursor is short of the target and 3 once it is on it; the
+// first leg ends when "now" is centred (snapped to 0x28, "next" to
+// 0xF9), each later one when "next" is (the plates rotate). 1 once the
+// cursor's plate is centred on the target.
+static int RevealWalk(AaGlobals *g, AaTouch *t, unsigned fast)
+{
+	unsigned d = t->depth;
+	int speed = g->card_option < rv.target ? (int) fast : REVEAL_SLOW;
+
+	switch (t->state_b3[d]) {
+	case 2:
+		rv.now_x = (int16_t) (rv.now_x - speed);
+		if (rv.now_x < REVEAL_ARRIVED_X) {
+			rv.now_x = REVEAL_SNAP_NOW;
+			rv.next_x = REVEAL_SNAP_NEXT;
+			t->state_b3[d] = 3;
+		}
+		return 0;
+	case 3:
+		if (g->card_option >= rv.target)
+			return 1;
+		g->card_option++;
+		t->state_b3[d] = 4;
+		return 0;
+	case 4:
+		rv.now_x = (int16_t) (rv.now_x - speed);
+		rv.next_x = (int16_t) (rv.next_x - speed);
+		if (rv.next_x < REVEAL_ARRIVED_X) {
+			rv.now_x = rv.next_x;
+			rv.next_x = (int16_t) (rv.now_x + REVEAL_SPACING);
+			t->state_b3[d] = 3;
+		}
+		return 0;
+	default:
+		return 0;
+	}
+}
+
+// The turn (b3 6-7): 3 degrees a frame; past 90 the name is loaded and
+// the angle goes on from the far side (+ 180) to 360. 1 when square.
+static int RevealTurn(void)
+{
+	rv.angle = (int16_t) (rv.angle + REVEAL_TURN);
+	if (!rv.named && rv.angle > 90) {
+		rv.named = 1;
+		rv.angle = (int16_t) (rv.angle + 180);
+	}
+	if (rv.named && rv.angle >= 360) {
+		rv.angle = 0;
+		return 1;
+	}
+	return 0;
+}
+
+// The routine's tail, every frame of phases 0 and 2: the window's slide
+// stepped (sub_0201AD88) and, on the frame it stops, message 5.
+static void RevealTail(AaCtx *ctx, AaGlobals *g)
+{
+	AaScreen *rec = g->screen;
+
+	if (rec->step == 0)
+		return;
+	AaScreen_Step(g, rec);
+	if (rec->step != 0 || rv.said)
+		return;
+	rv.said = 1;
+	ctx->message = (uint16_t) AA_TITLE_NO_MESSAGE;  /* +0x4A = 0xFFFF */
+	AaTitle_Message(ctx, g, REVEAL_MESSAGE);
+}
+
+static void RevealStart(AaGlobals *g)
+{
+	g->card_option = 0;
+	rv.target = (uint8_t) RevealTarget(g->section);
+	rv.now_x = REVEAL_NOW_X;
+	rv.next_x = REVEAL_NOW_X + REVEAL_SPACING;
+	rv.angle = 0;
+	rv.named = 0;
+	rv.said = 0;
+	rv.count = 0;
+}
+
+// Phase 0 (0x02048ED8): cases 1-3.
+static void RevealCase(AaCtx *ctx, AaGlobals *g, AaTouch *t)
+{
+	unsigned d = t->depth;
+
+	switch (t->state_b3[d]) {
+	case 0:         /* g[0x34] = 1; the title's top block; the window */
+		g->reveal = 1;
+		RevealStart(g);
+		/* /data.bin 0x01A807D4 and 0x01A807B4, the title's top screen:
+		   the port's closing card is that logo already */
+		AaPort_TextClear();                     /* 0x020D5580 cleared */
+		AaScreen_SlideStart(g->screen, REVEAL_WINDOW_IN, REVEAL_WINDOW_STEP);
+		t->state_b3[d] = 1;
+		break;
+	case 1:         /* the plates placed, the six epi_* loaded */
+		t->state_b3[d] = 2;
+		break;
+	case 2: case 3: case 4:
+		if (RevealWalk(g, t, REVEAL_FAST))
+			t->state_b3[d] = 5;
+		break;
+	case 5:         /* the window's slide stopped: the turn */
+		if (g->screen->step == 0) {
+			rv.angle = 0;
+			t->state_b3[d] = 6;
+		}
+		break;
+	case 6: case 7:
+		if (RevealTurn())
+			t->state_b3[d] = 8;
+		break;
+	default:        /* 8 */
+		t->phase[d] = 1;
+		t->state_b3[d] = 0;
+		break;
+	}
+	RevealTail(ctx, g);
+}
+
+// Phase 2 (0x02048198): case 4's end. The same carousel, walked at 12,
+// with the music and the fades read there; b3 is the port's count of
+// the steps in the order docs\menu.md gives them. sub_02022328(0xC),
+// sub_0202327C(0xC) and sub_02021440 (by their arguments the fifth
+// case's fanfare) are unread and not called.
+static void FadeTop(AaGlobals *g, unsigned kind, unsigned period)
+{
+	g->fade_kind = (uint16_t) kind;
+	g->fade_period = (uint8_t) period;
+	g->fade_step = 1;
+	g->fade_counter = 0;
+	g->fade_layers = REVEAL_FADE_LAYERS;
+	AaPort_Fade(kind, REVEAL_FADE_LAYERS);
+}
+
+static void RevealLast(AaCtx *ctx, AaGlobals *g, AaTouch *t)
+{
+	unsigned d = t->depth;
+
+	switch (t->state_b3[d]) {
+	case 0:
+		g->reveal = 2;
+		RevealStart(g);
+		AaSound_Effect(REVEAL_EFFECT_LAST);
+		AaSound_MusicStop(g->sound);            /* sub_02025788 */
+		FadeTop(g, 2, 2);                       /* sub_02017E54(2, 2, 1, 8) */
+		t->state_b3[d] = 2;
+		break;
+	case 2: case 3: case 4:
+		if (RevealWalk(g, t, REVEAL_FAST_LAST)) {
+			rv.count = REVEAL_HOLD;
+			t->state_b3[d] = 5;
+		}
+		break;
+	case 5:         /* 60 frames at the target */
+		if (rv.count && --rv.count)
+			break;
+		t->state_b3[d] = 6;
+		break;
+	case 6:
+		if (!RevealTurn())
+			break;
+		/* sub_02017AA8(3, 1, 8, 0x1F): the second screen's */
+		AaSound_Effect(REVEAL_EFFECT_TURNED);
+		AaSound_Music(g->sound, 0, REVEAL_TRACK_LAST);  /* sub_020254E4(0, 0xC) */
+		rv.count = REVEAL_HOLD;
+		t->state_b3[d] = 7;
+		break;
+	case 7:         /* 60 frames; the logo in; the window */
+		if (rv.count && --rv.count)
+			break;
+		AaPort_TitleArt(AA_TITLE_ART_LOGO);
+		FadeTop(g, 1, 2);                       /* sub_02017E54(1, 2, 1, 8) */
+		AaScreen_SlideStart(g->screen, REVEAL_WINDOW_IN, REVEAL_WINDOW_STEP);
+		t->state_b3[d] = 8;
+		break;
+	default:        /* 8: once the message is up, phase 3 */
+		if (rv.said) {
+			t->phase[d] = 3;
+			t->state_b3[d] = 0;
+		}
+		break;
+	}
+	RevealTail(ctx, g);
+}
+
+// Phases 1 and 3 (0x02048C70, 0x02047F30; the same 576 bytes).
+static void RevealLeave(AaCtx *ctx, AaGlobals *g, const AaPad *pad, AaTouch *t)
+{
+	unsigned d = t->depth;
+
+	switch (t->state_b3[d]) {
+	case 0:         /* once typed: A, B, Select or Start */
+		if (!(ctx->flags & AA_CF_HALTED) || !(pad->pressed & REVEAL_KEYS))
+			return;
+		AaSound_Effect(EFFECT_OK);
+		/* the slot RAM's part (+0x6D) = g[0x69]: the port's slot is
+		   written from g->section itself (src/aa_save.c) */
+		g->script_on = 0;
+		ctx->window_shown = 0;
+		AaScreen_SlideStart(g->screen, REVEAL_WINDOW_OUT, REVEAL_WINDOW_STEP);
+		AaPort_TitleMenu(AA_TITLE_MENU_OFF, 0, 0);
+		rv.fade = REVEAL_LOGO_FADE;
+		t->state_b3[d] = 1;
+		return;
+	case 1:         /* the logo's palette, 32 steps; the window away */
+		/* sub_0201C288(c, +0xB9, 0) to slot 0x1A: the port's logo is
+		   up already */
+		if (rv.fade)
+			rv.fade--;
+		if (g->screen->step != 0)
+			AaScreen_Step(g, g->screen);
+		if (g->screen->step == 0 && rv.fade == 0)
+			t->state_b3[d] = 2;
+		return;
+	case 2:
+		t->state_b3[d] = 3;
+		return;
+	case 3:
+		g->state = (uint8_t) REVEAL_WORD;
+		g->sub_state = (uint8_t) (REVEAL_WORD >> 8);
+		g->state_b2 = (uint8_t) (REVEAL_WORD >> 16);
+		g->state_b3 = (uint8_t) (REVEAL_WORD >> 24);
+		t->state_b3[d] = 4;
+		return;
+	default:        /* 4: state 10's request 0x22 -- 0F in this record */
+		if (t->request != 0x22u)
+			return;
+		t->state[d] = AA_TS_MENU;
+		t->mode[d] = 0;
+		t->phase[d] = 0;
+		t->state_b3[d] = 0;
+		return;
+	}
+}
+
 static void RevealMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
-	Goto(g->touch, T_MODE_SELECT, 5);
-	SelectMode(ctx, g, pad);
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+
+	switch (t->phase[d]) {
+	case 0:
+		RevealCase(ctx, g, t);
+		break;
+	case 2:
+		RevealLast(ctx, g, t);
+		break;
+	case 1:
+	case 3:
+		RevealLeave(ctx, g, pad, t);
+		return;
+	default:
+		g->state_trap = 1;
+		return;
+	}
+	RevealShow(g);
 }
 
 void AaTouch_State01(AaCtx *ctx, AaGlobals *g, const AaPad *pad)

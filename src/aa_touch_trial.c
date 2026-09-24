@@ -93,11 +93,15 @@
 #define REQ_CASE_END   0x31u
 #define REQ_PRESENT_T  0x2Eu
 
-// The stack reset request 0x31 makes: touch state 01 at mode 5, phase
-// 2 (0x02052D1C), which is the title's state taking the case's end.
+// The stack reset request 0x31 makes: touch state 01 at mode 5, the
+// case-end reveal. 0x02052F80-0x02052FA0 stores the word 0x00000501 (pool
+// 0x02053120): phase 0, for cases 1-3. After case 4 (part 0x11) the arm
+// at 0x02052F60 parks this screen on code 0xA instead, and 0x020528F4
+// stores 0x00020501 (pool 0x02052D1C): phase 2.
 #define TRIAL_RESET_STATE 0x01u
 #define TRIAL_RESET_MODE  5u
-#define TRIAL_RESET_PHASE 2u
+#define TRIAL_RESET_PHASE_CASE 0u
+#define TRIAL_RESET_PHASE_LAST 2u
 
 static void ClearSlots(AaTouchScreen *s)
 {
@@ -133,13 +137,13 @@ static void ParkAtReturn(AaTouch *t, unsigned d, unsigned code)
 
 // The whole stack reset to the title's state (0x02052D1C): depth 0,
 // busy byte 2.
-static void ResetToTitle(AaTouch *t)
+static void ResetToTitle(AaTouch *t, unsigned phase)
 {
 	t->depth = 0;
 	t->busy_byte = TRIAL_BUSY_RESET;
 	t->state[0] = TRIAL_RESET_STATE;
 	t->mode[0] = TRIAL_RESET_MODE;
-	t->phase[0] = TRIAL_RESET_PHASE;
+	t->phase[0] = (uint8_t) phase;
 	t->state_b3[0] = 0;
 }
 
@@ -179,7 +183,7 @@ static int RequestCode(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, u
 		// the part is the fifth case's, whose ending goes through the
 		// panel (code 0xA does the same reset once it is down).
 		if (g->section != TRIAL_LAST_PART) {
-			ResetToTitle(t);
+			ResetToTitle(t, TRIAL_RESET_PHASE_CASE);
 			return 1;
 		}
 		s->byteb8 = CODE_RESET;
@@ -313,7 +317,7 @@ void AaTouch_State02(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			PushOver(t, d, 0x0E, 0);
 			break;
 		case CODE_RESET:
-			ResetToTitle(t);
+			ResetToTitle(t, TRIAL_RESET_PHASE_LAST);
 			break;
 		case CODE_CASE5_A: case CODE_CASE5_B: case CODE_CASE5_C: case CODE_CASE5_D:
 			g->state_trap = 1;      /* 0x16, 0x14, 0x17, 0x12: the fifth case's */

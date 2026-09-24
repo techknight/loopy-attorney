@@ -7,8 +7,8 @@ of the Nintendo DS release, cases 1 to 4.
 CAPCOM logo, the title, New Game or Continue, the episode select -- and
 runs the game's own script, states and screens from there
 (`platform/lp_game.c`), with the music and effects baked for the synth
-(`tools/aa_audio.py`, not yet listened to) and a save at each section's
-end. On the host, every part of cases 1-4 walks to its case's end. See
+(`tools/aa_audio.py`, not yet listened to) and the DS's save question
+at each section's end and from Start. On the host, every part of cases 1-4 walks to its case's end. See
 "Milestones" below.
 
 Nothing from the game is in this repository: no code, art, script, music or
@@ -94,9 +94,9 @@ ROM-derived bytes and screenshots out of the repository.
 - [ ] M7: audio (the music and the effects are baked and wired to the
       synth; the listening session is what closes it)
 - [ ] M8: all four cases, final packing
-- [ ] M9: title, episode select, save (the title, the select and a
-      section-end save are in; the system menu's question, the erase
-      prompt and the episode art are to come)
+- [ ] M9: title, episode select, save (the title, the select, the save
+      question at a section's end and from Start, the erase prompt and
+      the case-end reveal are in; the episode art is to come)
 - [ ] M10: hardware performance pass, release
 
 ## Licence

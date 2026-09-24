@@ -4,6 +4,7 @@
 //
 // AaPort_ for the host harness: see port.h.
 
+#include <stdio.h>
 #include <string.h>
 
 #include "aa_vm.h"
@@ -15,6 +16,7 @@
 #include "aa_touch.h"
 #include "aa_element.h"
 #include "aa_title.h"
+#include "aa_save.h"
 
 PortSave port_save;
 
@@ -258,22 +260,70 @@ void AaPort_SaveState(void)
 	port_trace.state_saves++;
 }
 
-void AaPort_SaveProgress(void) { port_trace.save_progress++; }
-void AaPort_SaveDone(void) { port_trace.save_done++; }
-int AaPort_SavePrompt(const AaGlobals *g)
+void AaPort_SaveLock(void) { port_trace.save_locks++; }
+void AaPort_SaveUnlock(void) { port_trace.save_unlocks++; }
+// The host's backup keeps what the port's does: the header the
+// progress, the slot the part, the places' section-end copy and "a save
+// exists".
+static int SaveFails(void)
+{
+	if (port_save.fail == 0)
+		return 0;
+	port_save.fail--;
+	return 1;
+}
+
+int AaPort_SaveWriteHeader(const AaGlobals *g)
+{
+	port_trace.save_headers++;
+	port_save.header_writes++;
+	if (SaveFails())
+		return -1;
+	port_save.header = 1;
+	port_save.progress = g->progress;
+	return 1;
+}
+
+int AaPort_SaveWriteSlot(const AaGlobals *g, unsigned suspended)
 {
 	unsigned i;
 
-	// The host's backup keeps what the port's does: the part the story
-	// goes on to, the progress, the places' section-end copy.
-	port_trace.save_prompts++;
+	port_save.slot_writes++;
+	if (SaveFails()) {
+		port_save.valid = 0;
+		return -1;
+	}
 	port_save.valid = 1;
+	port_save.suspended = (int) suspended;
 	port_save.part = g->section;
-	port_save.progress = g->progress;
 	for (i = 0; i < sizeof port_save.place && 0x1Eu + i < AA_PLACES; ++i)
 		port_save.place[i] = g->place[0x1Eu + i];
 	return 1;
 }
+
+int AaPort_SaveEraseHeader(void)
+{
+	if (SaveFails())
+		return -1;
+	port_save.header = 0;
+	port_save.progress = 0;
+	port_save.erases++;
+	return 1;
+}
+
+int AaPort_SaveEraseSlot(unsigned n)
+{
+	(void) n;
+	if (SaveFails())
+		return -1;
+	port_save.valid = 0;
+	port_save.suspended = 0;
+	port_save.part = 0;
+	return 1;
+}
+
+void AaPort_MenuScreen(unsigned on) { port_save.menu_screen = on; }
+void AaPort_RestoreState(void) { port_save.restores++; }
 int AaPort_SaveLoaded(void) { return !port_trace.save_missing; }
 void AaPort_ClosingCard(void) { Census("closing-card", 0, 0); port_trace.closing_cards++; }
 int AaPort_SaveSuspended(void) { return port_trace.save_suspended != 0; }
@@ -679,7 +729,7 @@ void AaPort_TitleMenu(unsigned what, unsigned cursor, unsigned count)
 
 int AaPort_SaveHeader(uint8_t *progress)
 {
-	if (port_save.valid) {
+	if (port_save.valid || port_save.header) {
 		*progress = port_save.progress;
 		return 1;
 	}

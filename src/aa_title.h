@@ -45,6 +45,8 @@ void AaPort_TitleArt(unsigned art);
 #define AA_TITLE_MENU_NEW      1u
 #define AA_TITLE_MENU_EPISODE  2u
 #define AA_TITLE_MENU_CONTINUE 3u
+#define AA_TITLE_MENU_QUESTION 4u       // 0F and 1C: count is AA_SAVE_SHOW_* (src/aa_save.h)
+#define AA_TITLE_MENU_REVEAL   5u       // the case-end reveal: count 1 once the name is turned
 #define AA_TITLE_MENU_BLINK    0x80u
 void AaPort_TitleMenu(unsigned what, unsigned cursor, unsigned count);
 

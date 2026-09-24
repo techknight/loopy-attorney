@@ -12,6 +12,7 @@
 
 #include <string.h>
 #include "aa_title.h"
+#include "aa_save.h"
 #include "aa_state.h"
 #include "aa_anim.h"
 #include "aa_render.h"
@@ -468,7 +469,9 @@ static void State12(AaGlobals *g)
 		// screen's here too; see above for why this does not.
 		if (g->fade_kind != 0)
 			return;
+		// Once (read 0x02026D90-0x02026E28): sub-state 2 has no arm.
 		AaTouch_Request(g->touch, REQUEST_AFTER, g->lives);
+		g->sub_state++;
 		break;
 	default:
 		break;                  // the original returns for anything else
@@ -1422,7 +1425,7 @@ void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		State9(g);
 		break;
 	case 10:
-		AaState_Menu(ctx, g);
+		AaState_Menu(ctx, g, pad);
 		break;
 	case 11:
 		AaState_CaseClosing(ctx, g);
@@ -1432,6 +1435,9 @@ void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		break;
 	case 13:
 		AaState_PartStart(ctx, g, pad);
+		break;
+	case 14:
+		AaState_Erase(ctx, g);
 		break;
 	default:
 		g->state_trap = 1;

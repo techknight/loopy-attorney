@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // **The parts and their endings**: game state 3's sub-state 2, which
-// ends a section, and game state 10's way from it to the next part.
+// ends a section (game state 10, the save question that follows it, is
+// src/aa_save.c), the part's start card and a case's closing card.
 // Split from src/aa_state.c (which the tree guard caps at 64 KB) on
 // 2026-09-23; the readings are in notes\docs\frame.md.
 
@@ -40,10 +41,10 @@
 //      slots 0x1A and 0x11, and 0x1E frames;
 //   4  the fade done and the frames counted: 0x0101000A, track 0x10.
 //
-// The backup: AaPort_SaveProgress takes its lock, AaPort_SavePrompt
-// writes the header (and the port's record with it), AaPort_SaveDone
+// The backup: AaPort_SaveLock takes its lock, AaPort_SaveWriteHeader
+// writes the header (and the port's record with it), AaPort_SaveUnlock
 // releases (src/aa_state.h).
-static const uint8_t end_last_part[4] = { 1, 5, 0x0B, 0x11 };
+const uint8_t aa_part_last[4] = { 1, 5, 0x0B, 0x11 };
 #define END_STATE_MENU   0x0101000Au    /* game state 10, b2 1, b3 1 */
 #define END_STATE_CARD   0x0000020Bu    /* game state 11 at sub-state 2 */
 #define END_STATE_CLOSE  0x0Bu          /* game state 11, the case in b3 */
@@ -102,11 +103,11 @@ void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g)
 	case 0:
 		break;
 	case 1: {
-		int r = AaPort_SavePrompt(g);
+		int r = AaPort_SaveWriteHeader(g);
 
 		if (r == 0)
 			return;
-		AaPort_SaveDone();
+		AaPort_SaveUnlock();
 		switch (g->state_b3) {
 		case 0:
 			return;
@@ -166,7 +167,7 @@ void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g)
 	// Step 0. The part is the one after the section that ended
 	// (opcode 16 counts it up first), so 1 is case 1 just done.
 	for (i = 0; i < 4u; ++i)
-		if (g->section == end_last_part[i])
+		if (g->section == aa_part_last[i])
 			break;
 	if (i == 3u) {
 		if ((g->progress >> 4) != 4u) {
@@ -179,7 +180,7 @@ void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g)
 	}
 	if (i < 4u && (g->progress >> 4) == i + 1u) {
 		g->progress = (uint8_t) ((i + 2u) << 4);  /* [0x022735C0 + 0x34], and back */
-		AaPort_SaveProgress();
+		AaPort_SaveLock();
 		g->state_b2++;
 		g->state_b3 = (uint8_t) (i + 1u);
 		return;
@@ -189,82 +190,9 @@ void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g)
 		AaSound_MusicStart(g->sound, END_TRACK);
 		return;
 	}
-	AaPort_SaveProgress();
+	AaPort_SaveLock();
 	g->state_b2++;
 	g->state_b3 = 0xFF;
-}
-
-// state_10 (0x02027C58): the menu, through the nine-entry table at
-// 0x020B41FC. Two things enter it: the Start button (AaState_Suspend,
-// the pause menu with save and options: M9) and a section's ending,
-// with the word 0x0101000A. **Only the second is here.** On the DS that
-// path runs the menu's own sub-states 0-3 (the set-up without the
-// fade, request 0x22, the prompt's second half) and 7 (0x3C frames),
-// then 5 (0x02027198): after the fade, for the part after a case's last
-// the word `case << 24 | 0x0C` (game state 12) with the script off; for
-// any other, the script's context reset (sub_020250F0(0): the second
-// context cleared and the 0x18 objects' sprites hidden), the message
-// set to 0x80, **the game state the part table gives** (3 or 4, at
-// sub-state 0: the next section's own entry) and request 0x24. The
-// port holds the 0x3C frames and does 5. Anything else traps until M9.
-#define MENU_HOLD_FRAMES 0x3C
-#define MENU_NEXT_MESSAGE 0x80u
-#define MENU_REQUEST_OPEN 0x22u
-#define MENU_REQUEST_NEXT 0x24u
-#define MENU_STATE_CASE_END 0x0Cu
-
-void AaState_Menu(AaCtx *ctx, AaGlobals *g)
-{
-	unsigned i, next;
-
-	switch (g->sub_state) {
-	case 0:
-		if (g->state_b2 != 1 || g->state_b3 != 1) {
-			g->state_trap = 1;      // the Start menu: M9
-			return;
-		}
-		// Sub-state 2 (0x02027084) makes request 0x22 with the
-		// prompt's message: the text or dialogue screen pushes the
-		// menu (0F) at once, and it is the menu that answers 0x24
-		// below (src/aa_touch.c, AaTouch_State0F). The prompt itself
-		// waits for Phase E.
-		AaTouch_Request(g->touch, MENU_REQUEST_OPEN, g->lives);
-		g->sub_state = 7;
-		g->state_b2 = 0;
-		return;
-	case 7:                         /* 0x02027020 */
-		if (++g->state_b2 > MENU_HOLD_FRAMES - 1u) {
-			g->sub_state = (uint8_t) (g->state_b3 == 0 ? 4 : 5);
-			g->state_b2 = 0;
-		}
-		return;
-	case 5:                         /* 0x02027198 */
-		if (g->fade_kind != 0)
-			return;
-		for (i = 0; i < 4u; ++i)
-			if (g->section == end_last_part[i])
-				break;
-		g->second_ctx = 0;              /* sub_020250F0(0): [ctx + 0x25] */
-		AaAnim_HideSprites(g);
-		if (i < 4u) {
-			g->script_on = 0;
-			/* [ctx + 0x2D] = 0: the second context's; the port has none */
-			EndWord(g, (uint32_t) (i + 1u) << 24 | MENU_STATE_CASE_END);
-			return;
-		}
-		ctx->message = MENU_NEXT_MESSAGE;
-		next = AaSection_PartState(g->section);
-		if (next == 0) {
-			g->state_trap = 1;      // past the table: not a part
-			return;
-		}
-		EndWord(g, next);
-		AaTouch_Request(g->touch, MENU_REQUEST_NEXT, g->lives);
-		return;
-	default:
-		g->state_trap = 1;
-		return;
-	}
 }
 
 // state_13 (0x02025F30): **the part's start** -- the card that names

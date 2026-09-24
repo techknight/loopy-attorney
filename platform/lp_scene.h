@@ -16,6 +16,8 @@
 unsigned LP_SceneLoads(void);
 // The closing card into the backdrop (game state 11; AaPort_ClosingCard).
 void LP_SceneCard(void);
+// Whether a question has the top screen blank (AaPort_MenuScreen).
+int LP_MenuBlank(void);
 // The courtroom's slide strip under a character slide: once a frame,
 // where the scene's frame (sub_0201F110) runs, after the pan.
 struct AaCtx;

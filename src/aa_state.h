@@ -18,10 +18,12 @@ void AaState_Run(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // sub_02025C24: put the game by and hand over to game state 10, as the menu
 // key does from the talk state.
 void AaState_Suspend(AaCtx *ctx, AaGlobals *g);
-// src/aa_part.c: state3_sub2, the section's ending, and the menu
-// state's (game state 10's) way from it to the next part.
+// src/aa_part.c: state3_sub2, the section's ending. Game state 10,
+// the save question after it, is src/aa_save.c.
 void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g);
-void AaState_Menu(AaCtx *ctx, AaGlobals *g);
+// The parts that follow a case's last (1, 5, 0xB, 0x11): state3_sub2's
+// list, which state 10's sub-state 5 tests again.
+extern const uint8_t aa_part_last[4];
 // src/aa_trial.c: state_05, the testimony's banner and its marker, and
 // state_06, the cross-examination.
 void AaState_Testimony(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
@@ -172,9 +174,9 @@ void AaPort_PenaltyFrame(unsigned frame);
 // The slot itself is written from game state 10 after "Yes" to "Save
 // cleared stage data up to this point?"; the port writes its one record
 // at the header's write instead (decision D24, DIFFERENCES.md).
-void AaPort_SaveProgress(void);
-void AaPort_SaveDone(void);
-int AaPort_SavePrompt(const AaGlobals *g);
+void AaPort_SaveLock(void);
+void AaPort_SaveUnlock(void);
+int AaPort_SaveWriteHeader(const AaGlobals *g);
 // The mark turns as it goes: the four affine words of OAM entries 0 to 3
 // from a sine of 0x200 (sub_0201A28C, sub_0201A2B4).
 void AaPort_PenaltySpin(void);

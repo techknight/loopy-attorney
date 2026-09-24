@@ -1,0 +1,1038 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// **The save question and the erase prompt**: game state 10 with touch
+// state 0F ("Save game and suspend play?" from Start, "Save cleared
+// stage data up to this point?" at a section's end), and game state 14
+// with touch state 1C ("Erase all data and restore default settings?",
+// B and R held at power-on). Read from the ARM9 in notes\docs\menu.md;
+// every routine and literal cited below is there.
+//
+// What the port keeps and what it does not:
+//
+//   * the order, the keys, the effects, the messages and the timing are
+//     the DS's. The plates are the strip's words (D12, D18); their
+//     motion is not drawn, but where it decides *when* something
+//     happens -- a plate's delay, its turn, its slide, a blink -- it is
+//     stepped here with the routine's own numbers;
+//   * the questions are typed on the DS's touch-screen context; the
+//     port has one context and one box, so they are typed there, over a
+//     top screen blanked as state 10's sub-state 1 blanks the DS's
+//     (AaPort_MenuScreen), and the second screen's fades are run on the
+//     one screen (DIFFERENCES.md, "Saving");
+//   * the hint plate ("Press START at anytime during the game to save
+//     your data.") has no room in the strip and is not shown;
+//   * Start's "Yes" writes what decision D24 keeps -- the part it was
+//     in, the progress, the places -- and ends at the title as the DS's
+//     does; Continue then starts that part over.
+
+#include <string.h>
+
+#include "aa_save.h"
+#include "aa_anim.h"
+#include "aa_render.h"
+#include "aa_section.h"
+#include "aa_sound.h"
+#include "aa_state.h"
+#include "aa_title.h"
+#include "aa_touch.h"
+
+// -- shared ---------------------------------------------------------------
+
+#define EFFECT_MOVE      0x2Au          // Left or Right
+#define EFFECT_OK        0x2Bu
+#define EFFECT_NO        0x2Cu
+#define EFFECT_YES       0x40u
+
+#define MSG_SAVE_STAGE   0u             // resident 36: "Save cleared stage data up to this point?"
+#define MSG_SAVE_SUSPEND 1u             // "Save game and suspend play?"
+#define MSG_SAVE_FAILED  3u             // "Save failed."
+#define MSG_ERASE        4u             // "Erase all data and restore default settings?"
+#define MSG_SUSPENDING   6u             // "Suspending game."
+
+#define REQ_OPEN         0x22u          // state 10's: the screen on top pushes 0F
+#define REQ_POP          0x23u          // No from Start: 0F pops
+#define REQ_NEXT         0x24u          // the next part: the stack to 1B
+#define REQ_SELECT       0x36u          // a case's end: the episode select
+#define REQ_ERASE_NO     0x44u
+#define REQ_ERASE_YES    0x45u
+
+#define FADE_LAYERS      0x1Fu
+#define HOLD_FRAMES      0x3Cu          // state 10 sub-state 7
+#define NEXT_MESSAGE     0x80u
+#define STATE_CASE_END   0x0Cu
+#define WORD_TITLE       0x00000001u    // game state 1, sub-state 0
+#define WORD_LOGO        0x00000400u    // game state 0, sub-state 4
+#define SCENE_RESTORED   0x0Cu          // the scene's byte 0 |= 0xC
+#define MUSIC_BACK_FADE  0x1Eu          // sub_020254E4(0x1E, 0xFF)
+
+// The plates of 0F and 1C (notes\docs\menu.md, mode 0's table): the
+// hint, Yes, No, the panel and "Saving...", each with the fields the
+// modes step: x (+8), the angle (+0x10, 90 is edge-on), the delay (+3)
+// and hidden (+5). y is 0x74 for Yes and No throughout.
+enum { P_HINT, P_YES, P_NO, P_PANEL, P_SAVING, PLATES };
+
+#define YES_X            0x13
+#define NO_X             0x88
+#define PLATE_Y          0x74
+#define HINT_X0          0x120
+#define HINT_X1          0x20
+#define PANEL_X0         0x100
+#define SLIDE_STEP       12             // hint and panel in, Yes across
+#define YES_ACROSS_X     0x4E
+#define TURN_IN_FAST     24             // mode 1: 90, 66, 42, 18, 0
+#define TURN_STEP        10             // every other turn
+#define EDGE_ON          90
+#define YES_DELAY        10
+#define NO_DELAY         0x14
+#define BLINK_FRAMES     20             // hidden while n % 10 < 6
+#define SAVING_DELAY     5
+#define SAVING_PERIOD    40             // shown while frames % 40 < 31
+#define SAVING_SHOWN     31
+
+typedef struct Plate {
+	int16_t x, angle;
+	uint8_t delay, hidden;
+} Plate;
+
+static struct {
+	Plate p[PLATES];
+	unsigned count;
+	// The second put-by (state 10's sub-state 0): the script context
+	// and the script's switch (+0x24), put back after No from Start.
+	AaCtx ctx;
+	uint8_t script_on;
+} sv;
+
+// sub_02017E54(kind, 1, 1, 0x1F).
+static void Fade(AaGlobals *g, unsigned kind)
+{
+	g->fade_kind = (uint16_t) kind;
+	g->fade_period = 1;
+	g->fade_step = 1;
+	g->fade_counter = 0;
+	g->fade_layers = FADE_LAYERS;
+	AaPort_Fade(kind, FADE_LAYERS);
+}
+
+// sub_02017AA8(kind, 1, 1, 0x1F), the second screen's. What it fades
+// is what the port shows in the box and the strip while these screens
+// are up, so it runs on the one screen; its five words at +0x4C are not
+// kept, since nothing would step them back to 0.
+static void Fade2(AaGlobals *g, unsigned kind)
+{
+	Fade(g, kind);
+}
+
+static void Word(AaGlobals *g, uint32_t word)
+{
+	g->state = (uint8_t) word;
+	g->sub_state = (uint8_t) (word >> 8);
+	g->state_b2 = (uint8_t) (word >> 16);
+	g->state_b3 = (uint8_t) (word >> 24);
+}
+
+// A message on the touch screen's context: sub_020250F0(1), the
+// context's +0x4A = 0xFFFF (so the go-to marks nothing read), +0x2D = 1,
+// g[0x24] = 1 and sub_020250B4(n).
+static void Say(AaCtx *ctx, AaGlobals *g, unsigned message)
+{
+	g->second_ctx = 1;
+	ctx->message = (uint16_t) AA_TITLE_NO_MESSAGE;
+	AaTitle_Message(ctx, g, message);
+}
+
+static int TurnIn(Plate *p, int step)
+{
+	if (p->angle > 0) {
+		p->angle = (int16_t) (p->angle - step);
+		if (p->angle < 0)
+			p->angle = 0;
+	}
+	return p->angle == 0;
+}
+
+static int TurnAway(Plate *p)
+{
+	if (p->angle < EDGE_ON) {
+		p->angle = (int16_t) (p->angle + TURN_STEP);
+		if (p->angle > EDGE_ON)
+			p->angle = EDGE_ON;
+	}
+	return p->angle == EDGE_ON;
+}
+
+static int Blinking(unsigned n)
+{
+	return n % 10u < 6u;
+}
+
+static int CursorX(const AaGlobals *g)
+{
+	return g->card_option ? NO_X : YES_X;
+}
+
+// sub_02037124(x - 3, y + 1, 0x6A, 0x1E, kind) on the cursor's plate.
+static void HighlightCursor(AaGlobals *g, unsigned kind)
+{
+	AaTouch_Highlight(g->touch, CursorX(g) - 3, PLATE_Y + 1, 0x6A, 0x1E, kind);
+}
+
+// The strip's words for the plates that are up: a plate shows while it
+// is not hidden and not edge-on. `hide` takes one away for a blink.
+static void Show(const AaGlobals *g, unsigned hide, int b_answers)
+{
+	unsigned mask = 0;
+
+	if (!sv.p[P_YES].hidden && sv.p[P_YES].angle < EDGE_ON)
+		mask |= AA_SAVE_SHOW_YES;
+	if (!sv.p[P_NO].hidden && sv.p[P_NO].angle < EDGE_ON)
+		mask |= AA_SAVE_SHOW_NO;
+	if (!sv.p[P_SAVING].hidden && sv.p[P_SAVING].angle < EDGE_ON)
+		mask |= AA_SAVE_SHOW_SAVING;
+	mask &= ~hide;
+	if (b_answers)
+		mask |= AA_SAVE_SHOW_B;
+	AaPort_TitleMenu(mask & 7u ? AA_TITLE_MENU_QUESTION : AA_TITLE_MENU_OFF,
+	                 g->card_option, mask);
+}
+
+static void Mode(AaTouch *t, unsigned mode)
+{
+	unsigned d = t->depth;
+
+	t->mode[d] = (uint8_t) mode;
+	t->phase[d] = 0;
+	t->state_b3[d] = 0;
+	sv.count = 0;
+}
+
+// Mode 0 of both: the plates zeroed, Yes and No hidden until they turn
+// in, "Saving..." hidden.
+static void PlatesReset(void)
+{
+	memset(sv.p, 0, sizeof sv.p);
+	sv.p[P_HINT].x = HINT_X0;
+	sv.p[P_HINT].delay = 1;
+	sv.p[P_YES].x = YES_X;
+	sv.p[P_YES].angle = EDGE_ON;
+	sv.p[P_YES].delay = YES_DELAY;
+	sv.p[P_YES].hidden = 1;
+	sv.p[P_NO].x = NO_X;
+	sv.p[P_NO].angle = EDGE_ON;
+	sv.p[P_NO].delay = NO_DELAY;
+	sv.p[P_NO].hidden = 1;
+	sv.p[P_PANEL].x = PANEL_X0;
+	sv.p[P_SAVING].hidden = 1;
+	sv.p[P_SAVING].angle = EDGE_ON;
+}
+
+// x toward `to` by SLIDE_STEP a frame; 1 once there.
+static int SlideTo(Plate *p, int to)
+{
+	if (p->x > to) {
+		p->x = (int16_t) (p->x - SLIDE_STEP);
+		if (p->x < to)
+			p->x = (int16_t) to;
+	} else if (p->x < to) {
+		p->x = (int16_t) (p->x + SLIDE_STEP);
+		if (p->x > to)
+			p->x = (int16_t) to;
+	}
+	return p->x == to;
+}
+
+// Mode 1, phase 3 of both: once the question has been typed (the
+// context halted, flag 8), Yes and No count their delays and turn in.
+// 1 when No is square.
+static int PlatesIn(const AaCtx *ctx)
+{
+	unsigned i;
+
+	if (!(ctx->flags & AA_CF_HALTED))
+		return 0;
+	for (i = P_YES; i <= P_NO; ++i) {
+		Plate *p = &sv.p[i];
+
+		if (p->delay) {
+			p->delay--;
+			continue;
+		}
+		p->hidden = 0;
+		TurnIn(p, TURN_IN_FAST);
+	}
+	return !sv.p[P_NO].hidden && sv.p[P_NO].angle == 0;
+}
+
+// The answers that end 0F (mode 3's phase 3, mode 4's phase 7):
+// 0x23 pops it, 0x24 empties the stack to 1B, 0x36 empties it to the
+// episode select (touch 01, mode 3, phase 5). 1 when one came.
+static int Answered(AaTouch *t)
+{
+	switch (t->request) {
+	case REQ_POP:
+		/* sub_020444E0(sl, depth - 1), sub_02043898(): unread */
+		t->leaving = 1;
+		t->request = 0;
+		t->busy_word = 0;
+		if (t->depth > 0)
+			t->depth--;
+		return 1;
+	case REQ_NEXT:                  // neither of these clears the request
+		t->depth = 0;
+		t->byte_698 = 0;
+		t->state[0] = AA_TS_REST2;
+		t->mode[0] = 0;
+		t->phase[0] = 0;
+		t->state_b3[0] = 0;
+		return 1;
+	case REQ_SELECT:
+		t->depth = 0;
+		t->state[0] = AA_TS_TITLE;
+		t->mode[0] = 3;
+		t->phase[0] = 5;
+		t->state_b3[0] = 0;
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+// -- touch state 0F (0x02047EFC, modes through 0x020BBC10) ----------------
+
+static void Q_Load(AaGlobals *g)           /* mode 0, 0x02047D38 */
+{
+	AaTouch *t = g->touch;
+
+	// g[0x4E], the second screen's fade: the port keeps none (Fade2).
+	/* the five containers: the strip's words */
+	t->busy_byte = 2;
+	AaTouch_Layout(t, 0x23);
+	g->card_option = (uint8_t) (g->state_b3 == 0 ? 1 : 0);
+	// **Stand-in**: which routine puts the highlight's machine (+0xE29)
+	// back to its start for this screen is unread; mode 1 waits for it
+	// to arrive, which it could never do from 3 (hidden).
+	t->highlight = 0;
+	Mode(t, 1);
+}
+
+static void Q_In(AaCtx *ctx, AaGlobals *g, int hint)   /* mode 1 */
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+
+	switch (t->phase[d]) {
+	case 0:         /* 0x0204787C: placed, the highlight snapped */
+		PlatesReset();
+		if (!hint)
+			sv.p[P_HINT].hidden = 1;
+		HighlightCursor(g, 0);
+		t->phase[d] = 1;
+		return;
+	case 1: {       /* the panel and the hint slide in, 12 a frame */
+		int there = SlideTo(&sv.p[P_PANEL], 0);
+
+		if (hint) {
+			if (sv.p[P_HINT].delay) {
+				sv.p[P_HINT].delay--;
+				there = 0;
+			} else if (!SlideTo(&sv.p[P_HINT], HINT_X1)) {
+				there = 0;
+			}
+		}
+		if (there)
+			t->phase[d] = 2;
+		return;
+	}
+	case 2:         /* 0x02047A38: the question, on the touch context */
+		Say(ctx, g, g->state_b3 ? MSG_SAVE_STAGE : MSG_SAVE_SUSPEND);
+		t->phase[d] = 3;
+		return;
+	case 3:         /* Yes and No turn in; No square: the highlight goes */
+		if (!PlatesIn(ctx))
+			return;
+		HighlightCursor(g, 0);
+		t->byte_e2a = 1;
+		t->phase[d] = 4;
+		return;
+	case 4:         /* the highlight arrived */
+		if (t->highlight != 2)
+			return;
+		t->busy_word = 0;
+		t->request = 0;
+		Mode(t, 2);
+		return;
+	default:
+		g->state_trap = 1;
+		return;
+	}
+}
+
+static void Q_Input(AaGlobals *g, const AaPad *pad)    /* mode 2, 0x02047480 */
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+	int answered = 0;
+
+	if (t->phase[d] == 0) {
+		if (pad->pressed & (AA_KEY_LEFT | AA_KEY_RIGHT)) {
+			g->card_option ^= 1u;
+			AaSound_Effect(EFFECT_MOVE);
+		} else if ((pad->pressed & AA_KEY_B) && g->state_b3 == 0) {
+			AaSound_Effect(EFFECT_NO);
+			g->card_option = 1;
+			g->sub_state = 7;
+			g->state_b2 = 0;
+			answered = 1;
+		} else if (pad->pressed & AA_KEY_A) {
+			if (g->card_option == 0) {
+				AaSound_Effect(EFFECT_YES);
+				g->state_b2++;
+			} else {
+				AaSound_Effect(EFFECT_NO);
+				g->sub_state = 7;
+				g->state_b2 = 0;
+			}
+			answered = 1;
+		}
+		// (A tap on either plate, 0x020BBB84, has no pointer here.)
+		if (answered) {
+			/* g[0x34] = 2 (the fourth case's reveal): sub_02025788 */
+			if (g->reveal == 2)
+				AaSound_MusicStop(g->sound);
+			t->phase[d] = 1;
+		}
+	} else {        /* 0x020476AC: the chosen plate; its mode */
+		if (g->card_option) {
+			Mode(t, 3);
+		} else {
+			sv.p[P_SAVING].hidden = 1;
+			Mode(t, 4);
+		}
+	}
+	HighlightCursor(g, 1);
+}
+
+static void Q_No(AaGlobals *g)             /* mode 3, 0x02047164 */
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+
+	switch (t->phase[d]) {
+	case 0:
+		if (t->highlight != 2)
+			return;
+		sv.count = 0;
+		t->phase[d] = 1;
+		return;
+	case 1:         /* No blinks, 20 frames */
+		if (++sv.count >= BLINK_FRAMES)
+			t->phase[d] = 2;
+		return;
+	case 2:         /* Yes turns away */
+		if (!TurnAway(&sv.p[P_YES]))
+			return;
+		t->request = 0;
+		t->phase[d] = 3;
+		return;
+	case 3:         /* 0x02047254: state 10's answer */
+		Answered(t);
+		return;
+	default:
+		g->state_trap = 1;
+		return;
+	}
+}
+
+static void Q_Yes(AaGlobals *g)            /* mode 4, 0x02046BC4 */
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+
+	switch (t->phase[d]) {
+	case 0:
+		if (t->highlight != 2)
+			return;
+		sv.count = 0;
+		t->phase[d] = 1;
+		return;
+	case 1:         /* Yes blinks, 20 frames */
+		if (++sv.count >= BLINK_FRAMES)
+			t->phase[d] = 2;
+		return;
+	case 2:         /* No turns away; the request cleared every frame */
+		t->request = 0;
+		if (!TurnAway(&sv.p[P_NO]))
+			return;
+		t->leaving = 1;
+		t->phase[d] = 3;
+		return;
+	case 3:         /* Yes slides right, 12 a frame, to 0x4E */
+		if (!SlideTo(&sv.p[P_YES], YES_ACROSS_X))
+			return;
+		sv.count = SAVING_DELAY;
+		t->phase[d] = 4;
+		return;
+	case 4:         /* 5 frames; Yes turns away; "Saving..." in its place */
+		if (sv.count) {
+			sv.count--;
+			return;
+		}
+		if (!TurnAway(&sv.p[P_YES]))
+			return;
+		sv.p[P_YES].hidden = 1;
+		sv.p[P_SAVING].hidden = 0;
+		sv.p[P_SAVING].x = sv.p[P_YES].x;
+		sv.p[P_SAVING].angle = EDGE_ON;
+		t->phase[d] = 5;
+		return;
+	case 5:
+		if (TurnIn(&sv.p[P_SAVING], TURN_STEP))
+			t->phase[d] = 6;
+		return;
+	case 6:         /* 0x02046DB8: until state 10 fails (6) or is done (7) */
+		if (g->state == 10 && (g->sub_state == 6 || g->sub_state == 7))
+			t->phase[d] = 7;
+		return;
+	case 7:         /* 0x02046E04: "Saving..." away; the answer */
+		if (!sv.p[P_SAVING].hidden) {
+			if (TurnAway(&sv.p[P_SAVING]))
+				sv.p[P_SAVING].hidden = 1;
+			return;
+		}
+		if (t->request == REQ_OPEN) {   /* after "Save failed.": again */
+			sv.p[P_YES].x = YES_X;
+			sv.p[P_YES].angle = EDGE_ON;
+			sv.p[P_YES].hidden = 0;
+			HighlightCursor(g, 0);
+			t->phase[d] = 8;
+			return;
+		}
+		Answered(t);
+		return;
+	case 8:         /* Yes and No turn in; the question again */
+		if (TurnIn(&sv.p[P_YES], TURN_STEP) & TurnIn(&sv.p[P_NO], TURN_STEP)) {
+			t->byte_e2a = 1;
+			t->request = 0;
+			Mode(t, 2);
+		}
+		return;
+	default:
+		g->state_trap = 1;
+		return;
+	}
+}
+
+void AaTouch_State0F(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+	unsigned mode = t->mode[d], phase = t->phase[d], hide = 0;
+
+	switch (mode) {
+	case 0: Q_Load(g); break;
+	case 1: Q_In(ctx, g, 1); break;
+	case 2: Q_Input(g, pad); break;
+	case 3: Q_No(g); break;
+	case 4: Q_Yes(g); break;
+	default: g->state_trap = 1; return;
+	}
+	if (t->state[t->depth] != AA_TS_MENU) {         /* answered: gone */
+		AaPort_TitleMenu(AA_TITLE_MENU_OFF, 0, 0);
+		return;
+	}
+	if (mode == 3 && phase == 1)
+		hide = Blinking(sv.count) ? AA_SAVE_SHOW_NO : 0;
+	if (mode == 4 && phase == 1)
+		hide = Blinking(sv.count) ? AA_SAVE_SHOW_YES : 0;
+	if (mode == 4 && phase == 6 && g->frames % SAVING_PERIOD >= SAVING_SHOWN)
+		hide = AA_SAVE_SHOW_SAVING;
+	Show(g, hide, g->state_b3 == 0);
+}
+
+// -- game state 10 (0x02027C58, table 0x020B41FC) ------------------------
+
+// **Stand-in: the write's length.** The DS's backup is a card written
+// through a polled routine (sub_020686C0: 0 while busy), and 0F relies
+// on it taking longer than "Saving..." takes to come up: its mode 4 waits
+// in phase 6 for state 10's sub-state 6 or 7, sub-state 7 lasts 60
+// frames, and the answer that follows (request 0x24) is overwritten by
+// the next scene's own a frame later -- so 0F must already be waiting
+// when sub-state 7 ends. "Saving..." is up some 58 frames after Yes; the
+// cartridge's SRAM is written at once. The port holds the write as busy
+// until 0F is in that phase (DIFFERENCES.md, "Saving").
+static int SavingUp(const AaTouch *t)
+{
+	unsigned d = t->depth;
+
+	if (t->state[d] != AA_TS_MENU)
+		return 1;
+	return t->mode[d] == 4 && t->phase[d] >= 6;
+}
+
+// Sub-state 3, the write (0x02027618): on g[0xA], once the context has
+// halted and the touch machine is idle.
+static void Write(AaCtx *ctx, AaGlobals *g)
+{
+	int r;
+
+	if (!(ctx->flags & AA_CF_HALTED) || AaTouch_Busy(g->touch))
+		return;
+	switch (g->state_b2) {
+	case 0:                 /* waiting for 0F's answer */
+		return;
+	case 1:                 /* sub_020287B4(suspended), the lock */
+		AaPort_SaveLock();
+		g->byte241 = 0;
+		g->state_b2 = 2;
+		return;
+	case 2:                 /* sub_0202859C: the slot */
+		if (!SavingUp(g->touch))
+			return;         /* the write's length: above */
+		r = AaPort_SaveWriteSlot(g, g->state_b3 == 0);
+		if (r == 0)
+			return;
+		if (r < 0) {
+			AaPort_SaveUnlock();
+			Say(ctx, g, MSG_SAVE_FAILED);
+			g->sub_state = 6;
+			g->state_b2 = 0;
+			return;
+		}
+		g->byte241 = 0;
+		g->state_b2 = 3;
+		return;
+	case 3:                 /* sub_02028634: the header */
+		r = AaPort_SaveWriteHeader(g);
+		if (r == 0)
+			return;
+		AaPort_SaveUnlock();
+		if (r < 0) {    /* g[0xA] is left at 3 */
+			Say(ctx, g, MSG_SAVE_FAILED);
+			g->sub_state = 6;
+			return;
+		}
+		g->state_b2 = 4;
+		return;
+	case 4:
+		if (g->state_b3 == 0)
+			Say(ctx, g, MSG_SUSPENDING);
+		g->sub_state = 7;
+		g->state_b2 = 0;
+		return;
+	default:
+		g->state_trap = 1;
+		return;
+	}
+}
+
+// Sub-state 4's No (the RAM-to-RAM restore): what state 10 put by, back.
+// The DS restores its whole display from the copies; the port's display
+// is drawn from the records every frame, and the only things the
+// question changed are the context, the box's text and the blank top.
+static void Restore(AaCtx *ctx, AaGlobals *g)
+{
+	*ctx = sv.ctx;
+	g->script_on = sv.script_on;
+	AaPort_RestoreState();
+	AaPort_NameTag(ctx->speaker, g->tag_side);      /* with the window's map */
+	AaPort_MenuScreen(0);
+	AaPort_PictureNow(g->scene->picture);   /* sub_0201EC30 on the scene's */
+	/* the pop-up slide group by +0x240 and a character palette case by
+	   +0x23C: nothing in the port's records changed under the question */
+	g->state = (uint8_t) g->return_state;
+	g->sub_state = (uint8_t) (g->return_state >> 8);
+	g->state_b2 = (uint8_t) (g->return_state >> 16);
+	g->state_b3 = (uint8_t) (g->return_state >> 24);
+	AaSound_Music(g->sound, MUSIC_BACK_FADE, AA_NO_TRACK);
+	Fade(g, 1);
+	/* sub_02017AA8(1, 1, 1, 0x1F): the same fade (Fade2) */
+	g->scene->flags |= SCENE_RESTORED;
+	AaTouch_Request(g->touch, REQ_POP, g->lives);
+	g->second_ctx = 0;                      /* sub_020250F0(0) */
+}
+
+void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	unsigned i, next;
+
+	switch (g->sub_state) {
+	case 0:                 /* 0x02027B30 */
+		// The second put-by: the context (and the switch it runs
+		// under, which the first put-by's globals hold). The objects'
+		// block at 0x020CE0F8 is hidden by the blank below.
+		sv.ctx = *ctx;
+		sv.script_on = g->script_on;
+		g->script_on = 0;
+		if (g->state_b2 != 1 && g->state_b2 != 2) {
+			Fade(g, 2);
+			/* sub_02017AA8(2, 1, 1, 0x1F): the same fade */
+		}
+		AaTouch_Request(g->touch, REQ_OPEN, g->lives);
+		g->sub_state = 1;
+		return;
+	case 1:                 /* 0x02027958: the display to its defaults */
+		if (g->fade_kind != 0)
+			return;
+		AaPort_MenuScreen(1);
+		ctx->window_shown = 0;          /* +0x2D of a context = 0 */
+		// The two maps cleared take the name tag with them (it is on
+		// the window's map); the touch context names no speaker.
+		AaPort_NameTag(0, 0);           /* sub_0201AB50 */
+		g->sub_state = 2;
+		return;
+	case 2:                 /* 0x020278E0 */
+		/* sub_02037B00(sl): unread; the busy byte is the test kept */
+		if (g->touch->busy_byte != 0)
+			return;
+		if (g->state_b2 != 2)
+			Fade2(g, 1);
+		g->sub_state = 3;
+		g->state_b2 = 0;
+		return;
+	case 3:
+		Write(ctx, g);
+		return;
+	case 4:                 /* 0x0202725C: back to play, or the title */
+		if (g->fade_kind != 0 || AaTouch_Busy(g->touch))
+			return;
+		if (g->card_option == 0) {
+			Word(g, WORD_TITLE);
+			return;
+		}
+		Restore(ctx, g);
+		return;
+	case 5:                 /* 0x02027198: after a section-end question */
+		if (g->fade_kind != 0)
+			return;
+		for (i = 0; i < 4u; ++i)
+			if (g->section == aa_part_last[i])
+				break;
+		g->second_ctx = 0;              /* sub_020250F0(0) */
+		AaAnim_HideSprites(g);
+		if (i < 4u) {
+			g->script_on = 0;
+			ctx->window_shown = 0;
+			Word(g, (uint32_t) (i + 1u) << 24 | STATE_CASE_END);
+			return;
+		}
+		ctx->message = NEXT_MESSAGE;
+		next = AaSection_PartState(g->section);
+		if (next == 0) {
+			g->state_trap = 1;      // past the table: not a part
+			return;
+		}
+		Word(g, next);
+		AaTouch_Request(g->touch, REQ_NEXT, g->lives);
+		return;
+	case 6:                 /* 0x02027084: "Save failed.", then A */
+		if (!(ctx->flags & AA_CF_HALTED) || !(pad->pressed & AA_KEY_A))
+			return;
+		Say(ctx, g, g->state_b3 ? MSG_SAVE_STAGE : MSG_SAVE_SUSPEND);
+		g->card_option = 0;
+		AaTouch_Request(g->touch, REQ_OPEN, g->lives);
+		g->sub_state = 3;
+		g->state_b2 = 0;
+		return;
+	case 7:                 /* 0x02027020: 60 frames */
+		if (++g->state_b2 < HOLD_FRAMES)
+			return;
+		if (g->state_b3 == 0) {
+			Fade2(g, 2);
+			g->sub_state = 4;
+		} else {
+			g->sub_state = 5;
+		}
+		g->state_b2 = 0;
+		return;
+	default:
+		g->state_trap = 1;
+		return;
+	}
+}
+
+// -- touch state 1C (0x02045BAC, table 0x020BBBE8) ----------------------
+
+static void E_Load(AaGlobals *g)           /* mode 0, 0x020459B8 */
+{
+	AaTouch *t = g->touch;
+
+	/* the same containers as 0F's, sai_20 from 0x0257F500 (unread) */
+	t->busy_byte = 2;
+	AaTouch_Layout(t, 0x23);
+	t->byte_698 = 1;
+	g->card_option = 1;                     /* No */
+	t->highlight = 0;                       /* as Q_Load's stand-in */
+	Mode(t, 1);
+}
+
+static void E_In(AaCtx *ctx, AaGlobals *g)  /* mode 1, 0x02045574 */
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+
+	switch (t->phase[d]) {
+	case 0:
+		PlatesReset();
+		sv.p[P_HINT].hidden = 1;
+		HighlightCursor(g, 0);
+		t->phase[d] = 1;
+		sv.count = 0;
+		return;
+	case 1:         /* the panel in; the second screen fades in */
+		if (sv.count++ == 0)
+			Fade2(g, 1);
+		if (SlideTo(&sv.p[P_PANEL], 0))
+			t->phase[d] = 2;
+		return;
+	case 2:         /* sub_020251E8(), then message 4 */
+		if (g->fade_kind != 0)
+			return;
+		Say(ctx, g, MSG_ERASE);
+		t->phase[d] = 3;
+		return;
+	case 3:         /* Yes and No in; no wait for the highlight */
+		if (!PlatesIn(ctx))
+			return;
+		HighlightCursor(g, 0);
+		t->byte_e2a = 1;
+		t->busy_word = 0;
+		t->request = 0;
+		Mode(t, 2);
+		return;
+	default:
+		g->state_trap = 1;
+		return;
+	}
+}
+
+static void E_Input(AaGlobals *g, const AaPad *pad)    /* mode 2, 0x0204525C */
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+
+	if (t->phase[d] == 0) {
+		// 0x020452DC-0x020453D0, in order; a tap (0x020BBB94) has no
+		// pointer here.
+		if (pad->pressed & (AA_KEY_LEFT | AA_KEY_RIGHT)) {
+			AaSound_Effect(EFFECT_MOVE);
+			g->card_option ^= 1u;
+		}
+		if ((pad->pressed & AA_KEY_B) ||
+		    ((pad->pressed & AA_KEY_A) && g->card_option != 0))
+			t->request = REQ_ERASE_NO;
+		else if (pad->pressed & AA_KEY_A)
+			t->request = REQ_ERASE_YES;
+		if (t->request == REQ_ERASE_NO) {
+			t->request = 0;
+			g->card_option = 1;
+			t->phase[d] = 1;
+		} else if (t->request == REQ_ERASE_YES) {
+			t->request = 0;
+			g->card_option = 0;
+			t->phase[d] = 1;
+		}
+		return;
+	}
+	AaSound_Effect(EFFECT_OK);
+	if (g->state == 14)
+		g->sub_state = 3;               /* state 14 acts */
+	if (g->card_option) {
+		Mode(t, 3);
+	} else {
+		sv.p[P_SAVING].hidden = 1;
+		Mode(t, 4);
+	}
+}
+
+// Both answers end here: the box down, the stack to 1B, and the game
+// word 0x400 -- the CAPCOM logo, then the title (0x020450E8).
+static void E_End(AaCtx *ctx, AaGlobals *g)
+{
+	AaTouch *t = g->touch;
+
+	/* sub_02043898(), the display's +0xA4 &= ~0x400: unread */
+	t->byte_698 = 0;
+	AaTitle_Message(ctx, g, AA_TITLE_NO_MESSAGE);
+	g->second_ctx = 0;
+	t->request = 0;
+	t->busy_word = 0;
+	Word(g, WORD_LOGO);
+	t->depth = 0;
+	t->state[0] = AA_TS_REST2;
+	t->mode[0] = 0;
+	t->phase[0] = 0;
+	t->state_b3[0] = 0;
+}
+
+static void E_No(AaCtx *ctx, AaGlobals *g)  /* mode 3, 0x02044F90 */
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+
+	switch (t->phase[d]) {
+	case 0:
+		sv.count = 0;
+		t->phase[d] = 1;
+		return;
+	case 1:
+		if (++sv.count >= BLINK_FRAMES)
+			t->phase[d] = 2;
+		return;
+	case 2:
+		if (!TurnAway(&sv.p[P_YES]))
+			return;
+		t->request = 0;
+		Fade2(g, 2);
+		t->phase[d] = 3;
+		return;
+	case 3:
+		if (g->fade_kind == 0)
+			E_End(ctx, g);
+		return;
+	default:
+		g->state_trap = 1;
+		return;
+	}
+}
+
+static void E_Yes(AaCtx *ctx, AaGlobals *g, const AaPad *pad)   /* mode 4, 0x020448C4 */
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+
+	switch (t->phase[d]) {
+	case 0: case 1: case 2: case 3: case 4: case 5:
+		// As 0F's mode 4: the blink, No away, Yes across, "Saving..."
+		// in. (0F's phase 0 waits for the highlight; so does this.)
+		Q_Yes(g);
+		return;
+	case 6:         /* "Saving..." blinks; state 14's sub-state decides */
+		if (g->sub_state == 7) {
+			Say(ctx, g, MSG_SAVE_FAILED);   /* sub_020251E8() first */
+			t->phase[d] = 7;
+		} else if (g->sub_state == 6) {
+			Fade2(g, 2);
+			t->phase[d] = 9;
+		}
+		return;
+	case 7:         /* "Saving..." away; A: the question again */
+		if (!sv.p[P_SAVING].hidden) {
+			if (TurnAway(&sv.p[P_SAVING]))
+				sv.p[P_SAVING].hidden = 1;
+			return;
+		}
+		if (!(ctx->flags & AA_CF_HALTED) || !(pad->pressed & AA_KEY_A))
+			return;
+		Say(ctx, g, MSG_ERASE);
+		sv.p[P_YES].x = YES_X;
+		sv.p[P_YES].angle = EDGE_ON;
+		sv.p[P_YES].hidden = 0;
+		g->sub_state = 2;
+		t->phase[d] = 8;
+		return;
+	case 8:
+		if (TurnIn(&sv.p[P_YES], TURN_STEP) & TurnIn(&sv.p[P_NO], TURN_STEP))
+			Mode(t, 2);
+		return;
+	case 9:
+		if (g->fade_kind == 0)
+			E_End(ctx, g);
+		return;
+	default:
+		g->state_trap = 1;
+		return;
+	}
+}
+
+void AaTouch_State1C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+	unsigned mode = t->mode[d], phase = t->phase[d], hide = 0;
+
+	switch (mode) {
+	case 0: E_Load(g); break;
+	case 1: E_In(ctx, g); break;
+	case 2: E_Input(g, pad); break;
+	case 3: E_No(ctx, g); break;
+	case 4: E_Yes(ctx, g, pad); break;
+	default: g->state_trap = 1; return;
+	}
+	if (t->state[t->depth] != AA_TS_ERASE) {
+		AaPort_TitleMenu(AA_TITLE_MENU_OFF, 0, 0);
+		return;
+	}
+	if (mode == 3 && phase == 1)
+		hide = Blinking(sv.count) ? AA_SAVE_SHOW_NO : 0;
+	if (mode == 4 && phase == 1)
+		hide = Blinking(sv.count) ? AA_SAVE_SHOW_YES : 0;
+	if (mode == 4 && phase == 6 && g->frames % SAVING_PERIOD >= SAVING_SHOWN)
+		hide = AA_SAVE_SHOW_SAVING;
+	Show(g, hide, 1);
+}
+
+// -- game state 14 (0x02027E6C) -------------------------------------------
+
+void AaState_Erase(AaCtx *ctx, AaGlobals *g)
+{
+	int r;
+
+	(void) ctx;
+	switch (g->sub_state) {
+	case 0:                 /* both screens out */
+		Fade(g, 2);
+		g->sub_state = 1;
+		return;
+	case 1:
+		if (g->fade_kind != 0)
+			return;
+		AaPort_MenuScreen(1);   /* nothing is up yet; as state 10's */
+		g->sub_state = 2;
+		return;
+	case 2:                 /* 1C answers by writing 3 */
+		return;
+	case 3:
+		if (g->fade_kind != 0)
+			return;
+		if (g->card_option != 0) {
+			g->sub_state = 6;
+			g->state_b2 = 0;
+			return;
+		}
+		/* sub_0200744C: the slot's and the header's RAM zeroed */
+		AaPort_SaveLock();
+		g->sub_state = 4;
+		return;
+	case 4:                 /* sub_02028748: the zero header */
+		r = AaPort_SaveEraseHeader();
+		if (r == 0)
+			return;
+		if (r < 0) {
+			AaPort_SaveUnlock();
+			g->sub_state = 7;
+			return;
+		}
+		g->sub_state = 5;
+		g->state_b2 = 0;
+		return;
+	case 5:                 /* sub_020286EC(g[0xA]): the zero slots */
+		r = AaPort_SaveEraseSlot(g->state_b2);
+		if (r == 0)
+			return;
+		if (r < 0) {
+			AaPort_SaveUnlock();
+			g->sub_state = 7;
+			return;
+		}
+		if (++g->state_b2 > 1u) {
+			AaPort_SaveUnlock();
+			g->sub_state = 6;
+			g->state_b2 = 0;
+		}
+		return;
+	default:                /* 6, 7: 1C watches for them */
+		return;
+	}
+}

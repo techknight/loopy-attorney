@@ -92,9 +92,7 @@ AaTouchScreen *AaTouch_Screen(AaTouch *t);
 // The states, one routine each (src/aa_touch_inv.c has the investigation's).
 void AaTouch_State00(AaGlobals *g);
 void AaTouch_State1B(AaGlobals *g);
-// The system menu (0F, and 19): a stand-in that answers the section
-// ending's requests until Phase E draws the menu.
-void AaTouch_State0F(AaGlobals *g);
+// The save question (0F) and the erase prompt (1C): src/aa_save.h.
 void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
