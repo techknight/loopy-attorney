@@ -1,9 +1,9 @@
 # Performance on the Loopy
 
-The Casio Loopy has a Hitachi SH-1 (SH7021) at 16 MHz, 512 KB of work RAM,
-and a 4 MB cartridge window. The DS original has two 67 MHz ARM9 and 33 MHz
-ARM7 cores and graphics hardware that does most of what this port does in
-software. This note is what was learnt about closing that gap, and the
+The Casio Loopy has a Hitachi SH-1 (SH7021) at 16 MHz, about half a
+megabyte of work RAM, and a 4 MB cartridge window. The DS original has a
+67 MHz ARM9, a 33 MHz ARM7, and graphics hardware that does most of what
+this port does in software. This note is what was learnt about closing that gap, and the
 switches for measuring it.
 
 ## Measure on the console

@@ -453,7 +453,7 @@ entries are added as each part of the game is ported, and the ones marked
   Two indexed pixels cannot be added on this hardware: the sum is not a
   palette index, and the table that would turn it into one is 256 x 16
   entries rebuilt at every scene change -- hundreds of thousands of
-  nearest-colour searches on a 20 MHz SH-1. So the port draws the burst as
+  nearest-colour searches on a 16 MHz SH-1. So the port draws the burst as
   a **masked overlay**: the spokes over the scene, the burst's own
   background colour left transparent, which is how every other surface in
   the port composites.
