@@ -706,6 +706,13 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		// (sub_02021DE8), and with the pass off the port's are simply
 		// left alone.
 		g->byte37 &= (uint8_t) ~3u;
+		// The DS types the question in its second context, away from
+		// the top screen's box; the port types it in the box
+		// (DIFFERENCES.md, "Saving"), which a choice waiting under the
+		// question has risen (opcode 65). So the box goes back down
+		// here, and the display record put by at the entry raises it
+		// again on No.
+		g->display->text_scroll_y = 0;
 		ctx->window_shown = 0;          /* +0x2D of a context = 0 */
 		// The two maps cleared take the name tag with them (it is on
 		// the window's map); the touch context names no speaker.

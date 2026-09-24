@@ -3810,21 +3810,11 @@ static void test_save(void)
 		ctx.mode = 0x63;                /* idle, as the rise ends it */
 		ctx.mode_words[7] = 0xFFFC;
 	}
-	{
-		// The question (message 1) shows the window first, as the
-		// game's does: opcode 1C 0 sets the text layer's scroll to 0.
-		uint16_t *q = (uint16_t *) (void *) ((uint8_t *) big_section + BIG_TOKENS_AT);
-
-		q[8 + 1] = 0x1C;
-		q[8 + 2] = 0x00;
-		q[8 + 3] = 0x45;
-		q[8 + 4] = 0x0D;
-	}
 	AaState_Suspend(&ctx, &g);
 	CHECK(g.state == 10 && g.sub_state == 0 && g.state_b3 == 0);
 	SAVE_UNTIL(TOP_MODE(2), 400, &idle);
 	CHECK(g.card_option == 1 && ctx.message == 1);
-	CHECK(g.display->text_scroll_y == 0);   /* the question's window */
+	CHECK(g.display->text_scroll_y == 0);   /* the box down for the question */
 	CHECK((g.byte37 & 3) == 0);             /* the object pass off */
 	CHECK(AaAnim_Find(&g, 0x45) != 0);      /* the question left the banner */
 	CHECK(port_trace.title_count & AA_SAVE_SHOW_B);
