@@ -362,7 +362,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		ChoiceAway(&pad);
 	if (LP_GAME_AUTO && (frames_run % (unsigned) (LP_GAME_AUTO + 0)) == 0u
 	    && !AaTouch_Busy(&touch)
-	    && !(LP_GAME_CHOICE_AWAY && choice_away < CHOICE_AWAY_DONE)) {
+	    && !(LP_GAME_CHOICE_AWAY && choice_away != 0u && choice_away < CHOICE_AWAY_DONE)) {
 		// A choice goes round its answers, one more each time one is
 		// confirmed, so an unattended run gets past a question whose
 		// first answer is wrong (the judge's, in case 1) instead of
