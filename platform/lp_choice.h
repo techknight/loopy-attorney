@@ -40,4 +40,7 @@ unsigned LP_ChoiceLoads(void);
 int LP_ChoiceLastResult(void);
 unsigned LP_ChoiceAnswers(void);
 
+// The answers as the mouse's targets, on list `list`.
+void LP_ChoiceTargets(unsigned list);
+
 #endif

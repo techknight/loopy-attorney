@@ -126,6 +126,9 @@ LP_CopyEq(uint8_t *d, const uint8_t *s, unsigned n)
 #define LP_OAM_HIDDEN ((uint32_t) 0x00F00180u)
 
 void LP_VideoInit(void);
+// The controller scan: the mouse alone while one is present (its counters
+// do not count otherwise), both devices when not.
+void LP_VideoScanMouse(int mouse_only);
 
 // Publish everything staged since the last call: waits for vblank, then
 // copies dirty BG map rows, the palette, OAM and scroll registers. Palette

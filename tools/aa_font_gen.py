@@ -137,13 +137,18 @@ def main(argv):
         '#define AA_FONT_W      16',
         '#define AA_FONT_H      16',
         '',
-        f'static const uint8_t aa_font_bits[{len(glyphs)}][32] = {{',
+        '// Defined once, in platform/lp_text.c (AA_FONT_GEN_DEFINE): as a',
+        '// static table the text and the strip each carried a copy, 8.7 KB.',
+        f'extern const uint8_t aa_font_bits[{len(glyphs)}][32];',
+        '',
+        '#ifdef AA_FONT_GEN_DEFINE',
+        f'const uint8_t aa_font_bits[{len(glyphs)}][32] = {{',
     ]
     for n, g in enumerate(glyphs):
         who = f'{KANJI:#05x}' if n == len(glyphs) - 1 else f'{n:#05x}'
         lines.append('\t{ ' + ', '.join('0x%02X' % b for b in g) +
                      ' },  // ' + who)
-    lines += ['};', '', '#endif', '']
+    lines += ['};', '#endif', '', '#endif', '']
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:

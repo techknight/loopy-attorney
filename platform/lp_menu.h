@@ -52,4 +52,7 @@ void LP_MenuLayout(unsigned layout);
 void LP_MenuSync(const struct AaGlobals *g);
 unsigned LP_MenuSelected(void);
 
+// The rows as the mouse's targets, on list `list`.
+void LP_MenuTargets(unsigned list);
+
 #endif

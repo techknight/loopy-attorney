@@ -87,6 +87,7 @@
 #include "lp_choice.h"
 #include "lp_fade.h"
 #include "lp_video.h"
+#include "lp_mouse.h"
 
 #define MAX_ANSWERS 3u
 #define W           256u
@@ -355,4 +356,20 @@ void LP_ChoiceDraw(unsigned selection)
 	}
 	LP_FbTouch(0, 0, (int) W, AA_VIEW_H);
 	drew = 1;
+}
+
+// **The mouse** (decision D1): each answer on show is a target that
+// moves the choice to it and confirms, as the DS's tap on an answer does.
+void LP_ChoiceTargets(unsigned list)
+{
+	unsigned i;
+
+	if (phase != PHASE_UP)
+		return;
+	for (i = 0; i < answers; ++i) {
+		int y = AaPack_ChoiceY(answers, i);
+
+		if (y >= 0)
+			LP_MouseTarget(0, y, (int) W, (int) H, AA_MT_CHOOSE, list, i, AA_KEY_A);
+	}
 }

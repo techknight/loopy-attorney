@@ -67,10 +67,14 @@ def tables(rom):
 
 
 def c_array(ctype, name, values, per_line=16):
-    lines = [f'static const {ctype} {name}[{len(values)}] = {{']
+    # Declared here, defined once, in src/aa_text.c (AA_TEXT_GEN_DEFINE):
+    # as static tables the core and the platform each carried a copy.
+    lines = [f'extern const {ctype} {name}[{len(values)}];',
+             '#ifdef AA_TEXT_GEN_DEFINE',
+             f'const {ctype} {name}[{len(values)}] = {{']
     for i in range(0, len(values), per_line):
         lines.append('\t' + ', '.join(str(v) for v in values[i:i + per_line]) + ',')
-    return lines + ['};', '']
+    return lines + ['};', '#endif', '']
 
 
 def main(argv):

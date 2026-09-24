@@ -55,6 +55,8 @@
 #include "lp_layer2.h"
 #include "lp_strip.h"
 #include "lp_cursor.h"
+#include "lp_mouse.h"
+#include "lp_mouse_auto.h"
 #include "lp_record.h"
 #include "lp_scene.h"
 #include "lp_sprite.h"
@@ -270,6 +272,15 @@ int main(void)
 	LP_SoundInit();
 	LP_ClockInit();
 	LP_TRACE(3);
+#if defined(LP_SCENE_game)
+	// **The input settles before the first frame.** The sampler takes
+	// 80 ms to trust a mouse on the port (eight samples of hysteresis,
+	// platform/lp_input.c), and the boot reads its erase chord in its
+	// first frames (game state 0, sub-state 3): a mouse player holding
+	// both buttons would otherwise be read as a pad holding nothing.
+	while (LP_ClockMS() < 150u)
+		;
+#endif
 
 #ifdef LP_BENCH_INFLATE
 	LP_BenchInflate();          // does not return
@@ -306,6 +317,7 @@ int main(void)
 #endif
 #if defined(LP_SCENE_message) || defined(LP_SCENE_game)
 	LP_CursorInit();
+	LP_MouseInit();
 	SceneInit();
 #endif
 #ifdef LP_SCENE_picture
@@ -370,6 +382,23 @@ int main(void)
 			if (edges & GAMEPAD_BTN_LEFT) apressed |= AA_KEY_LEFT;
 			if (edges & GAMEPAD_BTN_RIGHT) apressed |= AA_KEY_RIGHT;
 			if (edges & GAMEPAD_BTN_LTRIG) apressed |= AA_KEY_L;
+			// **The XN-110 mouse** (decision D1, platform/lp_mouse.c):
+			// with one on the port the pad is inert, and the mouse
+			// stands for its keys.
+			{
+				unsigned mheld, mpressed;
+
+				if (LP_MouseInput(&mheld, &mpressed)) {
+					aheld = mheld;
+					apressed = mpressed;
+				}
+#ifdef LP_MOUSE_AUTOPILOT
+				// After the read: the pointer it publishes is this
+				// frame's. Published a frame stale, the emulator saw no
+				// progress, sent the motion again and overshot.
+				LP_MouseAutoTick();
+#endif
+			}
 			SceneStep(aheld, apressed);
 #ifdef LP_SCENE_message
 			// The held-through opening runs several frames a
@@ -421,6 +450,9 @@ int main(void)
 		// D12). Everything below it on this strip is a bring-up
 		// readout and lives in the rows the labels do not use.
 		LP_StripDraw(SceneCtx(), SceneGlobals());
+		// The mouse's arrow, above everything; hidden while Examine's
+		// own cursor sits at the pointer.
+		LP_MouseDraw(LP_CursorUp());
 #if defined(LP_MESSAGE_READOUT) && LP_MESSAGE_READOUT == 2
 		{
 			// state/sub kind mode phase halt message, hex, on the strip.

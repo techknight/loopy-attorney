@@ -31,6 +31,7 @@
 
 #include "lp_video.h"
 #include "aa_screen.h"
+#define AA_FONT_GEN_DEFINE     /* the font's one definition */
 #include "aa_font_gen.h"
 #include "aa_text_gen.h"
 

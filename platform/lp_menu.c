@@ -46,6 +46,7 @@
 #include "lp_fade.h"
 #include "lp_menu.h"
 #include "lp_video.h"
+#include "lp_mouse.h"
 
 // The label's own shape. Declared here the way platform/lp_choice.c
 // declares the answer plate's, because the generated AA_PACK_LABEL_*
@@ -382,4 +383,19 @@ void LP_MenuSync(const AaGlobals *g)
 	else
 		LP_FrameHide();
 	frame_wanted = 0;
+}
+
+// **The mouse** (decision D1): each row of the Move or Talk list is a
+// target that moves the list to it and takes it.
+void LP_MenuTargets(unsigned list)
+{
+	unsigned i;
+
+	for (i = 0; i < loaded; ++i) {
+		int16_t x, y, w, h;
+
+		if (AaSlots_Rect(is_talk ? AA_SLOT_TALK_X : AA_SLOT_MOVE_X, loaded, i,
+		                 &x, &y, &w, &h))
+			LP_MouseTarget(x, y, w, h, AA_MT_CHOOSE, list, i, AA_KEY_A);
+	}
 }

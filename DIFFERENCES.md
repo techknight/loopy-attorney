@@ -268,8 +268,10 @@ entries are added as each part of the game is ported, and the ones marked
   | L | L | press a statement ("Hold it!") |
   | R | R | open the court record; present during a testimony; switch between Evidence and Profiles |
   | Start | Start | the menu |
-  | the directions | the directions | move the highlight, the record's cursor and the Examine cursor; Left and Right also step through a testimony |
+  | the directions | the directions | move the highlight, the record's cursor and the Examine cursor; Left and Right also step through a testimony and the record's items |
   | D | -- | not used |
+
+  The mouse, when it is the one on the port, is described below.
 
   The plates the touch screen showed -- the investigation's Examine,
   Move, Talk and Present, the court record's Back, Present and
@@ -287,9 +289,27 @@ entries are added as each part of the game is ported, and the ones marked
   the screen and the DS slides the view across them on **L**, six
   pixels a frame between two rest positions (game state 4's `[1]` and
   `[3]`), and from a `<- ->` plate on the touch screen. The Loopy pad's
-  L does the same; for the mouse, which has no L, **pushing the cursor
-  against the edge of the view starts the pan** (D16). The pan itself
-  -- its speed and where it rests -- is the original's. (No switch.)
+  L does the same, and the strip names it ("L Pan") while Examine is up
+  in such a room; the mouse clicks that word. The pan itself -- its
+  speed and where it rests -- is the original's. (No switch.)
+- **The XN-110 mouse plays the whole game** (decision D1). The DS's
+  stylus has no one counterpart, so the mouse stands for the pad's keys
+  and the game cannot tell the two apart. The pointer is an arrow over
+  everything. A left click on a word of the strip presses that word's
+  key ("A Next", "R Record", "L Press", "S Menu" ...); on a list item
+  -- an answer, a Move or Talk row, the command menu's words, the
+  title's words, Yes and No -- it moves that list's own cursor there
+  with its own keys and takes it; on a court-record slot it moves the
+  cursor, and on the slot already chosen it opens the item; the page
+  arrows turn the page. In Examine and in the trial's evidence examine
+  the cursor follows the pointer, and a click examines or checks there.
+  A left click anywhere else is A; the right button is B, held as held
+  (the skip). Both buttons held at power-on are the erase prompt's B
+  and R. Plugged in, the mouse needs the controller scan set to the
+  mouse alone (with both scanned the XN-110's counters do not count,
+  measured on a console by loopy-maniac), and the port switches it as
+  the mouse comes and goes. (No switch: the pad works whenever it is
+  the one on the port.)
 - **The investigation's command menu is a strip row.** The DS offers
   Examine / Move / Talk / Present as four plates on the touch screen
   (touch state `05` mode 4), moved by the pad's directions and opened

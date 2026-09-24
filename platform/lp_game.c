@@ -66,6 +66,7 @@
 #include "lp_cursor.h"
 #include "lp_game.h"
 #include "lp_menu.h"
+#include "lp_mouse.h"
 #include "lp_record.h"
 #include "lp_scene.h"
 #include "lp_sprite.h"
@@ -231,6 +232,29 @@ void LP_GameInit(void)
 	LP_FadeResync();
 }
 
+// The lists the mouse moves through (decision D1): where each one's
+// cursor is, read live from the game.
+static unsigned ChoiceCurrent(const void *arg)
+{
+	return ((const AaCtx *) arg)->selection;
+}
+
+static unsigned MenuCurrent(const void *arg)
+{
+	const AaGlobals *gg = (const AaGlobals *) arg;
+	const AaTouch *t = gg->touch;
+	unsigned top = t->state[t->depth < AA_TOUCH_DEPTH ? t->depth : 0u];
+
+	return top == AA_TS_TALK ? gg->menu_cursor : (gg->move ? gg->move->cursor : 0u);
+}
+
+static unsigned RecordCurrent(const void *arg)
+{
+	const AaListCursor *c = &((const AaTouch *) arg)->cursor;
+
+	return c->profiles ? c->profile_col : c->col;
+}
+
 // One frame, in the loop's own order; then the port's drawing, in the
 // DS's layer order, and the palette last.
 void LP_GameStep(unsigned held, unsigned pressed)
@@ -274,6 +298,22 @@ void LP_GameStep(unsigned held, unsigned pressed)
 			}
 		} else {
 			pad.pressed |= AA_KEY_A;
+		}
+	}
+
+	// **The mouse as the stylus's cursor** (decision D1): on the two
+	// screens whose cursor the DS puts under the pen -- Examine and the
+	// trial's evidence examine -- the cursor goes where the pointer is
+	// while it is over the view; the screens' own clamps and easing
+	// follow as for the pad.
+	if (LP_MouseOn() && LP_MouseY() < AA_VIEW_H) {
+		unsigned d = touch.depth < AA_TOUCH_DEPTH ? touch.depth : 0u;
+		unsigned top = touch.state[d];
+
+		if ((top == AA_TS_EXAMINE && touch.mode[d] == 2)
+		    || (top == AA_TS_XEXAM && touch.mode[d] == 3)) {
+			touch.scr[d].cursor_x = (int16_t) LP_MouseX();
+			touch.scr[d].cursor_y = (int16_t) LP_MouseY();
 		}
 	}
 
@@ -376,6 +416,9 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	}
 
 	// -- the port's drawing, in the DS's layer order -------------------
+	// The mouse's targets are the ones drawn from here (the strip's
+	// follow, platform/lp_main.c).
+	LP_MouseBegin();
 	// The backdrop is in the framebuffer already (LP_FbClear put it
 	// back); the objects go over it, then layer 2 (the gavel's burst,
 	// an overlay), the choice's answers, the court record or the
@@ -400,6 +443,14 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		LP_RecordAway();
 	if (LP_MenuUp())
 		LP_MenuDraw(LP_MenuSelected());
+	// The mouse's targets on what was just drawn.
+	if (LP_ChoiceUp())
+		LP_ChoiceTargets(LP_MouseList(ChoiceCurrent, &ctx, AA_KEY_UP, AA_KEY_DOWN, 0));
+	if (LP_MenuUp())
+		LP_MenuTargets(LP_MouseList(MenuCurrent, &g, AA_KEY_UP, AA_KEY_DOWN, 0));
+	if (LP_RecordUp(&g))
+		LP_RecordTargets(&g, LP_MouseList(RecordCurrent, &touch, AA_KEY_LEFT,
+		                                  AA_KEY_RIGHT, 0));
 	LP_WindowDraw(&display);
 	LP_IconDraw();                  // the item icon window, on the same layer
 	// The interface sprites at OBJ priorities 0-2 and the verdict's

@@ -63,6 +63,10 @@
 #include "aa_font_gen.h"
 #include "aa_title.h"
 #include "aa_save.h"
+#include "aa_touch_inv.h"
+#include "aa_gen/aa_picture_gen.h"
+#include "lp_mouse.h"
+#include "lp_mouse_auto.h"
 #include "aa_title_gen.h"
 
 #include "lp_cursor.h"
@@ -204,13 +208,73 @@ static int Word(const char *s, int x, int y, uint8_t ink)
 // which is what the first capture showed.
 #define KEY_GAP   5
 #define LABEL_GAP 14
+#define STRIP_ROW_H 16          // a row of the font, the mouse's target height
+
+// The key a label names, as the core's bit: what a click on the label
+// presses (decision D1, platform/lp_mouse.c). "<>" names two, and is
+// only a hint.
+static unsigned KeyOf(const char *key)
+{
+	if (key[1] != 0)
+		return 0;
+	switch (key[0]) {
+	case 'A': return AA_KEY_A;
+	case 'B': return AA_KEY_B;
+	case 'L': return AA_KEY_L;
+	case 'R': return AA_KEY_R;
+	case 'S': return AA_KEY_START;
+	case 'C': return AA_KEY_X;      /* the DS's X is the Loopy's C */
+	default:  return 0;
+	}
+}
 
 static int Label(const char *key, const char *name, int x, int y)
 {
+	int x0 = x;
+	unsigned k = KeyOf(key);
+
 	x = Word(key, x, y, C_KEY);
 	x = Word(name, x + KEY_GAP, y, C_LABEL);
+	if (k)
+		LP_MouseTarget(x0, y, x - x0, STRIP_ROW_H, AA_MT_KEY, 0, 0, k);
 	return x + LABEL_GAP;
 }
+
+// A word that presses a key when clicked.
+static int KeyWord(const char *s, int x, int y, uint8_t ink, unsigned key)
+{
+	int x0 = x;
+
+	x = Word(s, x, y, ink);
+	LP_MouseTarget(x0, y, x - x0, STRIP_ROW_H, AA_MT_KEY, 0, 0, key);
+	return x;
+}
+
+// A word that is item `index` of list `list`: a click chooses it and
+// presses `key`.
+static int ChoiceWord(const char *s, int x, int y, uint8_t ink, unsigned list,
+                      unsigned index, unsigned key)
+{
+	int x0 = x;
+
+	x = Word(s, x, y, ink);
+	LP_MouseTarget(x0, y, x - x0, STRIP_ROW_H, AA_MT_CHOOSE, list, index, key);
+	return x;
+}
+
+// The lists the strip's words belong to: the shared cursor (g[0x23]:
+// the title's menu, the episode select, Yes / No) and the command menu's.
+static unsigned CardOption(const void *arg)
+{
+	return ((const AaGlobals *) arg)->card_option;
+}
+
+static unsigned CommandCursor(const void *arg)
+{
+	return ((const AaGlobals *) arg)->ui_bytea;
+}
+
+static unsigned title_list = AA_MOUSE_NO_LIST;
 
 // state3_sub1's own test for whether a key is offered (sub_0202FA04 and
 // sub_0202F9BC), transcribed rather than approximated.
@@ -252,11 +316,13 @@ static void TitleDraw(void)
 
 	if (what == AA_TITLE_MENU_NEW) {
 		if (!(blink && title_cursor == 0))
-			x = Word("New Game", x, LABEL_Y, title_cursor == 0 ? C_KEY : C_LABEL);
+			x = ChoiceWord("New Game", x, LABEL_Y, title_cursor == 0 ? C_KEY : C_LABEL,
+			               title_list, 0, AA_KEY_A);
 		else
 			x += 60;
 		if (title_count > 1 && !(blink && title_cursor == 1))
-			Word("Continue", x + LABEL_GAP, LABEL_Y, title_cursor == 1 ? C_KEY : C_LABEL);
+			ChoiceWord("Continue", x + LABEL_GAP, LABEL_Y,
+			           title_cursor == 1 ? C_KEY : C_LABEL, title_list, 1, AA_KEY_A);
 		Label("A", "OK", LABEL_X, LABEL2_Y);
 	} else if (what == AA_TITLE_MENU_EPISODE) {
 		char num[12] = "Episode ";
@@ -268,11 +334,11 @@ static void TitleDraw(void)
 		Label("B", "Back", x, LABEL_Y);
 		x = LABEL_X;
 		if (title_cursor > 0)
-			x = Word("<", x, LABEL2_Y, C_KEY) + 4;
+			x = KeyWord("<", x, LABEL2_Y, C_KEY, AA_KEY_LEFT) + 4;
 		if (!blink && title_cursor < AA_EPISODES)
-			x = Word(aa_episode_name[title_cursor], x, LABEL2_Y, C_KEY) + 4;
+			x = KeyWord(aa_episode_name[title_cursor], x, LABEL2_Y, C_KEY, AA_KEY_A) + 4;
 		if (title_cursor + 1u < title_count)
-			Word(">", x, LABEL2_Y, C_KEY);
+			KeyWord(">", x, LABEL2_Y, C_KEY, AA_KEY_RIGHT);
 	} else if (what == AA_TITLE_MENU_CONTINUE) {
 		if (!blink)
 			x = Word("Continue", x, LABEL_Y, C_KEY);
@@ -289,9 +355,11 @@ static void TitleDraw(void)
 			x = Word("Saving...", x, LABEL_Y, C_KEY);
 		} else {
 			if (title_count & AA_SAVE_SHOW_YES)
-				Word("Yes", x, LABEL_Y, title_cursor == 0 ? C_KEY : C_LABEL);
+				ChoiceWord("Yes", x, LABEL_Y, title_cursor == 0 ? C_KEY : C_LABEL,
+				           title_list, 0, AA_KEY_A);
 			if (title_count & AA_SAVE_SHOW_NO)
-				Word("No", x + 48, LABEL_Y, title_cursor == 1 ? C_KEY : C_LABEL);
+				ChoiceWord("No", x + 48, LABEL_Y, title_cursor == 1 ? C_KEY : C_LABEL,
+				           title_list, 1, AA_KEY_A);
 			if ((title_count & (AA_SAVE_SHOW_YES | AA_SAVE_SHOW_NO))
 			    == (AA_SAVE_SHOW_YES | AA_SAVE_SHOW_NO)) {
 				x = Label("<>", "Choose", LABEL_X, LABEL2_Y);
@@ -339,7 +407,15 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		return;
 	if (TitleStrip(g)) {
 		// The boot, the title and the save's questions: the plates'
-		// words, or nothing.
+		// words, or nothing. Their list is the shared cursor, moved by
+		// Up and Down on the title's menu and Left and Right on Yes /
+		// No -- both toggles, so one key goes round.
+		title_list = LP_MouseList(CardOption, g,
+		                          (title_what & 0x7Fu) == AA_TITLE_MENU_NEW ? AA_KEY_DOWN
+		                                                                   : AA_KEY_RIGHT,
+		                          (title_what & 0x7Fu) == AA_TITLE_MENU_NEW ? AA_KEY_DOWN
+		                                                                   : AA_KEY_RIGHT,
+		                          1);
 		if (title_what != AA_TITLE_MENU_OFF)
 			TitleDraw();
 		return;
@@ -386,6 +462,14 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 			x = Label("A", "Open", x, LABEL_Y);
 		else if (AaRecord_HasCheck(g))
 			x = Label("A", "Check", x, LABEL_Y);
+		// The detail steps to the item either side with Left and
+		// Right (the DS's arrows on its touch screen): named here, and
+		// clickable.
+		if (kind == AA_TS_DETAIL) {
+			int x2 = KeyWord("<", LABEL_X, LABEL2_Y, C_KEY, AA_KEY_LEFT);
+
+			KeyWord(">", x2 + 8, LABEL2_Y, C_KEY, AA_KEY_RIGHT);
+		}
 		x = Label("B", "Back", x, LABEL_Y);
 		if (!present)
 			x = Label("R", t->cursor.profiles ? "Evidence" : "Profiles", x, LABEL_Y);
@@ -400,11 +484,24 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		// Court Record plate is in the menu's pool too (notes,
 		// "The investigation's touch flow"), behind the same flag
 		// game state 4's [6] and [8] put R behind.
+		// Two by two on the DS: Left and Right change the column, Up
+		// and Down the row, both toggles (src/aa_touch_inv.c); two
+		// plates are a single toggle.
+		unsigned list = cmd_count > 2u
+		                ? LP_MouseGrid(CommandCursor, g, 2, AA_KEY_RIGHT, AA_KEY_DOWN)
+		                : LP_MouseList(CommandCursor, g, AA_KEY_RIGHT, AA_KEY_RIGHT, 1);
+
 		for (i = 0; i < 4u && i < cmd_count; ++i)
-			Word(command_name[i], command_x[i], LABEL_Y,
-			     i == cmd_cursor ? C_KEY : C_LABEL);
-		if (!(g->flags1 & AA_GF1_BIT4))
-			Label("R", "Record", LABEL_X, LABEL2_Y);
+			ChoiceWord(command_name[i], command_x[i], LABEL_Y,
+			           i == cmd_cursor ? C_KEY : C_LABEL, list, i, AA_KEY_A);
+		// R and Start under the one flag game state 4's [6] and [8]
+		// test for both (src/aa_invest.c): the record, and the save
+		// question (sub_02025C24).
+		if (!(g->flags1 & AA_GF1_BIT4)) {
+			int x2 = Label("R", "Record", LABEL_X, LABEL2_Y);
+
+			Label("S", "Menu", x2, LABEL2_Y);
+		}
 	} else if (LP_CursorUp()) {
 		// Examine (touch state 06, mode 2): A examines at the box --
 		// always, "No clue" when nothing is there -- and B is the
@@ -412,8 +509,27 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		// well.
 		x = Label("A", "Examine", x, LABEL_Y);
 		x = Label("B", "Back", x, LABEL_Y);
-		if (!(g->flags1 & AA_GF1_BIT4))
+		if (!(g->flags1 & AA_GF1_BIT4)) {
 			x = Label("R", "Record", x, LABEL_Y);
+			Label("S", "Menu", LABEL_X, LABEL2_Y);
+		}
+		// L pans a wide room, from either rest (game state 4's [1]
+		// and touch 06's mode 2): unnamed until now, for the pad as
+		// much as the mouse.
+		if (AaInv_RoomPans(g) && !g->scene->scrolling)
+			x = Label("L", "Pan", x, LABEL_Y);
+	} else if (g->touch && g->touch->state[g->touch->depth] == AA_TS_XEXAM
+	           && g->touch->mode[g->touch->depth] == 3) {
+		// **The evidence examine** (touch 0E, mode 3): C -- the DS's
+		// X -- checks the point under the cursor (opcode 3F's request
+		// 0x1E), L pans a wide picture. A click in the picture is the
+		// check (below), the cursor being where the pointer is.
+		unsigned pic = g->scene->picture & 0x7FFFu;
+
+		x = Label("C", "Check", x, LABEL_Y);
+		if (pic < AA_PICTURES && (aa_picture_flags[pic] & 3u))
+			x = Label("L", "Pan", x, LABEL_Y);
+		LP_MouseTarget(0, 0, AA_VIEW_W, AA_VIEW_H, AA_MT_KEY, 0, 0, AA_KEY_X);
 	} else if (LP_MenuUp()) {
 		// Talk (08) and Move (07): A takes the highlighted row, B
 		// is Back, and the same Court Record plate.
@@ -421,8 +537,11 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 
 		x = Label("A", kind == AA_TS_MOVE ? "Move" : "Talk", x, LABEL_Y);
 		x = Label("B", "Back", x, LABEL_Y);
-		if (!(g->flags1 & AA_GF1_BIT4))
+		// R and Start: src/aa_touch_menu.c's modes 2, under the one flag.
+		if (!(g->flags1 & AA_GF1_BIT4)) {
 			x = Label("R", "Record", x, LABEL_Y);
+			Label("S", "Menu", LABEL_X, LABEL2_Y);
+		}
 	} else if (g->state == 6 && g->sub_state == 1 && (ctx->flags & AA_CF_HALTED)
 	           && !(ctx->scratch & 1) && g->fade_kind == 0
 	           && !(ctx->flags & (AA_CF_ARMED | AA_CF_WAIT_KEY))
@@ -458,6 +577,30 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 			x = Label("S", "Menu", x, LABEL_Y);
 	}
 
+#ifdef LP_MOUSE_AUTOPILOT
+	// The mouse autopilot's step in the bottom-right corner, for a
+	// capture: its number, then "X" where it stopped or "E" at the end.
+	{
+		char n[24];
+		unsigned v = LP_MouseAutoStep(), k = 0;
+		unsigned mx = (unsigned) LP_MouseX(), my = (unsigned) LP_MouseY();
+
+		n[k++] = (char) ('0' + (v / 10u) % 10u);
+		n[k++] = (char) ('0' + v % 10u);
+		n[k++] = ' ';
+		n[k++] = LP_MouseAutoFailed() ? 'X' : LP_MouseAutoDone() ? 'E' : LP_MouseAutoPhase();
+		n[k++] = ' ';
+		n[k++] = (char) ('0' + mx / 100u);
+		n[k++] = (char) ('0' + (mx / 10u) % 10u);
+		n[k++] = (char) ('0' + mx % 10u);
+		n[k++] = ' ';
+		n[k++] = (char) ('0' + my / 100u);
+		n[k++] = (char) ('0' + (my / 10u) % 10u);
+		n[k++] = (char) ('0' + my % 10u);
+		n[k] = 0;
+		Word(n, AA_VIEW_W - 110, LABEL2_Y, C_KEY);
+	}
+#endif
 	// The penalty bar, while opcode 43 has it on: five marks, the spent
 	// ones dimmed. `lives` counts the ones left.
 	if (!(g->flags1 & AA_GF1_BIT10))

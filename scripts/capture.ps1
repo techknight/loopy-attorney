@@ -33,6 +33,8 @@ param(
     [int]$WaitSeconds = 8,
     [string]$Out = "shot.png",
     [string]$Keys = "",
+    # Extra arguments for the emulator (the mouse fork's --autodrive).
+    [string]$EmuArgs = "",
     # Take a burst of frames instead of one, so motion is visible. Files are
     # named <Out-basename>_1.png, _2.png, ...
     [int]$Shots = 1,
@@ -126,7 +128,7 @@ if ($Native) {
 try {
 
 $p = Start-Process -FilePath .\LoopyMSE.exe `
-    -ArgumentList "`"$romFull`"" `
+    -ArgumentList "`"$romFull`" $EmuArgs" `
     -RedirectStandardOutput cap_out.txt -RedirectStandardError cap_err.txt `
     -PassThru -NoNewWindow
 

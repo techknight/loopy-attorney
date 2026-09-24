@@ -10,6 +10,7 @@
 
 #include "aa_vm.h"
 #include "aa_sound.h"
+#define AA_TEXT_GEN_DEFINE     /* the tables' one definition */
 #include "aa_text_gen.h"
 
 // The effects sub_020249E8 plays for the three blip voices.

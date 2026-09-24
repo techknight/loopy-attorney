@@ -171,6 +171,7 @@ static int selftest(void)
 	test_frame();
 	test_anim();
 	test_pointer();
+	test_mouse();
 	test_slots();
 	test_spot();
 	test_vm();

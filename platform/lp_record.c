@@ -76,6 +76,7 @@
 #include "lp_record.h"
 #include "lp_scene.h"
 #include "lp_video.h"
+#include "lp_mouse.h"
 
 // Where each of the detail's blocks goes, from the OAM above.
 #define ICON_X    0
@@ -658,5 +659,35 @@ void LP_RecordAway(void)
 		LP_SceneRepalette();
 		pal_mode = 0;
 		grid_key = 0xFFFFFFFFu;
+	}
+}
+
+// **The mouse** (decision D1). On the list, each item's slot: a first
+// click moves the cursor to it, a click on the item the cursor is on
+// opens it (A). The page arrows, when there is a page to turn to (their
+// elements, 0x14 x 0x40 at (0, 0x28) and (0xEC, 0x28)): the cursor to
+// the page's first or last slot, then one step past it.
+void LP_RecordTargets(const AaGlobals *g, unsigned list)
+{
+	const AaTouch *t;
+	const AaListCursor *c;
+	unsigned d, i, last;
+
+	if (!LP_RecordUp(g) || Kind(g) != AA_TS_RECORD || AaRecord_CheckUp(g))
+		return;
+	t = g->touch;
+	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
+	if (t->mode[d] != 2 || grid_count == 0)
+		return;
+	for (i = 0; i < grid_count; ++i)
+		LP_MouseTarget(GRID_X0 + (int) (i & 3u) * GRID_STEP,
+		               GRID_Y0 + (int) (i >> 2) * GRID_STEP,
+		               (int) GRID_SIDE, (int) GRID_SIDE, AA_MT_CHOOSE_OR, list, i, AA_KEY_A);
+	c = &t->cursor;
+	last = c->profiles ? c->profile_last_row : c->last_row;
+	if (last != 0) {
+		LP_MouseTarget(0, 0x28, 0x14, 0x40, AA_MT_CHOOSE, list, 0, AA_KEY_LEFT);
+		LP_MouseTarget(0xEC, 0x28, 0x14, 0x40, AA_MT_CHOOSE, list, grid_count - 1u,
+		               AA_KEY_RIGHT);
 	}
 }

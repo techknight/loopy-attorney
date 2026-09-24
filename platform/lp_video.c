@@ -1675,6 +1675,45 @@ void LP_VideoInit(void)
 	LP_TRACE(0x12);
 }
 
+// **The controller scan follows the device** (decision D1). Measured on
+// a console by loopy-maniac (probe session 2026-08-12): with both scan
+// bits set the XN-110's delta counters never count -- 0 against 2,706 for
+// the same motion under a mouse-only scan -- so once a mouse is present
+// the scan drops to the mouse alone, and back to both (the mode that can
+// see either arrive) when it goes. bios_vdpMode() reprograms the VDP, so
+// every register LP_VideoInit sets is set again, from the shadows.
+void LP_VideoScanMouse(int mouse_only)
+{
+	bios_vdpMode(mouse_only ? CONTROL_MODE_MOUSE
+	                        : CONTROL_MODE_GAMEPAD | CONTROL_MODE_MOUSE,
+	             LP_FB_H == 240 ? VIDEO_HEIGHT_240P : VIDEO_HEIGHT_224P);
+	VDP.BG_CTRL = (uint16_t) ((3u << 1) | BG_TILESIZE(0, 0));
+	VDP.CHARBASE = 0;
+	VDP.BM_SCROLLX[0] = 0;
+	VDP.BM_SCROLLY[0] = (uint16_t) ((PAGE_SCROLLY(back_page ^ 1u) + fb_display_shift) & 511);
+	VDP.BM_SCREENX[0] = 0;
+	VDP.BM_SCREENY[0] = 0;
+	VDP.BM_WIDTH[0] = LP_FB_W - 1;
+	VDP.BM_HEIGHT[0] = LP_FB_H - 1;
+	VDP.BM_CTRL = BM_MODE_8BPP_SHARED;
+	VDP.BM_SUBPAL = BM_SUBPAL(0, 0, 0, 0);
+	VDP.BLEND = BLEND_MATH;
+	VDP.SCREENPRIO = BLEND_MATH_ADD | SCREEN_A_ENABLE
+	               | PRIORITY_BM_A | PRIORITY_BG0_B | PRIORITY_OBJ0_A;
+	VDP.LAYER_CTRL = LAYER_SCREEN(LAYER_SCREEN_A, LAYER_SCREEN_A,
+	                              LAYER_SCREEN_A, LAYER_SCREEN_A)
+	               | LAYER_ENABLE_BG0 | LAYER_ENABLE_BG1
+	               | LAYER_ENABLE_OBJ0 | LAYER_ENABLE_OBJ1
+	               | LAYER_ENABLE_BM0;
+	// The rest from the shadows, at the next present.
+	scroll_dirty = 1;
+	obj_dirty = 1;
+	pal_dirty = 1;
+	backdrop_dirty = 1;
+	aux_dirty = 1;
+	oam_dirty = 1;
+}
+
 static void PublishBg(unsigned bg, uint32_t base_w)
 {
 	uint32_t dirty = bg_dirty[bg];
@@ -1795,8 +1834,12 @@ void LP_VideoFlip(void)
 	}
 
 	if (scroll_dirty) {
+#ifndef LP_MOUSE_AUTOPILOT
+		// (The mouse autopilot talks to the emulator through BG0's
+		// scroll and the BG palette banks: platform/lp_mouse_auto.c.)
 		VDP.BG_SCROLL[0] = bg0_scrollx;
 		VDP.BG_SCROLL[1] = bg0_scrolly;
+#endif
 		VDP.BG_SCROLL[2] = bg1_scrollx;
 		VDP.BG_SCROLL[3] = bg1_scrolly;
 		scroll_dirty = 0;
@@ -1820,8 +1863,10 @@ void LP_VideoFlip(void)
 		VDP.OBJ_CTRL = obj_ctrl_shadow;
 		VDP.OBJ_SUBPAL[0] = obj_subpal_shadow[0];
 		VDP.OBJ_SUBPAL[1] = obj_subpal_shadow[1];
+#ifndef LP_MOUSE_AUTOPILOT
 		VDP.BG_SUBPAL[0] = bg_subpal_shadow[0];
 		VDP.BG_SUBPAL[1] = bg_subpal_shadow[1];
+#endif
 		obj_dirty = 0;
 	}
 

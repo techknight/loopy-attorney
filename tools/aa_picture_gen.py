@@ -47,12 +47,17 @@ def main(argv):
         '',
         f'#define AA_PICTURES {len(flags)}',
         '',
-        '// By picture ID: the record\'s flags word (sub_0201C82C).',
-        f'static const uint32_t aa_picture_flags[{len(flags)}] = {{',
+        '// By picture ID: the record\'s flags word (sub_0201C82C). Defined',
+        '// once, in src/aa_picture.c: as a static table every file that',
+        '// read it carried its own copy, nine of them.',
+        f'extern const uint32_t aa_picture_flags[{len(flags)}];',
+        '',
+        '#ifdef AA_PICTURE_GEN_DEFINE',
+        f'const uint32_t aa_picture_flags[{len(flags)}] = {{',
     ]
     for i in range(0, len(flags), 6):
         lines.append('\t' + ' '.join(f'0x{f:08X}u,' for f in flags[i:i + 6]))
-    lines += ['};', '', '#endif', '']
+    lines += ['};', '#endif', '', '#endif', '']
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write('\n'.join(lines))

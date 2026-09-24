@@ -1,0 +1,314 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// **The mouse autopilot**, for a capture only (make 'CFLAGS_EXTRA=
+// -DLP_MOUSE_AUTOPILOT'; decision D1, notes\docs\mouse.md). It proves the
+// mouse the honest way: it never touches the pointer. It asks the
+// emulator to move the mouse and press its buttons -- LoopyMSE's mouse
+// fork, run with --autodrive -- and everything after that is the path a
+// player's hand takes: the XN-110's counters, the sampler, the shaping,
+// the targets, the keys. The protocol is loopy-maniac's
+// (platform/lp_apmouse.c there): four VDP registers the port's video
+// leaves alone in this build,
+//
+//   BG_SUBPAL[0]  where the pointer is,   (y << 8) | x
+//   BG_SUBPAL[1]  where it should go,     (y << 8) | x
+//   BG_SCROLL[0]  0x0A00, bit 0 a target, bit 1 the left button, bit 2 the right
+//   BG_SCROLL[1]  the script's step, for watching a run
+//
+// The script is a tour of the investigation from case 2's first part
+// (boot it with LP_GAME_PART=1): the dialogue by clicks, the command
+// menu's words, Examine at a point, Move's rows, the court record's slots
+// and its page's arrows, and Back with the right button. Where it is,
+// and where it stopped, is the step number in the strip's bottom-right
+// corner. Each click is found by what it does -- a key, or a list's item
+// -- among the targets the frame registered, so the script names no
+// coordinates but the Examine point's.
+
+#ifdef LP_MOUSE_AUTOPILOT
+
+#include <stdint.h>
+
+#include "loopy.h"
+#include "aa_vm.h"
+#include "aa_touch.h"
+#include "aa_mouse.h"
+#include "lp_game.h"
+#include "lp_input.h"
+#include "lp_mouse.h"
+#include "lp_mouse_auto.h"
+
+enum {
+	OP_ADVANCE,     // click the view until `a` holds
+	OP_KEY,         // click the target that presses key `a`
+	OP_CHOICE,      // click list item `a`
+	OP_POINT,       // click the view at (a, b)
+	OP_RIGHT,       // the right button
+	OP_WAIT,        // until `a` holds
+	OP_PAUSE,       // `a` frames
+	OP_END
+};
+
+enum { U_NONE, U_MENU, U_EXAMINE, U_MOVE, U_RECORD, U_DETAIL, U_NOT_MENU,
+       U_QUESTION, U_SELECT, U_PLAYING };
+
+typedef struct {
+	uint8_t op;
+	uint16_t a, b;
+} Step;
+
+#ifndef LP_MOUSE_TOUR
+#define LP_MOUSE_TOUR 1
+#endif
+
+#if LP_MOUSE_TOUR == 1
+// **The investigation** (boot LP_GAME_PART=1, case 2's first part).
+static const Step script[] = {
+	{ OP_ADVANCE, U_MENU, 0 },      /* the part's card and the opening */
+	{ OP_CHOICE, 0, 0 },            /* "Examine" */
+	{ OP_WAIT, U_EXAMINE, 0 },
+	{ OP_POINT, 128, 96 },          /* a look at the middle of the room */
+	{ OP_ADVANCE, U_EXAMINE, 0 },
+	{ OP_RIGHT, 0, 0 },             /* Back */
+	{ OP_WAIT, U_MENU, 0 },
+	{ OP_CHOICE, 1, 0 },            /* "Move" */
+	{ OP_WAIT, U_MOVE, 0 },
+	{ OP_PAUSE, 60, 0 },
+	{ OP_RIGHT, 0, 0 },             /* Back, without going */
+	{ OP_WAIT, U_MENU, 0 },
+	{ OP_KEY, AA_KEY_R, 0 },        /* "R Record" */
+	{ OP_WAIT, U_RECORD, 0 },
+	{ OP_CHOICE, 0, 0 },            /* the item under the cursor: it opens */
+	{ OP_WAIT, U_DETAIL, 0 },
+	{ OP_PAUSE, 60, 0 },
+	{ OP_KEY, AA_KEY_LEFT, 0 },     /* "<": the item before (round) */
+	{ OP_PAUSE, 60, 0 },
+	{ OP_RIGHT, 0, 0 },             /* Back to the list */
+	{ OP_WAIT, U_RECORD, 0 },
+	{ OP_KEY, AA_KEY_R, 0 },        /* the other tab */
+	{ OP_PAUSE, 90, 0 },
+	{ OP_WAIT, U_RECORD, 0 },
+	{ OP_RIGHT, 0, 0 },             /* and out */
+	{ OP_WAIT, U_MENU, 0 },
+	{ OP_CHOICE, 1, 0 },            /* "Move", and this time go */
+	{ OP_WAIT, U_MOVE, 0 },
+	{ OP_CHOICE, 0, 0 },            /* the first place */
+	{ OP_WAIT, U_NOT_MENU, 0 },
+	{ OP_ADVANCE, U_MENU, 0 },
+	{ OP_END, 0, 0 },
+};
+#else
+// **A case's end** (boot LP_GAME_REVEAL=1): the reveal, the save
+// question answered No with a click on the word, the episode select by
+// its arrows, and case 1 started from its name.
+static const Step script[] = {
+	{ OP_ADVANCE, U_QUESTION, 0 },  /* the reveal's line, then any click */
+	{ OP_CHOICE, 1, 0 },            /* "No" */
+	{ OP_WAIT, U_SELECT, 0 },
+	{ OP_KEY, AA_KEY_LEFT, 0 },     /* "<": case 1 */
+	{ OP_PAUSE, 60, 0 },
+	{ OP_WAIT, U_SELECT, 0 },
+	{ OP_KEY, AA_KEY_RIGHT, 0 },    /* ">": case 2 again */
+	{ OP_PAUSE, 60, 0 },
+	{ OP_WAIT, U_SELECT, 0 },
+	{ OP_KEY, AA_KEY_LEFT, 0 },     /* and back to case 1 */
+	{ OP_PAUSE, 60, 0 },
+	{ OP_WAIT, U_SELECT, 0 },
+	{ OP_KEY, AA_KEY_A, 0 },        /* "A Start" */
+	{ OP_WAIT, U_PLAYING, 0 },
+	{ OP_END, 0, 0 },
+};
+#endif
+
+#define DEADLINE   1800u        // frames an actuation may take
+#define ADVANCE_GAP 6u          // frames between clicks on the view
+#define STEP_GAP    10u         // frames between steps
+
+enum { PH_IDLE, PH_CHASE, PH_PRESS, PH_RELEASE };
+
+static unsigned pc, phase, age, gap;
+static int tgt_x, tgt_y, tgt_valid;
+static uint16_t req;
+static int failed;
+
+static void Publish(void)
+{
+	uint16_t ctl = 0x0A00;
+
+	if (tgt_valid)
+		ctl |= 1u;
+	if (req & MOUSE_BTN_LEFT)
+		ctl |= 2u;
+	if (req & MOUSE_BTN_RIGHT)
+		ctl |= 4u;
+	VDP.BG_SUBPAL[0] = (uint16_t) ((LP_MouseY() << 8) | LP_MouseX());
+	VDP.BG_SUBPAL[1] = (uint16_t) ((tgt_y << 8) | tgt_x);
+	VDP.BG_SCROLL[0] = ctl;
+	VDP.BG_SCROLL[1] = (uint16_t) (pc & 0xFFFu);
+}
+
+static int Holds(unsigned u)
+{
+	const AaGlobals *g = LP_GameGlobals();
+	const AaTouch *t = g->touch;
+	unsigned d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
+	unsigned top = t->state[d], mode = t->mode[d];
+
+	switch (u) {
+	case U_MENU:
+		return g->state == 4 && top == AA_TS_PANEL && mode == 4 && !AaTouch_Busy(t);
+	case U_NOT_MENU:
+		return !(top == AA_TS_PANEL && mode == 4) && top != AA_TS_MOVE;
+	case U_EXAMINE:
+		return top == AA_TS_EXAMINE && mode == 2;
+	case U_MOVE:
+		return top == AA_TS_MOVE && mode == 2;
+	case U_RECORD:
+		return top == AA_TS_RECORD && mode == 2;
+	case U_DETAIL:
+		return top == AA_TS_DETAIL && !AaTouch_Busy(t);
+	case U_QUESTION:
+		return top == AA_TS_MENU && mode == 2;
+	case U_SELECT:
+		return top == AA_TS_TITLE && mode == 3 && t->phase[d] == 1;
+	case U_PLAYING:
+		return g->state == 3 || g->state == 4;
+	default:
+		return 1;
+	}
+}
+
+static uint16_t pending_button;
+
+// Aim at (x, y) and press `button` there; the right button needs no aim.
+static void Actuate(int x, int y, uint16_t button)
+{
+	tgt_x = x < 0 ? 0 : x > 255 ? 255 : x;
+	tgt_y = y < 0 ? 0 : y > 223 ? 223 : y;
+	pending_button = button;
+	age = 0;
+	if (button == MOUSE_BTN_RIGHT) {
+		tgt_valid = 0;
+		req = button;
+		phase = PH_PRESS;
+	} else {
+		tgt_valid = 1;
+		req = 0;
+		phase = PH_CHASE;
+	}
+}
+
+static void Next(void)
+{
+	pc++;
+	age = 0;
+	gap = STEP_GAP;
+}
+
+// One frame, after the mouse is read.
+void LP_MouseAutoTick(void)
+{
+	const Step *s;
+	int x, y;
+
+	if (failed || !LP_MousePresent()) {
+		Publish();
+		return;
+	}
+	s = &script[pc < sizeof script / sizeof script[0] ? pc : 0];
+	if (phase != PH_IDLE && ++age > DEADLINE) {
+		failed = 1;
+		tgt_valid = 0;
+		req = 0;
+		Publish();
+		return;
+	}
+	switch (phase) {
+	case PH_CHASE:
+		if (LP_MouseX() == tgt_x && LP_MouseY() == tgt_y) {
+			req = pending_button;
+			phase = PH_PRESS;
+		}
+		break;
+	case PH_PRESS:
+		if (LP_MouseHeld() & req) {
+			req = 0;
+			tgt_valid = 0;
+			phase = PH_RELEASE;
+		}
+		break;
+	case PH_RELEASE:
+		if (!(LP_MouseHeld() & (MOUSE_BTN_LEFT | MOUSE_BTN_RIGHT))) {
+			phase = PH_IDLE;
+			age = 0;
+			if (s->op == OP_ADVANCE)
+				gap = ADVANCE_GAP;
+			else
+				Next();
+		}
+		break;
+	default:
+		if (gap) {
+			gap--;
+			break;
+		}
+		switch (s->op) {
+		case OP_ADVANCE:
+			if (Holds(s->a)) {
+				Next();
+				break;
+			}
+			Actuate(128, 96, MOUSE_BTN_LEFT);
+			break;
+		case OP_KEY:
+			if (!LP_MouseFindKey(s->a, &x, &y)) {
+				if (++age > DEADLINE)
+					failed = 1;
+				break;
+			}
+			Actuate(x, y, MOUSE_BTN_LEFT);
+			break;
+		case OP_CHOICE:
+			if (!LP_MouseFindItem(s->a, &x, &y)) {
+				if (++age > DEADLINE)
+					failed = 1;
+				break;
+			}
+			Actuate(x, y, MOUSE_BTN_LEFT);
+			break;
+		case OP_POINT:
+			Actuate(s->a, s->b, MOUSE_BTN_LEFT);
+			break;
+		case OP_RIGHT:
+			Actuate(LP_MouseX(), LP_MouseY(), MOUSE_BTN_RIGHT);
+			break;
+		case OP_WAIT:
+			if (Holds(s->a)) {
+				age = 0;
+				Next();
+			} else if (++age > DEADLINE) {
+				failed = 1;
+			}
+			break;
+		case OP_PAUSE:
+			Next();
+			gap = s->a;
+			break;
+		default:        /* OP_END */
+			break;
+		}
+		break;
+	}
+	Publish();
+}
+
+// The phase as a letter: Idle, Chase, Press, Release.
+char LP_MouseAutoPhase(void) { return "ICPR"[phase & 3u]; }
+
+// The step, and whether it stopped, for the strip's corner.
+unsigned LP_MouseAutoStep(void) { return pc; }
+int LP_MouseAutoFailed(void) { return failed; }
+int LP_MouseAutoDone(void) { return script[pc < sizeof script / sizeof script[0] ? pc : 0].op == OP_END; }
+
+#endif

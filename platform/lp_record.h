@@ -43,4 +43,7 @@ unsigned LP_RecordPalState(void);       // pal_mode << 8 | the scene load it was
 int LP_RecordLastResult(void);
 unsigned LP_RecordItem(void);
 
+// The list's slots and page arrows as the mouse's targets, on list `list`.
+void LP_RecordTargets(const struct AaGlobals *g, unsigned list);
+
 #endif
