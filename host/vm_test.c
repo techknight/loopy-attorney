@@ -2447,11 +2447,13 @@ static void test_object_pass(void)
 	scene.picture_changed = 1;
 	AaAnim_Frame(&g);
 	CHECK(AaAnim_Find(&g, 0x95) == a);
+	CHECK(a->passed == 0);                          /* not on the screen yet */
 	scene.picture_changed = 0;                      /* the picture loaded */
 	a->timer = 0;
 	a->flags |= AA_OF_PLAYING;
 	AaAnim_Frame(&g);
 	CHECK(AaAnim_Find(&g, 0x95) == a && a->timer != 0);
+	CHECK(a->passed == 1);
 	scene.picture_before = 0x1B;                    /* the next 1B */
 	scene.picture = 8;
 	AaAnim_Frame(&g);

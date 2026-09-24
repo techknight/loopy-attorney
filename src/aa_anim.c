@@ -269,6 +269,8 @@ void AaAnim_Pass(AaGlobals *g, unsigned picture)
 			// character, 0xFF, is never removed here.
 			AaAnim_Remove(obj);
 		}
+		if (obj->flags & AA_OF_LIVE)
+			obj->passed = 1;
 		if ((obj->flags & AA_OF_FADING) && (id < 0x14 || id > 0x3B))
 			AaAnim_FadeStep(obj, g);
 		if (g->slide->running != 0 && id == 0xFF)

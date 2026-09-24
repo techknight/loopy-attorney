@@ -62,6 +62,12 @@ typedef struct AaObject {
 	uint16_t order;                 // the port's: where it sits among equal keys
 	uint8_t jitter;                 // +0x3B  the per-ID routine of IDs 1-4, 0xA-0xC
 	int16_t aux;                    // +0x42  that routine's saved x; the drift's phase
+	// The port's: the pass has been over it once. On the DS an object's
+	// sprites are written by the pass (0x020211B4 on), so one made while
+	// the pass is not running -- a picture asked for, or byte 37 clear --
+	// is not on the screen until it runs: the gavel's block, made before
+	// its glow is asked for, does not show over the courtroom.
+	uint8_t passed;
 } AaObject;
 
 // The step's return values, the original's.

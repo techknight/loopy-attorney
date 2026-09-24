@@ -808,7 +808,7 @@ void LP_AnimDraw(AaGlobals *g)
 
 		if ((obj->flags & (AA_OF_LIVE | AA_OF_DRAWN))
 		    == (AA_OF_LIVE | AA_OF_DRAWN)
-		    && !(obj->flags & AA_OF_SECOND) && obj->layout)
+		    && !(obj->flags & AA_OF_SECOND) && obj->layout && obj->passed)
 			list[n++] = obj;
 	}
 	// The core's pass sorts by priority **highest first** because that is
