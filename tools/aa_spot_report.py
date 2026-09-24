@@ -54,10 +54,14 @@ sys.path.insert(0, HERE)
 import aa_script                             # noqa: E402
 from aa_mes import Script                    # noqa: E402
 from aa_room_gen import find_room_copy        # noqa: E402
+from aa_facts import facts                   # noqa: E402
 from aa_rom import Rom, RomError             # noqa: E402
 
-COPY = 0x02007498               # sub_02007498(src, dst, n)
-SPOTS = 0x020CE888              # what sub_020353D8 walks
+# Set for the image by bind() from tools/aa_facts.py (USA values in the
+# comments): FN_COPY, sub_02007498(src, dst, n); RAM_SPOT_LIST, the list
+# sub_020353D8 walks (0x020CE888); ROOM_C_TABLE (0x020B44D8), FN_STUB
+# (0x02028848), ROOM_A_TABLE (0x020B421C), ROOM_B_TABLE (0x020B444C).
+COPY = SPOTS = C_TABLE = C_STUB = A_TABLE = B_TABLE = None
 STRIDE = 0x14
 KIND_END = 0xFF
 KIND_FLAG = 0xFD
@@ -69,11 +73,18 @@ MARGIN = 12                     # the user's own number, at M4
 # runs to the next section's, so a copy site's address names its section
 # (notes\docs\frame.md). Only the sixteen with an investigation have
 # hotspots, and only the eight below 17 are in scope.
-C_TABLE = 0x020B44D8
 C_COUNT = 35
-C_STUB = 0x02028848
 FIRST_MESSAGE = 0x80
 BLOCK_CAP = 0x2000              # see section_blocks
+
+
+def bind(rom):
+    """The addresses above, for the image `rom` is (tools/aa_facts.py).
+    Every entry point that opens the ROM calls this first."""
+    global COPY, SPOTS, C_TABLE, C_STUB, A_TABLE, B_TABLE
+    f = facts(rom)
+    COPY, SPOTS, C_STUB = f['FN_COPY'], f['RAM_SPOT_LIST'], f['FN_STUB']
+    A_TABLE, B_TABLE, C_TABLE = f['ROOM_A_TABLE'], f['ROOM_B_TABLE'], f['ROOM_C_TABLE']
 
 
 def section_blocks(arm9, base):
@@ -144,8 +155,6 @@ def first_line(script, section, message):
 # `cmp rX, #n`, `addls pc, pc, rX, lsl #2`, then n + 1 branches. So the
 # room a hotspot table belongs to is **readable**, not guessable: walk
 # the branches, and whichever case's body makes the copy owns it.
-A_TABLE = 0x020B421C            # state 4 [0] calls it; aa_room_gen walks it
-B_TABLE = 0x020B444C
 ROOM_BYTE = 0x68
 CASE_SCAN = 0x400               # a case body is a few hundred bytes
 
@@ -302,6 +311,7 @@ def main(argv):
         margin = int(argv[argv.index('--margin') + 1])
     try:
         rom = Rom.open()
+        bind(rom)
         arm9, base = rom.arm9(), rom.arm9_base
     except RomError as e:
         print(f'aa_spot_report: {e}', file=sys.stderr)

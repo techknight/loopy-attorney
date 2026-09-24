@@ -140,6 +140,7 @@ def survey(rom):
 def main(argv):
     try:
         rom = Rom.open()
+        report.bind(rom)
     except RomError as e:
         print(f'aa_spot_reach: {e}', file=sys.stderr)
         return 1

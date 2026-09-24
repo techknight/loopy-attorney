@@ -50,6 +50,7 @@ def tables(rom):
     (`aa_spot_report.section_blocks`); the fifth case's are left out
     with the rest of it.
     """
+    report.bind(rom)
     arm9, base = rom.arm9(), rom.arm9_base
     blocks = report.section_blocks(arm9, base)
     first, last = aa_census.CASES_1_TO_4
@@ -125,6 +126,7 @@ def emit(tabs):
 def main(argv):
     try:
         rom = Rom.open()
+        report.bind(rom)
     except RomError as e:
         print(f'aa_spot_gen: {e}', file=sys.stderr)
         return 1

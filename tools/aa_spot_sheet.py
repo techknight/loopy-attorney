@@ -135,6 +135,7 @@ def main(argv):
 
     try:
         rom = Rom.open()
+        report.bind(rom)
         arm9, base = rom.arm9(), rom.arm9_base
         data = rom.file('/data.bin')
     except RomError as e:
