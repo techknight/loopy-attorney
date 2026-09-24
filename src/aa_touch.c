@@ -357,6 +357,7 @@ void AaTouch_Frame(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	switch (kind) {
 	case AA_TS_REST:     AaTouch_State00(g); break;
 	case AA_TS_TITLE:    AaTouch_State01(ctx, g, pad); break;
+	case AA_TS_CHOICE:   AaTouch_State03(ctx, g, pad); break;
 	case AA_TS_REST2:    AaTouch_State1B(g); break;
 	case AA_TS_PANEL:    AaTouch_State05(ctx, g, pad); break;
 	case AA_TS_EXAMINE:  AaTouch_State06(ctx, g, pad); break;
@@ -372,8 +373,8 @@ void AaTouch_Frame(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case AA_TS_MENU:     AaTouch_State0F(ctx, g, pad); break;
 	case AA_TS_ERASE:    AaTouch_State1C(ctx, g, pad); break;
 	default:
-		// 03 and 0D: the choice (the platform's, D13) and the fifth
-		// case's viewer. 19, the GBA cartridge's offer, is unreachable
+		// 0D: the fifth case's viewer. 19, the GBA cartridge's offer,
+		// is unreachable
 		// as read (notes\docs\menu.md).
 		break;
 	}

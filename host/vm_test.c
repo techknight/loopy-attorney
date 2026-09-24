@@ -3890,6 +3890,95 @@ static void test_save(void)
 	CHECK(port_trace.title_art == AA_TITLE_ART_LOGO);
 }
 
+// **The choice screen** (touch state 03, src/aa_touch_choice.c): its
+// set-up slides the plates in and frees the machine, and then Start's
+// save question and R's court record, asked for while it waits, each
+// take it away and bring it back to mode 2 with the machine free --
+// where before this screen had no machine and both requests stood for
+// ever. Only the touch machine runs here; the question and the record
+// are popped by hand, as their own answers would.
+static unsigned ChoiceFrames(AaCtx *ctx, AaGlobals *g, unsigned mode, unsigned max)
+{
+	unsigned n = 0;
+
+	while (!(touch.depth == 1 && touch.mode[1] == mode) && n < max) {
+		AaTouch_Frame(ctx, g, &idle);
+		++n;
+	}
+	return n;
+}
+
+static void test_choice_screen(void)
+{
+	AaCtx ctx;
+	AaGlobals g;
+	unsigned n, away, shapes;
+
+	SaveStart(&ctx, &g, 3, 0x00000103u);
+	AaTouch_Reset(&touch);
+	touch.state[0] = AA_TS_TEXT;
+	touch.mode[0] = 4;
+	AaTouch_Push(&touch, AA_TS_CHOICE);
+	touch.request = 7;
+	ctx.token = 0x09;               /* three answers */
+	ctx.selection = 2;
+	shapes = port_trace.choice_shapes;
+	n = ChoiceFrames(&ctx, &g, 2, 200);
+	CHECK(touch.mode[1] == 2 && port_trace.choice_shapes == shapes + 1);
+	CHECK(touch.state_b3[1] == 1 && ctx.selection == 0);
+	CHECK(AaChoice_PlateY(0) == 44 && AaChoice_PlateY(1) == 88 && AaChoice_PlateY(2) == 132);
+	// -100 by 8 to within 8 of 132 is 28 frames, and one to snap.
+	CHECK(n >= 29 && n < 60);
+	CHECK(!AaTouch_Busy(&touch) && !AaChoice_Away(&touch) && port_trace.touch_art == 0x0B);
+
+	// Start: game state 10's request 0x22 parks this record at mode 6
+	// and pushes the question; the busy word holds the script.
+	g.state = 10;
+	AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.busy_word == 3 && touch.depth == 1);
+	touch.request = 0x22;
+	AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.depth == 2 && touch.state[2] == AA_TS_MENU && touch.state_b3[2] == 0);
+	CHECK(touch.mode[1] == 6 && touch.phase[1] == 0 && touch.highlight == 3);
+	CHECK(AaChoice_Away(&touch));
+	// No: the question restores the state and pops.
+	AaTouch_Pop(&touch);
+	touch.request = 0;
+	g.state = 3;
+	g.fade_kind = 1;
+	for (n = 0; n < 20; ++n)
+		AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 6 && touch.busy_word == 3);  /* the fade holds it */
+	g.fade_kind = 0;
+	n = ChoiceFrames(&ctx, &g, 2, 100);
+	CHECK(touch.mode[1] == 2 && touch.busy_word == 0 && touch.request == 0);
+	CHECK(!AaTouch_Busy(&touch) && touch.byte_e2a == 1);
+
+	// R: game state 7's request 0x18 slides the plates up to -50 and
+	// pushes the record above this record, parked at mode 5.
+	g.state = 7;
+	touch.request = 0x18;
+	AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 4 && touch.busy_word == 3 && AaChoice_Away(&touch));
+	for (n = 0; n < 40 && touch.depth == 1; ++n)
+		AaTouch_Frame(&ctx, &g, &idle);
+	// 132 by 16 to -50: twelve steps, and one frame to find them there.
+	CHECK(n == 13 && touch.depth == 2 && touch.state[2] == AA_TS_RECORD);
+	CHECK(touch.mode[1] == 5 && touch.phase[1] == 0 && AaChoice_PlateY(2) == -50);
+	// Back: the record pops; the plates slide down at 16 and the choice
+	// is up again.
+	AaTouch_Pop(&touch);
+	touch.request = 0;
+	g.state = 3;
+	for (away = n = 0; n < 100 && !(touch.mode[1] == 2); ++n) {
+		AaTouch_Frame(&ctx, &g, &idle);
+		away += (unsigned) AaChoice_Away(&touch);
+	}
+	CHECK(touch.mode[1] == 2 && !AaTouch_Busy(&touch));
+	CHECK(AaChoice_PlateY(0) == 44 && AaChoice_PlateY(2) == 132);
+	CHECK(away >= 11 && away < 16);
+}
+
 // **The trial's text screen** (touch state 02, src/aa_touch_trial.c):
 // the scene's request rests the machine at 1B, opcode 74's request 05
 // brings the text screen up, a choice request sends its panel down and
@@ -5157,6 +5246,7 @@ void test_vm(void)
 	test_part_start();
 	test_title();
 	test_save();
+	test_choice_screen();
 	test_testimony();
 	test_xe_screen();
 	test_trial_present();

@@ -351,6 +351,17 @@ void AaPort_TouchArt(unsigned set)
 	port_trace.touch_art = set;
 }
 
+// The harness has no pack, so no choice records: it takes the answer
+// count from the opcode that asked (08 two, 09 three), which is what the
+// records say for every choice cases 1-4 reach (tools/aa_pack_gen.py
+// builds the cartridge's copy and checks each record's count).
+unsigned AaPort_ChoiceShape(const AaCtx *ctx, const AaGlobals *g)
+{
+	(void) g;
+	port_trace.choice_shapes++;
+	return ctx->token == 0x09u ? 1u : 0u;
+}
+
 void AaPort_TouchButtons(unsigned set)
 {
 	port_trace.touch_buttons++;

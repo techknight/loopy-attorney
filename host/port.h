@@ -88,6 +88,7 @@ typedef struct PortTrace {
 	// The touch machine's (src/aa_touch.h).
 	unsigned touch_layouts, touch_layout, touch_vrams, touch_vram;
 	unsigned touch_arts, touch_art, touch_buttons, touch_button_set;
+	unsigned choice_shapes;         // AaPort_ChoiceShape calls
 	unsigned highlights, highlight_kind; int highlight_x, highlight_y;
 	unsigned examine_cursors; int examine_x, examine_y, examinable, examine_shown;
 	unsigned command_menus, command_cursor, command_count; int command_on;

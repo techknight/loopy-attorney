@@ -749,13 +749,6 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	if (touch.request != request_last)
 		request_age = 0;
 	request_last = touch.request;
-	// The choice screen has no machine yet: its set-up's clearing of
-	// the request and the busy word is done here while it is on top.
-	if (touch.state[touch.depth] == AA_TS_CHOICE) {
-		if (touch.request == 7)
-			touch.request = 0;
-		touch.busy_word = 0;
-	}
 	AaFrame_Fade(&g);
 	// The palette effect machine, immediately after the fade because that
 	// is where the original's loop has it (`sub_02017ADC` at 0x02000F04,

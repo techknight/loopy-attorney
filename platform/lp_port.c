@@ -50,6 +50,7 @@
 #include "lp_strip.h"
 #include "lp_text.h"
 #include "aa_title.h"
+#include "aa_pack.h"
 
 // What the backend was asked for and could not do. Counted rather than
 // fatal: a bring-up ROM wants to reach its end and then report.
@@ -578,6 +579,15 @@ void AaPort_SaveGlobals(void) {}
 void AaPort_TouchLayout(unsigned layout) { LP_MenuLayout(layout); }
 void AaPort_TouchVram(unsigned mode) { (void) mode; }
 void AaPort_TouchArt(unsigned set) { (void) set; }
+
+// sub_0203A7DC's look-up in the choice records, through the pack's copy.
+unsigned AaPort_ChoiceShape(const AaCtx *ctx, const AaGlobals *g)
+{
+	int found = AaPack_ChoiceFind(g->section, ctx->message);
+	unsigned n = found < 0 ? 2u : AaPack_ChoiceAnswers(found);
+
+	return n > 2u ? n - 2u : 0u;
+}
 void AaPort_TouchButtons(unsigned set) { (void) set; }
 void AaPort_Piece(unsigned n, unsigned kind, int x, int y, int pressed)
 {

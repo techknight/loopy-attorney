@@ -210,6 +210,17 @@ entries are added as each part of the game is ported, and the ones marked
   the same view they would point at something already in front of the
   player. (Decided with the user 2026-09-22, D13. No switch.)
 
+  **Leaving a choice for the court record or the Start question.** A
+  player can open either while the answers wait. The DS slides its answer
+  plates off the touch screen, 16 lines a frame, before the record comes
+  up, and back down at the same speed when it closes. For the question
+  it does not slide them, and puts them back once its fades end. The port
+  keeps both machines and their frame counts (`src/aa_touch_choice.c`),
+  but its answers are in the view, where the record and the question
+  already cover everything. So the answers are **not drawn while they
+  are away**, and appear again on the frame the plates would have
+  reached their rows.
+
   **The chosen answer is gold, which is the original's own mark.** Every
   answer block carries five palettes and the selection draws in palette
   1; there is no cursor sprite and no extra art. The port does the same

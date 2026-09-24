@@ -406,14 +406,6 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	if (touch.request != request_last)
 		request_age = 0;
 	request_last = touch.request;
-	// **stand-in**: the choice screen (03) has no machine yet; its
-	// set-up's clearing of the request and the busy word is done here
-	// while it is on top (sub_0203A7DC).
-	if (touch.state[touch.depth] == AA_TS_CHOICE) {
-		if (touch.request == 7)
-			touch.request = 0;
-		touch.busy_word = 0;
-	}
 
 	// -- the port's drawing, in the DS's layer order -------------------
 	// The mouse's targets are the ones drawn from here (the strip's
@@ -433,7 +425,10 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	}
 	if (ctx.token == 0x08u || ctx.token == 0x09u)
 		LP_ChoiceOpen(&ctx, &g);
-	if (LP_ChoiceUp())
+	// The answers are shown while the choice screen's plates are at
+	// rest: not under the save question, nor while they slide away to
+	// the court record and back (src/aa_touch_choice.c).
+	if (LP_ChoiceUp() && !LP_MenuBlank() && !AaChoice_Away(&touch))
 		LP_ChoiceDraw(ctx.selection);
 	if (LP_PopupUp(&g))
 		LP_PopupDraw(&g);
@@ -444,7 +439,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	if (LP_MenuUp())
 		LP_MenuDraw(LP_MenuSelected());
 	// The mouse's targets on what was just drawn.
-	if (LP_ChoiceUp())
+	if (LP_ChoiceUp() && !AaChoice_Away(&touch))
 		LP_ChoiceTargets(LP_MouseList(ChoiceCurrent, &ctx, AA_KEY_UP, AA_KEY_DOWN, 0));
 	if (LP_MenuUp())
 		LP_MenuTargets(LP_MouseList(MenuCurrent, &g, AA_KEY_UP, AA_KEY_DOWN, 0));

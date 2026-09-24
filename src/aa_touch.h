@@ -108,6 +108,13 @@ void AaTouch_State0E(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // The court record's two screens (src/aa_touch_record.c).
 void AaTouch_State0B(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 void AaTouch_State0C(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+// src/aa_touch_choice.c: the choice screen.
+void AaTouch_State03(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+// 1 while the choice's plates are not at rest: another screen above it,
+// or sliding away to the record or back (the platform hides its answers).
+int AaChoice_Away(const AaTouch *t);
+// Plate n's y in the DS's touch-screen rows, for the tests.
+int AaChoice_PlateY(unsigned n);
 // What the platform asks of them: either screen is the current one; the
 // item the cursor is on (AA_RECORD_EMPTY past the list); it has a Check.
 int AaRecord_ScreenUp(const AaGlobals *g);
@@ -128,6 +135,10 @@ void AaPort_TouchLayout(unsigned layout);
 void AaPort_TouchVram(unsigned mode);
 // sub_020437CC(n): the art set `n` loaded for the screen coming up.
 void AaPort_TouchArt(unsigned set);
+// The choice record's third byte, the answer count less two, which
+// sub_0203A7DC finds in the choice records (0x020B4954) by the section
+// (globals + 0x69) and the message (context + 0x4A).
+unsigned AaPort_ChoiceShape(const AaCtx *ctx, const AaGlobals *g);
 // [block + 0xE32] = n, consumed by sub_02038C0C: the button set `n`
 // (Court Record, Back, the pan arrows...) built from the table at
 // 0x020B5B14, 0xA6 bytes a set.
