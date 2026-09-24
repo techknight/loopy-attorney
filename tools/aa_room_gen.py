@@ -65,16 +65,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+from aa_facts import facts                  # noqa: E402
 from aa_rom import Rom, RomError            # noqa: E402
 
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_room_gen.h')
 
-A_TABLE = 0x020B421C        # state 4's [0] calls table_A[section]
+# Set for the image by bind() from tools/aa_facts.py:
+A_TABLE = None              # ROOM_A_TABLE: state 4's [0] calls table_A[section]
 A_COUNT = 35                # the three per-section tables are 35 long
-A_STUB = 0x02028848         # the shared `bx lr` every other section uses
-COPY = 0x02007498           # sub_02007498(src, dst, n)
-ROOMS = 0x020CEC10          # = globals + 0x108
-TALK = 0x020CE608           # = scene + 0x5A8, the Talk screen's table
+A_STUB = None               # FN_STUB: the shared `bx lr` every other section uses
+COPY = None                 # FN_COPY: sub_02007498(src, dst, n)
+ROOMS = None                # RAM_ROOMS: globals + 0x108
+TALK = None                 # RAM_TALK: scene + 0x5A8, the Talk screen's table
 TALK_STRIDE = 0x14
 TALK_END = 0xFF             # a record's byte 0
 TALK_MAX = 24               # src/aa_vm.h's AA_TALK_RECORDS
@@ -88,7 +90,7 @@ SCOPE = frozenset((1, 3, 5, 7, 9, 11, 13, 15))
 # the pan's low two bits live in. (Written first as "the scene table at
 # 0x020A7A88" with its own layout; see docs\render.md for the
 # correction. The number here was right; the story about it was not.)
-SCENES = 0x020A7A88
+SCENES = None               # PICTURE_TABLE + 8, by bind()
 STRIDE = 8
 NONE = 0xFF
 FOLD_HOLE = 0x15            # the Move screen's `(d < 0x15) ? d : d - 1`
@@ -159,11 +161,20 @@ class Refuse(Exception):
     pass
 
 
+def bind(rom):
+    """The addresses above, for the image `rom` is (tools/aa_facts.py)."""
+    global A_TABLE, A_STUB, COPY, ROOMS, TALK, SCENES
+    f = facts(rom)
+    A_TABLE, A_STUB, COPY = f['ROOM_A_TABLE'], f['FN_STUB'], f['FN_COPY']
+    ROOMS, TALK, SCENES = f['RAM_ROOMS'], f['RAM_TALK'], f['PICTURE_TABLE'] + 8
+
+
 def walk_sections(rom):
     """-> (tables, order, sections): every section's room table and
     Talk table, checked. `sections[sec]` is (room table address, start
     room, (talk table address, size)); `tables[at]` is `read_table`'s
     answer. Refuses on anything the checks below catch."""
+    bind(rom)
     arm9, base = rom.arm9(), rom.arm9_base
     tables, order, sections = {}, [], {}
     for sec in range(A_COUNT):

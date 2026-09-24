@@ -51,6 +51,32 @@ as on the address.  `tools/aa_rom.py --compare` reports the first of those.
 # Keyed by the image's game code, which aa_rom reads from the header.
 ARM9 = {
     'AGYE': {
+        # **The build tools' own addresses** (2026-09-23), moved here from
+        # the tools so that a JP image builds too. Tables, routines the
+        # symbolic walks recognise by address, and the RAM blocks their
+        # literal pools name. The JP column was found by content
+        # (routines by their instructions with branch offsets and
+        # pointer words masked; RAM blocks by the pool word of a
+        # routine found that way; every match unique).
+        'CURSOR_ART_TABLE': 0x020BAF78,         # tools/aa_cursor_gen.py
+        'PASTE_TABLE': 0x020C05B4,              # tools/aa_pack_paste.py
+        'RECORD_PANEL_MAP': 0x020A6D38,         # tools/aa_pack_screens.py
+        'VERDICT_TABLES': (0x020B45B0, 0x020B4640),
+        'PIECE_TABLE': 0x020B5764,              # tools/aa_piece_gen.py
+        'ROOM_A_TABLE': 0x020B421C,             # state 4's [0], [5], per frame
+        'ROOM_B_TABLE': 0x020B444C,
+        'ROOM_C_TABLE': 0x020B44D8,
+        'FN_STUB': 0x02028848,                  # the shared `bx lr`
+        'FN_COPY': 0x02007498, 'FN_FILL': 0x0200744C,
+        'FN_FLAG': 0x0201A144, 'FN_SETFLAG': 0x0201A170,
+        'FN_MSG': 0x02028878, 'FN_MSGQ': 0x0202884C,
+        'FN_MUSIC': 0x02025874, 'FN_CHAR': 0x020288A8,
+        'FN_OBJECT': 0x02022328, 'FN_CHARAT': 0x0202252C,
+        'FN_NOP': 0x0203640C,
+        'FN_RECORD_MARK': 0x0202E910, 'FN_RECORD_MARK_XFER': 0x02019878,
+        'RAM_GLOBALS': 0x020CEB08, 'RAM_SPOT_LIST': 0x020CE888,
+        'RAM_INVEST': 0x020CDF24, 'RAM_ROOMS': 0x020CEC10,
+        'RAM_TALK': 0x020CE608,
         'PICTURE_TABLE': 0x020A7A80,
         'VARIANT_TABLE': 0x020A6B68,
         'SLOT_TABLE': 0x020A8D4C,
@@ -127,6 +153,28 @@ ARM9 = {
                         0x020AE700, 0x020AEEE4, 0x020AF7E8, 0x020AFE0C),
     },
     'AGYJ': {
+        # The build tools' own (see the USA column): tables +544 (the
+        # panel map +564, the paste table +664), routines +0 or +4, the
+        # RAM +0x2A0.
+        'CURSOR_ART_TABLE': 0x020BB198,
+        'PASTE_TABLE': 0x020C084C,
+        'RECORD_PANEL_MAP': 0x020A6F6C,
+        'VERDICT_TABLES': (0x020B47D0, 0x020B4860),
+        'PIECE_TABLE': 0x020B5984,
+        'ROOM_A_TABLE': 0x020B443C,
+        'ROOM_B_TABLE': 0x020B466C,
+        'ROOM_C_TABLE': 0x020B46F8,
+        'FN_STUB': 0x0202884C,
+        'FN_COPY': 0x02007498, 'FN_FILL': 0x0200744C,
+        'FN_FLAG': 0x0201A144, 'FN_SETFLAG': 0x0201A170,
+        'FN_MSG': 0x0202887C, 'FN_MSGQ': 0x02028850,
+        'FN_MUSIC': 0x02025878, 'FN_CHAR': 0x020288AC,
+        'FN_OBJECT': 0x0202232C, 'FN_CHARAT': 0x02022530,
+        'FN_NOP': 0x02036410,
+        'FN_RECORD_MARK': 0x0202E914, 'FN_RECORD_MARK_XFER': 0x02019878,
+        'RAM_GLOBALS': 0x020CEDA8, 'RAM_SPOT_LIST': 0x020CEB28,
+        'RAM_INVEST': 0x020CE1C4, 'RAM_ROOMS': 0x020CEEB0,
+        'RAM_TALK': 0x020CE8A8,
         'PICTURE_TABLE': 0x020A7CB4,
         'VARIANT_TABLE': 0x020A6D9C,
         'SLOT_TABLE': 0x020A8F80,

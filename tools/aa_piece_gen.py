@@ -40,10 +40,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+from aa_facts import facts                  # noqa: E402
 from aa_rom import Rom, RomError            # noqa: E402
 
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_piece_gen.h')
-TABLE = 0x020B5764
+# The table: PIECE_TABLE in tools/aa_facts.py.
 COUNT = 69
 STRIDE = 0x20
 
@@ -55,9 +56,10 @@ def main(argv):
         print(f'aa_piece_gen: {e}', file=sys.stderr)
         return 1
     arm9, base = rom.arm9(), rom.arm9_base
+    table = facts(rom)['PIECE_TABLE']
     rows = []
     for n in range(COUNT):
-        rec = arm9[TABLE + n * STRIDE - base:TABLE + (n + 1) * STRIDE - base]
+        rec = arm9[table + n * STRIDE - base:table + (n + 1) * STRIDE - base]
         kind, group, x, y, x2, y2, w, h = struct.unpack_from('<IHHHHHHH', rec, 0)
         direction = rec[0x12]
         step = struct.unpack_from('<b', rec, 0x13)[0]

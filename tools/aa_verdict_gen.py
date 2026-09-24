@@ -36,10 +36,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+from aa_facts import facts                  # noqa: E402
 from aa_rom import Rom, RomError            # noqa: E402
 
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_verdict_gen.h')
-TABLES = (('guilty', 0x020B45B0, 6), ('not_guilty', 0x020B4640, 9))
+NAMES = (('guilty', 6), ('not_guilty', 9))      # VERDICT_TABLES in tools/aa_facts.py
 STRIDE = 0x18
 
 
@@ -55,7 +56,7 @@ def main(argv):
         return 1
 
     words, pieces = [], {}
-    for name, at, n in TABLES:
+    for (name, n), at in zip(NAMES, facts(rom)['VERDICT_TABLES']):
         rows = []
         for i in range(n):
             o = at - base + STRIDE * i

@@ -64,25 +64,36 @@ from aa_rom import Rom, RomError            # noqa: E402
 
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_section_gen.h')
 
-B_TABLE = 0x020B444C
-C_TABLE = 0x020B44D8
-STUB = 0x02028848
-GLOBALS = 0x020CEB08
-SPOT_LIST = 0x020CE888
+# Set for the image by bind() from tools/aa_facts.py: ROOM_B_TABLE,
+# ROOM_C_TABLE, FN_STUB, RAM_GLOBALS, RAM_SPOT_LIST, RAM_INVEST (the
+# investigation's 0x18-byte block) and the FN_ routines below.
+B_TABLE = C_TABLE = STUB = GLOBALS = SPOT_LIST = INVEST = None
+ANIM_TALK = ANIM_IDLE = None
 SPOT_LIST_SIZE = 0x280
-INVEST = 0x020CDF24             # the investigation's 0x18-byte block
-ANIM_TALK = GLOBALS + 0x6C
-ANIM_IDLE = GLOBALS + 0x6E
 ROOM_BYTE = 0x68
 MAX_STEPS = 4000
 
-CALLS = {
-    0x0201A144: 'flag', 0x0201A170: 'setflag',
-    0x02028878: 'msg', 0x0202884C: 'msgq',
-    0x02025874: 'music', 0x020288A8: 'char', 0x02022328: 'object',
-    0x02007498: 'copy', 0x0200744C: 'fill',
-    0x0202252C: 'charat', 0x0203640C: 'nop',
+# The routines the walk knows by address (USA: sub_0201A144 flag,
+# sub_0201A170 setflag, sub_02028878 msg, sub_0202884C msgq, sub_02025874
+# music, sub_020288A8 char, sub_02022328 object, sub_02007498 copy,
+# sub_0200744C fill, sub_0202252C charat, sub_0203640C nop).
+CALL_NAMES = {
+    'FN_FLAG': 'flag', 'FN_SETFLAG': 'setflag', 'FN_MSG': 'msg', 'FN_MSGQ': 'msgq',
+    'FN_MUSIC': 'music', 'FN_CHAR': 'char', 'FN_OBJECT': 'object',
+    'FN_COPY': 'copy', 'FN_FILL': 'fill', 'FN_CHARAT': 'charat', 'FN_NOP': 'nop',
 }
+CALLS = {}
+
+
+def bind(rom):
+    """The addresses above, for the image `rom` is (tools/aa_facts.py)."""
+    global B_TABLE, C_TABLE, STUB, GLOBALS, SPOT_LIST, INVEST, ANIM_TALK, ANIM_IDLE
+    f = facts(rom)
+    B_TABLE, C_TABLE, STUB = f['ROOM_B_TABLE'], f['ROOM_C_TABLE'], f['FN_STUB']
+    GLOBALS, SPOT_LIST, INVEST = f['RAM_GLOBALS'], f['RAM_SPOT_LIST'], f['RAM_INVEST']
+    ANIM_TALK, ANIM_IDLE = GLOBALS + 0x6C, GLOBALS + 0x6E
+    CALLS.clear()
+    CALLS.update({f[k]: v for k, v in CALL_NAMES.items()})
 
 # The bytecode (src/aa_section.h says the same in C).
 OP_END, OP_TEST, OP_CLEAR, OP_SPOTS, OP_MSG, OP_MSGQ = 0, 1, 2, 3, 4, 5
@@ -383,6 +394,7 @@ def show(tree, depth=0):
 def walk_all(rom):
     """-> (trees, tables): trees[(section, room)] = (enter, frame)."""
     from capstone import Cs, CS_ARCH_ARM, CS_MODE_ARM
+    bind(rom)
     arm9, base = rom.arm9(), rom.arm9_base
     md = Cs(CS_ARCH_ARM, CS_MODE_ARM)
     tables = {(t.at, t.size): i for i, t in enumerate(aa_spot_gen.tables(rom))}

@@ -22,6 +22,7 @@ file was `loopy_words`.
 """
 import struct
 
+from aa_facts import facts
 from aa_pack_util import loopy_words
 
 
@@ -47,7 +48,7 @@ from aa_pack_util import loopy_words
 # The BG layer it goes on is scrolled 8 pixels (the pop-up's entry writes
 # 8 to the display shadow's +0x10), which puts the panel's left window
 # exactly on the icon's (x, 24) -- so the port draws it at x = -8.
-RECORD_PANEL_MAP = 0x020A6D38
+# The panel's map: RECORD_PANEL_MAP in tools/aa_facts.py.
 RECORD_PANEL_TILES = 0x01A817F4
 RECORD_PANEL_PAL = 0x01A817D4
 RECORD_PANEL_ROWS, RECORD_PANEL_COLS = 12, 34
@@ -58,6 +59,7 @@ def record_panel(rom):
     """-> (payload, width, height) for the record's panel, flat 4bpp."""
     data = rom.file('/data.bin')
     arm9, base = rom.arm9(), rom.arm9_base
+    panel_map = facts(rom)['RECORD_PANEL_MAP']
     w, h = RECORD_PANEL_COLS * 8, RECORD_PANEL_ROWS * 8
     tiles = data[RECORD_PANEL_TILES:RECORD_PANEL_TILES + 0x460]
     have = len(tiles) // 32
@@ -66,7 +68,7 @@ def record_panel(rom):
     used = set()
     for r in range(RECORD_PANEL_ROWS):
         for c in range(RECORD_PANEL_COLS):
-            at = RECORD_PANEL_MAP - base + 2 * (r * RECORD_PANEL_COLS + c)
+            at = panel_map - base + 2 * (r * RECORD_PANEL_COLS + c)
             v = struct.unpack_from('<H', arm9, at)[0]
             t = v & 0x3FF
             if t >= have:
@@ -109,8 +111,8 @@ def record_panel(rom):
 # white left and right triangle.  The M4 note that called OAM 34 and 35
 # "the page arrows" was a reading from position alone; the arrows are
 # tiles 116 and 117.
-RECORD_MARK_ROUTINE = 0x0202E910
-RECORD_MARK_XFER = 0x02019878
+# sub_0202E910 and the transfer it calls, sub_02019878: FN_RECORD_MARK and
+# FN_RECORD_MARK_XFER in tools/aa_facts.py.
 RECORD_MARK_TILE = 0x3E00       # OAM 34/35's attr2 is 0x307C / 0x307D
 RECORD_MARK_PAL_AT = 0x60       # palette 3
 RECORD_MARK_SIDE = 16
@@ -118,11 +120,11 @@ RECORD_MARK_BYTES = 0x80        # 16 x 16 at 4 bits
 RECORD_MARK_SCAN = 0x80
 
 
-def _mark_transfers(arm9, base):
+def _mark_transfers(arm9, base, where):
     """-> the five (src, dst, n, kind) sub_0202E910 makes, in order."""
     from capstone import Cs, CS_ARCH_ARM, CS_MODE_ARM
     md = Cs(CS_ARCH_ARM, CS_MODE_ARM)
-    at = RECORD_MARK_ROUTINE
+    at, xfer = where['FN_RECORD_MARK'], where['FN_RECORD_MARK_XFER']
     regs, out = {}, []
     for ins in md.disasm(arm9[at - base:at - base + RECORD_MARK_SCAN], at):
         op = ins.op_str
@@ -141,7 +143,7 @@ def _mark_transfers(arm9, base):
             except ValueError:
                 regs.pop(d, None)
         elif ins.mnemonic == 'bl':
-            if int(op[1:], 0) == RECORD_MARK_XFER:
+            if int(op[1:], 0) == xfer:
                 out.append(tuple(regs.get(k) for k in ('r0', 'r1', 'r2',
                                                        'r3')))
         elif ins.mnemonic in ('bx', 'pop', 'ldm'):
@@ -158,7 +160,7 @@ def record_marks(rom):
     """
     data = rom.file('/data.bin')
     arm9, base = rom.arm9(), rom.arm9_base
-    calls = _mark_transfers(arm9, base)
+    calls = _mark_transfers(arm9, base, facts(rom))
     if len(calls) != 5 or any(None in c for c in calls):
         raise ValueError(f'sub_0202E910 makes {len(calls)} readable '
                          f'transfers, not five')
@@ -224,7 +226,7 @@ def record_marks(rom):
 # (the OAM constant 0x507C has palette 5). Rendered, that first one is
 # **white**, and the other three -- magenta, green, cyan -- are the
 # confetti's, which picks `(rng & 3) + 5`.
-VERDICT_TABLES = ((0x020B45B0, 6), (0x020B4640, 9))
+VERDICT_COUNTS = (6, 9)         # VERDICT_TABLES in tools/aa_facts.py
 VERDICT_STRIDE = 0x18
 VERDICT_PAL = 0x01AB1034
 VERDICT_PALS = 4
@@ -242,7 +244,7 @@ def verdict_word(rom):
     arm9, base = rom.arm9(), rom.arm9_base
 
     pieces, index, words = [], {}, []
-    for at, n in VERDICT_TABLES:
+    for at, n in zip(facts(rom)['VERDICT_TABLES'], VERDICT_COUNTS):
         letters = []
         for i in range(n):
             o = at - base + VERDICT_STRIDE * i

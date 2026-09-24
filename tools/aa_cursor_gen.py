@@ -73,11 +73,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+from aa_facts import facts                  # noqa: E402
 from aa_rom import Rom, RomError            # noqa: E402
 
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_cursor_gen.h')
 
-ART_TABLE = 0x020BAF78          # the touch screen's art table
+# The touch screen's art table: CURSOR_ART_TABLE in tools/aa_facts.py.
 ART_STRIDE = 0x1C
 KIND_HLINE = 0x3B
 KIND_VLINE = 0x3C
@@ -116,7 +117,7 @@ def swap_nibbles(cell):
 
 def art(rom, data, kind):
     arm9, base = rom.arm9(), rom.arm9_base
-    at = ART_TABLE + kind * ART_STRIDE - base
+    at = facts(rom)['CURSOR_ART_TABLE'] + kind * ART_STRIDE - base
     src, size = struct.unpack_from('<II', arm9, at + 4)
     if size != BLOCK:
         raise Refuse(f'kind {kind:#x} is {size:#x} bytes, not {BLOCK:#x}')

@@ -34,9 +34,10 @@ import struct
 import aa_codec
 import aa_gfx
 from aa_arc import Archive
+from aa_facts import facts
 from aa_pack_util import PAL_BASE, bake, nearest
 
-PASTE_TABLE = 0x020C05B4
+# The ten records: PASTE_TABLE in tools/aa_facts.py.
 PASTE_COUNT = 10
 # record -> (picture it pastes onto, sub_0205D9BC's mode), from
 # sub_0205D77C's cases.
@@ -51,10 +52,11 @@ TARGETS = {
 def paste_records(rom):
     """-> [(src, size, x, y, w, h)] in tiles, the ten of them."""
     arm9, base = rom.arm9(), rom.arm9_base
+    table = facts(rom)['PASTE_TABLE']
     out = []
     for n in range(PASTE_COUNT):
         src, size, xy, wh = struct.unpack_from('<4I', arm9,
-                                               PASTE_TABLE + 16 * n - base)
+                                               table + 16 * n - base)
         out.append((src, size, xy & 0xFFFF, xy >> 16, wh & 0xFFFF, wh >> 16))
     return out
 
