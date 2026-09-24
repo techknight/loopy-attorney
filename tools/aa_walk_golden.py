@@ -55,12 +55,19 @@ def ensure_sections():
                        + [str(n) for n in want], check=True, cwd=REPO)
 
 
+def rel(path):
+    # The walker prints the section files it loads, so the paths it is
+    # given are in the hashed report: relative to the repository (the
+    # walk runs there), or a clone elsewhere hashes differently.
+    return os.path.relpath(path, REPO)
+
+
 def run(n):
     """-> (rc, the report's lines) for part n."""
     if n in TRIALS:
-        argv = [AAHOST, 'walk', section(RESIDENT), section(n)]
+        argv = [AAHOST, 'walk', rel(section(RESIDENT)), rel(section(n))]
     else:
-        argv = [AAHOST, 'invest', section(RESIDENT), section(n), str(n)]
+        argv = [AAHOST, 'invest', rel(section(RESIDENT)), rel(section(n)), str(n)]
     try:
         p = subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT, cwd=REPO)
     except subprocess.TimeoutExpired:
