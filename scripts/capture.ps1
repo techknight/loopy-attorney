@@ -85,6 +85,8 @@ $sig = @'
 [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
 [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, UIntPtr wParam, IntPtr lParam);
 [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint uCode, uint uMapType);
@@ -267,6 +269,17 @@ if ($HoldKey -ne "") {
     }
 }
 
+# A minimized window draws nothing (and measures 160 x 28 at -32000):
+# restore it without activating it (SW_SHOWNOACTIVATE) and send it to the
+# bottom of the stack (HWND_BOTTOM; SWP_NOMOVE | SWP_NOSIZE |
+# SWP_NOACTIVATE), behind whatever the user is working in.
+if ([Win32Cap]::IsIconic($h)) {
+    Write-Output "the emulator's window was minimized: restored behind the other windows"
+    [Win32Cap]::ShowWindow($h, 4) | Out-Null
+    [Win32Cap]::SetWindowPos($h, [IntPtr]1, 0, 0, 0, 0, 0x13) | Out-Null
+    Start-Sleep -Milliseconds 500
+}
+
 $r = New-Object Win32Cap+RECT
 [Win32Cap]::GetWindowRect($h, [ref]$r) | Out-Null
 $w = $r.Right - $r.Left
@@ -388,6 +401,8 @@ if ($holdCode -ne 0) {
 $p.Kill()
 
 } finally {
+    # An error part-way must not leave the emulator running.
+    if ($p -and -not $p.HasExited) { $p.Kill() }
     if ($iniSaved -ne $null) { Set-Content $iniPath $iniSaved -NoNewline }
     Set-Location $outDir
 }
