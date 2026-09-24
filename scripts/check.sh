@@ -65,6 +65,6 @@ echo "== the 4 MB budget"
 python3 tools/aa_budget.py --check
 
 echo "== tree guard"
-scripts/hooks/pre-commit --all
+bash scripts/hooks/pre-commit --all
 
 echo "== check.sh: all green"
