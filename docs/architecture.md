@@ -41,7 +41,7 @@ this order every frame:
 | the item icon | `AaFrame_IconWindow` | the evidence window's growth |
 | the shake and the game state | `AaFrame_Shake`, `AaState_Run` (`src/aa_state.c`) | what the screen is doing: dialogue, investigation, testimony, cross-examination, the record, the verdict, the title |
 | the touch machine | `AaTouch_Frame` (`src/aa_touch*.c`) | the DS's second screen as a state machine: menus, the record, the choice |
-| the objects | `AaAnim_Pass` (`src/aa_anim.c`) | characters and props, their animations and cues |
+| the objects | `AaAnim_Frame` (`src/aa_anim.c`) | characters and props, their animations and cues; not while a picture is being loaded |
 | the scene | `AaFrame_Scroll` | the background's pan |
 | the fade | `AaFrame_Fade` | the screen fade and the palette effects |
 
@@ -101,6 +101,16 @@ investigation's Examine / Move / Talk / Present, a testimony's Press --
 and shows the penalty marks. Every label is the original's own test for
 that key, transcribed.
 
+## The mouse
+
+With an XN-110 mouse on the port, an arrow follows it and every screen
+works from its two buttons (`src/aa_mouse.c`, `platform/lp_mouse.c`):
+each frame the drawing registers what can be clicked -- a strip word, a
+list's item, a grid's slot, a point in the view -- and a click becomes the
+pad keys that choice would take, so the game itself only ever sees the
+pad. The right button is B. [DIFFERENCES.md](../DIFFERENCES.md), "Input",
+has the whole mapping.
+
 ## Sound and save
 
 The Loopy's synth is driven by the sound library in `platform/lps/`
@@ -137,4 +147,7 @@ at power-on clears it (game state 14, touch state `1C`).
 
 On the console and the emulator, `scripts/capture.ps1` photographs a
 ROM under LoopyMSE; the harness ROM (`SCENE=message`) and the game ROM's
-`LP_GAME_AUTO` get to a given moment without a person.
+`LP_GAME_AUTO` get to a given moment without a person, and a few more
+`LP_GAME_*` switches (`platform/lp_game.c`) reach the save question, the
+erase prompt, a case's end or a choice left for the record. What a frame
+costs, and how to measure it on the console, is in [perf.md](perf.md).

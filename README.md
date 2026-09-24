@@ -68,7 +68,8 @@ ROM-derived bytes and screenshots out of the repository.
 - **The pad or the XN-110 mouse.** Every screen works with either: the
   mouse's clicks stand for the pad's keys (DIFFERENCES.md, "Input").
 - **Every deviation is declared** in [DIFFERENCES.md](DIFFERENCES.md).
-- **How it is built**: [docs/architecture.md](docs/architecture.md).
+- **How it is built**: [docs/architecture.md](docs/architecture.md);
+  what it costs on the console: [docs/perf.md](docs/perf.md).
 - **One 4 MB cartridge.** The SH7021's cartridge window is 4 MB and the
   whole game has to fit it.
 

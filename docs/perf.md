@@ -1,0 +1,89 @@
+# Performance on the Loopy
+
+The Casio Loopy has a Hitachi SH-1 (SH7021) at 16 MHz, 512 KB of work RAM,
+and a 4 MB cartridge window. The DS original has two 67 MHz ARM9 and 33 MHz
+ARM7 cores and graphics hardware that does most of what this port does in
+software. This note is what was learnt about closing that gap, and the
+switches for measuring it.
+
+## Measure on the console
+
+**LoopyMSE charges nothing for data access or DMA**, so it reports code
+that reads a lot as much faster than it is. Measured against the console
+with the same builds:
+
+| work | console against LoopyMSE |
+|---|---|
+| decoder-like code (DEFLATE, LZSS) | 1.7 to 2.1 times slower |
+| a plain memory copy | 1.76 times slower |
+
+and in absolute terms on the console:
+
+| work | rate |
+|---|---|
+| DEFLATE (`src/aa_inflate.c`) | about 175 KB/s |
+| LZSS (`platform/lp_lz.c`) | about 510 KB/s |
+| a copy | about 2.3 MB/s |
+
+An 8-bit background picture decodes in about 283 ms on the console. The
+game hides that behind the fades the original already has between scenes.
+Where a scene changes with no fade, the load is a pause, and
+[DIFFERENCES.md](../DIFFERENCES.md) lists the pauses.
+
+Timings from the emulator are fine for comparing two versions of the same
+code. They are not a budget: a frame that fits under LoopyMSE may not fit
+on the console.
+
+## The SH-1 has no barrel shifter
+
+It shifts by 1, 2, 8 or 16 places in one instruction and nothing else, so
+every shift by a variable amount (`x >> n`) compiles to a call into
+libgcc. Two things follow, and together they took the picture decoder from
+435 to 181 ms a picture under LoopyMSE:
+
+- **The shift helpers live in work RAM.** `tools/loopy.ld` moves libgcc's
+  `_ashiftlt`, `_lshiftrt`, `_ashiftrt` and `_ashiftrt_n` into `.data`, so
+  they are copied to RAM at boot and their many calls do not pay the
+  cartridge's slow instruction fetches. Keep them there.
+- **Hot loops keep their state in locals.** Reached through a struct
+  pointer, every step of a loop is a memory access; the decoders copy what
+  they need into locals first.
+
+## Hot code runs from work RAM
+
+Pixel loops and decoders are marked `LP_RAMFUNC` (`platform/lp_platform.h`),
+which puts them in `.ramfunc`, copied to work RAM at boot beside the shift
+helpers. `tools/aa_ramfunc_check.py`, run by `scripts/check.sh`, reads the
+built ELF and fails if a marked routine, or one of the shift helpers, has
+ended up in the cartridge.
+
+A `static` table with `const` dropped still lands in ROM when the compiler
+sees nothing writes it. Name a `.data.*` section to put one in RAM.
+
+## What is drawn, and how often
+
+The screen is one 8-bit bitmap composited in software
+([architecture.md](architecture.md), "The screen"), so the cost of a frame
+is mostly pixels:
+
+- the backdrop is put back only where something declared a touch
+  (`LP_FbTouch`), not every frame;
+- a character alone on screen keeps the rectangle under it and restores
+  just that when it moves (the save-under in `platform/lp_anim.c`);
+- the dialogue box's flat body is drawn as runs, and the character pieces
+  wholly behind it are not unpacked at all.
+
+## Switches for measuring
+
+`scripts/build.sh` passes these to make:
+
+- `PROFILE=1`: the status strip's instruments on the game ROM -- a
+  frame-cost ruler (a pixel a millisecond, a tick at one 60 Hz field, the
+  worst frame behind it), the pair cache's fill, the fade's level, the
+  objects listed and drawn, and the tally of what the port could not do.
+- `DIRTYTEST=1`: after every clear the framebuffer must equal the
+  backdrop; a writer that did not declare its touch reddens the top rows.
+- `PAGETEST=1`: reads the VRAM page back after every blit and checks
+  it (`PAGETEST=2` withholds a band on purpose, to prove the test can
+  fail); `BLITALL=1` sends every band to VRAM, for comparing against
+  sending only the changed ones.
