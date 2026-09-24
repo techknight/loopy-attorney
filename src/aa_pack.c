@@ -63,7 +63,6 @@ int AaPack_Picture(unsigned picture, uint8_t *dst, unsigned cap)
 // -- the fixed pieces ---------------------------------------------------
 
 unsigned AaPack_GavelRaw(void) { return AA_PACK_GAVEL_RAW; }
-unsigned AaPack_GavelBase(void) { return AA_PACK_GAVEL_BASE; }
 
 int AaPack_Gavel(uint8_t *dst, unsigned cap)
 {

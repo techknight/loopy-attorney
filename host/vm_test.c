@@ -2425,7 +2425,7 @@ static void test_object_pass(void)
 	g.byte37 = 1;
 
 	// An object whose background has gone is removed; one of the high IDs is
-	// judged against the picture the caller is moving to instead.
+	// judged against the caller's picture instead.
 	AaAnim_Pass(&g, 0x11);
 	CHECK(AaAnim_Find(&g, 0x45) == 0);
 	CHECK(AaAnim_Object(&g, 0x95, 0) != 0);         // 0x95 is in 0x90-0xB7
@@ -2434,6 +2434,27 @@ static void test_object_pass(void)
 	AaAnim_Pass(&g, 0x11);                          // the caller's picture agrees
 	CHECK(AaAnim_Find(&g, 0x95) != 0);
 	AaAnim_Pass(&g, 0x22);                          // now it does not
+	CHECK(AaAnim_Find(&g, 0x95) == 0);
+
+	// **The gavel's hammer**, as the script puts it up: made over the
+	// courtroom (6), then the glow asked for (0x1B). The frame's call
+	// skips the pass while the picture is asked for, then keeps the
+	// hammer for the picture before (6) -- and steps it, as any object.
+	scene.picture = 6;
+	CHECK((a = AaAnim_Object(&g, 0x95, 0)) != 0);
+	scene.picture_before = scene.picture;           /* opcode 1B */
+	scene.picture = 0x1B;
+	scene.picture_changed = 1;
+	AaAnim_Frame(&g);
+	CHECK(AaAnim_Find(&g, 0x95) == a);
+	scene.picture_changed = 0;                      /* the picture loaded */
+	a->timer = 0;
+	a->flags |= AA_OF_PLAYING;
+	AaAnim_Frame(&g);
+	CHECK(AaAnim_Find(&g, 0x95) == a && a->timer != 0);
+	scene.picture_before = 0x1B;                    /* the next 1B */
+	scene.picture = 8;
+	AaAnim_Frame(&g);
 	CHECK(AaAnim_Find(&g, 0x95) == 0);
 
 	// The list's order: highest priority first, oldest first among equals.
@@ -3777,15 +3798,28 @@ static void test_save(void)
 	SaveStart(&ctx, &g, 3, 0x00000103u);
 	g.script_on = 1;
 	ctx.message = 0x85;
+	g.display->text_scroll_y = 0x78;        /* a choice's risen box */
+	{
+		// The question (message 1) shows the window first, as the
+		// game's does: opcode 1C 0 sets the text layer's scroll to 0.
+		uint16_t *q = (uint16_t *) (void *) ((uint8_t *) big_section + BIG_TOKENS_AT);
+
+		q[8 + 1] = 0x1C;
+		q[8 + 2] = 0x00;
+		q[8 + 3] = 0x45;
+		q[8 + 4] = 0x0D;
+	}
 	AaState_Suspend(&ctx, &g);
 	CHECK(g.state == 10 && g.sub_state == 0 && g.state_b3 == 0);
 	SAVE_UNTIL(TOP_MODE(2), 400, &idle);
 	CHECK(g.card_option == 1 && ctx.message == 1);
+	CHECK(g.display->text_scroll_y == 0);   /* the question's window */
 	CHECK(port_trace.title_count & AA_SAVE_SHOW_B);
 	SaveFrame(&ctx, &g, &b_key);
 	SAVE_UNTIL(g.state != 10, 600, &idle);
 	CHECK(g.state == 3 && g.sub_state == 1 && ctx.message == 0x85 && g.script_on == 1);
 	CHECK(port_save.restores == 1 && port_save.menu_screen == 0);
+	CHECK(g.display->text_scroll_y == 0x78);        /* the display record back */
 	// 0F, waiting since its No, pops in the frame the request is made.
 	CHECK(port_save.slot_writes == 0);
 	CHECK(touch.depth == 0 && touch.state[0] == AA_TS_TEXT && touch.request == 0);
@@ -3946,6 +3980,9 @@ static void test_choice_screen(void)
 	touch.request = 0;
 	g.state = 3;
 	g.fade_kind = 1;
+	// A second screen's fade some script started and the port never
+	// steps (it has one screen): the return must not wait on it.
+	g.fade2_kind = 2;
 	for (n = 0; n < 20; ++n)
 		AaTouch_Frame(&ctx, &g, &idle);
 	CHECK(touch.mode[1] == 6 && touch.busy_word == 3);  /* the fade holds it */

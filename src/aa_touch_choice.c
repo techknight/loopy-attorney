@@ -30,7 +30,8 @@
 //   mode 5  (0x02039D78) back from the record: the plates slide down 16
 //           a frame to their rows, layout 3, the art set, mode 2.
 //   mode 6  (0x02039B68) back from the question: layout 3, the art set,
-//           and once both screens' fades are done, mode 2.
+//           and once the fade is done, mode 2 (the DS waits for both
+//           screens' fades; the port has one).
 //
 // The plates are kept for their timing: where they are is what decides
 // how many frames each of these takes, and the port's answers are shown
@@ -263,8 +264,12 @@ static void Mode6(AaCtx *ctx, AaGlobals *g, AaTouch *t, unsigned d)
 		t->phase[d]++;
 		return;
 	default:
-		if (!AaPiece_Settled(&t->pieces) || t->busy_byte != 0
-		    || g->fade_kind != 0 || g->fade2_kind != 0)
+		// The DS waits for both screens' fades (+0x46, +0x4E). The
+		// port has one screen and waits for its one fade, as game
+		// state 12 does (DIFFERENCES.md, "One fade, not two"): the
+		// second's kind is kept and never stepped, so a wait on it
+		// never ends once any script has faded that screen.
+		if (!AaPiece_Settled(&t->pieces) || t->busy_byte != 0 || g->fade_kind != 0)
 			return;
 		t->busy_word = 0;
 		t->request = 0;

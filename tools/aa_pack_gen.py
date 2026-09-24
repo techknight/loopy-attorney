@@ -484,12 +484,10 @@ def choice_blocks(rom):
 GAVEL_PALETTE = (0x021E661C, 0x20)
 GAVEL_MAP = (0x021E663C, 0x600)
 GAVEL_TILES = (0x021E6C3C, 0x6000)
-# Where its sixteen colours go: the last of the cast's three banks (D11,
-# platform/lp_anim.h).  The burst is a full-screen flash over a scene that
-# has at most a character and its objects up, and platform/lp_anim.c
-# already counts an object that goes without a bank rather than drawing it
-# in someone else's colours.
-GAVEL_PAL_BASE = 48
+# Its sixteen colours go in a bank the platform takes for the layer while
+# the picture is up (platform/lp_anim.c, LP_AnimLayer2Bank): a fixed one
+# here was the last of three banks, and became an object's when D15 made
+# them four.
 
 
 def _gavel_flat(data):
@@ -1049,16 +1047,14 @@ def main(argv):
         '// through any table, baked the way a picture is (de-tiled, palette',
         '// last) so the port unpacks it with the same call.',
         '//',
-        '// The gavel\'s burst is a full-screen 16-colour flash, and its',
-        '// colours go in the last of the cast\'s three banks -- see',
-        '// tools/aa_pack_gen.py for why that is the bank and',
-        '// DIFFERENCES.md for what the port does instead of the DS\'s',
+        '// The gavel\'s burst is a full-screen 16-colour flash; the',
+        '// platform picks its palette bank (platform/lp_anim.c), and',
+        '// DIFFERENCES.md says what the port does instead of the DS\'s',
         '// additive blend.',
         f'#define AA_PACK_GAVEL_AT      {gavel_entry[0]}u',
         f'#define AA_PACK_GAVEL_PACKED  {gavel_entry[1]}u',
         f'#define AA_PACK_GAVEL_RAW     {gavel_entry[2]}u',
         f'#define AA_PACK_GAVEL_COLOURS {gavel_entry[3]}u',
-        f'#define AA_PACK_GAVEL_BASE    {GAVEL_PAL_BASE}u',
         f'#define AA_PACK_GAVEL_W       {VIEW_W}',
         f'#define AA_PACK_GAVEL_H       {VIEW_H}',
         '',

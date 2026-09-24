@@ -457,7 +457,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		}
 		AaFrame_SlideStep(&ctx, &g);            // sub_02017E88, sub_02019490's tail
 		AaTouch_Frame(&ctx, &g, &pad);          // sub_0203C250
-		AaAnim_Pass(&g, scene.picture);         // sub_02020B1C
+		AaAnim_Frame(&g);                       // sub_02020B1C
 		AaFrame_Scroll(&g);                     // sub_0201F110's tail
 		LP_SceneScroll(g.scene->scroll_x, g.scene->scroll_y);
 	LP_SceneSlideFrame(&ctx, &g);   // sub_0201F110's head: the strip under a slide

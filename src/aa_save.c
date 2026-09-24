@@ -101,8 +101,10 @@ static struct {
 	unsigned count;
 	// The second put-by (state 10's sub-state 0): the script context
 	// and the script's switch (+0x24), put back after No from Start.
+	// And the display record (0x020CE23C, 0xA8 bytes to 0x022738CC).
 	AaCtx ctx;
 	uint8_t script_on;
+	AaDisplay display;
 } sv;
 
 // sub_02017E54(kind, 1, 1, 0x1F).
@@ -628,12 +630,16 @@ static void Write(AaCtx *ctx, AaGlobals *g)
 }
 
 // Sub-state 4's No (the RAM-to-RAM restore): what state 10 put by, back.
-// The DS restores its whole display from the copies; the port's display
-// is drawn from the records every frame, and the only things the
-// question changed are the context, the box's text and the blank top.
+// The port's screen is drawn from the records every frame, so what has to
+// come back is what the question changed in them: the context, the box's
+// text, the blank top, and the display record -- the question's own
+// messages set its text layer's scroll to 0, which under a choice is the
+// box's rise (src/aa_fx.c, opcode 65), and the DS copies the whole record
+// back here.
 static void Restore(AaCtx *ctx, AaGlobals *g)
 {
 	*ctx = sv.ctx;
+	*g->display = sv.display;
 	g->script_on = sv.script_on;
 	AaPort_RestoreState();
 	AaPort_NameTag(ctx->speaker, g->tag_side);      /* with the window's map */
@@ -663,6 +669,7 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		// under, which the first put-by's globals hold). The objects'
 		// block at 0x020CE0F8 is hidden by the blank below.
 		sv.ctx = *ctx;
+		sv.display = *g->display;
 		sv.script_on = g->script_on;
 		g->script_on = 0;
 		if (g->state_b2 != 1 && g->state_b2 != 2) {

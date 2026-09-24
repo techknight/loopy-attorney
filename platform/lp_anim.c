@@ -253,6 +253,28 @@ void LP_AnimReserveBanks(unsigned banks)
 	LP_AnimBackdropChanged();
 }
 
+// **The layer-2 picture's bank is the bottom one.** The gavel's burst and
+// opcode 46's overlays are sixteen colours of their own, drawn over the
+// scene while the objects are still up (the gavel's hammer and block are
+// objects). They used to sit at a fixed 48..63, the last bank when there
+// were three; with four (D15) that is the third, which an object could be
+// handed too. The top banks belong to the screens that reserve them and
+// write their colours once, when they open (the choice, the cursor, the
+// icon), so the picture takes the bottom one and the objects -- which
+// write theirs every frame they are drawn -- move up past it.
+static int layer2_bank;
+
+void LP_AnimLayer2Bank(int on)
+{
+	on = on != 0;
+	if (on == layer2_bank)
+		return;
+	layer2_bank = on;
+	LP_AnimBackdropChanged();
+}
+
+unsigned LP_AnimLayer2Base(void) { return PAL_BANK_FIRST; }
+
 // Where the first reserved bank starts. They are the **top** of the pool,
 // so reserving two gives the caller this base and this base plus 16.
 unsigned LP_AnimReservedBase(void)
@@ -590,16 +612,53 @@ static uint32_t Be32(const uint8_t *p)
 	       ((uint32_t) p[2] << 8) | (uint32_t) p[3];
 }
 
-// One object's current layout, in one palette bank. Pieces are drawn
-// **last first**: the first piece is the one in front (it takes the lowest
-// hardware sprite number), and a bitmap has to lay the back down first.
-static void DrawObject(AaObject *obj, unsigned bank)
+#define PAL_NONE   0xFFu
+#define OBJ_PALS   8u                   // a piece's palette is three bits wide
+
+// Which of its palettes an object's current layout uses, in the order
+// DrawObject meets them (the last piece first). The first is the one that
+// takes the object's own bank.
+static unsigned ObjectPalettes(AaObject *obj, uint8_t *out)
+{
+	const uint8_t *gfx = PairGfx(obj->pair);
+	const uint8_t *layout = obj->layout;
+	const uint8_t *section;
+	unsigned pals, n, k, m = 0, i;
+
+	if (!gfx || !layout || !obj->anim || !obj->record)
+		return 0;
+	section = gfx + Be32(obj->anim + 4);
+	pals = (unsigned) (Le32(section) & ~SECTION_PACKED);
+	n = Be16(layout);
+	for (k = n; k-- > 0;) {
+		unsigned attr = Be16(layout + 4 + 4 * k + 2);
+		unsigned which = (obj->record->flags & 1u) ? (attr >> 9) & 7u
+		                                           : (attr >> 11) & 1u;
+		unsigned w, h, bytes;
+
+		AaPack_Shape(attr >> 12, &w, &h, &bytes);
+		if (!w || which >= pals)
+			continue;
+		for (i = 0; i < m && out[i] != which; ++i)
+			;
+		if (i == m && m < OBJ_PALS)
+			out[m++] = (uint8_t) which;
+	}
+	return m;
+}
+
+// One object's current layout. `map` gives each of its palettes a bank
+// (PAL_NONE: none was free); a piece in a palette without one is drawn in
+// `bank`, the object's own, and counted. Pieces are drawn **last first**:
+// the first piece is the one in front (it takes the lowest hardware
+// sprite number), and a bitmap has to lay the back down first.
+static void DrawObject(AaObject *obj, unsigned bank, const uint8_t *map)
 {
 	const uint8_t *gfx = PairGfx(obj->pair);
 	const uint8_t *layout = obj->layout;
 	const uint8_t *section, *tilebase;
 	uint32_t count;
-	unsigned pals, n, k, first_pal = 0xFFFFu;
+	unsigned pals, n, k, loaded = 0;
 	int packed;
 
 	if (!gfx || !layout || !obj->anim || !obj->record)
@@ -609,6 +668,14 @@ static void DrawObject(AaObject *obj, unsigned bank)
 	packed = (count & SECTION_PACKED) != 0;
 	pals = (unsigned) (count & ~SECTION_PACKED);
 	tilebase = section + 4 + 32u * pals;
+	// The object's own palette first, so a piece drawn in its bank for
+	// want of another finds it there.
+	for (k = 0; k < OBJ_PALS && k < pals; ++k)
+		if (map[k] == bank) {
+			Palette(bank, section + 4 + 32u * k);
+			loaded |= 1u << k;
+			break;
+		}
 
 	n = Be16(layout);
 	for (k = n; k-- > 0;) {
@@ -647,21 +714,27 @@ static void DrawObject(AaObject *obj, unsigned bank)
 				continue;
 			}
 		}
-		// One bank an object. 112 of the game's 5,035 frames want two,
-		// and those pieces come out in the first one's colours until
-		// there are banks to spare (D11).
-		if (first_pal == 0xFFFFu) {
-			first_pal = which;
-			Palette(bank, section + 4 + 32u * which);
-		} else if (which != first_pal) {
-			palette_clashes++;
+		// A bank a palette, while there are banks (D11). 112 of the
+		// game's 5,035 frames want two -- Larry's heated face among
+		// them, whose cheek marks are in the second -- and a piece
+		// whose palette found no bank is drawn in the object's own and
+		// counted.
+		{
+			unsigned use = map[which] != PAL_NONE ? map[which] : bank;
+
+			if (map[which] == PAL_NONE)
+				palette_clashes++;
+			else if (!(loaded & (1u << which))) {
+				Palette(use, section + 4 + 32u * which);
+				loaded |= 1u << which;
+			}
+			tiles = PieceTiles(tilebase, packed, tile, bytes);
+			if (!tiles)
+				continue;
+			Blit(tiles, w, h, obj->x + px, obj->y + py,
+			     PAL_BANK_FIRST + use * PAL_BANK_SIZE,
+			     (obj->flags & AA_OF_MIRRORED) != 0);
 		}
-		tiles = PieceTiles(tilebase, packed, tile, bytes);
-		if (!tiles)
-			continue;
-		Blit(tiles, w, h, obj->x + px, obj->y + py,
-		     PAL_BANK_FIRST + bank * PAL_BANK_SIZE,
-		     (obj->flags & AA_OF_MIRRORED) != 0);
 		pieces_drawn++;
 	}
 }
@@ -757,10 +830,13 @@ void LP_AnimDraw(AaGlobals *g)
 	// least honest about what the port cannot do yet. The count is what
 	// the decision D11 is about.
 	{
-		unsigned banks = 0;
+		unsigned banks = layer2_bank ? 1u : 0u;
 		unsigned pool = PAL_BANKS - reserved;
 		unsigned mine[AA_OBJECTS];
-		unsigned drawing = 0, only = 0;
+		uint8_t map[AA_OBJECTS][OBJ_PALS];
+		uint8_t pal[AA_OBJECTS][OBJ_PALS];
+		unsigned pal_n[AA_OBJECTS];
+		unsigned drawing = 0, only = 0, pass, p;
 
 		for (i = 0; i < n; ++i)
 			mine[i] = 0xFFFFu;
@@ -770,6 +846,24 @@ void LP_AnimDraw(AaGlobals *g)
 		for (i = 0; i < n && banks < pool; ++i)
 			if (mine[i] == 0xFFFFu)
 				mine[i] = banks++;
+		// **Then a second palette's bank**, for an object whose frame
+		// wants one, the character first -- only from what is left once
+		// every object has its first, so a palette never costs another
+		// object its place on screen.
+		for (i = 0; i < n; ++i) {
+			memset(map[i], PAL_NONE, sizeof map[i]);
+			pal_n[i] = 0;
+			if (mine[i] == 0xFFFFu)
+				continue;
+			pal_n[i] = ObjectPalettes(list[i], pal[i]);
+			if (pal_n[i])
+				map[i][pal[i][0]] = (uint8_t) mine[i];
+		}
+		for (pass = 0; pass < 2u; ++pass)
+			for (i = 0; i < n; ++i)
+				if (mine[i] != 0xFFFFu && (list[i]->id == 0xFFu) == (pass == 0u))
+					for (p = 1; p < pal_n[i] && banks < pool; ++p)
+						map[i][pal[i][p]] = (uint8_t) banks++;
 		for (i = 0; i < n; ++i)
 			if (mine[i] == 0xFFFFu)
 				palette_clashes++;
@@ -800,7 +894,7 @@ void LP_AnimDraw(AaGlobals *g)
 			if (ObjectBox(obj, &bx, &by, &bw, &bh)
 			    && UnderMark(bx, by, bw, bh)) {
 				blit_touch = 0;
-				DrawObject(obj, mine[only]);
+				DrawObject(obj, mine[only], map[only]);
 				blit_touch = 1;
 				LP_FbBackdropMark(under_x, under_y, under_w,
 				                  under_h);
@@ -811,7 +905,7 @@ void LP_AnimDraw(AaGlobals *g)
 			} else {
 				// Too big to keep, so the old way: declared,
 				// restored and drawn again every frame.
-				DrawObject(obj, mine[only]);
+				DrawObject(obj, mine[only], map[only]);
 				UnderForget();
 			}
 			return;
@@ -821,6 +915,6 @@ void LP_AnimDraw(AaGlobals *g)
 		UnderForget();
 		for (i = 0; i < n; ++i)
 			if (mine[i] != 0xFFFFu)
-				DrawObject(list[i], mine[i]);
+				DrawObject(list[i], mine[i], map[i]);
 	}
 }

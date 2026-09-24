@@ -256,14 +256,19 @@ void AaAnim_Pass(AaGlobals *g, unsigned picture)
 			continue;
 		}
 		if (id >= 0x90 && id <= 0xB7) {
-			if (picture != obj->picture)
+			// Judged against the caller's picture (0x02020BF0): gone
+			// if it differs, and otherwise on to the fade and the step
+			// like any other object (0x02020C30) -- the gavel's hammer
+			// and block (0x95, 0x96) animate.
+			if (picture != obj->picture) {
 				AaAnim_Remove(obj);
-			continue;                       // the original goes on to the next
-		}
-		// 0x3C to 0xB7 in the original, and the range above has gone on
-		// already: the character, 0xFF, is never removed here.
-		if (id >= 0x3C && id < 0xB8 && g->scene->picture != obj->picture)
+				continue;
+			}
+		} else if (id >= 0x3C && id < 0xB8 && g->scene->picture != obj->picture) {
+			// 0x3C to 0x8F against the scene's own picture; the
+			// character, 0xFF, is never removed here.
 			AaAnim_Remove(obj);
+		}
 		if ((obj->flags & AA_OF_FADING) && (id < 0x14 || id > 0x3B))
 			AaAnim_FadeStep(obj, g);
 		if (g->slide->running != 0 && id == 0xFF)
@@ -279,6 +284,19 @@ void AaAnim_Pass(AaGlobals *g, unsigned picture)
 	if (g->slide->running != 0 && !(g->character->flags & AA_OF_LIVE))
 		AaAnim_Slide(g->character, g);
 	g->byte37 &= (uint8_t) ~4u;
+}
+
+// The frame's call (0x02000EE8): only while no picture is asked for, and
+// with the picture before the last one asked for (the scene's +0x10, read
+// signed). Objects are made before the picture they go with is asked for
+// -- `{2F 0095 0001}{1B 001B}` puts up the gavel's hammer and then its
+// glow -- so they carry the picture that was up when they were made, and
+// that is the one the pass keeps them for.
+void AaAnim_Frame(AaGlobals *g)
+{
+	if (g->scene->picture_changed)
+		return;
+	AaAnim_Pass(g, (unsigned) (int) (int16_t) g->scene->picture_before);
 }
 
 // sub_02022590.

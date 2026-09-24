@@ -56,6 +56,7 @@
 #include "aa_inflate.h"
 #include "aa_vm.h"
 
+#include "lp_anim.h"
 #include "lp_fade.h"
 #include "lp_layer2.h"
 #include "lp_port.h"
@@ -99,7 +100,8 @@ void AaPort_GavelLoad(void)
 	if (!loaded)
 		return;
 	loads++;
-	Palette(AaPack_GavelBase());
+	LP_AnimLayer2Bank(1);
+	Palette(LP_AnimLayer2Base());
 }
 
 // Sub-commands 0F and 12: the layer emptied. The core clears
@@ -108,6 +110,7 @@ void AaPort_GavelLoad(void)
 void AaPort_GavelClear(void)
 {
 	loaded = 0;
+	LP_AnimLayer2Bank(0);
 }
 
 // **A picture load takes the layer down too.** BG2 is the background
@@ -121,6 +124,7 @@ void AaPort_GavelClear(void)
 void LP_Layer2Drop(void)
 {
 	loaded = 0;
+	LP_AnimLayer2Bank(0);
 }
 
 // Opcode 46: one of two fixed overlays, by bit 0 of its argument. Same
@@ -135,7 +139,8 @@ void AaPort_Overlay(unsigned which)
 		return;
 	}
 	loads++;
-	Palette(AaPack_GavelBase());
+	LP_AnimLayer2Bank(1);
+	Palette(LP_AnimLayer2Base());
 }
 
 // Over the backdrop, under the dialogue box, once a frame while the core
@@ -143,7 +148,7 @@ void AaPort_Overlay(unsigned which)
 void LP_Layer2Draw(const AaDisplay *d)
 {
 	uint8_t *fb = LP_Fb();
-	unsigned base = AaPack_GavelBase();
+	unsigned base = LP_AnimLayer2Base();
 	int below = d && (d->flags & AA_DF_LAYER_1);
 	unsigned y;
 

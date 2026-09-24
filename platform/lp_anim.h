@@ -89,6 +89,10 @@ void LP_AnimReserveBanks(unsigned banks);
 // They are the top of the pool, so a caller that reserved two has this
 // and this + LP_PAL_BANK_SIZE.
 unsigned LP_AnimReservedBase(void);
+// The layer-2 picture (the gavel's burst, opcode 46's overlays) takes the
+// bottom bank while it is loaded; its base.
+void LP_AnimLayer2Bank(int on);
+unsigned LP_AnimLayer2Base(void);
 
 // A background has arrived, so nothing kept is what it was.
 void LP_AnimBackdropChanged(void);

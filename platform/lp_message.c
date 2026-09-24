@@ -566,7 +566,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 		AaPort_Background(scene.picture);
 		scene.picture_changed = 0;
 	}
-	AaAnim_Pass(&g, scene.picture);
+	AaAnim_Frame(&g);
 	// The core has moved every object on; drawing them is the host's
 	// (src/aa_anim.h). Into the framebuffer, over the backdrop the clear
 	// has just put back -- then the dialogue box over them, which is the

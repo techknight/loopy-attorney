@@ -270,7 +270,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		AaFrame_IconWindow(&ctx, &g);
 		AaFrame_Shake(&g);
 		AaFrame_SlideStep(&ctx, &g);    // the tail of the frame's update
-		AaAnim_Pass(&g, scene.picture); // then the objects, as the loop does
+		AaAnim_Frame(&g);               // then the objects, as the loop does
 		// The stand-in animations stop; the thirteen that remove
 		// themselves on the DS (the shouts: one frame of 60, then
 		// 0xFD) are removed here, or a state that waits for one --

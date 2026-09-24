@@ -118,8 +118,11 @@ void AaAnim_Show(AaObject *obj, int shown);
 // sub_020215E8: a frame of an object's blend, the one opcode 31 starts.
 void AaAnim_FadeStep(AaObject *obj, AaGlobals *g);
 // sub_02020B1C: everything the frame does to the objects, in the original's
-// order. `picture` is the one the caller is moving to.
+// order. `picture` is what the objects 0x90-0xB7 are kept for.
 void AaAnim_Pass(AaGlobals *g, unsigned picture);
+// The frame's call of it: not while a picture is asked for, and with the
+// one before it (see aa_anim.c).
+void AaAnim_Frame(AaGlobals *g);
 // sub_02022590: a frame's second cue. 1: a 30-frame shake; 2: the white flash.
 void AaAnim_Cue(AaGlobals *g, unsigned cue);
 

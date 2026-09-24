@@ -203,10 +203,17 @@ static void FlatRun(uint8_t c, int x, int y, unsigned n)
 // the bottom one count, and only the columns between the corner tiles:
 // those are the flat body, and nothing shows through it. 0 when the box
 // is not up, or is mid-slide (then it is somewhere else entirely).
+//
+// **Up means drawn**, by LP_WindowDraw's own test: shown *and* the text
+// layer on. Opcode 48's captioned line and the answer banner clear the
+// layer and leave the window "shown", and with only `shown` tested here
+// the characters' pieces behind the box's body were skipped while no box
+// was drawn over them: witnesses cut off at the box's top edge in court
+// (screenshots\m9-mousetour3_100.png).
 int LP_WindowSolid(const AaDisplay *d, int *top, int *bottom, int *left,
                    int *right)
 {
-	if (!shown || (d && d->text_scroll_y))
+	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER) || d->text_scroll_y)
 		return 0;
 	*top = (AA_WINDOW_ROW0 + 1) * 8;
 	*bottom = (AA_WINDOW_ROW0 + AA_WINDOW_ROWS - 1) * 8;

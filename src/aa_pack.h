@@ -64,10 +64,10 @@ int AaPack_Picture(unsigned picture, uint8_t *dst, unsigned cap);
 // Art the game loads by address rather than through a table. The gavel's
 // **burst** is the first: a full-screen 16-colour flash, baked flat the
 // way a picture is -- pixels first, palette last -- so it unpacks the same
-// way. Its colours go at AaPack_GavelBase().
+// way. Which palette bank its colours go in is the platform's
+// (platform/lp_anim.c, LP_AnimLayer2Bank).
 
 unsigned AaPack_GavelRaw(void);
-unsigned AaPack_GavelBase(void);
 int AaPack_Gavel(uint8_t *dst, unsigned cap);
 
 // Opcode 46's two overlays, baked like a picture and loaded like one:

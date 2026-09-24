@@ -66,7 +66,8 @@ entries are added as each part of the game is ported, and the ones marked
   random offsets. (No switch.)
 - **One fade, not two.** The DS fades its two screens separately, and
   parts of the game wait for both to finish before going on (game state 12
-  does exactly that). The port has one screen and one fade, so it waits for
+  does exactly that, and so does the choice screen coming back from the
+  Start question). The port has one screen and one fade, so it waits for
   the one; the second screen's fade is not kept. Nothing is visible in
   this: the wait is the same length, because the two ran together.
 - **The touch screen's functions** -- advancing text, the court record,
@@ -427,6 +428,14 @@ entries are added as each part of the game is ported, and the ones marked
   answers' gold one, and the "Select your answer" bar, whose art resolves
   to eleven colours of its own. With three banks the bar was not drawn at
   all.
+
+  The banks are handed out each frame: the character first, then the
+  other objects, then a **second palette** to any of them whose frame
+  uses two (112 of the game's 5,035 frames do -- Larry's heated face,
+  whose cheek marks are in the second), and a gavel's burst or an
+  overlay takes one while it is up. When there are not enough, an object
+  that gets none is not drawn, and a piece whose second palette gets none
+  is drawn in its object's first -- the wrong colours, but in place.
 
   What you see: nothing, as far as can be measured. A colour moves by at
   most 8 steps of 31 in the sum of its three channels, and on average by a
