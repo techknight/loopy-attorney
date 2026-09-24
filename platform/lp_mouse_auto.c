@@ -36,6 +36,7 @@
 #include "aa_mouse.h"
 #include "lp_game.h"
 #include "lp_input.h"
+#include "lp_choice.h"
 #include "lp_mouse.h"
 #include "lp_mouse_auto.h"
 
@@ -51,7 +52,7 @@ enum {
 };
 
 enum { U_NONE, U_MENU, U_EXAMINE, U_MOVE, U_RECORD, U_DETAIL, U_NOT_MENU,
-       U_QUESTION, U_SELECT, U_PLAYING };
+       U_QUESTION, U_SELECT, U_PLAYING, U_TITLE_MENU, U_STATEMENT };
 
 typedef struct {
 	uint8_t op;
@@ -98,6 +99,29 @@ static const Step script[] = {
 	{ OP_ADVANCE, U_MENU, 0 },
 	{ OP_END, 0, 0 },
 };
+#elif LP_MOUSE_TOUR == 3
+// **The title and case 1's trial** (the ordinary boot): "New Game" and
+// "A Start" by their words, the dialogue by clicks (the choices answered
+// by clicking an answer, a different one each time), then in the
+// cross-examination a press by "L Press" and the record by "R Present",
+// and Back out of it.
+static const Step script[] = {
+	{ OP_WAIT, U_TITLE_MENU, 0 },
+	{ OP_CHOICE, 0, 0 },            /* "New Game" */
+	{ OP_WAIT, U_SELECT, 0 },
+	{ OP_KEY, AA_KEY_A, 0 },        /* "A Start" */
+	{ OP_WAIT, U_PLAYING, 0 },
+	{ OP_ADVANCE, U_STATEMENT, 0 },
+	{ OP_KEY, AA_KEY_L, 0 },        /* "L Press" */
+	{ OP_PAUSE, 60, 0 },
+	{ OP_ADVANCE, U_STATEMENT, 0 },
+	{ OP_KEY, AA_KEY_R, 0 },        /* "R Present" */
+	{ OP_WAIT, U_RECORD, 0 },
+	{ OP_PAUSE, 60, 0 },
+	{ OP_RIGHT, 0, 0 },             /* Back */
+	{ OP_WAIT, U_STATEMENT, 0 },
+	{ OP_END, 0, 0 },
+};
 #else
 // **A case's end** (boot LP_GAME_REVEAL=1): the reveal, the save
 // question answered No with a click on the word, the episode select by
@@ -129,6 +153,8 @@ enum { PH_IDLE, PH_CHASE, PH_PRESS, PH_RELEASE };
 
 static unsigned pc, phase, age, gap;
 static int tgt_x, tgt_y, tgt_valid;
+// Where the click is aimed, and the rectangle any point of which will do.
+static int aim_x, aim_y, box_x0, box_y0, box_x1, box_y1;
 static uint16_t req;
 static int failed;
 
@@ -174,6 +200,17 @@ static int Holds(unsigned u)
 		return top == AA_TS_TITLE && mode == 3 && t->phase[d] == 1;
 	case U_PLAYING:
 		return g->state == 3 || g->state == 4;
+	case U_TITLE_MENU:
+		return top == AA_TS_TITLE && mode == 1 && t->phase[d] == 2;
+	case U_STATEMENT: {
+		// A cross-examination's statement, halted: what the strip
+		// offers Press and Present on (platform/lp_strip.c).
+		const AaCtx *ctx = LP_GameCtx();
+
+		return g->state == 6 && g->sub_state == 1 && (ctx->flags & AA_CF_HALTED)
+		       && !(ctx->scratch & 1) && g->fade_kind == 0
+		       && !(ctx->flags & (AA_CF_ARMED | AA_CF_WAIT_KEY)) && !AaTouch_Busy(t);
+	}
 	default:
 		return 1;
 	}
@@ -181,11 +218,18 @@ static int Holds(unsigned u)
 
 static uint16_t pending_button;
 
-// Aim at (x, y) and press `button` there; the right button needs no aim.
-static void Actuate(int x, int y, uint16_t button)
+// Aim at (x, y) and press `button` anywhere within `slack` of it; the
+// right button needs no aim.
+static void Actuate(int x, int y, uint16_t button, int slack_x, int slack_y)
 {
-	tgt_x = x < 0 ? 0 : x > 255 ? 255 : x;
-	tgt_y = y < 0 ? 0 : y > 223 ? 223 : y;
+	aim_x = x < 0 ? 0 : x > 255 ? 255 : x;
+	aim_y = y < 0 ? 0 : y > 223 ? 223 : y;
+	box_x0 = aim_x - slack_x;
+	box_x1 = aim_x + slack_x;
+	box_y0 = aim_y - slack_y;
+	box_y1 = aim_y + slack_y;
+	tgt_x = aim_x;
+	tgt_y = aim_y;
 	pending_button = button;
 	age = 0;
 	if (button == MOUSE_BTN_RIGHT) {
@@ -226,10 +270,21 @@ void LP_MouseAutoTick(void)
 	}
 	switch (phase) {
 	case PH_CHASE:
-		if (LP_MouseX() == tgt_x && LP_MouseY() == tgt_y) {
+		x = LP_MouseX();
+		y = LP_MouseY();
+		if (x >= box_x0 && x <= box_x1 && y >= box_y0 && y <= box_y1) {
 			req = pending_button;
+			tgt_valid = 0;
 			phase = PH_PRESS;
+			break;
 		}
+		// **Halfway, each time.** The emulator re-sends a move when the
+		// game's frame outlasts its wait, and on a heavy screen the
+		// same move landed twice: the pointer rocked either side of
+		// the target for ever. Aimed halfway, a doubled move lands on
+		// it and a single one closes half the gap.
+		tgt_x = x + (aim_x - x) / 2 + (aim_x > x ? 1 : aim_x < x ? -1 : 0);
+		tgt_y = y + (aim_y - y) / 2 + (aim_y > y ? 1 : aim_y < y ? -1 : 0);
 		break;
 	case PH_PRESS:
 		if (LP_MouseHeld() & req) {
@@ -259,7 +314,25 @@ void LP_MouseAutoTick(void)
 				Next();
 				break;
 			}
-			Actuate(128, 96, MOUSE_BTN_LEFT);
+			// A choice is answered by a click on an answer -- the
+			// next one round each time, so a wrong first answer is
+			// not repeated for ever (the pad's LP_GAME_AUTO does the
+			// same) -- and never by a click on whatever lies under
+			// the middle of the view.
+			if (LP_ChoiceUp()) {
+				static unsigned answer;
+				unsigned n;
+
+				for (n = 0; n < 3u; ++n)
+					if (LP_MouseFindItem((answer + n) % 3u, &x, &y))
+						break;
+				if (n == 3u)
+					break;
+				answer = (answer + n + 1u) % 3u;
+				Actuate(x, y, MOUSE_BTN_LEFT, 2, 4);
+				break;
+			}
+			Actuate(128, 96, MOUSE_BTN_LEFT, 8, 8);
 			break;
 		case OP_KEY:
 			if (!LP_MouseFindKey(s->a, &x, &y)) {
@@ -267,7 +340,7 @@ void LP_MouseAutoTick(void)
 					failed = 1;
 				break;
 			}
-			Actuate(x, y, MOUSE_BTN_LEFT);
+			Actuate(x, y, MOUSE_BTN_LEFT, 2, 4);
 			break;
 		case OP_CHOICE:
 			if (!LP_MouseFindItem(s->a, &x, &y)) {
@@ -275,13 +348,13 @@ void LP_MouseAutoTick(void)
 					failed = 1;
 				break;
 			}
-			Actuate(x, y, MOUSE_BTN_LEFT);
+			Actuate(x, y, MOUSE_BTN_LEFT, 2, 4);
 			break;
 		case OP_POINT:
-			Actuate(s->a, s->b, MOUSE_BTN_LEFT);
+			Actuate(s->a, s->b, MOUSE_BTN_LEFT, 1, 1);
 			break;
 		case OP_RIGHT:
-			Actuate(LP_MouseX(), LP_MouseY(), MOUSE_BTN_RIGHT);
+			Actuate(LP_MouseX(), LP_MouseY(), MOUSE_BTN_RIGHT, 0, 0);
 			break;
 		case OP_WAIT:
 			if (Holds(s->a)) {

@@ -598,7 +598,7 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		n[k++] = (char) ('0' + (my / 10u) % 10u);
 		n[k++] = (char) ('0' + my % 10u);
 		n[k] = 0;
-		Word(n, AA_VIEW_W - 110, LABEL2_Y, C_KEY);
+		Word(n, AA_VIEW_W - 110, LABEL_Y, C_KEY);
 	}
 #endif
 	// The penalty bar, while opcode 43 has it on: five marks, the spent
