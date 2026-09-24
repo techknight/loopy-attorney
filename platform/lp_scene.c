@@ -393,8 +393,21 @@ void LP_SceneScroll(int x, int y)
 // columns of tiles to the picture layer: for c under 0x31 the strip's
 // columns c on; for c from 0x31 to 0x50 the columns c to 80 and then,
 // after them, the columns from 0x82 - c on; for c from 0x51 up the
-// columns from 0x82 - c on (notes\docs\frame.md, 2026-09-24). The
-// port widens that window into the backdrop each time the position
+// columns from 0x82 - c on (notes\docs\frame.md, 2026-09-24).
+//
+// **And then it rewrites the layer's map** (0x0201F47C-0x0201F5D0), which
+// is what makes that a pan and not a jumble: the tiles past the strip's
+// right end are mapped in reverse order with the horizontal flip
+// (`0x2400`, palette 2 and H-flip; `0x2000` for the rest). So the strip is
+// a panorama twice its width -- the 81 columns, then their mirror image
+// -- and c is the view's left edge on it: screen column k shows column
+// c + k while that is under 81, and column 161 - (c + k), mirrored, from
+// there on. Read without the map, kinds 2-5 (0x82 - table) ran the view
+// backwards across the strip while the characters walked the other way:
+// the pan from the witness to the prosecution scrolled towards the
+// defence.
+//
+// The port widens that window into the backdrop each time the position
 // moves, the whole 256 x 192 of it, and the picture that was there is
 // gone as it is on the DS (the script loads the next one after the
 // slide). The palette it sends is the strip's own, unless the script
@@ -405,16 +418,16 @@ void LP_SceneScroll(int x, int y)
 // when all sixteen go white.
 static int strip_running, strip_column = -1;
 
-static unsigned StripSource(unsigned c, unsigned k)
+// The strip's column for screen column k at position c, and whether it is
+// drawn mirrored. Past 161 there is nothing (c never goes past 0x82).
+static unsigned StripSource(unsigned c, unsigned k, int *mirror)
 {
-	if (c < 0x31u)
-		return c + k;
-	if (c < 0x51u) {
-		unsigned first = 0x51u - c;
+	unsigned p = c + k;
 
-		return k < first ? c + k : (0x82u - c) + (k - first);
-	}
-	return (0x82u - c) + k;
+	*mirror = p >= AA_STRIP_COLS;
+	if (!*mirror)
+		return p;
+	return p < 2u * AA_STRIP_COLS ? 2u * AA_STRIP_COLS - 1u - p : AA_STRIP_COLS;
 }
 
 void LP_SceneSlideFrame(const AaCtx *ctx, const AaGlobals *g)
@@ -463,7 +476,8 @@ void LP_SceneSlideFrame(const AaCtx *ctx, const AaGlobals *g)
 	// nibble the left pixel, widened by the picture's base.
 	for (row = 0; row < AA_STRIP_ROWS; ++row) {
 		for (k = 0; k < 32u; ++k) {
-			unsigned col = StripSource(c, k), y;
+			int mirror;
+			unsigned col = StripSource(c, k, &mirror), y;
 			const uint8_t *tile;
 
 			if (col >= AA_STRIP_COLS)
@@ -475,9 +489,10 @@ void LP_SceneSlideFrame(const AaCtx *ctx, const AaGlobals *g)
 
 				for (b = 0; b < 4u; ++b) {
 					unsigned v = tile[y * 4u + b];
+					unsigned x = mirror ? 7u - b * 2u : b * 2u;
 
-					dst[b * 2u] = (uint8_t) (base + (v & 15u));
-					dst[b * 2u + 1u] = (uint8_t) (base + (v >> 4));
+					dst[x] = (uint8_t) (base + (v & 15u));
+					dst[mirror ? x - 1u : x + 1u] = (uint8_t) (base + (v >> 4));
 				}
 			}
 		}
