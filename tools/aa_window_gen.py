@@ -208,11 +208,11 @@ def main(argv):
         loopy.append((ink[c], (r << 10) | (g << 5) | b))
 
     # The tag's three rows of cells, from the ARM9 (docs\text.md).
+    # Four rows of six at TAG_ROWS (tools/aa_facts.py; 0x020A6950 USA).
+    rows_at = facts(rom)['TAG_ROWS'] - base
     tag_rows = {
-        'top': arm9[0x020A6950 - base:0x020A6950 - base + TAG_COLS],
-        'bottom': arm9[0x020A6956 - base:0x020A6956 - base + TAG_COLS],
-        'join_left': arm9[0x020A695C - base:0x020A695C - base + TAG_COLS],
-        'join_right': arm9[0x020A6962 - base:0x020A6962 - base + TAG_COLS],
+        name: arm9[rows_at + 6 * i:rows_at + 6 * i + TAG_COLS]
+        for i, name in enumerate(('top', 'bottom', 'join_left', 'join_right'))
     }
     # The join's tiles must be among the ones emitted above; the tag's own
     # two rows are the art, not the tile block, and are drawn from it.

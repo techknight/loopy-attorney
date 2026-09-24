@@ -59,6 +59,7 @@ ARM9 = {
         # pointer words masked; RAM blocks by the pool word of a
         # routine found that way; every match unique).
         'CURSOR_ART_TABLE': 0x020BAF78,         # tools/aa_cursor_gen.py
+        'TAG_ROWS': 0x020A6950,                 # tools/aa_window_gen.py
         'PASTE_TABLE': 0x020C05B4,              # tools/aa_pack_paste.py
         'RECORD_PANEL_MAP': 0x020A6D38,         # tools/aa_pack_screens.py
         'VERDICT_TABLES': (0x020B45B0, 0x020B4640),
@@ -157,6 +158,7 @@ ARM9 = {
         # panel map +564, the paste table +664), routines +0 or +4, the
         # RAM +0x2A0.
         'CURSOR_ART_TABLE': 0x020BB198,
+        'TAG_ROWS': 0x020A6B84,
         'PASTE_TABLE': 0x020C084C,
         'RECORD_PANEL_MAP': 0x020A6F6C,
         'VERDICT_TABLES': (0x020B47D0, 0x020B4860),
