@@ -4,11 +4,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Everything that must be green before a commit: the host build's selftests
-# under the sanitisers, the tools' own selftests, the checks that read the
-# user's ROM (set ATTORNEY_ROM_DIR, default ../resources), and the guard
-# against ROM-derived bytes in the tree. Extended as the milestones add
-# checks (goldens, the script walker, the audio bake, the size budget,
-# cited.py non-regression).
+# under the sanitisers; the tools' own selftests; the checks that read the
+# user's ROM (set ATTORNEY_ROM_DIR, default ../resources) -- the pack, the
+# audio bake, the script walker over every part of cases 1-4 against its
+# golden, the hotspot reach, the per-section goldens and the cited-address
+# record; the 4 MB budget; the routines that must run from work RAM; and
+# the guard against ROM-derived bytes in the tree. The goldens are hashes
+# only (test/golden/).
 #
 # Usage: scripts/check.sh
 #

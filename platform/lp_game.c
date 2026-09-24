@@ -113,6 +113,18 @@
 #ifndef LP_GAME_REVEAL
 #define LP_GAME_REVEAL 0
 #endif
+// For a capture of leaving a choice (src/aa_touch_choice.c): at the first
+// choice at rest, Start, then B at the question, then R, then B at the
+// record, each screen held a few seconds so a timed capture sees it; then
+// LP_GAME_AUTO goes on. A key the game refuses (the talk state takes
+// them only in a wait) is given up after CHOICE_AWAY_TRIES frames.
+// 0, the default, leaves the pad to the player.
+#ifndef LP_GAME_CHOICE_AWAY
+#define LP_GAME_CHOICE_AWAY 0
+#endif
+#define CHOICE_AWAY_TRIES 240u
+#define CHOICE_AWAY_HOLD  300u
+#define CHOICE_AWAY_DONE  7u
 
 // A request no screen answers is dropped after this many frames unchanged
 // and counted, rather than holding AaTouch_Busy() for ever (host/walk.c
@@ -150,6 +162,73 @@ unsigned LP_GameChoices(void) { return choices_taken; }
 const AaCtx *LP_GameCtx(void) { return &ctx; }
 const AaGlobals *LP_GameGlobals(void) { return &g; }
 int LP_GameUnpackError(void) { return unpack_error; }
+
+// LP_GAME_CHOICE_AWAY's steps: 0, 3 and 6 wait for the choice at rest (3
+// and 6 hold it there); 1 and 4 press Start or R until the game state
+// changes; 2 and 5 hold the question or the record, then press B until it
+// has gone. 7 is done.
+static unsigned choice_away, choice_away_frames;
+static int choice_away_seen;
+
+static int ChoiceAtRest(void)
+{
+	unsigned d = touch.depth;
+
+	return touch.state[d] == AA_TS_CHOICE && touch.mode[d] == 2 && !AaTouch_Busy(&touch)
+	       && LP_ChoiceUp();
+}
+
+static void ChoiceAway(AaPad *p)
+{
+	unsigned top = touch.state[touch.depth];
+	unsigned want;
+
+	choice_away_frames++;
+	switch (choice_away) {
+	case 0:
+	case 3:
+	case 6:
+		if (!ChoiceAtRest()) {
+			choice_away_frames = 0;
+			return;
+		}
+		if (choice_away != 0 && choice_away_frames < CHOICE_AWAY_HOLD)
+			return;
+		choice_away = choice_away == 6 ? CHOICE_AWAY_DONE : choice_away + 1;
+		choice_away_frames = 0;
+		return;
+	case 1:
+	case 4:
+		want = choice_away == 1 ? 10u : 7u;
+		if (g.state == want || choice_away_frames > CHOICE_AWAY_TRIES) {
+			choice_away = g.state == want ? choice_away + 1 : choice_away + 2;
+			choice_away_frames = 0;
+			choice_away_seen = 0;
+			return;
+		}
+		p->pressed |= choice_away == 1 ? AA_KEY_START : AA_KEY_R;
+		return;
+	case 2:
+	case 5:
+		want = choice_away == 2 ? AA_TS_MENU : AA_TS_RECORD;
+		if (top != want) {
+			if (choice_away_seen) {
+				choice_away++;
+				choice_away_frames = 0;
+			}
+			return;
+		}
+		if (!choice_away_seen) {
+			choice_away_seen = 1;
+			choice_away_frames = 0;
+		}
+		if (choice_away_frames >= CHOICE_AWAY_HOLD && choice_away_frames % 60u == 0u)
+			p->pressed |= AA_KEY_B;
+		return;
+	default:
+		return;
+	}
+}
 
 void LP_GameInit(void)
 {
@@ -279,8 +358,11 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		if (!asked && g.state == 3 && frames_run >= (unsigned) LP_GAME_START_AT)
 			pad.pressed |= AA_KEY_START;
 	}
+	if (LP_GAME_CHOICE_AWAY)
+		ChoiceAway(&pad);
 	if (LP_GAME_AUTO && (frames_run % (unsigned) (LP_GAME_AUTO + 0)) == 0u
-	    && !AaTouch_Busy(&touch)) {
+	    && !AaTouch_Busy(&touch)
+	    && !(LP_GAME_CHOICE_AWAY && choice_away < CHOICE_AWAY_DONE)) {
 		// A choice goes round its answers, one more each time one is
 		// confirmed, so an unattended run gets past a question whose
 		// first answer is wrong (the judge's, in case 1) instead of
