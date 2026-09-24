@@ -712,8 +712,11 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		g->second_ctx = 0;              /* sub_020250F0(0) */
 		AaAnim_HideSprites(g);
 		if (i < 4u) {
-			g->script_on = 0;
-			ctx->window_shown = 0;
+			// g[0x24] = 0 and the context's +0x2D = 0: the touch
+			// context down, and with it its text (the port's is the
+			// box's canvas, which would otherwise stay over the
+			// episode select).
+			AaTitle_Message(ctx, g, AA_TITLE_NO_MESSAGE);
 			Word(g, (uint32_t) (i + 1u) << 24 | STATE_CASE_END);
 			return;
 		}

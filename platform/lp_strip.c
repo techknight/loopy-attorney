@@ -159,7 +159,10 @@ static void Glyph(unsigned glyph, int x, int y, uint8_t ink)
 }
 
 // The script's glyph numbering, not ASCII: 0..9 the digits, 0x0A..0x23
-// 'A'..'Z', 0x24..0x3D 'a'..'z' (tools/aa_script.py).
+// 'A'..'Z', 0x24..0x3D 'a'..'z', and the punctuation the strip's words
+// use from tools/aa_script.py's PUNCTUATION table. Without these the
+// select's arrows, "Saving..."'s dots and the reveal's "? ? ?" were
+// blank.
 static unsigned GlyphOf(char c)
 {
 	if (c >= '0' && c <= '9')
@@ -168,7 +171,17 @@ static unsigned GlyphOf(char c)
 		return 0x0Au + (unsigned) (c - 'A');
 	if (c >= 'a' && c <= 'z')
 		return 0x24u + (unsigned) (c - 'a');
-	return 0xFFu;                   // the space
+	switch (c) {
+	case '!': return 0x3Eu;
+	case '?': return 0x3Fu;
+	case '.': return 0xE1u;
+	case '<': return 0x107u;      /* 0xEC is a filled up-triangle */
+	case ':': return 0xEDu;
+	case ',': return 0xEFu;
+	case '>': return 0x106u;
+	case '-': return 0x100u;
+	default:  return 0xFFu;         // the space
+	}
 }
 
 // A word at `x`, in the original's own proportional advances, -> the x

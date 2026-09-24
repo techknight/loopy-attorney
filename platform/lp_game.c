@@ -105,6 +105,13 @@
 #ifndef LP_GAME_START_AT
 #define LP_GAME_START_AT 0
 #endif
+// For a capture of the case-end reveal: boot where request 0x31 leaves
+// the game after the case whose next part this is (1, 5, 0xB; 0 is off)
+// -- game state 11, the closing card, with touch state 01 at mode 5,
+// phase 0 -- as if that case had just been won.
+#ifndef LP_GAME_REVEAL
+#define LP_GAME_REVEAL 0
+#endif
 
 // A request no screen answers is dropped after this many frames unchanged
 // and counted, rather than holding AaTouch_Busy() for ever (host/walk.c
@@ -183,7 +190,12 @@ void LP_GameInit(void)
 	// go straight to instead, for a capture: game state 13, sub-state 0,
 	// the part in the globals -- its card comes up and A takes the part
 	// table's state (the resume path, notes\docs\frame.md).
-	if (LP_GAME_PART >= 0) {
+	if (LP_GAME_REVEAL) {
+		g.section = (uint8_t) LP_GAME_REVEAL;
+		g.progress = (uint8_t) ((LP_GAME_REVEAL == 1 ? 2u : LP_GAME_REVEAL == 5 ? 3u : 4u) << 4);
+		g.state = 11;
+		g.state_b3 = (uint8_t) (LP_GAME_REVEAL == 1 ? 1u : LP_GAME_REVEAL == 5 ? 2u : 3u);
+	} else if (LP_GAME_PART >= 0) {
 		g.section = (uint8_t) LP_GAME_PART;
 		g.state = 13;
 	} else {
@@ -193,6 +205,11 @@ void LP_GameInit(void)
 	g.sub_state = 0;
 	g.script_on = 0;
 	touch.state[0] = 0;
+	if (LP_GAME_REVEAL) {
+		touch.state[0] = AA_TS_TITLE;
+		touch.mode[0] = 5;
+		touch.busy_byte = 2;
+	}
 
 	ctx.message = 0xFFFF;
 	// The typing speed is the script's own: every message starts at 3
