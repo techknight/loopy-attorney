@@ -4,7 +4,9 @@
 #
 # Launch LoopyMSE with a ROM, optionally drive it with the keyboard, and
 # screenshot the emulator window. Useful for checking rendering changes
-# without having to flash a cart.
+# without having to flash a cart. The shots are the window drawing itself
+# (PrintWindow), so it may sit behind other windows; only keystrokes take
+# the focus.
 #
 # LoopyMSE and the Casio Loopy BIOS are not part of this repository. Point
 # -LoopyMSEPath at your own copy, or set the LOOPYMSE_PATH environment
@@ -82,6 +84,7 @@ $sig = @'
 [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
 [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+[DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
 [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, UIntPtr wParam, IntPtr lParam);
 [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint uCode, uint uMapType);
@@ -152,8 +155,13 @@ if ($h -eq [IntPtr]::Zero) {
     $p.Kill(); Set-Location $outDir; exit 1
 }
 
-[Win32Cap]::SetForegroundWindow($h) | Out-Null
-Start-Sleep -Milliseconds 700
+# Focus only for keys that need it: keybd_event goes to whatever has
+# focus. A run with no keys (or with -PostKeys) leaves the desktop alone.
+if (($Keys -or $HoldKey -or $EmuShot) -and -not $PostKeys) {
+    Write-Output "sending keystrokes: the emulator takes focus for them"
+    [Win32Cap]::SetForegroundWindow($h) | Out-Null
+    Start-Sleep -Milliseconds 700
+}
 
 # SDL reads the keyboard from the low-level input queue, which SendKeys does
 # not reach reliably, so synthesise real key events with keybd_event. The game
@@ -266,13 +274,6 @@ $ht = $r.Bottom - $r.Top
 Write-Output "window ${w}x${ht} at $($r.Left),$($r.Top)"
 
 if ($Native) {
-    # The window is placed by SDL and has been seen straddling the top of the
-    # desktop; CopyFromScreen off the desktop returns garbage, so move it fully
-    # into view first (SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE).
-    if ($r.Left -lt 0 -or $r.Top -lt 0) {
-        [Win32Cap]::SetWindowPos($h, [IntPtr]::Zero, 40, 40, 0, 0, 0x15) | Out-Null
-        Start-Sleep -Milliseconds 300
-    }
     # Client rect, converted to screen coordinates: the raster and nothing else.
     $c = New-Object Win32Cap+RECT
     [Win32Cap]::GetClientRect($h, [ref]$c) | Out-Null
@@ -284,12 +285,59 @@ if ($Native) {
     Write-Output "client ${w}x${ht} at $($r.Left),$($r.Top) (raster $($w / $NativeScale)x$($ht / $NativeScale) at ${NativeScale}x)"
 }
 
-# Whatever came to the front during the wait (a browser, a terminal) is
-# what CopyFromScreen would shoot: put the emulator above everything for
-# the shots (HWND_TOPMOST, SWP_NOMOVE | SWP_NOSIZE).
-[Win32Cap]::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, 0x3) | Out-Null
-[Win32Cap]::SetForegroundWindow($h) | Out-Null
-Start-Sleep -Milliseconds 400
+# The shots ask the window to draw itself (PrintWindow with
+# PW_RENDERFULLCONTENT), which ignores whatever is in front of it, so the
+# desktop stays the user's. Client area only with -Native (PW_CLIENTONLY),
+# the whole window otherwise, as the screen copy took them.
+$pwFlags = if ($Native) { 3 } else { 2 }
+
+# Distinct colours in a coarse sample: a draw that failed comes back flat.
+function Get-Variety($bitmap) {
+    $seen = @{}
+    for ($y = 0; $y -lt $bitmap.Height; $y += 8) {
+        for ($x = 0; $x -lt $bitmap.Width; $x += 8) {
+            $seen[$bitmap.GetPixel($x, $y).ToArgb()] = $true
+        }
+    }
+    return $seen.Count
+}
+
+function Shoot-Window([int]$bw, [int]$bh, [uint32]$flags) {
+    $bmp = New-Object System.Drawing.Bitmap $bw, $bh
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $hdc = $g.GetHdc()
+    $ok = [Win32Cap]::PrintWindow($h, $hdc, $flags)
+    $g.ReleaseHdc($hdc)
+    $g.Dispose()
+    if (-not $ok) { $bmp.Dispose(); return $null }
+    return $bmp
+}
+
+# A renderer that does not answer PrintWindow gives a blank bitmap. The
+# test draw takes the whole window, title bar and all, so a game screen
+# that is black (a fade) still shows colours; a flat one means the draw
+# failed. The screen copy is not the fallback: it would shoot whatever
+# the user has in front. Stop instead, and say so.
+if (-not $EmuShot) {
+    $wr = New-Object Win32Cap+RECT
+    [Win32Cap]::GetWindowRect($h, [ref]$wr) | Out-Null
+    $probe = Shoot-Window ($wr.Right - $wr.Left) ($wr.Bottom - $wr.Top) 2
+    $flat = $probe -eq $null -or (Get-Variety $probe) -le 2
+    if ($probe -ne $null) { $probe.Dispose() }
+    if ($flat) {
+        Write-Output "PrintWindow gave nothing for the emulator's window: no shots taken (a screen copy would photograph whatever is in front of it)"
+        foreach ($code in $script:comboHeld) { Key-Up $code }
+        if ($holdCode -ne 0) { Key-Up $holdCode }
+        $p.Kill()
+        exit 1
+    }
+}
+if ($EmuShot) {
+    # The emulator's own F10 shot is a keystroke, so it needs the focus.
+    [Win32Cap]::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, 0x3) | Out-Null
+    [Win32Cap]::SetForegroundWindow($h) | Out-Null
+    Start-Sleep -Milliseconds 400
+}
 
 $base = [System.IO.Path]::GetFileNameWithoutExtension($Out)
 $ext = [System.IO.Path]::GetExtension($Out)
@@ -317,11 +365,15 @@ for ($s = 1; $s -le $Shots; $s++) {
         if ($got -eq $null) { Write-Output "NO EMULATOR SHOT (F10 not seen)"; continue }
         Move-Item -Force $got.FullName (Join-Path $outDir $name)
     } else {
-        $bmp = New-Object System.Drawing.Bitmap $w, $ht
-        $g = [System.Drawing.Graphics]::FromImage($bmp)
-        $g.CopyFromScreen($r.Left, $r.Top, 0, 0, $bmp.Size)
+        $bmp = Shoot-Window $w $ht $pwFlags
+        if ($bmp -eq $null) {
+            # Not the screen copy instead: it would shoot what is in front.
+            Write-Output "NO SHOT for ${name} (PrintWindow failed)"
+            if ($s -lt $Shots) { Start-Sleep -Milliseconds $ShotIntervalMs }
+            continue
+        }
         $bmp.Save((Join-Path $outDir $name), [System.Drawing.Imaging.ImageFormat]::Png)
-        $g.Dispose(); $bmp.Dispose()
+        $bmp.Dispose()
     }
     Write-Output "saved $name"
 

@@ -285,6 +285,11 @@ int AaPack_ClosingCard(uint8_t *dst, unsigned cap)
 
 // -- the courtroom's slide strip ----------------------------------------
 
+// platform/lp_scene.c reads the strip's tile rows a longword at a time.
+#if AA_PACK_STRIP_AT % 4u
+#error "the slide strip is not on a longword in the pack (tools/aa_pack_gen.py)"
+#endif
+
 const uint8_t *AaPack_SlideStrip(void)
 {
 	return &aa_pack[AA_PACK_STRIP_AT];

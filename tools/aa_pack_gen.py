@@ -934,6 +934,9 @@ def main(argv):
     if strip is None:
         print('aa_pack_gen: the slide strip runs off /data.bin', file=sys.stderr)
         return 1
+    # On a longword, so the slide's widening reads a tile row (four
+    # bytes) in one access (platform/lp_scene.c, SlideWiden).
+    blob += bytes(-len(blob) % 4)
     strip_entry = (len(blob), len(strip))
     blob += strip
 

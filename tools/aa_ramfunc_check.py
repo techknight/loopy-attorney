@@ -7,15 +7,15 @@
     python3 tools/aa_ramfunc_check.py [--check]
 
 The cartridge's ROM is slow to fetch from, so the pixel loops and the
-decoders are marked `LP_RAMFUNC` (platform/lp_platform.h), and
-tools/loopy.ld puts libgcc's variable-shift helpers in RAM too: on the
+decoders are marked `LP_RAMFUNC` or `LP_RAMLEAF` (platform/lp_platform.h),
+and tools/loopy.ld puts libgcc's variable-shift helpers in RAM too: on the
 SH-1 every `x >> n` is a call into one of them. A routine that loses its
 mark, or a linker-script edit that drops the helpers back into ROM,
 costs frame time without failing anything else, so this reads the built
 ELF's symbol table and says so.
 
-  * every routine the sources mark `LP_RAMFUNC` is at a work-RAM address
-    (0x09000000..0x0907FFFF), or is absent because it was inlined -- and
+  * every routine the sources mark `LP_RAMFUNC` or `LP_RAMLEAF` is at a
+    work-RAM address (0x09000000..0x0907FFFF), or is absent because it was inlined -- and
     then every call to it sits inside a routine that is itself marked;
   * the shift helpers (`___ashlsi3`, `___ashrsi3`, `___lshrsi3`), where
     linked, are in work RAM.
@@ -35,7 +35,7 @@ ELF = os.path.join(REPO, 'LoopyAttorney.elf')
 RAM_LO, RAM_HI = 0x09000000, 0x09080000
 HELPERS = ('___ashlsi3', '___ashrsi3', '___lshrsi3')
 
-MARKED = re.compile(r'LP_RAMFUNC\b[^;{()]*?\b([A-Za-z_]\w*)\s*\(')
+MARKED = re.compile(r'LP_RAM(?:FUNC|LEAF)\b[^;{()]*?\b([A-Za-z_]\w*)\s*\(')
 HEADER = re.compile(r'^[A-Za-z_][^;]*\b([A-Za-z_]\w*)\s*\(')
 
 
@@ -86,7 +86,7 @@ def callers_marked(name, texts):
             if HEADER.match(ln) and not ln.rstrip().endswith(';'):
                 header = ln
             if call.search(ln) and not HEADER.match(ln):
-                if 'LP_RAMFUNC' not in header:
+                if 'LP_RAMFUNC' not in header and 'LP_RAMLEAF' not in header:
                     bad.append((os.path.relpath(path, REPO), n, header.strip()))
     return bad
 
@@ -102,12 +102,19 @@ def main(argv):
     names, texts = marked_routines()
     problems, in_ram, inlined = [], 0, 0
     for name, path in sorted(names.items()):
-        at = syms.get('_' + name, syms.get(name))
-        if at is not None:
-            if RAM_LO <= at < RAM_HI:
-                in_ram += 1
+        # The routine itself, or GCC's specialised copies of it
+        # (`_Widen.constprop.0`, `.isra.0`, `.part.0`), which keep its
+        # section.
+        found = [(s, at) for s, at in syms.items()
+                 if s in ('_' + name, name) or s.startswith('_' + name + '.')]
+        if found:
+            outside = [(s, at) for s, at in found if not RAM_LO <= at < RAM_HI]
+            if outside:
+                for s, at in outside:
+                    problems.append(f'{name} ({os.path.relpath(path, REPO)}) as {s} '
+                                    f'at {at:#010x}, not in work RAM')
             else:
-                problems.append(f'{name} ({os.path.relpath(path, REPO)}) at {at:#010x}, not in work RAM')
+                in_ram += 1
             continue
         inlined += 1
         for where in callers_marked(name, texts):

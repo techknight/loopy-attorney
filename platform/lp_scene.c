@@ -31,8 +31,8 @@
 // sized for them, and are shown through a window the clear restores
 // from (LP_FbBackdropView): the scene's scroll, which the core steps as
 // the DS does (AaFrame_Scroll), is where that window sits. A pan is a
-// whole-surface restore every frame, a row at a time; what that costs
-// on the console is on the hardware checklist.
+// whole-surface restore every frame, a row at a time by DMA; what that
+// costs on the console is on the hardware checklist.
 //
 
 #include <stdint.h>
@@ -50,6 +50,7 @@
 #include "lp_anim.h"
 #include "lp_clock.h"
 #include "lp_fade.h"
+#include "lp_platform.h"
 #include "lp_port.h"
 #include "lp_scene.h"
 #include "lp_video.h"
@@ -62,7 +63,7 @@
 #define BACKDROP_WIDE_W 512u
 #define BACKDROP_WIDE_H 384u
 #define BACKDROP_BYTES  (BACKDROP_WIDE_W * (BACKDROP_WIDE_H / 2u) + 512u)
-static uint8_t backdrop[BACKDROP_BYTES];
+static uint8_t backdrop[BACKDROP_BYTES] __attribute__((aligned(4)));
 static unsigned backdrop_w = LP_FB_W, backdrop_h = LP_FB_H;
 static int view_x, view_y;
 
@@ -158,21 +159,48 @@ void LP_SceneRepalette(void)
 		LP_PalSetFaded(scene_base + i, scene_pal[i]);
 }
 
-// 4bpp rows -> one byte a pixel, low nibble first (the order the DS packs
-// them and tools/aa_gfx.py unpacks them), each pixel lifted into the
-// picture's own palette bank.
-static void Widen(uint8_t *dst, const uint8_t *src, unsigned pixels,
-                  unsigned base)
+// A 4bpp byte's two pixels as one halfword, the low nibble (the left
+// pixel, the order the DS packs them and tools/aa_gfx.py unpacks them)
+// in the high byte, as the big-endian SH-1 stores it; each lifted into
+// the picture's own palette bank. Built for the bank in use (WidenTable)
+// so the widening is a load and a store a byte, not two stores and the
+// arithmetic; in .bss, so in work RAM.
+static uint16_t widen_pair[256];
+static unsigned widen_base = ~0u;
+
+static void WidenTable(unsigned base)
 {
-	unsigned i;
+	unsigned v;
 
-	for (i = 0; i < pixels; i += 2) {
-		uint8_t b = *src++;
+	if (base == widen_base)
+		return;
+	widen_base = base;
+	for (v = 0; v < 256u; ++v)
+		widen_pair[v] = (uint16_t) (((base + (v & 15u)) & 0xFFu) << 8
+		                            | ((base + (v >> 4)) & 0xFFu));}
 
-		dst[i] = (uint8_t) (base + (b & 15u));
-		dst[i + 1] = (uint8_t) (base + (b >> 4));
-	}
+// 4bpp rows -> one byte a pixel, through widen_pair (built by the
+// caller). dst is 2-aligned (the backdrop is 4-aligned).
+LP_RAMLEAF static void Widen(uint8_t *dst, const uint8_t *src, unsigned pixels)
+{
+	uint16_t *d = (uint16_t *) (void *) dst;
+	const uint16_t *pair = widen_pair;
+	unsigned n;
+
+	for (n = pixels / 2u; n; --n)
+		*d++ = pair[*src++];
 }
+
+#ifdef LP_DIRTYTEST
+// DIRTYTEST=1: a widened pixel against the byte-at-a-time formula the
+// table replaced -- the low nibble the left pixel, lifted by the base.
+static int WidenedWrong(const uint8_t *dst, unsigned v, unsigned base, int mirror)
+{
+	uint8_t lo = (uint8_t) (base + (v & 15u)), hi = (uint8_t) (base + (v >> 4));
+
+	return mirror ? dst[1] != lo || dst[0] != hi : dst[0] != lo || dst[1] != hi;
+}
+#endif
 
 // **The overlay is not loaded here**, and the first version of it was.
 // op_46 does turn the background module's own layer on -- but that module
@@ -207,7 +235,19 @@ static void LoadBackdrop(unsigned picture)
 		                   (unsigned) sizeof backdrop - tail);
 		if (n >= 0) {
 			Palette(backdrop + tail + pixels / 2, info.colours, base);
-			Widen(backdrop, backdrop + tail, pixels, base);
+			WidenTable(base);
+			Widen(backdrop, backdrop + tail, pixels);
+#ifdef LP_DIRTYTEST
+			if (pixels <= tail) {   // the source is still there to compare
+				unsigned i;
+
+				for (i = 0; i < pixels; i += 2u)
+					if (WidenedWrong(backdrop + i, backdrop[tail + i / 2u], base, 0)) {
+						LP_FbDirtyFail();
+						break;
+					}
+			}
+#endif
 		}
 	}
 	if (n >= 0 && info.bpp == 8)
@@ -430,12 +470,85 @@ static unsigned StripSource(unsigned c, unsigned k, int *mirror)
 	return p < 2u * AA_STRIP_COLS ? 2u * AA_STRIP_COLS - 1u - p : AA_STRIP_COLS;
 }
 
+// A pair of pixels the other way round, for a mirrored tile.
+#define SWAP_PAIR(p) ((((p) & 0xFFu) << 8) | ((p) >> 8))
+
+// The view at course position c: 32 columns of 24 tile rows from the
+// strip's tiles, each tile 8 rows of 4 bytes, into the backdrop (256
+// wide). A tile row is one longword read from the cartridge (the pack
+// puts the strip on a longword) and two longword stores through
+// widen_pair; a mirrored tile takes its four pairs in reverse, each
+// swapped.
+LP_RAMLEAF static void SlideWiden(uint8_t *out, const uint8_t *tiles, unsigned c)
+{
+	const uint16_t *pair = widen_pair;
+	unsigned k, row, y;
+
+	for (k = 0; k < 32u; ++k) {
+		int mirror;
+		unsigned col = StripSource(c, k, &mirror);
+
+		if (col >= AA_STRIP_COLS)
+			continue;
+		for (row = 0; row < AA_STRIP_ROWS; ++row) {
+			const uint32_t *src = (const uint32_t *) (const void *)
+				(tiles + (row * AA_STRIP_COLS + col) * 32u);
+			uint32_t *dst = (uint32_t *) (void *)
+				(out + row * 8u * LP_FB_W + k * 8u);
+
+			for (y = 0; y < 8u; ++y, dst += LP_FB_W / 4u) {
+				uint32_t v = src[y];
+				uint32_t p0 = pair[v >> 24], p1 = pair[(v >> 16) & 0xFFu];
+				uint32_t p2 = pair[(v >> 8) & 0xFFu], p3 = pair[v & 0xFFu];
+
+				if (!mirror) {
+					dst[0] = p0 << 16 | p1;
+					dst[1] = p2 << 16 | p3;
+				} else {
+					dst[0] = SWAP_PAIR(p3) << 16 | SWAP_PAIR(p2);
+					dst[1] = SWAP_PAIR(p1) << 16 | SWAP_PAIR(p0);
+				}
+			}
+		}
+	}
+}
+
+#ifdef LP_DIRTYTEST
+// DIRTYTEST=1: every pixel SlideWiden wrote against the strip's own
+// bytes, placed as the byte-at-a-time loop before it placed them.
+static int SlideWrong(const uint8_t *tiles, unsigned c, unsigned base)
+{
+	unsigned k, row, y, b;
+
+	for (k = 0; k < 32u; ++k) {
+		int mirror;
+		unsigned col = StripSource(c, k, &mirror);
+
+		if (col >= AA_STRIP_COLS)
+			continue;
+		for (row = 0; row < AA_STRIP_ROWS; ++row) {
+			const uint8_t *tile = tiles + (row * AA_STRIP_COLS + col) * 32u;
+
+			for (y = 0; y < 8u; ++y)
+				for (b = 0; b < 4u; ++b) {
+					unsigned x = mirror ? 6u - b * 2u : b * 2u;
+
+					if (WidenedWrong(backdrop + (row * 8u + y) * LP_FB_W + k * 8u + x,
+					                 tile[y * 4u + b], base, mirror))
+						return 1;
+				}
+		}
+	}
+	return 0;
+}
+#endif
+
 void LP_SceneSlideFrame(const AaCtx *ctx, const AaGlobals *g)
 {
 	const AaSlide *slide = g->slide;
 	const uint8_t *strip = AaPack_SlideStrip();
 	unsigned base = AaPack_PaletteBase();
-	unsigned kind, c, k, row;
+	unsigned kind, c, k;
 
 	if (slide->running == 0) {
 		strip_running = 0;
@@ -472,31 +585,12 @@ void LP_SceneSlideFrame(const AaCtx *ctx, const AaGlobals *g)
 	} else {
 		Palette(strip, 16, base);
 	}
-	// 32 columns of 24 tile rows, each tile 8 rows of 4 bytes, the low
-	// nibble the left pixel, widened by the picture's base.
-	for (row = 0; row < AA_STRIP_ROWS; ++row) {
-		for (k = 0; k < 32u; ++k) {
-			int mirror;
-			unsigned col = StripSource(c, k, &mirror), y;
-			const uint8_t *tile;
-
-			if (col >= AA_STRIP_COLS)
-				continue;
-			tile = strip + 0x20u + (row * AA_STRIP_COLS + col) * 32u;
-			for (y = 0; y < 8u; ++y) {
-				uint8_t *dst = backdrop + (row * 8u + y) * LP_FB_W + k * 8u;
-				unsigned b;
-
-				for (b = 0; b < 4u; ++b) {
-					unsigned v = tile[y * 4u + b];
-					unsigned x = mirror ? 7u - b * 2u : b * 2u;
-
-					dst[x] = (uint8_t) (base + (v & 15u));
-					dst[mirror ? x - 1u : x + 1u] = (uint8_t) (base + (v >> 4));
-				}
-			}
-		}
-	}
+	WidenTable(base);
+	SlideWiden(backdrop, strip + 0x20u, c);
+#ifdef LP_DIRTYTEST
+	if (SlideWrong(strip + 0x20u, c, base))
+		LP_FbDirtyFail();
+#endif
 	backdrop_w = LP_FB_W;
 	backdrop_h = AA_VIEW_H;
 	last_picture = 0xFFFDu;                 // the strip, not a table picture

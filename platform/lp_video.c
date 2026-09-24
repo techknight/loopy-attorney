@@ -840,32 +840,40 @@ static uint16_t fb_stride = LP_FB_W;
 static uint16_t fb_height = LP_FB_H;
 static uint16_t fb_view_x, fb_view_y;
 
-// The backdrop byte under framebuffer (x, y), or NULL past the image's
-// last row.
-static inline const uint8_t *BackdropAt(unsigned x, unsigned y)
-{
-	unsigned sy = y + fb_view_y;
-
-	if (sy >= fb_height)
-		return 0;
-	return fb_backdrop + sy * fb_stride + fb_view_x + x;
-}
+// Below this many bytes the DMA's setup and wait cost more than the
+// CPU loop (PROFT=11: 4.5 us a transfer, 0.3 us a CPU byte).
+#define DMA_COPY_MIN 24
 
 // Restore rows [y0, y0 + h) of columns [x, x + w) from the window,
-// zero where the image has no row.
+// zero where the image has no row. A pan steps the view by 6 or 14
+// pixels, so half its frames put the source two bytes off the
+// framebuffer's longwords, where LP_CopyEq falls to a byte loop; every
+// step is even, so a row goes by DMA instead, and anything odd through
+// LP_FbCopy2D's longword path.
 LP_RAMFUNC static void RestoreRows(unsigned x, unsigned y0, unsigned w, unsigned h)
 {
-	unsigned y;
+	uint8_t *dst = framebuffer + y0 * LP_FB_W + x;
+	unsigned sy = y0 + fb_view_y, have = 0, y;
 
-	for (y = y0; y < y0 + h; ++y) {
-		const uint8_t *src = BackdropAt(x, y);
-		uint8_t *dst = framebuffer + y * LP_FB_W + x;
+	if (sy < fb_height)
+		have = fb_height - sy < h ? fb_height - sy : h;
+	if (have) {
+		const uint8_t *src = fb_backdrop + sy * fb_stride + fb_view_x + x;
 
-		if (src)
-			LP_CopyEq(dst, src, w);
-		else
-			memset(dst, 0, w);
+		if (w >= DMA_COPY_MIN
+		    && !(((unsigned long) dst | (unsigned long) src | w | fb_stride) & 1ul)) {
+			for (y = 0; y < have; ++y) {
+				LP_DmaCopy(dst, src, w);
+				dst += LP_FB_W;
+				src += fb_stride;
+			}
+		} else {
+			LP_FbCopy2D(dst, src, w, have, LP_FB_W, fb_stride);
+			dst += have * LP_FB_W;
+		}
 	}
+	for (y = have; y < h; ++y, dst += LP_FB_W)
+		memset(dst, 0, w);
 	stat_restore += w * h;
 }
 
@@ -1001,21 +1009,33 @@ static void DirtyCheck(void)
 			}
 		return;
 	}
-	if (fb_scroll_x || fb_scroll_y || fb_stride != LP_FB_W)
-		return; // the scrolled paths always restore everything
+	if (fb_scroll_x || fb_scroll_y)
+		return; // the title's wrapped scroll always restores everything
 	// A pixel inside a promised rectangle (LP_FbClearSkip) is about to
 	// be overwritten by the strip's copy and is not the backdrop yet;
-	// STRIPTEST and CACHETEST check the frame it ends up in.
+	// STRIPTEST and CACHETEST check the frame it ends up in. Through a
+	// window onto a bigger picture (LP_FbBackdropView) the pixel owed is
+	// the window's, and 0 past the picture's last row.
 	for (i = 0; i < sizeof framebuffer; ++i) {
-		if (framebuffer[i] != fb_backdrop[i]
-		    && !(nskip && Promised((int) (i % LP_FB_W),
-		                           (int) (i / LP_FB_W)))) {
+		unsigned x = i % LP_FB_W, sy = i / LP_FB_W + fb_view_y;
+		uint8_t want = sy < fb_height
+		               ? fb_backdrop[sy * fb_stride + fb_view_x + x] : 0;
+
+		if (framebuffer[i] != want
+		    && !(nskip && Promised((int) x, (int) (i / LP_FB_W)))) {
 			dirty_fault = 1;
 			return;
 		}
 	}
 }
 #endif
+
+void LP_FbDirtyFail(void)
+{
+#ifdef LP_DIRTYTEST
+	dirty_fault = 1;
+#endif
+}
 
 // Restore band b's dirty span [lo, hi) less the promised rectangles that
 // cover the band's rows -- so a shot crossing the launcher's bands still
@@ -1351,15 +1371,25 @@ LP_RAMFUNC void LP_FbCopy2D(uint8_t *d, const uint8_t *s, unsigned w,
 				const uint32_t *sw = (const uint32_t *) (const void *) (ss - k);
 				uint32_t *dw = (uint32_t *) (void *) dd;
 				unsigned words = n >> 2;
-				unsigned sh = k * 8, rsh = 32 - sh;
 				uint32_t a = sw[0];
 
-				for (i = 0; i < words; ++i) {
-					uint32_t b = sw[i + 1];
-
-					dw[i] = (a << sh) | (b >> rsh);
-					a = b;
+				// A shift by a variable amount is a libgcc call on
+				// the SH-1 (docs/perf.md), two a longword here: one
+				// loop per offset keeps every shift a constant.
+#define COPY2D_MERGE(sh)                                                \
+				for (i = 0; i < words; ++i) {                           \
+					uint32_t b = sw[i + 1];                             \
+					dw[i] = (a << (sh)) | (b >> (32 - (sh)));           \
+					a = b;                                              \
 				}
+				if (k == 1) {
+					COPY2D_MERGE(8)
+				} else if (k == 2) {
+					COPY2D_MERGE(16)
+				} else {
+					COPY2D_MERGE(24)
+				}
+#undef COPY2D_MERGE
 				dd += words * 4;
 				ss += words * 4;
 				n -= words * 4;
@@ -1404,10 +1434,6 @@ LP_RAMFUNC void LP_FbCopy2D(uint8_t *d, const uint8_t *s, unsigned w,
 		s += sstep;
 	}
 }
-
-// Below this many bytes the DMA's setup and wait cost more than the
-// CPU loop (PROFT=11: 4.5 us a transfer, 0.3 us a CPU byte).
-#define DMA_COPY_MIN 24
 
 LP_RAMFUNC void LP_DmaCopy(uint8_t *d, const uint8_t *s, unsigned n)
 {

@@ -278,6 +278,9 @@ int LP_FbTrackEnd(int *x, int *y, int *w, int *h);
 // backdrop -- i.e. some writer did not declare itself. DIRTYTEST=1
 // builds only; always zero otherwise.
 int LP_FbDirtyFault(void);
+// DIRTYTEST=1: another check's failure (platform/lp_scene.c's widening),
+// shown the same way. Does nothing in other builds.
+void LP_FbDirtyFail(void);
 
 // Full-frame base image (LP_FB_W x LP_FB_H bytes) that LP_FbClear()
 // restores instead of black; NULL reverts to black. The pointer is
