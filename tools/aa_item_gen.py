@@ -33,15 +33,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+from aa_facts import FactsError, facts  # noqa: E402
 from aa_rom import Rom, RomError            # noqa: E402
 
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_item_gen.h')
 
-RECORDS = 0x020AB048            # the table, in the ARM9
-STRIDE = 0x18
-CHECK_TABLE = 0x020B1390
+STRIDE = 0x18                   # the records at ITEM_TABLE (tools/aa_facts.py)
 CHECK_ROWS = 0x2C                       # rows 0x2C.. are past the table (the 0x42 walk runs into data)
-ARM9_BASE = 0x02000000
 
 ICONS = 0x01B68614              # English; 0x01B1DBB4 is the Japanese one
 ICON_SIZE = 0x820               # 0x20 palette + 0x800 tiles
@@ -55,16 +53,21 @@ def main(argv):
         print(__doc__.strip().split('\n\n')[1], file=sys.stderr)
         return 2
     try:
+        # The ARM9 as loaded, from the image itself: this used to read
+        # build/nds/arm9.bin, which only an earlier manual extraction
+        # left there, so a clean clone could not build.
         rom = Rom.open()
-        arm9 = open(os.path.join(REPO, 'build', 'nds', 'arm9.bin'), 'rb').read()
+        arm9, arm9_base = rom.arm9(), rom.arm9_base
+        table = facts(rom)
+        records, check_table = table['ITEM_TABLE'], table['CHECK_TABLE']
         data = rom.file('/data.bin')
-    except (RomError, OSError) as e:
+    except (RomError, FactsError, OSError) as e:
         print(f'aa_item_gen: {e}', file=sys.stderr)
         return 1
 
     rows = []
     for item in range(ITEMS):
-        at = RECORDS - ARM9_BASE + item * STRIDE
+        at = records - arm9_base + item * STRIDE
         if at + STRIDE > len(arm9):
             break
         icon = struct.unpack_from('<H', arm9, at)[0]
@@ -117,7 +120,7 @@ def main(argv):
     # models.
     checks = []
     for n in range(CHECK_ROWS):
-        at = CHECK_TABLE - ARM9_BASE + n * 12
+        at = check_table - arm9_base + n * 12
         checks.append(struct.unpack_from('<3I', arm9, at))
     lines += [
         '};',

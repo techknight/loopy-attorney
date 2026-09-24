@@ -194,7 +194,7 @@ src/aa_gen/aa_anim_gen.h: tools/aa_anim_gen.py tools/aa_anim.py tools/aa_census.
 src/aa_gen/aa_picture_gen.h: tools/aa_picture_gen.py tools/aa_gfx.py tools/aa_rom.py
 	python3 tools/aa_picture_gen.py
 
-src/aa_gen/aa_item_gen.h: tools/aa_item_gen.py tools/aa_rom.py
+src/aa_gen/aa_item_gen.h: tools/aa_item_gen.py tools/aa_rom.py tools/aa_facts.py
 	python3 tools/aa_item_gen.py
 
 src/aa_gen/aa_scene_gen.h: tools/aa_scene_gen.py tools/aa_codec.py tools/aa_rom.py

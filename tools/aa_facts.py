@@ -133,6 +133,9 @@ ARM9 = {
         'ANIM_TABLE': 0x020A9A80,
         'ANIM_VARIANTS': 0x020A8CF8,
         'ITEM_TABLE': 0x020AB27C,
+        # The USA table's 528 bytes (0x2C rows of 12) occur once in the
+        # JP ARM9, here: +564.
+        'CHECK_TABLE': 0x020B15C4,
         'SHAPE_TABLE': 0x020A8BE4,
         'FONT_WIDTHS': 0x020B3F28,
         # +564, and found the way this module insists on: the USA table's
