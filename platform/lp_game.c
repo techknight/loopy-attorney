@@ -59,6 +59,7 @@
 
 #include "lp_anim.h"
 #include "lp_clock.h"
+#include "lp_trace.h"
 #include "lp_fade.h"
 #include "lp_icon.h"
 #include "lp_layer2.h"
@@ -343,6 +344,9 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	if (unpack_error)
 		return;
 	began = LP_ClockMS();
+#ifdef LP_LOADTRACE
+	LP_TraceSplit(0);
+#endif
 
 	LP_TextStepBegin();
 	g.frames = frames_run;
@@ -464,6 +468,9 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		AaFrame_Fade(&g);                       // sub_02017ADC
 		AaFrame_PaletteFx(&g);                  // sub_02016F04
 	}
+#ifdef LP_LOADTRACE
+	LP_TraceSplit(1);
+#endif
 
 	// The choice's confirm: opcode 08/09 raises request 8 on the
 	// player's A, the platform's answer screen plays its confirm and
@@ -505,6 +512,9 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		LP_SpriteDrawUnder();   // OBJ priority 3: under BG2 and the box
 		LP_Layer2Draw(&display);
 	}
+#ifdef LP_LOADTRACE
+	LP_TraceSplit(2);
+#endif
 	if (ctx.token == 0x08u || ctx.token == 0x09u)
 		LP_ChoiceOpen(&ctx, &g);
 	// The answers are shown while the choice screen's plates are at
@@ -530,6 +540,9 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		                                  AA_KEY_RIGHT, 0));
 	LP_WindowDraw(&display);
 	LP_IconDraw();                  // the item icon window, on the same layer
+#ifdef LP_LOADTRACE
+	LP_TraceSplit(3);
+#endif
 	// The interface sprites at OBJ priorities 0-2 and the verdict's
 	// letters are above every BG on the DS -- above the box (the
 	// caption's bracket sits on it) and below the text, which is OAM
@@ -545,6 +558,9 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// The fade the core stepped, on the palette: last, after every other
 	// palette writer this frame (the Loopy has no brightness register).
 	LP_FadeApply(&display);
+#ifdef LP_LOADTRACE
+	LP_TraceSplit(4);
+#endif
 
 	LP_TextStepEnd();
 	LP_TextMark();

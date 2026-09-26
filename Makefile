@@ -15,8 +15,10 @@
 # the same sources natively for debugging and regression testing
 # (Makefile.host).
 
-# Cart battery-backed save RAM.
-SRAMSIZE  = 8K
+# Cart battery-backed save RAM: the Floopy Drive's 128 KB. The 8K this
+# line carried came with the template, not from any cartridge; the port's
+# one record (platform/lp_save.c) sits at the start whichever it is.
+SRAMSIZE  = 128K
 STACKSIZE = 8K
 # The SH7021's cartridge window. The whole game has to fit it.
 ROMSIZE   = 4M
@@ -111,6 +113,15 @@ BLITALL ?= 0
 ifeq ($(BLITALL),1)
 CFLAGS += -DLP_BLIT_ALL
 endif
+# LOADTRACE=1: every unpack and every frame that misses a field, timed and
+# sent to the serial port in batches (platform/lp_trace.c); the decoder
+# is wrapped at link time, so the core is untouched. LoopyMSE logs the
+# port under --verbose; tools/aa_serial.py reads it back.
+LOADTRACE ?= 0
+ifeq ($(LOADTRACE),1)
+CFLAGS += -DLP_LOADTRACE
+LDFLAGS_TRACE = -Wl,--wrap=aa_inflate
+endif
 # BENCH=inflate: the decoder's timing ROM (platform/lp_bench.c). It unpacks
 # one real picture, taken from the user's ROM into src/aa_gen/aa_bench.h by
 # tools/aa_bench_gen.py, shows it, and times the unpacking. For the console:
@@ -137,7 +148,7 @@ endif
 # a sentinel every object depends on; its mtime bumps only when the set
 # changes. (Pattern from LoopyDOOM.)
 .DEFAULT_GOAL := all
-FLAGSIG := BENCH=$(BENCH) TRACE=$(TRACE) PROFILE=$(PROFILE) DIRTYTEST=$(DIRTYTEST) PAGETEST=$(PAGETEST) BLITALL=$(BLITALL) OPTIMIZE=$(OPTIMIZE) SCENE=$(SCENE) FROM=$(FROM) EXTRA=$(CFLAGS_EXTRA)
+FLAGSIG := BENCH=$(BENCH) TRACE=$(TRACE) PROFILE=$(PROFILE) DIRTYTEST=$(DIRTYTEST) PAGETEST=$(PAGETEST) BLITALL=$(BLITALL) LOADTRACE=$(LOADTRACE) OPTIMIZE=$(OPTIMIZE) SCENE=$(SCENE) FROM=$(FROM) EXTRA=$(CFLAGS_EXTRA)
 .PHONY: force
 force:
 $(OBJDIR)/.flags: force
@@ -152,6 +163,7 @@ LDFLAGS  = -nostartfiles -Wl,--gc-sections -Wl,--no-warn-rwx-segment
 # with no MMU; make it a link error instead.
 LDFLAGS += -Wl,--orphan-handling=error -Wl,--print-memory-usage
 LDFLAGS += $(SIZEDEFS) -Wl,-T $(LDSCRIPT)
+LDFLAGS += $(LDFLAGS_TRACE)
 
 # picolibc supplies string/memory routines and malloc. The printf family
 # comes from platform/lp_printf.c, not picolibc.

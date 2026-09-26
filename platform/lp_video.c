@@ -31,6 +31,7 @@
 #include "loopy.h"
 
 #include "lp_platform.h"
+#include "lp_trace.h"
 #include "lp_video.h"
 
 // --------------------------------------------------------------------------
@@ -945,6 +946,14 @@ const uint8_t *LP_FbBackdropImage(void)
 	return fb_backdrop;
 }
 
+const uint8_t *LP_FbBackdropPlain(void)
+{
+	if (!fb_backdrop || fb_stride != LP_FB_W || fb_height != LP_FB_H
+	    || fb_view_x || fb_view_y || fb_scroll_x || fb_scroll_y)
+		return 0;
+	return fb_backdrop;
+}
+
 // Restore the whole surface, whatever the backdrop is.
 LP_RAMFUNC static void FbRestoreAll(void)
 {
@@ -995,36 +1004,62 @@ LP_RAMFUNC static void FbRestoreAll(void)
 // surface is the backdrop. A writer that did not declare itself leaves
 // its pixels behind, and this is what finds it -- anywhere in the port,
 // not only in the paths a screenshot happens to cover.
-static void DirtyCheck(void)
+//
+// Every frame of a checked run, so from work RAM and a longword at a time;
+// a row is walked a byte at a time only from its first differing word, to
+// ask the promises. It ran a byte at a time from the cartridge until
+// 2026-09-26 and a checked run crawled.
+static unsigned dirty_fault_x, dirty_fault_y;
+// LP_FbHold's rectangle: pixels kept on purpose, not the backdrop.
+static int hold_x0, hold_y0, hold_x1, hold_y1;
+
+LP_RAMFUNC static void DirtyCheck(void)
 {
-	unsigned i;
+	unsigned y;
 
 	if (dirty_fault)
 		return;
-	if (!fb_backdrop) {
-		for (i = 0; i < sizeof framebuffer; ++i)
-			if (framebuffer[i]) {
-				dirty_fault = 1;
-				return;
-			}
-		return;
-	}
 	if (fb_scroll_x || fb_scroll_y)
 		return; // the title's wrapped scroll always restores everything
 	// A pixel inside a promised rectangle (LP_FbClearSkip) is about to
 	// be overwritten by the strip's copy and is not the backdrop yet;
 	// STRIPTEST and CACHETEST check the frame it ends up in. Through a
 	// window onto a bigger picture (LP_FbBackdropView) the pixel owed is
-	// the window's, and 0 past the picture's last row.
-	for (i = 0; i < sizeof framebuffer; ++i) {
-		unsigned x = i % LP_FB_W, sy = i / LP_FB_W + fb_view_y;
-		uint8_t want = sy < fb_height
-		               ? fb_backdrop[sy * fb_stride + fb_view_x + x] : 0;
+	// the window's, 0 past the picture's last row, and 0 everywhere
+	// on a black screen.
+	for (y = 0; y < LP_FB_H; ++y) {
+		const uint8_t *row = framebuffer + y * LP_FB_W;
+		const uint32_t *a = (const uint32_t *) (const void *) row;
+		unsigned sy = y + fb_view_y, x;
+		const uint8_t *want = 0;
 
-		if (framebuffer[i] != want
-		    && !(nskip && Promised((int) x, (int) (i / LP_FB_W)))) {
-			dirty_fault = 1;
-			return;
+		if (fb_backdrop && sy < fb_height)
+			want = fb_backdrop + sy * fb_stride + fb_view_x;
+		if (!want) {
+			for (x = 0; x < LP_FB_W / 4u && !a[x]; ++x)
+				;
+		} else if (!((uintptr_t) want & 3u)) {
+			const uint32_t *b = (const uint32_t *) (const void *) want;
+
+			for (x = 0; x < LP_FB_W / 4u && a[x] == b[x]; ++x)
+				;
+		} else {
+			x = 0;
+		}
+		for (x *= 4u; x < LP_FB_W; ++x) {
+			uint8_t w = want ? want[x] : 0;
+
+			if (row[x] != w && !(nskip && Promised((int) x, (int) y))
+			    && !((int) x >= hold_x0 && (int) x < hold_x1
+			         && (int) y >= hold_y0 && (int) y < hold_y1)) {
+				dirty_fault = 1;
+				dirty_fault_x = x;
+				dirty_fault_y = y;
+#ifdef LP_LOADTRACE
+				LP_TraceMark('D', x, y);
+#endif
+				return;
+			}
 		}
 	}
 }
@@ -1034,6 +1069,21 @@ void LP_FbDirtyFail(void)
 {
 #ifdef LP_DIRTYTEST
 	dirty_fault = 1;
+#endif
+}
+
+void LP_FbHold(int x, int y, int w, int h)
+{
+#ifdef LP_DIRTYTEST
+	hold_x0 = x;
+	hold_y0 = y;
+	hold_x1 = x + w;
+	hold_y1 = y + h;
+#else
+	(void) x;
+	(void) y;
+	(void) w;
+	(void) h;
 #endif
 }
 
@@ -1094,13 +1144,46 @@ void LP_FbRestoreView(void)
 	DirtyReset();
 }
 
+// h rows of w zero bytes, LP_FB_W apart: a longword at a time through the
+// aligned middle of each row.
+LP_RAMFUNC static void ZeroRect(uint8_t *d, unsigned w, unsigned h)
+{
+	while (h--) {
+		uint8_t *p = d;
+		unsigned left = w;
+
+		while (left && ((uintptr_t) p & 3u)) {
+			*p++ = 0;
+			--left;
+		}
+		for (; left >= 16u; left -= 16u, p += 16) {
+			uint32_t *q = (uint32_t *) (void *) p;
+
+			q[0] = 0;
+			q[1] = 0;
+			q[2] = 0;
+			q[3] = 0;
+		}
+		for (; left >= 4u; left -= 4u, p += 4)
+			*(uint32_t *) (void *) p = 0;
+		while (left--)
+			*p++ = 0;
+		d += LP_FB_W;
+	}
+}
+
 LP_RAMFUNC void LP_FbClear(void)
 {
 	unsigned i, y;
 
 	// The scrolled backdrop moves every pixel under everything, so
-	// there is nothing partial to do; only the title uses it.
-	if (dirty_all || fb_scroll_x || fb_scroll_y || !fb_backdrop) {
+	// there is nothing partial to do; only the title uses it. **No
+	// backdrop is not one of those**: a black screen is a backdrop of
+	// zeros, restored where touched like any other. Sent down this path
+	// it cost a 57 KB fill and a 57 KB blit every frame, which made the
+	// game's black screens with a line of text its slowest frames
+	// (LOADTRACE, 2026-09-26).
+	if (dirty_all || fb_scroll_x || fb_scroll_y) {
 		FbRestoreAll();
 		// Every row was rewritten, so every band goes to both pages.
 		BlitMarkAll();
@@ -1123,12 +1206,19 @@ LP_RAMFUNC void LP_FbClear(void)
 		++stat_bands;
 		band_lo[i] = LP_FB_W;
 		band_hi[i] = 0;
+		off = i * (FB_BAND * LP_FB_W) + lo;
+		w = hi - lo;
+		if (!fb_backdrop) {
+			// Black: the span filled with zeros. A promise is not
+			// needed to be right, so none is looked at.
+			stat_restore += w * FB_BAND;
+			ZeroRect(framebuffer + off, w, FB_BAND);
+			continue;
+		}
 		if (nskip) {
 			RestoreBand(i, lo, hi);
 			continue;
 		}
-		off = i * (FB_BAND * LP_FB_W) + lo;
-		w = hi - lo;
 		if (fb_stride != LP_FB_W || fb_height != LP_FB_H) {
 			// The window onto a bigger image: rows, not runs.
 			RestoreRows(lo, i * FB_BAND, w, FB_BAND);
@@ -1765,7 +1855,34 @@ static void PublishBg(unsigned bg, uint32_t base_w)
 // cycles, the console's DMAC moves 57 KB a word at a time over the
 // bus while the CPU spins on TE (BlitToPage), and only a reading on
 // the console can say what that costs.
-void LP_VideoBlit(void)
+#ifdef LP_PAGETEST
+// The page just written against the framebuffer, all of it: a band the
+// mask left out is exactly what this is for, so it cannot read only the
+// bands it sent. From work RAM, a halfword at a time (the VRAM's width);
+// a byte at a time from the cartridge it made a checked run crawl.
+LP_RAMFUNC static void PageCheck(void)
+{
+	const volatile uint16_t *v = (const volatile uint16_t *) (const volatile void *)
+	    &VDP.BITMAP_VRAM_8BIT[PAGE_VRAM_OFF(back_page)];
+	const uint16_t *f = (const uint16_t *) (const void *) framebuffer;
+	unsigned i;
+
+	for (i = 0; i < (unsigned) (LP_FB_W * LP_FB_H / 2); ++i) {
+		uint16_t got = v[i];
+
+		if (got != f[i]) {
+			unsigned at = i * 2u + ((got >> 8) == (f[i] >> 8) ? 1u : 0u);
+
+			page_fault = 1;
+			page_fault_at = at;
+			page_fault_val = ((const volatile uint8_t *) (const volatile void *) v)[at];
+			return;
+		}
+	}
+}
+#endif
+
+LP_RAMFUNC void LP_VideoBlit(void)
 {
 #ifdef LP_DIRTYTEST
 	// A writer somewhere did not declare what it touched, so the
@@ -1788,19 +1905,8 @@ void LP_VideoBlit(void)
 	// mask left out is a writer that did not declare itself. Once
 	// wrong, red rows 4-7 for the rest of the run (rows 0-3 are
 	// DIRTYTEST's, so both can show at once).
-	if (!page_fault) {
-		const volatile uint8_t *v =
-		    &VDP.BITMAP_VRAM_8BIT[PAGE_VRAM_OFF(back_page)];
-		unsigned i;
-
-		for (i = 0; i < (unsigned) (LP_FB_W * LP_FB_H); ++i)
-			if (v[i] != framebuffer[i]) {
-				page_fault = 1;
-				page_fault_at = i;
-				page_fault_val = v[i];
-				break;
-			}
-	}
+	if (!page_fault)
+		PageCheck();
 	if (page_fault) {
 		// Rows 4-7 red; on row 5 a white bar 8 px per band of the
 		// first offending byte, on row 6 one as long as its column,

@@ -36,6 +36,7 @@
 #include "aa_vm.h"
 
 #include "lp_fade.h"
+#include "lp_platform.h"
 #include "lp_text.h"
 #include "lp_video.h"
 #include "lp_window.h"
@@ -127,12 +128,24 @@ static void Flat(void)
 	flat_known = 1;
 }
 
-// One 8x8 cell, a byte a pixel with 0 transparent.
-static void Cell(const uint8_t *px, int x, int y)
+// One 8x8 cell, a byte a pixel with 0 transparent. The box's frame is 76
+// of these every frame, so they run from work RAM, and a cell wholly on
+// the surface -- every one the box has when it is at rest -- is clipped
+// once, not a pixel at a time.
+LP_RAMLEAF static void Cell(const uint8_t *px, int x, int y)
 {
 	uint8_t *fb = LP_Fb();
 	unsigned row, col;
 
+	if (x >= 0 && y >= 0 && x + 8 <= LP_FB_W && y + 8 <= LP_FB_H) {
+		uint8_t *dst = fb + (unsigned) y * LP_FB_W + (unsigned) x;
+
+		for (row = 0; row < 8; ++row, dst += LP_FB_W, px += 8)
+			for (col = 0; col < 8; ++col)
+				if (px[col])
+					dst[col] = px[col];
+		return;
+	}
 	for (row = 0; row < 8; ++row) {
 		int yy = y + (int) row;
 		uint8_t *dst;
@@ -152,7 +165,7 @@ static void Cell(const uint8_t *px, int x, int y)
 // One 4bpp tile of a name tag, widened through the ink map as it goes.
 // 48 x 16 pixels a frame is nothing, which is why the tags are carried
 // 4bpp: 6 KB in the cartridge instead of 28.
-static void Cell4(const uint8_t *raw, int x, int y)
+LP_RAMLEAF static void Cell4(const uint8_t *raw, int x, int y)
 {
 	uint8_t *fb = LP_Fb();
 	unsigned row, b;
@@ -178,12 +191,16 @@ static void Cell4(const uint8_t *raw, int x, int y)
 	}
 }
 
-// A run of `n` cells of one flat colour: eight memsets.
-static void FlatRun(uint8_t c, int x, int y, unsigned n)
+// A run of `n` cells of one flat colour. The box's body is most of the
+// box and is filled every frame, so this runs from work RAM and fills a
+// longword at a time where the row allows (cells are eight pixels, so a
+// run starts on a longword whenever its column is even).
+LP_RAMLEAF static void FlatRun(uint8_t c, int x, int y, unsigned n)
 {
 	uint8_t *fb = LP_Fb();
 	unsigned row;
 	int w = (int) n * 8;
+	uint32_t word = (uint32_t) c * 0x01010101u;
 
 	if (x < 0) { w += x; x = 0; }
 	if (x + w > LP_FB_W) w = LP_FB_W - x;
@@ -191,10 +208,21 @@ static void FlatRun(uint8_t c, int x, int y, unsigned n)
 		return;
 	for (row = 0; row < 8; ++row) {
 		int yy = y + (int) row;
+		uint8_t *p;
+		unsigned left;
 
 		if (yy < 0 || yy >= LP_FB_H)
 			continue;
-		memset(fb + yy * LP_FB_W + x, c, (size_t) w);
+		p = fb + (unsigned) yy * LP_FB_W + (unsigned) x;
+		left = (unsigned) w;
+		while (left && ((uintptr_t) p & 3u)) {
+			*p++ = c;
+			--left;
+		}
+		for (; left >= 4u; left -= 4u, p += 4)
+			*(uint32_t *) (void *) p = word;
+		while (left--)
+			*p++ = c;
 	}
 }
 
@@ -384,12 +412,14 @@ static void ArrowDraw(int dy)
 
 		if (!bits || yy < 0 || yy >= LP_FB_H)
 			continue;
-		for (col = 0; col < AA_ARROW_SIZE; ++col) {
+		// The bit walks up one place a pixel, not `0x8000 >> col`,
+		// which is a libgcc call a pixel on the SH-1.
+		for (col = 0; col < AA_ARROW_SIZE; ++col, bits <<= 1) {
 			int xx = arrow_x + (int) col;
 
 			if (xx < 0 || xx >= LP_FB_W)
 				continue;
-			if (bits & (0x8000u >> col))
+			if (bits & 0x8000u)
 				fb[yy * LP_FB_W + xx] = AA_ARROW_INK;
 		}
 	}

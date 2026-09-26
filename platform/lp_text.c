@@ -29,6 +29,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "lp_platform.h"
 #include "lp_video.h"
 #include "aa_screen.h"
 #define AA_FONT_GEN_DEFINE     /* the font's one definition */
@@ -39,7 +40,7 @@
 #define CANVAS_W 256
 #define CANVAS_H 48
 
-static uint8_t canvas[CANVAS_W * CANVAS_H];
+static uint8_t canvas[CANVAS_W * CANVAS_H] __attribute__((aligned(4)));
 static unsigned glyphs_drawn, clears, dropped, painted, last_glyph, last_ink;
 // Sampled at the end of a VM step, so a readout drawn afterwards
 // through the same path cannot be mistaken for the game's own ink.
@@ -114,12 +115,14 @@ void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line,
 			unsigned b = bits[row * 2u + half];
 			unsigned i;
 
-			for (i = 0; i < 8u; ++i) {
+			// The bit walks up one place a pixel, not `0x80 >> i`,
+			// which is a libgcc call a pixel on the SH-1.
+			for (i = 0; i < 8u; ++i, b <<= 1) {
 				unsigned x = pen_x + half * 8u + i;
 
 				if (x >= CANVAS_W)
 					break;          // dropped, as the DS drops them
-				if (b & (0x80u >> i)) {
+				if (b & 0x80u) {
 					dst[x] = (uint8_t) ink;
 					painted++;
 				}
@@ -194,39 +197,57 @@ void LP_TextScroll(int dy)
 	canvas_dy = dy;
 }
 
-void LP_TextBlit(void)
+// Every frame, so it runs from work RAM and reads the canvas a longword at
+// a time: most of it is empty, and an empty group of four is one test.
+// Only the rectangle that took ink is declared -- the clear restores what
+// was drawn, and a whole-canvas touch every frame made the next frame
+// restore and resend 12 KB under a box that is redrawn anyway.
+LP_RAMFUNC void LP_TextBlit(void)
 {
-	unsigned row;
 	int top = (int) canvas_y + canvas_dy;
+	unsigned row, w, r0 = CANVAS_H, r1 = 0, c0 = CANVAS_W, c1 = 0;
+	uint8_t *fb = LP_Fb();
 
-	if (top >= AA_VIEW_H)
+	if (top >= AA_VIEW_H || canvas_x >= (unsigned) LP_FB_W)
 		return;
+	w = (unsigned) LP_FB_W - canvas_x;      // the columns on the screen
+	if (w > CANVAS_W)
+		w = CANVAS_W;
 
 	for (row = 0; row < CANVAS_H; ++row) {
 		int yy = top + (int) row;
-		unsigned y;
+		const uint32_t *src;
+		uint8_t *dst;
+		unsigned k;
 
 		if (yy < 0)
 			continue;
-		y = (unsigned) yy;
-		const uint8_t *src = &canvas[row * CANVAS_W];
-		uint8_t *dst;
-		unsigned x;
-
-		if (y >= (unsigned) AA_VIEW_H)
+		if (yy >= AA_VIEW_H)
 			break;
-		dst = LP_Fb() + y * LP_FB_W;
-		for (x = canvas_x; x < (unsigned) LP_FB_W; ++x) {
-			uint8_t p;
+		src = (const uint32_t *) (const void *) &canvas[row * CANVAS_W];
+		dst = fb + (unsigned) yy * LP_FB_W + canvas_x;
+		for (k = 0; k * 4u < w; ++k) {
+			const uint8_t *s;
+			unsigned i;
 
-			if (x - canvas_x >= CANVAS_W)
-				break;          // tested before the read, not after
-			p = src[x - canvas_x];
-			if (p)
-				dst[x] = p;
+			if (!src[k])
+				continue;
+			s = (const uint8_t *) (const void *) &src[k];
+			for (i = 0; i < 4u && k * 4u + i < w; ++i)
+				if (s[i])
+					dst[k * 4u + i] = s[i];
+			if (row < r0)
+				r0 = row;
+			r1 = row;
+			if (k * 4u < c0)
+				c0 = k * 4u;
+			if (k * 4u + 4u > c1)
+				c1 = k * 4u + 4u;
 		}
 	}
-	LP_FbTouch((int) canvas_x, top, CANVAS_W, CANVAS_H);
+	if (r0 <= r1)
+		LP_FbTouch((int) (canvas_x + c0), top + (int) r0, (int) (c1 - c0),
+		           (int) (r1 - r0 + 1u));
 }
 
 // **The text put by** at Start (AaPort_SaveState) and put back after No

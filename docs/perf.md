@@ -90,8 +90,22 @@ is mostly pixels:
 
 - `PROFILE=1`: the status strip's instruments on the game ROM -- a
   frame-cost ruler (a pixel a millisecond, a tick at one 60 Hz field, the
-  worst frame behind it), the pair cache's fill, the fade's level, the
+  worst frame behind it, and under it how many of the last 64 frames
+  took more than a field), the pair cache's fill, the fade's level, the
   objects listed and drawn, and the tally of what the port could not do.
+  The ruler times the whole frame, from the clear to the end of the blit;
+  it once timed the game's step alone and read under a field while a pan
+  ran at half rate.
+- `LOADTRACE=1`: every unpack, and every frame that misses a field split
+  into the clear, the game's step (core, characters, box, fade), the
+  strip, the text and the present, with the video's own counters, kept in
+  RAM and sent to the serial port in batches (`platform/lp_trace.c`).
+  Run it under LoopyMSE's `--verbose` (`scripts/capture.ps1
+  -EmuArgs:--verbose`) and read it with `python3 tools/aa_serial.py
+  <cap_out.txt> --trace`. Its first run found a text blit costing 25 ms a
+  frame, shifts by a variable amount in three per-pixel loops, the
+  character cells running from the cartridge, and black screens restoring
+  the whole surface every frame.
 - `DIRTYTEST=1`: after every clear the framebuffer must equal the
   backdrop (through the window, for a picture bigger than the view); a
   writer that did not declare its touch reddens the top rows. The same

@@ -53,6 +53,7 @@
 #include "lp_platform.h"
 #include "lp_port.h"
 #include "lp_scene.h"
+#include "lp_trace.h"
 #include "lp_video.h"
 
 // The image LP_FbClear() restores. A picture is 256x192 and the screen
@@ -256,6 +257,9 @@ static void LoadBackdrop(unsigned picture)
 		memset(backdrop + pixels, 0, sizeof backdrop - pixels);
 
 	last_ms = LP_ClockMS() - began;
+#ifdef LP_LOADTRACE
+	LP_TraceMark('B', picture, last_ms);
+#endif
 	last_picture = picture;
 	last_result = n;
 	if (n < 0) {

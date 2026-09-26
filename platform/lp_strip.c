@@ -57,6 +57,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "lp_platform.h"
 #include "aa_vm.h"
 #include "aa_screen.h"
 #include "aa_touch.h"
@@ -135,7 +136,12 @@ unsigned LP_StripDraws(void) { return draws; }
 // One glyph of the game's font, straight into the framebuffer. One bit a
 // pixel, 16 rows of two bytes, most significant bit leftmost -- the shape
 // tools/aa_font_gen.py proved over all 273 glyphs.
-static void Glyph(unsigned glyph, int x, int y, uint8_t ink)
+//
+// Every glyph of the strip, every frame, so it runs from work RAM, and a
+// glyph wholly on the surface -- all of the strip's -- is tested once
+// rather than a pixel at a time: blank rows are skipped and a row stops
+// at its last set bit.
+LP_RAMLEAF static void Glyph(unsigned glyph, int x, int y, uint8_t ink)
 {
 	const uint8_t *bits;
 	uint8_t *fb = LP_Fb();
@@ -144,6 +150,19 @@ static void Glyph(unsigned glyph, int x, int y, uint8_t ink)
 	if (glyph >= AA_FONT_GLYPHS - 1u)
 		return;
 	bits = aa_font_bits[glyph];
+	if (x >= 0 && y >= 0 && x + 16 <= LP_FB_W && y + 16 <= LP_FB_H) {
+		uint8_t *line = fb + (unsigned) y * LP_FB_W + (unsigned) x;
+
+		for (row = 0; row < 16u; ++row, line += LP_FB_W) {
+			unsigned word = (unsigned) (bits[row * 2] << 8) | bits[row * 2 + 1];
+			uint8_t *p = line;
+
+			for (; word; word = (word << 1) & 0xFFFFu, ++p)
+				if (word & 0x8000u)
+					*p = ink;
+		}
+		return;
+	}
 	for (row = 0; row < 16u; ++row) {
 		unsigned word = (unsigned) (bits[row * 2] << 8) | bits[row * 2 + 1];
 		int yy = y + (int) row;
@@ -151,12 +170,14 @@ static void Glyph(unsigned glyph, int x, int y, uint8_t ink)
 
 		if (yy < 0 || yy >= LP_FB_H)
 			continue;
-		for (col = 0; col < 16u; ++col) {
+		// The bit walks up to 0x8000 one place a pixel: `0x8000 >> col`
+		// was a libgcc call a pixel on the SH-1 (docs/perf.md).
+		for (col = 0; col < 16u; ++col, word <<= 1) {
 			int xx = x + (int) col;
 
 			if (xx < 0 || xx >= LP_FB_W)
 				continue;
-			if (word & (0x8000u >> col))
+			if (word & 0x8000u)
 				fb[yy * LP_FB_W + xx] = ink;
 		}
 	}

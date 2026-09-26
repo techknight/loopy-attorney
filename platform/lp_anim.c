@@ -59,6 +59,7 @@
 
 #include "lp_anim.h"
 #include "lp_fade.h"
+#include "lp_platform.h"
 #include "lp_port.h"
 #include "lp_scene.h"
 #include "lp_video.h"
@@ -151,16 +152,27 @@ unsigned LP_AnimKept(void) { return kept_frames; }
 unsigned LP_AnimSaved(void) { return saved_frames; }
 unsigned LP_AnimTooBig(void) { return too_big; }
 
+// The guard that says whether anything has drawn over the kept character
+// (lp_video.h, LP_FbGuardArm), and the surface's generation when it was
+// armed.
+#define UNDER_GUARD 0u
+static uint32_t under_gen;
+
 static void UnderForget(void)
 {
 	under_valid = 0;
 	drawn_layout = 0;
+	LP_FbGuardDrop(UNDER_GUARD);
+	LP_FbHold(0, 0, 0, 0);
 }
 
 // Put the picture back where the character stood, and tell the blit.
 static void UnderRestore(void)
 {
-	const uint8_t *bg = LP_SceneBackdrop();
+	// The backdrop the clear restores from, and only when it lies pixel
+	// for pixel under the framebuffer: the scene's buffer is still there
+	// under a black screen, and a wide picture's rows are 512 apart.
+	const uint8_t *bg = LP_FbBackdropPlain();
 	uint8_t *fb = LP_Fb();
 	int r;
 
@@ -182,7 +194,7 @@ static void UnderRestore(void)
 // undrawn. Only worth it once there is a picture to undraw it against.
 static int UnderMark(int x, int y, int w, int h)
 {
-	if (!LP_SceneBackdrop())
+	if (!LP_FbBackdropPlain())
 		return 0;
 	if (x < 0) { w += x; x = 0; }
 	if (y < 0) { h += y; y = 0; }
@@ -451,8 +463,8 @@ static const uint8_t *PairGfx(unsigned pair)
 
 // One piece's tiles, unpacking the run-length form into tilebuf if that is
 // what they are. `nbytes` comes from the shape table.
-static const uint8_t *PieceTiles(const uint8_t *base, int packed,
-                                 unsigned tile, unsigned nbytes)
+LP_RAMLEAF static const uint8_t *PieceTiles(const uint8_t *base, int packed,
+                                            unsigned tile, unsigned nbytes)
 {
 	const uint8_t *at;
 	unsigned done = 0;
@@ -495,8 +507,9 @@ static const uint8_t *PieceTiles(const uint8_t *base, int packed,
 
 // One 8x8 cell wholly inside the framebuffer: eight rows of four bytes,
 // two pixels a byte, unrolled, with no clipping and nothing in it but the
-// nibble and the store. The port's hottest loop.
-static void CellFast(const uint8_t *src, uint8_t *dst, unsigned base)
+// nibble and the store. The port's hottest loop, so from work RAM (it ran
+// from the cartridge until 2026-09-26, with PieceTiles and Blit).
+LP_RAMLEAF static void CellFast(const uint8_t *src, uint8_t *dst, unsigned base)
 {
 	unsigned row;
 
@@ -518,8 +531,34 @@ static void CellFast(const uint8_t *src, uint8_t *dst, unsigned base)
 	}
 }
 
-// The same cell when it straddles an edge, sits at an odd x, or is
-// mirrored: every pixel checked. Rare, so it may be slow.
+// The same cell mirrored, wholly inside: `dst` is the cell's left edge on
+// the screen, and source column j lands at 7 - j. Every witness who faces
+// the other way is drawn through this.
+LP_RAMLEAF static void CellFastMirror(const uint8_t *src, uint8_t *dst,
+                                      unsigned base)
+{
+	unsigned row;
+
+	for (row = 0; row < 8; ++row, src += 4, dst += LP_FB_W) {
+		unsigned v;
+
+		v = src[0];
+		if (v & 15u) dst[7] = (uint8_t) (base + (v & 15u));
+		if (v >> 4)  dst[6] = (uint8_t) (base + (v >> 4));
+		v = src[1];
+		if (v & 15u) dst[5] = (uint8_t) (base + (v & 15u));
+		if (v >> 4)  dst[4] = (uint8_t) (base + (v >> 4));
+		v = src[2];
+		if (v & 15u) dst[3] = (uint8_t) (base + (v & 15u));
+		if (v >> 4)  dst[2] = (uint8_t) (base + (v >> 4));
+		v = src[3];
+		if (v & 15u) dst[1] = (uint8_t) (base + (v & 15u));
+		if (v >> 4)  dst[0] = (uint8_t) (base + (v >> 4));
+	}
+}
+
+// The same cell when it straddles an edge: every pixel checked. Rare,
+// so it may be slow.
 static void CellSlow(const uint8_t *src, int x0, int y0, unsigned base,
                      int mirror, int flip_about)
 {
@@ -558,8 +597,8 @@ static int blit_touch = 1;
 
 // 4bpp 8x8 cells, row-major over the sprite, into the framebuffer. Colour
 // 0 is transparent, as it is on the DS's sprites.
-static void Blit(const uint8_t *tiles, unsigned w, unsigned h, int x0, int y0,
-                 unsigned base, int mirror)
+LP_RAMLEAF static void PieceBlit(const uint8_t *tiles, unsigned w, unsigned h,
+                            int x0, int y0, unsigned base, int mirror)
 {
 	uint8_t *fb = LP_Fb();
 	unsigned across = w >> 3;
@@ -567,14 +606,19 @@ static void Blit(const uint8_t *tiles, unsigned w, unsigned h, int x0, int y0,
 
 	for (cy = 0; cy < (h >> 3); ++cy) {
 		int y = y0 + (int) cy * 8;
+		int yin = y >= 0 && y + 8 <= LP_FB_H;
 
 		for (cx = 0; cx < across; ++cx) {
 			const uint8_t *cell = tiles + (cy * across + cx) * 32u;
 			int x = x0 + (int) cx * 8;
+			// Mirrored about the piece's middle, the cell's left
+			// edge on the screen is 2 * x0 + w - 1 - (x + 7).
+			int mx = x0 + (int) w - 8 - (int) cx * 8;
 
-			if (!mirror && x >= 0 && x + 8 <= LP_FB_W
-			    && y >= 0 && y + 8 <= LP_FB_H)
+			if (!mirror && yin && x >= 0 && x + 8 <= LP_FB_W)
 				CellFast(cell, fb + y * LP_FB_W + x, base);
+			else if (mirror && yin && mx >= 0 && mx + 8 <= LP_FB_W)
+				CellFastMirror(cell, fb + y * LP_FB_W + mx, base);
 			else
 				CellSlow(cell, x, y, base, mirror,
 				         2 * x0 + (int) w - 1);
@@ -731,7 +775,7 @@ static void DrawObject(AaObject *obj, unsigned bank, const uint8_t *map)
 			tiles = PieceTiles(tilebase, packed, tile, bytes);
 			if (!tiles)
 				continue;
-			Blit(tiles, w, h, obj->x + px, obj->y + py,
+			PieceBlit(tiles, w, h, obj->x + px, obj->y + py,
 			     PAL_BANK_FIRST + use * PAL_BANK_SIZE,
 			     (obj->flags & AA_OF_MIRRORED) != 0);
 		}
@@ -879,16 +923,29 @@ void LP_AnimDraw(AaGlobals *g)
 		// rectangles overlap and putting one back would take a bite
 		// out of another; that wants a second buffer and a reason to
 		// have it, and today PAL_BANKS is 1 so it cannot arise.
-		if (drawing == 1 && list[only]->id == 0xFFu) {
+#ifndef LP_ANIM_NO_UNDER
+#define LP_ANIM_NO_UNDER 0
+#endif
+		if (!LP_ANIM_NO_UNDER && drawing == 1 && list[only]->id == 0xFFu) {
 			AaObject *obj = list[only];
 			int mirror = (obj->flags & AA_OF_MIRRORED) != 0;
 			int bx, by, bw, bh;
 
+			// Kept only while nothing else has drawn inside the
+			// rectangle since (the guard) and the surface has not been
+			// rewritten whole (the generation): a writer landing on the
+			// character -- the answer plates, the mouse's arrow -- is
+			// restored away by the next clear, and a kept character
+			// would keep the hole until its frame changed.
 			if (under_valid && drawn_layout == obj->layout
 			    && drawn_x == obj->x && drawn_y == obj->y
-			    && drawn_mirror == mirror) {
-				kept_frames++;          // nothing to do at all
-				return;
+			    && drawn_mirror == mirror && LP_FbGen() == under_gen) {
+				int gx, gy, gw, gh;
+
+				if (LP_FbGuardDirty(UNDER_GUARD, &gx, &gy, &gw, &gh) == 0) {
+					kept_frames++;  // nothing to do at all
+					return;
+				}
 			}
 			UnderRestore();
 			if (ObjectBox(obj, &bx, &by, &bw, &bh)
@@ -898,6 +955,10 @@ void LP_AnimDraw(AaGlobals *g)
 				blit_touch = 1;
 				LP_FbBackdropMark(under_x, under_y, under_w,
 				                  under_h);
+				LP_FbGuardArm(UNDER_GUARD, under_x, under_y, under_w,
+				              under_h);
+				LP_FbHold(under_x, under_y, under_w, under_h);
+				under_gen = LP_FbGen();
 				drawn_layout = obj->layout;
 				drawn_x = obj->x;
 				drawn_y = obj->y;

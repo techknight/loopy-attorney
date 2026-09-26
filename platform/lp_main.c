@@ -21,6 +21,7 @@
 #include "lp_platform.h"
 #include "lp_clock.h"
 #include "lp_input.h"
+#include "lp_trace.h"
 #include "lp_video.h"
 
 #include "lps.h"
@@ -240,6 +241,34 @@ static void FbBox(int x, int y, int w, int h, uint8_t c)
 	LP_FbTouch(x, y, w, h);
 }
 
+#if defined(LP_SCENE_message) || defined(LP_SCENE_game)
+// What a frame costs: from the top of the loop to the end of the blit,
+// the wait for the field left out. The PROFILE ruler draws it. It drew
+// the game's step alone until 2026-09-26, which left out the clear, the
+// strip, the text and the blit -- a pan's two 49 KB copies among them --
+// and so read under a field on the console while the pan ran at half
+// rate. With it, how many of the last 64 frames took more than a field.
+static uint32_t frame_top, frame_cost, frame_peak;
+static uint8_t frame_over[64];
+static unsigned frame_over_at, frames_over;
+
+static void Present(void)
+{
+	uint32_t cost;
+
+	LP_VideoBlit();
+	cost = LP_ClockMS() - frame_top;
+	frame_cost = cost;
+	if (cost > frame_peak && cost < 100u)
+		frame_peak = cost;          // a load is not a frame
+	frames_over -= frame_over[frame_over_at];
+	frame_over[frame_over_at] = cost > 16u;
+	frames_over += frame_over[frame_over_at];
+	frame_over_at = (frame_over_at + 1u) & 63u;
+	LP_VideoFlip();
+}
+#endif
+
 static void FbFrame(int x, int y, int w, int h, uint8_t c)
 {
 	FbBox(x, y, w, 1, c);
@@ -336,8 +365,17 @@ int main(void)
 		uint16_t held = LP_PadHeld();
 		uint16_t edges = LP_PadEdges();
 		int x, y;
+#ifdef LP_LOADTRACE
+		uint32_t trace_t0 = LP_ClockMS(), trace_t1, trace_scene = 0, trace_strip = 0;
+#endif
+#if defined(LP_SCENE_message) || defined(LP_SCENE_game)
+		frame_top = LP_ClockMS();
+#endif
 
 		LP_FbClear();
+#ifdef LP_LOADTRACE
+		trace_t1 = LP_ClockMS();
+#endif
 
 #if defined(LP_SCENE_message) || defined(LP_SCENE_game)
 		// The VM writes into the canvas through AaPort_Glyph; all this
@@ -400,6 +438,9 @@ int main(void)
 #endif
 			}
 			SceneStep(aheld, apressed);
+#ifdef LP_LOADTRACE
+			trace_scene = LP_ClockMS();
+#endif
 #ifdef LP_SCENE_message
 			// The held-through opening runs several frames a
 			// present (LP_MESSAGE_RUSH): the same frames, fewer
@@ -453,6 +494,9 @@ int main(void)
 		// The mouse's arrow, above everything; hidden while Examine's
 		// own cursor sits at the pointer.
 		LP_MouseDraw(LP_CursorUp());
+#ifdef LP_LOADTRACE
+		trace_strip = LP_ClockMS();
+#endif
 #if defined(LP_MESSAGE_READOUT) && LP_MESSAGE_READOUT == 2
 		{
 			// state/sub kind mode phase halt message, hex, on the strip.
@@ -577,9 +621,13 @@ int main(void)
 			FbBox(4, AA_STRIP_Y + 29, (int) (right_edges * 8u), 1, C_FRAME);
 			FbBox(4, AA_STRIP_Y + 31, (int) right_frames, 1, C_HELD);
 		}
-		FbBox(70, AA_STRIP_Y + 21, (int) SceneStepPeak(), 8, C_DARK);
-		FbBox(70, AA_STRIP_Y + 23, (int) SceneStepMS(), 4, C_HELD);
+		// The whole frame, not the step (Present, above), and under it
+		// the frames of the last 64 that took more than a field, one
+		// pixel each: a steady 30 Hz fills it, a stutter speckles it.
+		FbBox(70, AA_STRIP_Y + 21, (int) frame_peak, 8, C_DARK);
+		FbBox(70, AA_STRIP_Y + 23, (int) frame_cost, 4, C_HELD);
 		FbBox(70 + 16, AA_STRIP_Y + 21, 1, 8, C_FRAME);
+		FbBox(70, AA_STRIP_Y + 30, (int) frames_over, 2, C_FRAME);
 		// The fade, told by difference rather than by eye: the level
 		// on the palette, the backgrounds loaded, and the resyncs.
 		// The short bar on the right is the **banner's dim** (0..0x12),
@@ -608,7 +656,18 @@ int main(void)
 		}
 #endif
 		LP_TextBlit();
-		LP_VideoPresent();
+#ifdef LP_LOADTRACE
+		{
+			uint32_t t2 = LP_ClockMS();
+
+			Present();
+			LP_TraceFrame(trace_t1 - trace_t0, trace_scene - trace_t1,
+			              trace_strip - trace_scene, t2 - trace_strip,
+			              LP_ClockMS() - t2);
+		}
+#else
+		Present();
+#endif
 		continue;
 #endif
 
@@ -747,7 +806,18 @@ int main(void)
 		FbFrame(AA_VIEW_X, AA_VIEW_Y, AA_VIEW_W, AA_VIEW_H, C_FRAME);
 		FbBox(AA_STRIP_X, AA_STRIP_Y, AA_STRIP_W, AA_STRIP_H, C_STRIP);
 		LP_TextBlit();
-		LP_VideoPresent();
+#ifdef LP_LOADTRACE
+		{
+			uint32_t t2 = LP_ClockMS();
+
+			Present();
+			LP_TraceFrame(trace_t1 - trace_t0, trace_scene - trace_t1,
+			              trace_strip - trace_scene, t2 - trace_strip,
+			              LP_ClockMS() - t2);
+		}
+#else
+		Present();
+#endif
 		continue;
 #endif
 

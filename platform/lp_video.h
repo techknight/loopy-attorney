@@ -281,6 +281,11 @@ int LP_FbDirtyFault(void);
 // DIRTYTEST=1: another check's failure (platform/lp_scene.c's widening),
 // shown the same way. Does nothing in other builds.
 void LP_FbDirtyFail(void);
+// DIRTYTEST=1: a rectangle held on the screen on purpose -- the
+// characters' save-under (platform/lp_anim.c), kept and not restored --
+// which the check leaves alone. w = 0 lets it go. One at a time; nothing
+// in other builds.
+void LP_FbHold(int x, int y, int w, int h);
 
 // Full-frame base image (LP_FB_W x LP_FB_H bytes) that LP_FbClear()
 // restores instead of black; NULL reverts to black. The pointer is
@@ -387,6 +392,10 @@ unsigned LP_FbSkipPromises(void);
 // The playfield cache in lp_main.c watches this: any other screen that
 // points the backdrop somewhere else has, by that act, invalidated it.
 const uint8_t *LP_FbBackdropImage(void);
+// The backdrop if it lies exactly under the framebuffer -- 256 wide, no
+// window, no scroll -- so (x, y) of one is (x, y) of the other; else
+// NULL (a black screen, a wide or tall picture, the title's scroll).
+const uint8_t *LP_FbBackdropPlain(void);
 
 // 16x16 bubble at pixel (x, y) top-left, drawn with palette base
 // `pal` (colours pal+1..pal+3, index 0 skipped as transparency).

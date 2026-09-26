@@ -117,7 +117,8 @@ The Loopy's synth is driven by the sound library in `platform/lps/`
 (MIDI queue, sequencer, effect engine). `platform/lp_sound.c` holds the
 game's six sound calls over it and the tables `tools/aa_audio.py` baked.
 
-The cartridge's 8 KB of battery RAM holds one record
+The cartridge's battery RAM (the header declares the Floopy Drive's
+128 KB) holds one record
 (`platform/lp_port.c`, `platform/lp_save.c`): the part to continue from,
 the progress that unlocks the episodes, and the places. The game's own
 save question writes it (`src/aa_save.c`: game state 10 and touch state

@@ -480,9 +480,10 @@ entries are added as each part of the game is ported, and the ones marked
   "Save cleared stage data up to this point?" at every section's end or
   to "Save game and suspend play?" from Start; Continue then resumes a
   Start save at the very line, and restarts a section-end save's part
-  from its beginning. The Loopy's cartridge has 8 KB of battery RAM, so
-  the port keeps what a section-end save needs -- the part, the
-  progress byte that unlocks the episodes, the places -- in one record,
+  from its beginning. The port does not yet write that snapshot (its
+  records hold pointers a restore would have to put back, and they are
+  still changing); it keeps what a section-end save needs -- the part,
+  the progress byte that unlocks the episodes, the places -- in one record,
   checked as the DS checks its header. Both questions are asked, with
   the DS's keys, timings and messages, and both "Yes" answers write that
   record; Start's then ends at the title, as the DS's does. **Continue
