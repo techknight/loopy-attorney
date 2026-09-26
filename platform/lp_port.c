@@ -541,7 +541,20 @@ void AaPort_PenaltySpin(void) { }
 // (platform/lp_text.c). AaPort_RestoreState is state 10's restore.
 // At Start the text kept, and where the script stands taken for a
 // suspended game (the window may move under the question).
-void AaPort_SaveState(void) { LP_TextKeep(); LP_GameSuspendMark(); }
+// The suspended game is the game ROM's alone: the bring-up ROMs have
+// records of their own (platform/lp_message.c) and no room for these.
+#ifdef LP_SCENE_game
+#define SUSPEND_MARK()   LP_GameSuspendMark()
+#define SUSPEND_WRITE()  LP_GameSuspendWrite()
+#define SUSPEND_VALID()  LP_GameSuspendValid()
+#define SUSPEND_READ()   LP_GameSuspendRead()
+#else
+#define SUSPEND_MARK()   ((void) 0)
+#define SUSPEND_WRITE()  0
+#define SUSPEND_VALID()  0
+#define SUSPEND_READ()   0
+#endif
+void AaPort_SaveState(void) { LP_TextKeep(); SUSPEND_MARK(); }
 void AaPort_RestoreState(void) { LP_TextRestore(); }
 // The backup's lock (sub_020688AC) and its release (sub_02068850): the
 // cartridge's SRAM has no card to share, so neither has anything to do.
@@ -721,7 +734,7 @@ int AaPort_SaveWriteSlot(const AaGlobals *g, unsigned suspended)
 		b.suspended = 0;
 		SaveStore(&b);
 	}
-	b.suspended = (uint8_t) (suspended ? LP_GameSuspendWrite() : 0);
+	b.suspended = (uint8_t) (suspended ? SUSPEND_WRITE() : 0);
 	b.exists = 1;
 	b.part = g->section;
 	for (i = 0; i < SAVE_PLACES && SAVE_PLACES + i < AA_PLACES; ++i)
@@ -796,7 +809,7 @@ int AaPort_SaveSuspended(void)
 {
 	PortSaveBlock b;
 
-	return SaveLoad(&b) && b.exists && b.suspended && LP_GameSuspendValid();
+	return SaveLoad(&b) && b.exists && b.suspended && SUSPEND_VALID();
 }
 
 // State 13's sub-state 8: the records back from the suspended game.
@@ -804,5 +817,5 @@ int AaPort_SuspendRead(AaCtx *ctx, AaGlobals *g)
 {
 	(void) ctx;
 	(void) g;
-	return AaPort_SaveSuspended() && LP_GameSuspendRead();
+	return AaPort_SaveSuspended() && SUSPEND_READ();
 }

@@ -48,6 +48,17 @@ int LP_SaveHas(uint32_t offset, uint16_t len)
 	return hdr.magic == SAVE_MAGIC && hdr.len == len;
 }
 
+int LP_SaveCopy(uint32_t to, uint32_t from, uint16_t len)
+{
+	uint16_t i;
+
+	if (!LP_SaveHas(from, len))
+		return 0;
+	for (i = 0; i < LP_SAVE_BLOCK_HEAD + len; ++i)
+		SRAM_BASE[to + i] = SRAM_BASE[from + i];
+	return 1;
+}
+
 void LP_SaveWrite(uint32_t offset, const void *src, uint16_t len)
 {
 	struct block_header hdr;

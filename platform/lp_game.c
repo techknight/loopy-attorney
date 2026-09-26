@@ -219,8 +219,8 @@ static uint8_t mark_dim_level;
 static uint16_t mark_dim_what;
 // The sprites' transfers and OAM at Start (the DS saves its OAM shadow
 // and replays its transfers): the testimony's marker, opcode 65's groups
-// and their palettes come from events no record keeps.
-static LP_SpriteState mark_sprites;
+// and their palettes come from events no record keeps. 1.6 KB, staged in
+// the battery RAM (LP_SAVE_OFF_STAGING) rather than held in work RAM.
 
 static uint32_t Shape(void)
 {
@@ -242,7 +242,12 @@ void LP_GameSuspendMark(void)
 	mark_window = (uint8_t) (LP_WindowShown() != 0);
 	mark_dim_level = (uint8_t) LP_FadeDimLevel();
 	mark_dim_what = (uint16_t) LP_FadeDimWhat();
-	LP_SpriteGet(&mark_sprites);
+	{
+		LP_SpriteState s;
+
+		LP_SpriteGet(&s);
+		LP_SaveWrite(LP_SAVE_OFF_STAGING, &s, (uint16_t) sizeof s);
+	}
 #ifdef LP_LOADTRACE
 	LP_TraceMark('S', display.flags, (uint32_t) mark_ok);
 #endif
@@ -323,7 +328,9 @@ int LP_GameSuspendWrite(void)
 	Put(&c, &move_list, sizeof move_list);
 	Put(&c, &screen, sizeof screen);
 	Put(&c, text, n);
-	Put(&c, &mark_sprites, sizeof mark_sprites);
+	// The sprites as Start staged them, copied across in the save RAM.
+	if (!LP_SaveCopy(c.at, LP_SAVE_OFF_STAGING, (uint16_t) sizeof(LP_SpriteState)))
+		return 0;
 	return 1;
 }
 
@@ -347,6 +354,7 @@ int LP_GameSuspendRead(void)
 	unsigned i, n;
 	uint8_t *text;
 	const uint8_t *body;
+	uint32_t sprites_at;
 
 	Get(&c, &h, sizeof h);
 	if (!c.ok || h.version != SUSPEND_VERSION || h.shape != Shape())
@@ -371,7 +379,7 @@ int LP_GameSuspendRead(void)
 		if (!LP_SaveHas(at, (uint16_t) n))
 			return 0;
 		at += LP_SAVE_BLOCK_HEAD + n;
-		if (!LP_SaveHas(at, (uint16_t) sizeof mark_sprites))
+		if (!LP_SaveHas(at, (uint16_t) sizeof(LP_SpriteState)))
 			return 0;
 	}
 	Get(&c, &g, sizeof g);
@@ -387,7 +395,7 @@ int LP_GameSuspendRead(void)
 	Get(&c, &screen, sizeof screen);
 	text = LP_TextKeptBuffer(&n);
 	Get(&c, text, n);
-	Get(&c, &mark_sprites, sizeof mark_sprites);
+	sprites_at = c.at;
 	// The wiring is this build's (lp_game.c's start-up), not the slot's.
 	g.touch = live.touch;
 	g.sound = live.sound;
@@ -436,7 +444,12 @@ int LP_GameSuspendRead(void)
 	else
 		AaPort_WindowClear();
 	AaPort_Dim(h.dim_level, h.dim_what);
-	LP_SpritePut(&mark_sprites);
+	{
+		LP_SpriteState s;
+
+		if (LP_SaveRead(sprites_at, &s, (uint16_t) sizeof s))
+			LP_SpritePut(&s);
+	}
 	LP_TextKeptPut(h.text_x, h.text_y, h.text_dy);
 	LP_FbTouchAll();
 #ifdef LP_LOADTRACE
@@ -719,6 +732,7 @@ no_auto:
 		// picture at (0, 0). Placed only by the next frame's scroll,
 		// the intro's statue showed its top for a frame (the user).
 		LP_SceneScroll(scene.scroll_x, scene.scroll_y);
+		AaAnim_Benches(&ctx, &g, scene.picture);  // sub_0201D3D4 at 0x02000E9C
 		scene.picture_changed = 0;
 		AaTouch_Frame(&ctx, &g, &pad);          // sub_0203C250, always
 	} else {
@@ -759,6 +773,7 @@ no_auto:
 		if (scene.picture_changed) {
 			AaPort_Background(scene.picture);
 			LP_SceneScroll(scene.scroll_x, scene.scroll_y);
+			AaAnim_Benches(&ctx, &g, scene.picture);
 			scene.picture_changed = 0;
 			AaTouch_Frame(&ctx, &g, &pad);  // sub_0203C250, always
 			goto loaded;

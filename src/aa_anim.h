@@ -87,6 +87,9 @@ void AaAnim_Remove(AaObject *obj);
 // with its pair loaded again (0, and the object gone, when it cannot be).
 int32_t AaAnim_RecordOffset(const AaObject *obj);
 int AaAnim_Rebase(AaObject *obj, int32_t record_off);
+// The benches as a picture has loaded (sub_0201D3D4's call of
+// sub_0201E790, the main loop at 0x02000E9C).
+void AaAnim_Benches(AaCtx *ctx, AaGlobals *g, unsigned picture);
 // sub_020232C0(n): every live object's OAM entries disabled (their first
 // word set to 0x200) until the next object pass draws them again; `n`
 // picks the main screen (0), the touch screen (1) or both (anything

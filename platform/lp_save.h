@@ -17,6 +17,10 @@
 // The suspended game's image (platform/lp_game.c, decision D24 B): its
 // blocks one after another from here; about 15 KB of the 128.
 #define LP_SAVE_OFF_SUSPEND 0x0100
+// Scratch for what Start takes that the image is written from later (the
+// sprites' state): its own place, so a Start answered No leaves a saved
+// image whole. RAM has not got the room.
+#define LP_SAVE_OFF_STAGING 0x8000
 
 // Each block's own header in front of its bytes (the magic and the
 // length, padded): a block of n bytes takes LP_SAVE_BLOCK_HEAD + n.
@@ -27,6 +31,9 @@
 int LP_SaveRead(uint32_t offset, void *dst, uint16_t len);
 // Whether a block of exactly this length is there, without reading it.
 int LP_SaveHas(uint32_t offset, uint16_t len);
+// A block copied whole, header and all, from one place to another in the
+// save RAM; 0 when there is no such block at `from`.
+int LP_SaveCopy(uint32_t to, uint32_t from, uint16_t len);
 void LP_SaveWrite(uint32_t offset, const void *src, uint16_t len);
 
 #endif

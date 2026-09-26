@@ -545,6 +545,201 @@ void AaAnim_CharacterAt(AaObject *obj, AaGlobals *g, unsigned character, unsigne
 	Cues(obj, g);                           // the first frame's
 }
 
+// -- the benches ----------------------------------------------------------
+//
+// **The desks are sprites**, not the pictures': the witness stand (group
+// 0, sub_0202CD98, art sub_0202CEE4), the defence bench (group 1,
+// sub_0202CBDC) and the prosecution's (group 2, sub_0202CAA4, group 1
+// mirrored; art sub_0202CD08 for both), OAM entries 30-33 at y 0x90 in
+// front of the character (AaPort_Control, platform/lp_port.c). Opcode 65
+// shows them at Sahwit's breakdown; they are put up as a courtroom
+// picture goes up (sub_0201E790, below) and ride each slide (the six
+// kinds' tails, AaAnim_Slide). Without them the benches were missing
+// from every court pan (the user, on the console, 2026-09-26).
+
+static void Bench(unsigned group, int x)
+{
+	AaPort_Control(group, x, 0x90, 1);
+}
+
+static void BenchesOff(void)
+{
+	AaPort_Control(0, 0, 0, 0);     // sub_0202CD98(0, 0, 0)
+	AaPort_Control(1, 0, 0, 0);     // sub_0202CBDC(0, 0, 0): the same entries
+}
+
+// The four entries' attr0 OBJ mode set to semi-transparent (0x020D0144,
+// `& 0xF3FF | 0x400`), under +0x80's bit 15: **not ported** -- the
+// port's sprites have no blending; the benches stay opaque.
+static void BenchesBlended(void)
+{
+}
+
+// sub_0201D3D4's benches, as the main loop calls it when a picture has
+// loaded (0x02000E9C, mode 1 -- r6 is 1 there -- and the only other
+// caller's likewise, so sub_0201E554's mode-0 path is not reached):
+// pictures 0x4A and 0x4B take the eased drift instead (sub_0201E360, not
+// ported) and leave the benches; otherwise, when the context's +0x82 is
+// 0xFFFF or the game is not in the investigation (state 4),
+// sub_0201E790. Not here: 0x1E's second layer (sub_0201EAEC), and the
+// palette effect set to 0xFFFD when the context waits (g + 0x54).
+//
+// sub_0201E790(picture): 3, 4 and 5 are the benches' own pictures (the
+// defence's, the prosecution's, the witness's; +0x80 and +0x82 zeroed);
+// 0xFFF (no picture: the character stands on its own background) looks
+// at the character (0x020D2CA8's flags and character word) and the
+// context's +0x80 / +0x82 (mode words 6 and 7), and the section for
+// character 9; anything else takes them down.
+void AaAnim_Benches(AaCtx *ctx, AaGlobals *g, unsigned picture)
+{
+	const AaObject *who = g->character;
+	uint16_t *w80 = &ctx->mode_words[6], *w82 = &ctx->mode_words[7];
+
+	if (picture - 0x4Au < 2u)
+		return;
+	if (!(*w82 == 0xFFFFu || g->state != 4))
+		return;
+	if (picture == 3u) {
+		AaPort_ControlArt(1);
+		Bench(1, 0);
+		*w80 = 0;
+		*w82 = 0;
+		return;
+	}
+	if (picture == 4u) {
+		AaPort_ControlArt(1);
+		Bench(2, 0x30);
+		*w80 = 0;
+		*w82 = 0;
+		return;
+	}
+	if (picture == 5u) {
+		AaPort_ControlArt(0);
+		Bench(0, 0x20);
+		*w80 = 0;
+		*w82 = 0;
+		return;
+	}
+	if (picture != AA_NO_PICTURE || !who
+	    || (who->flags & (AA_OF_LIVE | AA_OF_DRAWN)) != (AA_OF_LIVE | AA_OF_DRAWN)) {
+		BenchesOff();
+		return;
+	}
+	if (who->character == 2u) {
+		AaPort_ControlArt(1);
+		Bench(1, 0);
+		if (*w82 == 0xFFFFu && (*w80 & 0x8000u))
+			BenchesBlended();
+		return;
+	}
+	if (who->character != 9u) {
+		if (*w82 == 0xFFFFu) {
+			switch (*w80 & 0xFu) {
+			case 0: AaPort_ControlArt(0); Bench(0, 0x20); break;
+			case 1: AaPort_ControlArt(1); Bench(1, 0); break;
+			case 2: AaPort_ControlArt(1); Bench(2, 0x30); break;
+			default: break;
+			}
+			if (*w80 & 0x8000u)
+				BenchesBlended();
+			*w80 = 0;
+			*w82 = 0;
+			return;
+		}
+		BenchesOff();
+		return;
+	}
+	if (g->section == 0x10u && ctx->message == 0xF6u) {
+		BenchesOff();
+		return;
+	}
+	if (g->section == 0x10u && ctx->message == 0xF0u) {
+		AaPort_ControlArt(0);
+		Bench(0, 0x20);
+		return;
+	}
+	AaPort_ControlArt(1);
+	Bench(2, 0x30);
+	if (*w82 == 0xFFFFu && (*w80 & 0x8000u))
+		BenchesBlended();
+}
+
+// A profile's bytes summed from index `from` to `to`, both inclusive (0
+// when `to` is below `from`): the benches' positions during a slide.
+static int StepSum(unsigned profile, int from, int to)
+{
+	int i, sum = 0;
+
+	for (i = from; i <= to && i < AA_SLIDE_STEPS; ++i)
+		if (i >= 0)
+			sum += aa_slide_step[profile][i];
+	return sum;
+}
+
+// The six kinds' tails (after the character's move): which bench, where,
+// and when the other's art comes in. Profile 0 is 0x020AAFD8, 1
+// 0x020AAFF8, 2 0x020AB018; the sums the routines run over 0x020AAFE7
+// are profile 0 from index 15. Transcribed loop by loop, since the
+// routines do not agree on where a sum starts.
+static void SlideBenches(unsigned kind, int c, int x)
+{
+	switch (kind) {
+	case 0:                                 /* sub_0202C318 */
+		if (c == 0x10)
+			AaPort_ControlArt(0);
+		if (c > 0xF)
+			Bench(0, 0xEC - StepSum(0, 16, c));
+		else
+			Bench(1, -StepSum(0, 1, c));
+		return;
+	case 1:                                 /* sub_0202C1B8 */
+		if (c == 0xE)
+			AaPort_ControlArt(1);
+		if (c > 0xE)
+			Bench(0, 0xEC - StepSum(0, 15, c - 1));
+		else
+			Bench(1, x - 0x80);
+		return;
+	case 2: {                               /* sub_0202C910 */
+		int sum = StepSum(1, 1, c);
+
+		if (c == 0xF)
+			AaPort_ControlArt(1);
+		if (c > 0x13)
+			Bench(1, sum - 0x1E7);
+		else if (c <= 10)
+			Bench(2, sum + 0x30);
+		return;
+	}
+	case 3:                                 /* sub_0202C780 */
+		if (c == 0x12)
+			AaPort_ControlArt(1);
+		if (c > 0x11)
+			Bench(1, -StepSum(1, 0, 0x1E - c));
+		else
+			Bench(2, StepSum(1, 0x1E - c + 1, 0x1E) + 0x30);
+		return;
+	case 4:                                 /* sub_0202C5FC */
+		if (c == 0x10)
+			AaPort_ControlArt(0);
+		if (c > 0xF)
+			Bench(0, StepSum(0, 16, c) - 0xAC);
+		else
+			Bench(2, StepSum(0, 1, c) + 0x30);
+		return;
+	case 5:                                 /* sub_0202C49C */
+		if (c == 0xC)
+			AaPort_ControlArt(1);
+		if (c > 0xC)
+			Bench(0, StepSum(0, 15, c - 1) - 0xAC);
+		else
+			Bench(2, x - 0x50);
+		return;
+	default:
+		return;
+	}
+}
+
 // sub_0202C180 and the six routines of table 0x020B4564. Each moves the
 // character (and, in the original, its two companion objects: neither of the
 // two characters that have them is in cases 1-4) by a byte of one of three
@@ -578,6 +773,7 @@ void AaAnim_Slide(AaObject *obj, AaGlobals *g)
 		g->anim_idle = slide->slot;     // sub_02022510
 		g->anim_talk = slide->slot;
 	}
+	SlideBenches(kind, slide->counter, obj->x);
 }
 
 void AaAnim_Shift(AaGlobals *g, int dx, int dy)
