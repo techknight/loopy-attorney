@@ -79,7 +79,7 @@ def paste_blocks(rom, data, records):
         if picture not in colours_of:
             rec = records[picture]
             cols = []
-            baked = bake(rom, data, rec, colours_out=cols)
+            baked = bake(rom, data, rec, colours_out=cols, picture=picture)
             if baked is None or baked[3] != 8:
                 left.append((n, f'picture {picture:#04x} is not baked at 8 bits'))
                 continue

@@ -445,6 +445,18 @@ entries are added as each part of the game is ported, and the ones marked
   overlay takes one while it is up. When there are not enough, an object
   that gets none is not drawn, and a piece whose second palette gets none
   is drawn in its object's first -- the wrong colours, but in place.
+  Two objects drawn from the same art share a bank, since their colours
+  are the same.
+
+  **One picture has 144**: the courtroom seen from the back (picture 6),
+  which the trial cuts to with its people on it as objects -- the judge,
+  Phoenix, Mia, Payne, Larry and the two galleries, in six palettes. At
+  144 colours the two banks above it (entries 224-255) are the objects'
+  too, and every figure shows; at 176 one or three were missing. Any
+  picture that leaves entries free at the top lends its objects up to
+  two banks there, except under the court record and the pop-up, which
+  lay their own palettes in that range. (No switch. D25, decided with
+  the user 2026-09-26.)
 
   What you see: nothing, as far as can be measured. A colour moves by at
   most 8 steps of 31 in the sum of its three channels, and on average by a

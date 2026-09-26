@@ -690,7 +690,7 @@ def payloads(rom):
     for i in picture_ids(rom):
         if i >= len(records) or not records[i][0]:
             continue
-        baked = bake(rom, data, records[i])
+        baked = bake(rom, data, records[i], picture=i)
         if baked is not None:
             out.append((i, baked[0]))
     for pair, (gfx, anim) in sorted(pair_blobs(rom, data).items()):
@@ -733,7 +733,7 @@ def main(argv):
     for i in wanted:
         if i >= len(records) or not records[i][0]:
             continue
-        baked = bake(rom, data, records[i])
+        baked = bake(rom, data, records[i], picture=i)
         if baked is None:
             left_out.append(i)
             continue

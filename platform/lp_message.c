@@ -572,6 +572,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// has just put back -- then the dialogue box over them, which is the
 	// order the DS's layers have it in.
 	LP_PopupBanks(&g);              // before the objects are given theirs
+	LP_AnimExtraBanks(LP_RecordUp(&g) || LP_PopupUp(&g) ? 0u : 2u);
 	LP_AnimDraw(&g);
 	LP_SpriteDrawUnder();           // OBJ priority 3: under BG2 and the box
 	LP_AnimDrawMid(&g);             // objects at 2: over those, still under the box

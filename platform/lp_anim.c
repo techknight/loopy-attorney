@@ -634,11 +634,55 @@ LP_RAMLEAF static void PieceBlit(const uint8_t *tiles, unsigned w, unsigned h,
 		LP_FbTouch(x0, y0, (int) w, (int) h);
 }
 
+// **Banks above the picture** (D25, the user 2026-09-26): the entries a
+// picture leaves free at the top of the palette, while nothing else has
+// them -- not under the court record or the pop-up, whose screens lay
+// their palettes in the background's range (lp_game.c says when). The
+// courtroom's overview (picture 6, baked at 144 colours for this) has
+// seven figures in six palettes; the objects' four banks showed four.
+// Bank numbers past the pool's are these, in order.
+#define EXTRA_BANKS 2u
+static unsigned extra_allowed;
+static unsigned extra_first;            // this frame's first extra entry; 0 none
+
+void LP_AnimExtraBanks(unsigned n)
+{
+	extra_allowed = n < EXTRA_BANKS ? n : EXTRA_BANKS;
+}
+
+// How many extra banks there are this frame, and where they start.
+static unsigned ExtraBanks(void)
+{
+	unsigned first = (LP_ScenePaletteEnd() + PAL_BANK_SIZE - 1u) & ~(PAL_BANK_SIZE - 1u);
+	unsigned n;
+
+	extra_first = 0;
+	if (!extra_allowed || first < PAL_BANK_FIRST + PAL_BANKS * PAL_BANK_SIZE
+	    || first >= 256u)
+		return 0;
+	n = (256u - first) / PAL_BANK_SIZE;
+	if (n > extra_allowed)
+		n = extra_allowed;
+	extra_first = first;
+	return n;
+}
+
+// A bank's first palette entry: the pool's (reserved banks are its top,
+// so a number at or past the unreserved count is an extra one).
+static unsigned BankBase(unsigned bank)
+{
+	unsigned pool = PAL_BANKS - reserved;
+
+	if (bank >= pool && extra_first)
+		return extra_first + (bank - pool) * PAL_BANK_SIZE;
+	return PAL_BANK_FIRST + bank * PAL_BANK_SIZE;
+}
+
 // A 16-colour palette into one of the banks, converted to the Loopy's
 // colour order (the DS packs b<<10|g<<5|r, the Loopy r<<10|g<<5|b).
 static void Palette(unsigned bank, const uint8_t *pal)
 {
-	unsigned base = PAL_BANK_FIRST + bank * PAL_BANK_SIZE;
+	unsigned base = BankBase(bank);
 	unsigned i;
 
 	for (i = 0; i < PAL_BANK_SIZE; ++i) {
@@ -796,7 +840,7 @@ static void DrawObject(AaObject *obj, unsigned bank, const uint8_t *map)
 			if (!tiles)
 				continue;
 			PieceBlit(tiles, w, h, PieceLeft(obj, px, w), obj->y + py,
-			     PAL_BANK_FIRST + use * PAL_BANK_SIZE,
+			     BankBase(use),
 			     (obj->flags & AA_OF_MIRRORED) != 0);
 		}
 		pieces_drawn++;
@@ -952,7 +996,7 @@ static unsigned Assign(AaObject **list, unsigned n, unsigned *mine,
                        uint8_t (*map)[OBJ_PALS], unsigned *only, int count)
 {
 	unsigned banks = layer2_bank ? 1u : 0u;
-	unsigned pool = PAL_BANKS - reserved;
+	unsigned pool = PAL_BANKS - reserved + ExtraBanks();
 	uint8_t pal[AA_OBJECTS][OBJ_PALS];
 	uint8_t twin[AA_OBJECTS];
 	unsigned pal_n[AA_OBJECTS];

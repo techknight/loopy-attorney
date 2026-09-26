@@ -224,7 +224,7 @@ def picture_blobs(rom, data, ids):
         if variant != aa_gfx.NO_VARIANT:
             off, size = struct.unpack_from(
                 '<2I', arm9, facts(rom)['VARIANT_TABLE'] + 8 * variant - base)
-        baked = aa_pack_util.bake(rom, data, recs[i])
+        baked = aa_pack_util.bake(rom, data, recs[i], picture=i)
         if baked is None:
             continue                    # no place for it, so no charge
         packed += size

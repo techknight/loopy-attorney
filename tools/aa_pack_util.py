@@ -45,6 +45,13 @@ VIEW_W, VIEW_H = 256, 192
 PAL_BASE = 80
 PAL_COLOURS = 256 - PAL_BASE            # 176
 
+# **Pictures baked to fewer colours**, so the objects over them get the
+# banks above (platform/lp_anim.c, "Banks above the picture"). D25 (the
+# user, 2026-09-26): the courtroom's overview, picture 6, has seven
+# figures in six palettes over it; at 144 colours two more banks are free
+# (entries 224-255) and every figure shows.
+PICTURE_COLOURS = {0x06: 144}
+
 
 def loopy_words(colours):
     """(r, g, b) in 0..31 -> the Loopy's r<<10|g<<5|b, as big-endian
@@ -110,29 +117,31 @@ def nearest(palette, colour):
     return best
 
 
-def quantise(pixels, pal):
+def quantise(pixels, pal, limit=PAL_COLOURS):
     """An 8bpp picture and its DS palette -> (pixels re-indexed from
-    PAL_BASE, that many Loopy colours). Untouched when it already fits."""
+    PAL_BASE, at most `limit` Loopy colours). Untouched when it already
+    fits."""
     rgb = [(w & 31, (w >> 5) & 31, (w >> 10) & 31)
            for w in struct.unpack(f'<{len(pal) // 2}H', pal)]
     hist = {}
     for b in pixels:
         k = rgb[b]
         hist[k] = hist.get(k, 0) + 1
-    if len(hist) <= PAL_COLOURS:
+    if len(hist) <= limit:
         colours = sorted(hist)
     else:
-        colours = median_cut(dict(hist), PAL_COLOURS)
+        colours = median_cut(dict(hist), limit)
     where = {k: nearest(colours, k) for k in hist}
     out = bytes(PAL_BASE + where[rgb[b]] for b in pixels)
     return out, colours
 
 
-def bake(rom, data, record, colours_out=None):
+def bake(rom, data, record, colours_out=None, picture=None):
     """One picture -> (payload, width, height, bpp, palette entries), or
     None when the port has no place for it yet. `colours_out`, a list,
     receives the cartridge colours in order (the pastes are quantised
-    against them, tools/aa_pack_paste.py).
+    against them, tools/aa_pack_paste.py). `picture`, the picture's ID,
+    finds a smaller colour count in PICTURE_COLOURS.
 
     **This is what the cartridge stores**, so it is what the budget has
     to be charged for as well: tools/aa_census.py calls it too.
@@ -192,7 +201,8 @@ def bake(rom, data, record, colours_out=None):
     else:
         # D11 and D15: down to PAL_COLOURS and re-indexed from PAL_BASE,
         # so the entries below belong to the text and to the cast.
-        pixels, colours = quantise(px, pal)
+        pixels, colours = quantise(px, pal,
+                                   PICTURE_COLOURS.get(picture, PAL_COLOURS))
     if colours_out is not None:
         colours_out.extend(colours)
     return (pixels + loopy_words(colours), w, h, 4 if four else 8,

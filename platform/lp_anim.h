@@ -87,6 +87,10 @@ unsigned LP_AnimEvictions(void);
 // An object that gets no bank is counted rather than drawn in somebody
 // else's colours (LP_AnimPaletteClashes).
 void LP_AnimReserveBanks(unsigned banks);
+// Up to this many more banks from the entries above the picture, each
+// frame before LP_AnimDraw: 0 while a screen lays its palettes there (the
+// court record, the pop-up), 2 otherwise (D25).
+void LP_AnimExtraBanks(unsigned banks);
 // Where the **first** reserved bank starts, for whoever reserved them.
 // They are the top of the pool, so a caller that reserved two has this
 // and this + LP_PAL_BANK_SIZE.

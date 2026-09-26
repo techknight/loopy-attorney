@@ -909,6 +909,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// Under a question (the save's, the erase's) the top is blank to the
 	// box (AaPort_MenuScreen): nothing of the scene is drawn.
 	LP_PopupBanks(&g);              // before the objects are given theirs
+	LP_AnimExtraBanks(LP_RecordUp(&g) || LP_PopupUp(&g) ? 0u : 2u);
 	if (!LP_MenuBlank()) {
 		LP_AnimDraw(&g);
 		LP_SpriteDrawUnder();   // OBJ priority 3: under BG2 and the box
