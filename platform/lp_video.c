@@ -946,6 +946,11 @@ const uint8_t *LP_FbBackdropImage(void)
 	return fb_backdrop;
 }
 
+int LP_FbOwesAll(void)
+{
+	return dirty_all;
+}
+
 const uint8_t *LP_FbBackdropPlain(void)
 {
 	if (!fb_backdrop || fb_stride != LP_FB_W || fb_height != LP_FB_H

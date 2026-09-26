@@ -396,6 +396,9 @@ const uint8_t *LP_FbBackdropImage(void);
 // window, no scroll -- so (x, y) of one is (x, y) of the other; else
 // NULL (a black screen, a wide or tall picture, the title's scroll).
 const uint8_t *LP_FbBackdropPlain(void);
+// Whether the next clear owes the whole surface: the backdrop changed (a
+// new picture, a scroll, the slide strip) since the last one.
+int LP_FbOwesAll(void);
 
 // 16x16 bubble at pixel (x, y) top-left, drawn with palette base
 // `pal` (colours pal+1..pal+3, index 0 skipped as transparency).

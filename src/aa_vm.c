@@ -60,6 +60,19 @@ static void FadeStart(AaGlobals *g, unsigned kind, unsigned period, unsigned ste
 	g->fade_counter = 0;
 }
 
+// AA_SKIP_ALL: B fast-forwards every message, read before or not. The DS
+// allows it only for a message already read (a second playthrough). A
+// play-testing aid: on in the Loopy build until the release, which sets
+// AA_SKIP_ALL=0. The host keeps the DS's rule, so its tests and the walk
+// goldens go on checking it.
+#ifndef AA_SKIP_ALL
+#ifdef CASIO_LOOPY
+#define AA_SKIP_ALL 1
+#else
+#define AA_SKIP_ALL 0
+#endif
+#endif
+
 // The read-message bits. 0xFFFF is never marked or found (the original's
 // literal at 0x020237C0); nor is a resident message (below 0x80).
 #define READ_BITS (12u * 32u)
@@ -148,7 +161,7 @@ void AaVm_GoTo(AaCtx *ctx, AaGlobals *g, unsigned message)
 	ctx->message = (uint16_t) message;
 	MessageStart(ctx, g);
 	ctx->pc += 1;                           // over the message's first token
-	if (AaGlobals_WasRead(g, ctx->message + ctx->message_bank))
+	if (AA_SKIP_ALL || AaGlobals_WasRead(g, ctx->message + ctx->message_bank))
 		ctx->flags |= AA_CF_SKIP_OK;
 	else
 		ctx->flags &= ~AA_CF_SKIP_OK;
@@ -170,7 +183,7 @@ static void FarJump(AaCtx *ctx, AaGlobals *g, unsigned label)
 	ctx->msg = (const uint16_t *) (const void *)
 	        AaPort_ScriptBody(1, AaPort_ScriptWord(1, w >> 16));
 	ctx->pc = (const uint16_t *) (const void *) ((const uint8_t *) ctx->msg + (w & 0xFFFEu));
-	if (AaGlobals_WasRead(g, ctx->message))
+	if (AA_SKIP_ALL || AaGlobals_WasRead(g, ctx->message))
 		ctx->flags |= AA_CF_SKIP_OK;
 	else
 		ctx->flags &= ~AA_CF_SKIP_OK;

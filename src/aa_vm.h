@@ -661,7 +661,7 @@ typedef struct AaTouchScreen {
 	int16_t word5a, word5c, word5e, word60; // the pen's drag, and a turn's angle
 	int8_t dir38;                   // +0x38  the page turn's direction, 1 or -1
 	uint8_t byte39;                 // +0x39  the forced show's blink countdown
-	uint8_t byte3b;                 // +0x3B  the cursor frame is drawn pressed
+	uint8_t byte3b;                 // +0x3B  the cursor frame hidden (sub_020928E0 draws it at 0)
 	uint8_t byte52, byte55, byte6f; // +0x52 dragging, +0x55, +0x6F
 	uint8_t bytea0;                 // +0xA0  the guided record's step (fifth case)
 	uint8_t byte2f;                 // +0x2F  the Check's page

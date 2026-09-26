@@ -251,8 +251,9 @@ def sheet(rom, n):
                             cell * ((len(distinct) + 7) // 8)), (32, 0, 32))
     for i, (layout, wide) in enumerate(distinct):
         ox, oy = (i % 8) * cell + cell // 2, (i // 8) * cell + cell // 2
-        # The first piece is drawn last: it is in front (lower OAM index).
-        for x, y, shape, pal, tile in reversed(pieces(blob, header, layout, wide)):
+        # The first piece is drawn first: sub_02020D24 fills the OAM from
+        # entry 127 down, so the first piece is at the back.
+        for x, y, shape, pal, tile in pieces(blob, header, layout, wide):
             w, h, nbytes = shape_of[shape]
             raw = piece_tiles(gfx, base, packed, tile, nbytes)
             rgb = aa_gfx.palette(pals[pal])

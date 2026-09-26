@@ -123,6 +123,15 @@ void AaState_Title(AaCtx *ctx, AaGlobals *g)
 		// down) and its OAM (the objects hidden) are done here.
 		AaTouch_Reset(g->touch);
 		AaTitle_Message(ctx, g, AA_TITLE_NO_MESSAGE);
+		// sub_02018A84 zeroes both contexts (0x3A0 bytes at 0x020CF4B4
+		// and 0x020CF114), the item icon window's machine with them
+		// (+0x395, +0x399..+0x39B): an icon up at a Start save came
+		// back over the title and stayed after Continue without this.
+		ctx->run_state = 0;
+		ctx->icon_level = 0;
+		ctx->icon_tick = 0;
+		ctx->icon_phase = 0;
+		AaPort_IconCorners();
 		g->second_ctx = 0;
 		g->reveal = 0;
 		AaAnim_HideSprites(g);

@@ -34,7 +34,7 @@
 #include "lp_clock.h"
 #include "lp_video.h"
 
-#define TRACE_EVENTS 256
+#define TRACE_EVENTS 192
 #define TRACE_FLUSH_FRAMES 300
 
 typedef struct {

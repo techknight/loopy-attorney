@@ -86,6 +86,7 @@
 #include "lp_anim.h"
 #include "lp_choice.h"
 #include "lp_fade.h"
+#include "lp_platform.h"
 #include "lp_video.h"
 #include "lp_mouse.h"
 
@@ -280,7 +281,12 @@ int LP_ChoiceStep(void)
 // `gold` picks the second reserved bank, which is the original's mark for
 // the answer the selection is on (D15). Same pixels either way: it is a
 // palette swap and nothing else, which is why it costs no art.
-static void Blit(const uint8_t *block, int y0, int gold)
+//
+// Every frame a choice is up, two or three plates of 8 K pixels each, so
+// from work RAM with the row tested once; and each plate declares its own
+// band, which is all the next clear has to put back (the whole view was
+// declared twice a frame until 2026-09-26).
+LP_RAMLEAF static void PlateBlit(const uint8_t *block, int y0, int gold)
 {
 	uint8_t *fb = LP_Fb();
 	unsigned base = LP_AnimReservedBase() +
@@ -290,21 +296,22 @@ static void Blit(const uint8_t *block, int y0, int gold)
 	for (y = 0; y < H; ++y) {
 		const uint8_t *src = &block[y * (W / 2u)];
 		int yy = y0 + (int) y;
+		uint8_t *dst;
 		unsigned x;
 
 		if (yy < 0 || yy >= AA_VIEW_H)
 			continue;
-		for (x = 0; x < W; x += 2u) {
-			uint8_t b = *src++;
+		dst = fb + (unsigned) yy * LP_FB_W;
+		for (x = 0; x < W; x += 2u, dst += 2) {
+			unsigned b = *src++;
 
 			if (b & 15u)
-				fb[yy * LP_FB_W + x] =
-				        (uint8_t) (base + (b & 15u));
+				dst[0] = (uint8_t) (base + (b & 15u));
 			if (b >> 4)
-				fb[yy * LP_FB_W + x + 1u] =
-				        (uint8_t) (base + (b >> 4));
+				dst[1] = (uint8_t) (base + (b >> 4));
 		}
 	}
+	LP_FbTouch(0, y0, (int) W, (int) H);
 }
 
 void LP_ChoiceDraw(unsigned selection)
@@ -316,10 +323,8 @@ void LP_ChoiceDraw(unsigned selection)
 
 	// The answers sit over a scene that is still there, so whatever they
 	// covered last frame comes back first -- the same rule every other
-	// overlay in the port follows.
-	if (drew)
-		LP_FbTouch(0, 0, (int) W, AA_VIEW_H);
-
+	// overlay in the port follows: each plate declares its own band as it
+	// is drawn (PlateBlit), and the next clear restores it.
 	for (i = 0; i < answers; ++i) {
 		int y = AaPack_ChoiceY(answers, i);
 
@@ -330,7 +335,7 @@ void LP_ChoiceDraw(unsigned selection)
 			// **The gold is the cursor** (D15): the answer the
 			// selection is on draws in the second reserved bank
 			// and the others in the first.
-			Blit(art[i], y, i == selection);
+			PlateBlit(art[i], y, i == selection);
 			break;
 		case PHASE_BLINK:
 			// sub_0203A070 step 1: only the chosen one blinks,
@@ -340,21 +345,20 @@ void LP_ChoiceDraw(unsigned selection)
 			if (i == chosen &&
 			    counter % BLINK_PERIOD < BLINK_HIDDEN)
 				break;
-			Blit(art[i], y, i == chosen);
+			PlateBlit(art[i], y, i == chosen);
 			break;
 		case PHASE_HIDE:
 			if (i == chosen)
-				Blit(art[i], y, 1);
+				PlateBlit(art[i], y, 1);
 			break;
 		case PHASE_SLIDE:
 			if (i == chosen)
-				Blit(art[i], slide_y, 1);
+				PlateBlit(art[i], slide_y, 1);
 			break;
 		default:
 			break;
 		}
 	}
-	LP_FbTouch(0, 0, (int) W, AA_VIEW_H);
 	drew = 1;
 }
 

@@ -322,6 +322,11 @@ static int KeyOffered(const AaCtx *ctx, const AaGlobals *g, uint32_t off_flag)
 // DS blinks its plate.
 static unsigned title_what, title_cursor, title_count;
 
+unsigned LP_StripTitleWhat(void)
+{
+	return title_what & 0x7Fu;
+}
+
 void LP_StripTitle(unsigned what, unsigned cursor, unsigned count)
 {
 	title_what = what;

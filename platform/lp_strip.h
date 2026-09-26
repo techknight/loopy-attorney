@@ -22,5 +22,7 @@ void LP_StripDebug(const char *s);
 
 // The title's plates as words (AaPort_TitleMenu, src/aa_title.h).
 void LP_StripTitle(unsigned what, unsigned cursor, unsigned count);
+// The title menu on show (AA_TITLE_MENU_*, without the blink bit).
+unsigned LP_StripTitleWhat(void);
 
 #endif

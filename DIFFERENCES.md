@@ -512,7 +512,9 @@ entries are added as each part of the game is ported, and the ones marked
   the episode select's case plates and its arrows, and Continue's plate
   are drawn by the DS on its touch screen; the port shows the same
   choices as words on the status strip, with the same keys (Up and Down
-  on the title, Left and Right on the select, A and B), the same
+  on the title -- and Left and Right as well, since the strip sets New
+  Game and Continue side by side -- Left and Right on the select, A and
+  B), the same
   timings and the same sounds (D12, D18). The CAPCOM logo, the title's
   Ace Attorney logo and "Load failed." are the DS's own. (No switch.)
 - **The episode select shows the title's logo, not the case art** --

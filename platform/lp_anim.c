@@ -160,6 +160,12 @@ static uint32_t under_gen;
 
 static void UnderForget(void)
 {
+	// The kept character's pixels are declared as they are let go, so
+	// the next clear takes them away: dropped mid-frame (a choice
+	// reserving the banks after the character was drawn) they stayed,
+	// held by nothing.
+	if (under_valid)
+		LP_FbTouch(under_x, under_y, under_w, under_h);
 	under_valid = 0;
 	drawn_layout = 0;
 	LP_FbGuardDrop(UNDER_GUARD);
@@ -693,9 +699,12 @@ static unsigned ObjectPalettes(AaObject *obj, uint8_t *out)
 
 // One object's current layout. `map` gives each of its palettes a bank
 // (PAL_NONE: none was free); a piece in a palette without one is drawn in
-// `bank`, the object's own, and counted. Pieces are drawn **last first**:
-// the first piece is the one in front (it takes the lowest hardware
-// sprite number), and a bitmap has to lay the back down first.
+// `bank`, the object's own, and counted. Pieces are drawn **first
+// first**: sub_02020D24 writes them into the OAM shadow from its top down
+// (the count at 0x80, the pointer back an entry a piece), so the first
+// piece takes entry 127 and is at the back, and a bitmap lays the back
+// down first. Drawn last first until 2026-09-26, which put the gavel's
+// block over its hammer (the user, on the console).
 static void DrawObject(AaObject *obj, unsigned bank, const uint8_t *map)
 {
 	const uint8_t *gfx = PairGfx(obj->pair);
@@ -722,7 +731,7 @@ static void DrawObject(AaObject *obj, unsigned bank, const uint8_t *map)
 		}
 
 	n = Be16(layout);
-	for (k = n; k-- > 0;) {
+	for (k = 0; k < n; ++k) {
 		const uint8_t *p = layout + 4 + 4 * k;
 		int px = (int8_t) p[0];
 		int py = (int8_t) p[1];

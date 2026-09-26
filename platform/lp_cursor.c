@@ -218,6 +218,14 @@ void LP_FrameShow(int x, int y, int w, int h, unsigned bank)
 		int cx = x + (dx[k] < 0 ? w + dx[k] : dx[k]);
 		int cy = y + (dy[k] < 0 ? h + dy[k] : dy[k]);
 
+		// Past an edge the corner is hidden, as the DS's 3D engine
+		// clips it: the OAM's x is nine bits, and the record's return
+		// rides the frame out to x 259 -- which came back in at the
+		// left edge on the console (the user, 2026-09-26).
+		if (cx >= LP_FB_W || cx <= -16 || cy >= LP_FB_H || cy <= -16) {
+			LP_OamHide(OAM_FRAME + k);
+			continue;
+		}
 		LP_OamSet(OAM_FRAME + k,
 		          LP_OAM_ENTRY(cx, cy, LP_OBJ_16X16, PALSLOT_FRAME, 0, 0,
 		                       TILE_FRAME + 2u * k));

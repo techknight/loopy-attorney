@@ -73,12 +73,20 @@
 #include "lp_anim.h"
 #include "lp_cursor.h"
 #include "lp_fade.h"
+#include "lp_platform.h"
 #include "lp_record.h"
 #include "lp_scene.h"
 #include "lp_video.h"
 #include "lp_mouse.h"
 
-// Where each of the detail's blocks goes, from the OAM above.
+// Where each of the detail's blocks goes, from the OAM above: at the
+// pop-up record's x plus these. **That x rests at 8**, not 0 --
+// sub_0201B378(1, 0xC) starts it at 0x110 and 22 steps of 12 bring it to
+// 8 (ref-ds-popup-30.png, the icon at 8..72) -- and the panel's windows
+// are there, at 8..72 and 104..232 with the panel at its own -8. Drawn
+// from 0 the blocks sat 8 left of their windows with a black bar beside
+// each (the user, on the console, 2026-09-26).
+#define REST_X    8
 #define ICON_X    0
 #define ICON_Y    24
 #define PANEL_X   96
@@ -254,12 +262,17 @@ static void DetailPalettes(void)
 
 // One 4bpp block into the frame, colour 0 transparent, lifted into its
 // own bank.
-static void Blit(const uint8_t *block, unsigned w, unsigned h,
-                 int x0, int y0, unsigned bank)
+//
+// The record draws its panel and blocks every frame -- 26 K pixels on the
+// detail -- so this runs from work RAM, and a row wholly on the surface
+// is drawn without testing each pixel's x.
+LP_RAMLEAF static void RecordBlit(const uint8_t *block, unsigned w, unsigned h,
+                                  int x0, int y0, unsigned bank)
 {
 	uint8_t *fb = LP_Fb();
 	unsigned base = BankAt(bank);
 	unsigned y;
+	int inside = x0 >= 0 && x0 + (int) w <= LP_FB_W;
 
 	for (y = 0; y < h; ++y) {
 		const uint8_t *src = &block[y * (w / 2)];
@@ -268,6 +281,19 @@ static void Blit(const uint8_t *block, unsigned w, unsigned h,
 
 		if (yy < 0 || yy >= LP_FB_H)
 			continue;
+		if (inside) {
+			uint8_t *dst = fb + (unsigned) yy * LP_FB_W + (unsigned) x0;
+
+			for (x = 0; x < w; x += 2, dst += 2) {
+				unsigned b = *src++;
+
+				if (b & 15u)
+					dst[0] = (uint8_t) (base + (b & 15u));
+				if (b >> 4)
+					dst[1] = (uint8_t) (base + (b >> 4));
+			}
+			continue;
+		}
 		for (x = 0; x < w; x += 2) {
 			uint8_t b = *src++;
 			int xx = x0 + (int) x;
@@ -339,13 +365,44 @@ void AaPort_ScreenMark(unsigned which, int shown, int x, int y)
 // bank and scaled 64 to 44 by nearest sampling. Done when the page
 // changes -- the DS loads the page's textures at the same moments
 // (0x0208455C, 0x02084480, 0x02083B4C).
+//
+// **The tray on show is not always the tab.** sub_020928E0 draws the tab's
+// own tray while the turn counter (+0xDF6, c->slide) is below 0x5A and
+// the other one past it, turning in; edge-on at 0x5A exactly, neither.
+// The entry holds the tab at profiles while the evidence tray turns in,
+// so keyed on the tab alone the grid showed the profiles under
+// "Attorney's Badge" (the user, on the console, 2026-09-26).
+#define TRAY_EDGE 0x5Au
+
+static int TrayShown(const AaListCursor *c)
+{
+	return c->slide > TRAY_EDGE ? !c->profiles : c->profiles;
+}
+
+// Each slot's sixteen colours as its icon carried them, so the palette
+// refresh every frame (PalettesStale) puts them back without unpacking
+// the eight icons again -- which it did, every frame, and cost the
+// console about a quarter of a second a frame on the list.
+static uint8_t grid_pal[GRID_SLOTS][32];
+
+static void GridRepalette(void)
+{
+	unsigned i, k;
+
+	for (i = 0; i < grid_count; ++i)
+		for (k = 0; k < 16u; ++k)
+			LP_PalSetFaded(BankAt(GRID_BANK0 + i) + k,
+			               (uint16_t) ((grid_pal[i][2 * k] << 8) | grid_pal[i][2 * k + 1]));
+}
+
 static void GridLoad(const AaGlobals *g)
 {
 	const AaTouch *t = g->touch;
 	const AaListCursor *c = &t->cursor;
-	const uint8_t *list = c->profiles ? g->screen->profile : g->screen->evidence;
-	unsigned count = c->profiles ? g->screen->profile_count : g->screen->evidence_count;
-	unsigned row = c->profiles ? c->profile_row : c->row;
+	int shown = TrayShown(c);
+	const uint8_t *list = shown ? g->screen->profile : g->screen->evidence;
+	unsigned count = shown ? g->screen->profile_count : g->screen->evidence_count;
+	unsigned row = shown ? c->profile_row : c->row;
 	unsigned first = row * AA_LIST_ACROSS;
 	unsigned n = count > first ? count - first : 0u;
 	uint32_t key;
@@ -353,7 +410,7 @@ static void GridLoad(const AaGlobals *g)
 
 	if (n > GRID_SLOTS)
 		n = GRID_SLOTS;
-	key = ((uint32_t) c->profiles << 24) | ((uint32_t) row << 16) | ((uint32_t) n << 8)
+	key = ((uint32_t) shown << 24) | ((uint32_t) row << 16) | ((uint32_t) n << 8)
 	      | (n ? list[first] : 0xFFu);
 	if (key == grid_key)
 		return;
@@ -370,6 +427,7 @@ static void GridLoad(const AaGlobals *g)
 			continue;
 		}
 		Palette(scratch, ICON_SIDE * ICON_SIDE, GRID_BANK0 + i);
+		memcpy(grid_pal[i], scratch + ICON_SIDE * ICON_SIDE / 2, sizeof grid_pal[i]);
 		for (y = 0; y < GRID_SIDE; ++y) {
 			unsigned sy = y * ICON_SIDE / GRID_SIDE;
 			const uint8_t *src = &scratch[sy * (ICON_SIDE / 2)];
@@ -437,10 +495,10 @@ static void ListDraw(const AaGlobals *g)
 {
 	const AaTouch *t = g->touch;
 	const AaListCursor *c = &t->cursor;
-	unsigned last = c->profiles ? c->profile_last_row : c->last_row;
+	unsigned last = TrayShown(c) ? c->profile_last_row : c->last_row;
 
 	if (PalettesStale(1u)) {
-		grid_key = 0xFFFFFFFFu;
+		GridRepalette();
 		if (have)
 			Palette(name, NAME_W * NAME_H, LIST_NAME_BANK);
 		if (MarksLoad())
@@ -451,14 +509,15 @@ static void ListDraw(const AaGlobals *g)
 	}
 	GridLoad(g);
 	if (have)
-		Blit(name, NAME_W, NAME_H, LIST_NAME_X, LIST_NAME_Y, LIST_NAME_BANK);
-	GridDraw();
+		RecordBlit(name, NAME_W, NAME_H, LIST_NAME_X, LIST_NAME_Y, LIST_NAME_BANK);
+	if (c->slide != TRAY_EDGE)      // edge-on: sub_020928E0 draws no tray
+		GridDraw();
 	// The page arrows, when there is a page to turn to (sub_02084A1C
 	// takes their elements only then).
 	if (last != 0 && marks_have) {
-		Blit(MarkSprite(MARK_LEFT), MARK_SIDE, MARK_SIDE,
+		RecordBlit(MarkSprite(MARK_LEFT), MARK_SIDE, MARK_SIDE,
 		     ARROW_LEFT_X, ARROW_Y, LIST_MARK_BANK);
-		Blit(MarkSprite(MARK_RIGHT), MARK_SIDE, MARK_SIDE,
+		RecordBlit(MarkSprite(MARK_RIGHT), MARK_SIDE, MARK_SIDE,
 		     ARROW_RIGHT_X, ARROW_Y, LIST_MARK_BANK);
 	}
 }
@@ -486,18 +545,18 @@ static void DetailDraw(const AaGlobals *g)
 	// windows are index 0, so the fill shows through them and the icon,
 	// the name and the detail land in the holes.
 	if (panel_have)
-		Blit(panel, AaPack_RecordPanelWidth(), AaPack_RecordPanelHeight(),
+		RecordBlit(panel, AaPack_RecordPanelWidth(), AaPack_RecordPanelHeight(),
 		     AaPack_RecordPanelX(), 0, PANEL_BANK);
 	blocks[0] = icon;
 	blocks[1] = name;
 	blocks[2] = detail;
 	for (which = 0; which < 3u; ++which) {
-		int bx = which == AA_ITEM_ICON ? ICON_X : PANEL_X;
+		int bx = (which == AA_ITEM_ICON ? ICON_X : PANEL_X) + REST_X;
 		int by = which == AA_ITEM_DETAIL ? DETAIL_Y
 		       : (which == AA_ITEM_NAME ? NAME_Y : ICON_Y);
 
 		AaPack_ItemShape(which, &w, &h);
-		Blit(blocks[which], w, h, bx, by, which);
+		RecordBlit(blocks[which], w, h, bx, by, which);
 	}
 	// The two marks last, over everything, the way the original's OAM
 	// 34 and 35 sit above the item's blocks (sub_02030C68 writes their x
@@ -507,7 +566,7 @@ static void DetailDraw(const AaGlobals *g)
 
 		for (m = 0; m < 2u; ++m)
 			if (mark_shown[m])
-				Blit(MarkSprite(m), MARK_SIDE, MARK_SIDE, mark_x[m], mark_y[m],
+				RecordBlit(MarkSprite(m), MARK_SIDE, MARK_SIDE, mark_x[m], mark_y[m],
 				     MARK_BANK);
 	}
 }
@@ -574,8 +633,11 @@ void LP_PopupDraw(const AaGlobals *g)
 	if (panel_have) {
 		Palette(panel, AaPack_RecordPanelWidth() * AaPack_RecordPanelHeight(),
 		        POPUP_BANK0 + 3u);
-		Blit(panel, AaPack_RecordPanelWidth(), AaPack_RecordPanelHeight(),
-		     AaPack_RecordPanelX() + x, 0, POPUP_BANK0 + 3u);
+		// The panel is a background on the DS, not moved by the
+		// record's x: at rest (x = 8) its windows have to be where the
+		// blocks are, so it goes REST_X to the left of them.
+		RecordBlit(panel, AaPack_RecordPanelWidth(), AaPack_RecordPanelHeight(),
+		     AaPack_RecordPanelX() + x - REST_X, 0, POPUP_BANK0 + 3u);
 	}
 	blocks[0] = icon;
 	blocks[1] = name;
@@ -586,7 +648,7 @@ void LP_PopupDraw(const AaGlobals *g)
 		       : (which == AA_ITEM_NAME ? NAME_Y : ICON_Y);
 
 		AaPack_ItemShape(which, &w, &h);
-		Blit(blocks[which], w, h, bx, by, POPUP_BANK0 + which);
+		RecordBlit(blocks[which], w, h, bx, by, POPUP_BANK0 + which);
 	}
 	// The whole surface declared dirty: a band the height of the panel
 	// left copies of it behind as it slid out (m6-popup-sheet.png, the
@@ -640,7 +702,10 @@ void LP_RecordSync(const AaGlobals *g)
 	t = g->touch;
 	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0;
 	s = &t->scr[d];
-	if (Kind(g) == AA_TS_RECORD && t->mode[d] >= 1 && t->mode[d] != 3
+	// sub_020928E0 draws the frame's four corners only while +0x3B is 0:
+	// it is 1 through the entry, the page turns, the tab flip and the
+	// leaving, and blinks for the forced show.
+	if (Kind(g) == AA_TS_RECORD && s->byte3b == 0
 	    && grid_count != 0 && !LP_PopupUp(g))
 		LP_FrameShow(s->word3e, s->word40, (int) GRID_SIDE, (int) GRID_SIDE,
 		             FRAME_BANK);

@@ -71,6 +71,7 @@
 #include "lp_record.h"
 #include "lp_scene.h"
 #include "lp_sprite.h"
+#include "lp_strip.h"
 #include "lp_text.h"
 #include "lp_window.h"
 #include "lp_port.h"
@@ -335,20 +336,24 @@ static unsigned RecordCurrent(const void *arg)
 	return c->profiles ? c->profile_col : c->col;
 }
 
-// One frame, in the loop's own order; then the port's drawing, in the
-// DS's layer order, and the palette last.
-void LP_GameStep(unsigned held, unsigned pressed)
+// How many of the game's frames the next step runs before it draws
+// (LP_GameCatchUp).
+static unsigned catch_up = 1;
+
+void LP_GameCatchUp(unsigned frames)
 {
-	uint32_t began;
+	catch_up = frames ? frames : 1u;
+}
 
-	if (unpack_error)
-		return;
-	began = LP_ClockMS();
-#ifdef LP_LOADTRACE
-	LP_TraceSplit(0);
-#endif
-
-	LP_TextStepBegin();
+// One frame of the game's logic, in the loop's own order.
+static void Logic(unsigned held, unsigned pressed)
+{
+	// The title's New Game and Continue: the DS stacks them and toggles
+	// on Up or Down; the strip sets them side by side, so Left and
+	// Right toggle too (DIFFERENCES.md, the title).
+	if (LP_StripTitleWhat() == AA_TITLE_MENU_NEW
+	    && (pressed & (AA_KEY_LEFT | AA_KEY_RIGHT)))
+		pressed |= AA_KEY_DOWN;
 	g.frames = frames_run;
 	pad.held = (uint16_t) held;
 	pad.pressed = (uint16_t) pressed;
@@ -409,6 +414,12 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		// frames with +0x14 counting them; the port's loader takes the
 		// whole picture in one, and the frame is as long as it is.
 		AaPort_Background(scene.picture);
+		// And the view placed in the same frame: the DS's loop calls
+		// sub_0201D3D4 at 0x02000E9C as the loader ends, whose tall and
+		// wide branches set the start scroll, so no frame shows a
+		// picture at (0, 0). Placed only by the next frame's scroll,
+		// the intro's statue showed its top for a frame (the user).
+		LP_SceneScroll(scene.scroll_x, scene.scroll_y);
 		scene.picture_changed = 0;
 		AaTouch_Frame(&ctx, &g, &pad);          // sub_0203C250, always
 	} else {
@@ -440,6 +451,19 @@ void LP_GameStep(unsigned held, unsigned pressed)
 			LP_PortTrap(LP_TRAP_OPCODE);
 		}
 
+		// **A picture the script has just asked for loads in this same
+		// frame**, in place of the window, the state, the pass and the
+		// scene's frame: the DS's loop starts sub_0201EE94 at 0x02000EB8
+		// in the frame opcode 1B ran and skips the rest (0x02000EE8).
+		// A frame later, as the port had it, the new character stood
+		// on the old picture for a frame at every cut (the user).
+		if (scene.picture_changed) {
+			AaPort_Background(scene.picture);
+			LP_SceneScroll(scene.scroll_x, scene.scroll_y);
+			scene.picture_changed = 0;
+			AaTouch_Frame(&ctx, &g, &pad);  // sub_0203C250, always
+			goto loaded;
+		}
 		AaFrame_Window(&ctx, &g);               // sub_0201C5EC
 		AaFrame_IconWindow(&ctx, &g);           // sub_02030290
 		AaFrame_Shake(&g);                      // sub_02019490's head
@@ -468,9 +492,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		AaFrame_Fade(&g);                       // sub_02017ADC
 		AaFrame_PaletteFx(&g);                  // sub_02016F04
 	}
-#ifdef LP_LOADTRACE
-	LP_TraceSplit(1);
-#endif
+loaded:
 
 	// The choice's confirm: opcode 08/09 raises request 8 on the
 	// player's A, the platform's answer screen plays its confirm and
@@ -495,6 +517,43 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	if (touch.request != request_last)
 		request_age = 0;
 	request_last = touch.request;
+	frames_run++;
+}
+
+// The game's frames due, then the port's drawing, in the DS's layer
+// order, and the palette last.
+//
+// **The game runs at the DS's rate even when the drawing cannot.** A
+// frame that took two fields to draw is followed by two frames of logic,
+// the pad's presses in the first: the text types, the characters move
+// and the gavel falls on the DS's clock, and only the pictures come
+// less often. Drawn a frame a step, everything ran at half speed on the
+// console whenever a frame missed a field (the user, 2026-09-26).
+void LP_GameStep(unsigned held, unsigned pressed)
+{
+	uint32_t began;
+	unsigned k;
+
+	if (unpack_error)
+		return;
+	began = LP_ClockMS();
+#ifdef LP_LOADTRACE
+	LP_TraceSplit(0);
+#endif
+	LP_TextStepBegin();
+	for (k = 0; k < catch_up && !unpack_error; ++k)
+		Logic(held, k ? 0u : pressed);
+	catch_up = 1;
+	// The frame's clear came before the logic. If the logic changed the
+	// backdrop -- a picture loaded, the slide strip moved, the view
+	// scrolled -- the surface still holds the old one, now read through
+	// the new picture's palette: clear again, or that frame goes out
+	// (the "weird" background at every cut, the user).
+	if (LP_FbOwesAll())
+		LP_FbClear();
+#ifdef LP_LOADTRACE
+	LP_TraceSplit(1);
+#endif
 
 	// -- the port's drawing, in the DS's layer order -------------------
 	// The mouse's targets are the ones drawn from here (the strip's
@@ -539,7 +598,11 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		LP_RecordTargets(&g, LP_MouseList(RecordCurrent, &touch, AA_KEY_LEFT,
 		                                  AA_KEY_RIGHT, 0));
 	LP_WindowDraw(&display);
-	LP_IconDraw();                  // the item icon window, on the same layer
+	// The item icon window, on the same layer -- and not under the save
+	// question, whose sub-state 1 (0x02027958) hides every OAM entry and
+	// clears the maps the box and the icon are on.
+	if (!LP_MenuBlank())
+		LP_IconDraw();
 #ifdef LP_LOADTRACE
 	LP_TraceSplit(3);
 #endif
@@ -564,7 +627,6 @@ void LP_GameStep(unsigned held, unsigned pressed)
 
 	LP_TextStepEnd();
 	LP_TextMark();
-	frames_run++;
 	step_ms = (unsigned) (LP_ClockMS() - began);
 	// A picture's load is one long frame (above); the peak is for what
 	// an ordinary frame costs.

@@ -371,6 +371,32 @@ int main(void)
 #if defined(LP_SCENE_message) || defined(LP_SCENE_game)
 		frame_top = LP_ClockMS();
 #endif
+#ifdef LP_SCENE_game
+		// The fields since the last frame began, rounded (the clock
+		// counts in 2 ms): the game's frames this step owes, so its
+		// logic keeps the DS's 60 a second when a frame's drawing takes
+		// two fields (platform/lp_game.c, LP_GameStep). At most three,
+		// and one after a picture load, as the DS's loader holds the
+		// script while it spreads a picture over frames.
+		{
+			static uint32_t last_top;
+			static unsigned last_loads;
+			unsigned fields = 1u;
+
+			if (last_top)
+				fields = (unsigned) (((frame_top - last_top) * 60u + 500u) / 1000u);
+			if (fields < 1u)
+				fields = 1u;
+			if (fields > 3u)
+				fields = 3u;
+			if (LP_SceneLoads() != last_loads) {
+				last_loads = LP_SceneLoads();
+				fields = 1u;
+			}
+			LP_GameCatchUp(fields);
+			last_top = frame_top;
+		}
+#endif
 
 		LP_FbClear();
 #ifdef LP_LOADTRACE
@@ -448,8 +474,14 @@ int main(void)
 			{
 				unsigned k;
 
-				for (k = 1; k < LP_MessageRush() && LP_MessageSkipping(); ++k)
+				// Each step draws, so each starts from a clear:
+				// without it the steps' drawings piled up in one
+				// present -- the judge over an answer plate the
+				// step before had drawn.
+				for (k = 1; k < LP_MessageRush() && LP_MessageSkipping(); ++k) {
+					LP_FbClear();
 					LP_MessageStep(aheld, apressed);
+				}
 			}
 #endif
 		}

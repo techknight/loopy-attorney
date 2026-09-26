@@ -119,7 +119,16 @@ class Sequence:
         for tr in tracks:
             self.follow(tr, tracks)
         self.tracks = tracks
-        self.tempo.sort()
+        # Tempo writes in byte order (tracks are followed in order): at a
+        # tick with more than one, the later is the one in force. Nearly
+        # every sequence sets 120 and then its real tempo at tick 0, and
+        # sorting the (tick, bpm) pairs kept whichever was larger -- the
+        # intro's BGM023 baked at 120 for its 74 and ran out 16 s early,
+        # with eleven other songs too fast.
+        last = {}
+        for t, bpm in self.tempo:
+            last[t] = bpm
+        self.tempo = sorted(last.items())
         if not self.tempo or self.tempo[0][0] > 0:
             self.tempo.insert(0, (0, DEFAULT_BPM))
         self.events.sort(key=lambda e: (e.t, e.ch, e.kind == 'note'))
