@@ -82,6 +82,11 @@ int AaAnim_Step(AaObject *obj, AaGlobals *g);
 void AaAnim_Set(AaObject *obj, unsigned slot, int force);
 // sub_02021440: remove. Nothing happens to no object, or to one not live.
 void AaAnim_Remove(AaObject *obj);
+// A suspended game's object (decision D24 B): where its frame record sits
+// in its animation (-1 with none), and the pointers rebuilt from that
+// with its pair loaded again (0, and the object gone, when it cannot be).
+int32_t AaAnim_RecordOffset(const AaObject *obj);
+int AaAnim_Rebase(AaObject *obj, int32_t record_off);
 // sub_020232C0(n): every live object's OAM entries disabled (their first
 // word set to 0x200) until the next object pass draws them again; `n`
 // picks the main screen (0), the touch screen (1) or both (anything

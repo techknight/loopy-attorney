@@ -53,6 +53,8 @@
 #include "aa_move.h"
 #include "aa_inflate.h"
 #include "aa_script_data.h"
+#include "aa_save.h"
+#include "lp_save.h"
 #include "aa_title.h"
 #include "aa_gen/aa_script_gen.h"
 #include "aa_ops_gen.h"
@@ -100,7 +102,8 @@
 // LP_GAME_START_AT presses Start on every frame from that frame on, in
 // the talk state, until the question has come up once (game state 10):
 // the talk state takes it on the first frame of a wait that A has not
-// already ended.
+// already ended; at the question it moves the cursor to Yes, so with
+// LP_GAME_AUTO the game is suspended, and Continue then resumes it.
 // Both 0, the default, leave the pad to the player.
 #ifndef LP_GAME_ERASE
 #define LP_GAME_ERASE 0
@@ -164,6 +167,285 @@ unsigned LP_GameChoices(void) { return choices_taken; }
 const AaCtx *LP_GameCtx(void) { return &ctx; }
 const AaGlobals *LP_GameGlobals(void) { return &g; }
 int LP_GameUnpackError(void) { return unpack_error; }
+
+// -- the suspended game (decision D24 B) ---------------------------------
+//
+// The DS's slot copies its records whole and makes them position-free
+// first (sub_02023E34: the script's buffer off +0x0C / +0x10;
+// sub_02021D64: the objects' animation words as offsets). The port does
+// the same with its own records, block by block after the slot
+// (LP_SAVE_OFF_SUSPEND):
+//
+//   the head          the build's shape, where the script stood at Start,
+//                     each object's frame record within its animation
+//   the globals       as Start found them (AaSave_KeptGlobals); their
+//                     pointers are the port's wiring, set again on reading
+//   the context, the display, the objects    as state 10 put them by
+//   the scene, the slide, the sound, the touch machine, the elements,
+//   the move list, the record screen         as they are at the write
+//   the text          the box's canvas as Start kept it, and where it sat
+//
+// A build whose records have another shape reads as no suspended game,
+// and Continue then starts the part over.
+#define SUSPEND_VERSION 1u
+
+typedef struct {
+	uint32_t version;
+	uint32_t shape;                 // the records' sizes, folded
+	uint32_t msg_at;                // the message's section offset
+	uint32_t pc_off;                // pc - msg, in halfwords
+	uint16_t section[2];            // what the two script windows held
+	uint8_t msg_current;            // which window the message was in
+	uint8_t pad;
+	uint16_t text_x, text_y;        // where the kept text sat
+	int16_t text_dy;
+	// What only the platform knows, taken at Start: whether the box is
+	// up (opcode 1C's own switch, not the context's byte) and the dim
+	// under a choice's banner (AaPort_Dim, kept by no record).
+	uint8_t window_shown;
+	uint8_t dim_level;
+	uint16_t dim_what;
+	int32_t record_off[AA_OBJECTS]; // each object's frame record, -1 none
+} SuspendHead;
+
+#ifdef LP_LOADTRACE
+static unsigned resume_marks;   // frames after a resume to report
+#endif
+static int mark_ok;
+static int mark_current;
+static uint32_t mark_at, mark_pc_off;
+static uint8_t mark_window;
+static uint8_t mark_dim_level;
+static uint16_t mark_dim_what;
+// The sprites' transfers and OAM at Start (the DS saves its OAM shadow
+// and replays its transfers): the testimony's marker, opcode 65's groups
+// and their palettes come from events no record keeps.
+static LP_SpriteState mark_sprites;
+
+static uint32_t Shape(void)
+{
+	return (uint32_t) (SUSPEND_VERSION * 0x10000u + sizeof(SuspendHead))
+	       ^ (uint32_t) sizeof(AaGlobals) << 3 ^ (uint32_t) sizeof(AaCtx) << 5
+	       ^ (uint32_t) sizeof(AaDisplay) << 7 ^ (uint32_t) sizeof objects << 9
+	       ^ (uint32_t) sizeof(AaScene) << 11 ^ (uint32_t) sizeof(AaSlide) << 13
+	       ^ (uint32_t) sizeof(AaSound) << 15 ^ (uint32_t) sizeof(AaTouch) << 17
+	       ^ (uint32_t) sizeof(AaElements) << 19 ^ (uint32_t) sizeof(AaMove) << 21
+	       ^ (uint32_t) sizeof(AaScreen) << 23;
+}
+
+// At Start, before the question's messages can move the script's
+// windows: where the context's message is, as a section offset.
+void LP_GameSuspendMark(void)
+{
+	mark_ok = ctx.msg && AaScript_Where(ctx.msg, &mark_current, &mark_at);
+	mark_pc_off = mark_ok ? (uint32_t) (ctx.pc - ctx.msg) : 0u;
+	mark_window = (uint8_t) (LP_WindowShown() != 0);
+	mark_dim_level = (uint8_t) LP_FadeDimLevel();
+	mark_dim_what = (uint16_t) LP_FadeDimWhat();
+	LP_SpriteGet(&mark_sprites);
+#ifdef LP_LOADTRACE
+	LP_TraceMark('S', display.flags, (uint32_t) mark_ok);
+#endif
+}
+
+// The blocks in order, each where the one before ended (LP_SaveWrite's
+// own header in front of each).
+typedef struct {
+	uint32_t at;
+	int ok;
+} SuspendCursor;
+
+static void Put(SuspendCursor *c, const void *p, unsigned n)
+{
+	LP_SaveWrite(c->at, p, (uint16_t) n);
+	c->at += LP_SAVE_BLOCK_HEAD + n;
+}
+
+static void Get(SuspendCursor *c, void *p, unsigned n)
+{
+	if (c->ok && !LP_SaveRead(c->at, p, (uint16_t) n))
+		c->ok = 0;
+	c->at += LP_SAVE_BLOCK_HEAD + n;
+}
+
+int LP_GameSuspendWrite(void)
+{
+	SuspendHead h;
+	SuspendCursor c = { LP_SAVE_OFF_SUSPEND, 1 };
+	AaGlobals gk;
+	AaCtx ck = *AaSave_KeptContext();
+	AaObject ok[AA_OBJECTS];
+	unsigned i, n, tx, ty;
+	int tdy;
+	uint8_t *text;
+
+#ifdef LP_LOADTRACE
+	LP_TraceMark('W', AaSave_KeptDisplay()->flags, display.flags);
+#endif
+	if (!mark_ok)
+		return 0;               // the script's place is not known
+	memset(&h, 0, sizeof h);
+	h.version = SUSPEND_VERSION;
+	h.shape = Shape();
+	h.msg_at = mark_at;
+	h.pc_off = mark_pc_off;
+	h.msg_current = (uint8_t) mark_current;
+	h.section[0] = (uint16_t) AaScript_Section(0);
+	h.section[1] = (uint16_t) AaScript_Section(1);
+	LP_TextKeptWhere(&tx, &ty, &tdy);
+	h.text_x = (uint16_t) tx;
+	h.text_y = (uint16_t) ty;
+	h.text_dy = (int16_t) tdy;
+	h.window_shown = mark_window;
+	h.dim_level = mark_dim_level;
+	h.dim_what = mark_dim_what;
+	memcpy(ok, AaSave_KeptObjects(), sizeof ok);
+	for (i = 0; i < AA_OBJECTS; ++i) {
+		h.record_off[i] = AaAnim_RecordOffset(&ok[i]);
+		ok[i].anim = 0;
+		ok[i].record = 0;
+		ok[i].layout = 0;
+	}
+	AaSave_KeptGlobals(&g, &gk);
+	ck.pc = ck.msg = 0;
+	text = LP_TextKeptBuffer(&n);
+
+	Put(&c, &h, sizeof h);
+	Put(&c, &gk, sizeof gk);
+	Put(&c, &ck, sizeof ck);
+	Put(&c, AaSave_KeptDisplay(), sizeof(AaDisplay));
+	Put(&c, ok, sizeof ok);
+	Put(&c, &scene, sizeof scene);
+	Put(&c, &slide, sizeof slide);
+	Put(&c, &sound, sizeof sound);
+	Put(&c, &touch, sizeof touch);
+	Put(&c, &elements, sizeof elements);
+	Put(&c, &move_list, sizeof move_list);
+	Put(&c, &screen, sizeof screen);
+	Put(&c, text, n);
+	Put(&c, &mark_sprites, sizeof mark_sprites);
+	return 1;
+}
+
+int LP_GameSuspendValid(void)
+{
+	SuspendHead h;
+
+	return LP_SaveRead(LP_SAVE_OFF_SUSPEND, &h, (uint16_t) sizeof h)
+	       && h.version == SUSPEND_VERSION && h.shape == Shape();
+}
+
+// Every record back, and re-pointed: the globals keep this build's
+// wiring, the context finds its message again through the script's
+// windows, each object its animation through its pair (loaded again),
+// and the text goes where AaPort_RestoreState will put it on screen.
+int LP_GameSuspendRead(void)
+{
+	SuspendHead h;
+	SuspendCursor c = { LP_SAVE_OFF_SUSPEND, 1 };
+	AaGlobals live = g;
+	unsigned i, n;
+	uint8_t *text;
+	const uint8_t *body;
+
+	Get(&c, &h, sizeof h);
+	if (!c.ok || h.version != SUSPEND_VERSION || h.shape != Shape())
+		return 0;
+	// Every block there before any record is touched: a torn image
+	// leaves the game as it was, and the caller starts the part.
+	{
+		static const unsigned size[] = {
+			sizeof(AaGlobals), sizeof(AaCtx), sizeof(AaDisplay),
+			sizeof(AaObject) * AA_OBJECTS, sizeof(AaScene), sizeof(AaSlide),
+			sizeof(AaSound), sizeof(AaTouch), sizeof(AaElements),
+			sizeof(AaMove), sizeof(AaScreen),
+		};
+		uint32_t at = c.at;
+
+		for (i = 0; i < sizeof size / sizeof size[0]; ++i) {
+			if (!LP_SaveHas(at, (uint16_t) size[i]))
+				return 0;
+			at += LP_SAVE_BLOCK_HEAD + size[i];
+		}
+		(void) LP_TextKeptBuffer(&n);
+		if (!LP_SaveHas(at, (uint16_t) n))
+			return 0;
+		at += LP_SAVE_BLOCK_HEAD + n;
+		if (!LP_SaveHas(at, (uint16_t) sizeof mark_sprites))
+			return 0;
+	}
+	Get(&c, &g, sizeof g);
+	Get(&c, &ctx, sizeof ctx);
+	Get(&c, &display, sizeof display);
+	Get(&c, objects, sizeof objects);
+	Get(&c, &scene, sizeof scene);
+	Get(&c, &slide, sizeof slide);
+	Get(&c, &sound, sizeof sound);
+	Get(&c, &touch, sizeof touch);
+	Get(&c, &elements, sizeof elements);
+	Get(&c, &move_list, sizeof move_list);
+	Get(&c, &screen, sizeof screen);
+	text = LP_TextKeptBuffer(&n);
+	Get(&c, text, n);
+	Get(&c, &mark_sprites, sizeof mark_sprites);
+	// The wiring is this build's (lp_game.c's start-up), not the slot's.
+	g.touch = live.touch;
+	g.sound = live.sound;
+	g.record = live.record;
+	g.screen = live.screen;
+	g.scene = live.scene;
+	g.slide = live.slide;
+	g.display = live.display;
+	g.objects = live.objects;
+	g.character = live.character;
+	g.elements = live.elements;
+	g.move = live.move;
+	if (!c.ok)
+		return 0;               // a torn image: the caller starts the part
+	// The screens that could be up over the title are put away and
+	// their palette banks let go: the records say what comes back, and
+	// each screen opens again from them on the next frame.
+	LP_ChoiceClose();
+	LP_MenuClose();
+	LP_RecordAway();
+	AaPort_IconCorners();
+	LP_FrameHide();
+	LP_AnimReserveBanks(0);
+	AaPort_TitleMenu(AA_TITLE_MENU_OFF, 0, 0);
+	// The script: the part's section as its start loads it (the text's
+	// inks with it), the resident one as it was, and the context's
+	// message found again.
+	if (!AaScript_Open(0, h.section[0]))
+		return 0;
+	AaPort_SceneText(h.section[1]);
+	body = AaPort_ScriptBody(h.msg_current, h.msg_at);
+	ctx.msg = (const uint16_t *) (const void *) body;
+	ctx.pc = ctx.msg + h.pc_off;
+	// The characters: the arena emptied and each live object's pair
+	// loaded again, its pointers rebuilt (the set that was resident
+	// fits, so nothing is evicted on the way).
+	LP_AnimReset();
+	for (i = 0; i < AA_OBJECTS; ++i)
+		if (objects[i].flags & AA_OF_LIVE)
+			AaAnim_Rebase(&objects[i], h.record_off[i]);
+	LP_AnimBackdropChanged();
+	// What only the platform kept: the box, the dim, the sprites, the
+	// text where AaPort_RestoreState will put it back.
+	if (h.window_shown)
+		AaPort_WindowShow();
+	else
+		AaPort_WindowClear();
+	AaPort_Dim(h.dim_level, h.dim_what);
+	LP_SpritePut(&mark_sprites);
+	LP_TextKeptPut(h.text_x, h.text_y, h.text_dy);
+	LP_FbTouchAll();
+#ifdef LP_LOADTRACE
+	LP_TraceMark('R', display.flags, (uint32_t) display.text_scroll_y
+	             | (uint32_t) h.window_shown << 16 | (uint32_t) ctx.window_shown << 24);
+	resume_marks = 8;
+#endif
+	return 1;
+}
 
 // LP_GAME_CHOICE_AWAY's steps: 0, 3 and 6 wait for the choice at rest (3
 // and 6 hold it there); 1 and 4 press Start or R until the game state
@@ -366,9 +648,25 @@ static void Logic(unsigned held, unsigned pressed)
 			asked = 1;
 		if (!asked && g.state == 3 && frames_run >= (unsigned) LP_GAME_START_AT)
 			pad.pressed |= AA_KEY_START;
+		// The question's cursor starts on No from Start: Left until it
+		// is on Yes, so LP_GAME_AUTO's A saves (a suspended game).
+		if (g.state == 10 && g.card_option != 0)
+			pad.pressed |= AA_KEY_LEFT;
 	}
 	if (LP_GAME_CHOICE_AWAY)
 		ChoiceAway(&pad);
+	// With LP_GAME_START_AT, A holds off for four seconds after a
+	// resume, so a capture sees the line the game came back to.
+	if (LP_GAME_START_AT) {
+		static unsigned hold;
+
+		if (g.state == 13 && g.sub_state == 8)
+			hold = 240;
+		else if (hold)
+			hold--;
+		if (hold)
+			goto no_auto;
+	}
 	if (LP_GAME_AUTO && (frames_run % (unsigned) (LP_GAME_AUTO + 0)) == 0u
 	    && !AaTouch_Busy(&touch)
 	    && !(LP_GAME_CHOICE_AWAY && choice_away != 0u && choice_away < CHOICE_AWAY_DONE)) {
@@ -392,6 +690,7 @@ static void Logic(unsigned held, unsigned pressed)
 		}
 	}
 
+no_auto:
 	// **The mouse as the stylus's cursor** (decision D1): on the two
 	// screens whose cursor the DS puts under the pen -- Examine and the
 	// trial's evidence examine -- the cursor goes where the pointer is
@@ -544,6 +843,14 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	for (k = 0; k < catch_up && !unpack_error; ++k)
 		Logic(held, k ? 0u : pressed);
 	catch_up = 1;
+#ifdef LP_LOADTRACE
+	if (resume_marks) {
+		resume_marks--;
+		LP_TraceMark('P', display.flags, (uint32_t) display.text_scroll_y
+		             | (uint32_t) LP_WindowShown() << 16
+		             | (uint32_t) ctx.window_shown << 24);
+	}
+#endif
 	// The frame's clear came before the logic. If the logic changed the
 	// backdrop -- a picture loaded, the slide strip moved, the view
 	// scrolled -- the surface still holds the old one, now read through

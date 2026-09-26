@@ -117,6 +117,13 @@ The Loopy's synth is driven by the sound library in `platform/lps/`
 (MIDI queue, sequencer, effect engine). `platform/lp_sound.c` holds the
 game's six sound calls over it and the tables `tools/aa_audio.py` baked.
 
+A save from Start also writes a suspended game after that record
+(`platform/lp_game.c`, `LP_GameSuspend*`): the core's records as Start
+found them, made position-free (the script's place as a section offset,
+each object's frame as an offset in its animation), with the box's text
+and the sprites; Continue reads it back in game state 13's sub-state 8
+and `AaSave_Resume` (`src/aa_save.c`) rebuilds the screen from it.
+
 The cartridge's battery RAM (the header declares the Floopy Drive's
 128 KB) holds one record
 (`platform/lp_port.c`, `platform/lp_save.c`): the part to continue from,

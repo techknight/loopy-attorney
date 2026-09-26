@@ -20,6 +20,9 @@ struct block_header {
 	uint16_t len;
 };
 
+_Static_assert(sizeof(struct block_header) == LP_SAVE_BLOCK_HEAD,
+               "lp_save.h's block head is the header's size");
+
 int LP_SaveRead(uint32_t offset, void *dst, uint16_t len)
 {
 	struct block_header hdr;
@@ -33,6 +36,16 @@ int LP_SaveRead(uint32_t offset, void *dst, uint16_t len)
 	for (i = 0; i < len; ++i)
 		p[i] = SRAM_BASE[offset + sizeof hdr + i];
 	return 1;
+}
+
+int LP_SaveHas(uint32_t offset, uint16_t len)
+{
+	struct block_header hdr;
+	uint16_t i;
+
+	for (i = 0; i < sizeof hdr; ++i)
+		((uint8_t *) &hdr)[i] = SRAM_BASE[offset + i];
+	return hdr.magic == SAVE_MAGIC && hdr.len == len;
 }
 
 void LP_SaveWrite(uint32_t offset, const void *src, uint16_t len)

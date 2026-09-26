@@ -29,4 +29,14 @@ const struct AaGlobals *LP_GameGlobals(void);
 
 int LP_GameUnpackError(void);
 
+// **The suspended game** (decision D24 B), the records' side. At Start
+// (AaPort_SaveState) where the script stands is taken; the write, from
+// the save question's Yes, puts the records beside the slot (1 whole, 0
+// not); Valid says the image is there and has this build's shape; Read
+// puts every record back and re-points it (1 done).
+void LP_GameSuspendMark(void);
+int LP_GameSuspendWrite(void);
+int LP_GameSuspendValid(void);
+int LP_GameSuspendRead(void);
+
 #endif

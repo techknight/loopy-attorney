@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #include "aa_vm.h"
+#include "aa_anim.h"
 
 // state_10 (0x02027C58): the save question's game state, from Start or
 // from a section's end.
@@ -43,6 +44,32 @@ void AaPort_MenuScreen(unsigned on);
 // State 10's restore after No from Start (sub-state 4): the text the
 // question's typing replaced, put back as AaPort_SaveState kept it.
 void AaPort_RestoreState(void);
+
+// -- the suspended game (decision D24 B) --------------------------------
+//
+// The DS's slot is a snapshot of the running game, written by state 10
+// (0x02027B30, 0x02027958) and read back by state 13's sub-state 8
+// (0x02026384). The port's snapshot is of its own records: the globals,
+// the context, the display record and the objects **as they stood when
+// Start was pressed** -- state 10 puts them by at its entry, before the
+// question changes them -- and the scene, the slide, the sound, the
+// touch machine, the elements, the move list and the record screen as
+// they are at the write.
+//
+// What state 10 put by, for the platform to write beside the slot; the
+// globals as Start found them (the game state back from return_state,
+// the script's switch and the object pass as they were).
+const AaCtx *AaSave_KeptContext(void);
+const AaDisplay *AaSave_KeptDisplay(void);
+const AaObject *AaSave_KeptObjects(void);
+void AaSave_KeptGlobals(const AaGlobals *g, AaGlobals *out);
+// The platform's half: sub_02028388's read for a suspended game -- every
+// record read back and re-pointed, the text as it was kept. 1 done; 0
+// when there is no suspended game this build can read.
+int AaPort_SuspendRead(AaCtx *ctx, AaGlobals *g);
+// State 13's sub-state 8 after its copies: the screen rebuilt from the
+// records, the music back, a fade in, and the game where Start left it.
+void AaSave_Resume(AaCtx *ctx, AaGlobals *g);
 
 // What the strip shows of the plates (AaPort_TitleMenu, src/aa_title.h):
 // with AA_TITLE_MENU_QUESTION, `count` says which plates are up.

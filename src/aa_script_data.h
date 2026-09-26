@@ -49,6 +49,10 @@ int AaScript_Open(int current, unsigned section);
 
 // Which section a slot holds, or 0xFFFF.
 unsigned AaScript_Section(int current);
+// A pointer into window `*current`'s bytes as the section offset
+// AaPort_ScriptBody takes back (a suspended game's context). 0 when it
+// is in neither window.
+int AaScript_Where(const void *p, int *current, uint32_t *at);
 
 // How much RAM the windows take, and how many chunk loads have happened
 // -- the number that says whether the window is big enough in practice.

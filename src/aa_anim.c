@@ -53,6 +53,33 @@ static int Load(AaObject *obj)
 	return 1;
 }
 
+// A suspended game's objects (decision D24 B), written position-free and
+// put back as sub_02021D64 / sub_02021DE8 do the DS's: an object keeps
+// where its frame record sits in its animation, and coming back its pair
+// is loaded again and the pointers rebuilt from its slot.
+int32_t AaAnim_RecordOffset(const AaObject *obj)
+{
+	if (!obj->anim || !obj->record)
+		return -1;
+	return (int32_t) ((const uint8_t *) (const void *) obj->record - obj->anim);
+}
+
+int AaAnim_Rebase(AaObject *obj, int32_t record_off)
+{
+	obj->anim = 0;
+	obj->record = 0;
+	obj->layout = 0;
+	if (record_off < 0)
+		return 1;               // it had no animation: nothing to point
+	if (!Load(obj)) {
+		obj->flags = 0;         // its pair cannot be had: gone
+		return 0;
+	}
+	obj->record = (const AaFrameRecord *) (const void *) (obj->anim + record_off);
+	Show(obj);
+	return 1;
+}
+
 // sub_02021440, as far as the object itself goes.
 void AaAnim_Remove(AaObject *obj)
 {

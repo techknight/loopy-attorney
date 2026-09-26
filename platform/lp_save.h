@@ -14,10 +14,19 @@
 // (platform/lp_port.c: the part, the progress and the places a
 // section-end save keeps; notes\docs\save.md, decision D24).
 #define LP_SAVE_OFF_RECORD 0x0000
+// The suspended game's image (platform/lp_game.c, decision D24 B): its
+// blocks one after another from here; about 15 KB of the 128.
+#define LP_SAVE_OFF_SUSPEND 0x0100
+
+// Each block's own header in front of its bytes (the magic and the
+// length, padded): a block of n bytes takes LP_SAVE_BLOCK_HEAD + n.
+#define LP_SAVE_BLOCK_HEAD 8u
 
 // Returns 0 (dst untouched) unless a block of exactly this length was
 // previously written at this offset.
 int LP_SaveRead(uint32_t offset, void *dst, uint16_t len);
+// Whether a block of exactly this length is there, without reading it.
+int LP_SaveHas(uint32_t offset, uint16_t len);
 void LP_SaveWrite(uint32_t offset, const void *src, uint16_t len);
 
 #endif

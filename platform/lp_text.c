@@ -270,6 +270,28 @@ void LP_TextKeep(void)
 	kept_dy = canvas_dy;
 }
 
+// The kept text as the suspended game carries it (platform/lp_game.c):
+// the packed canvas, and where it sat.
+uint8_t *LP_TextKeptBuffer(unsigned *size)
+{
+	*size = (unsigned) sizeof kept;
+	return kept;
+}
+
+void LP_TextKeptWhere(unsigned *x, unsigned *y, int *dy)
+{
+	*x = kept_x;
+	*y = kept_y;
+	*dy = kept_dy;
+}
+
+void LP_TextKeptPut(unsigned x, unsigned y, int dy)
+{
+	kept_x = x;
+	kept_y = y;
+	kept_dy = dy;
+}
+
 void LP_TextRestore(void)
 {
 	unsigned i;

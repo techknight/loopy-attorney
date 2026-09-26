@@ -39,5 +39,7 @@ unsigned LP_FadeCount(void);
 unsigned LP_FadeLevel(void);
 // The dim's level, 0 when none is running (AaPort_Dim).
 unsigned LP_FadeDimLevel(void);
+// What the dim is over (AaPort_Dim's `what`), for a suspended game.
+unsigned LP_FadeDimWhat(void);
 
 #endif

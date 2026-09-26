@@ -75,6 +75,7 @@ unsigned LP_FadeResyncs(void) { return resyncs; }
 unsigned LP_FadeCount(void) { return fades; }
 unsigned LP_FadeLevel(void) { return applied; }
 unsigned LP_FadeDimLevel(void) { return dim_level; }
+unsigned LP_FadeDimWhat(void) { return dim_what; }
 
 void LP_FadeResync(void)
 {

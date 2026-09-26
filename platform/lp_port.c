@@ -46,6 +46,7 @@
 #include "lp_scene.h"
 #include "aa_script_data.h"
 #include "lp_menu.h"
+#include "lp_game.h"
 #include "lp_save.h"
 #include "lp_strip.h"
 #include "lp_text.h"
@@ -538,19 +539,19 @@ void AaPort_PenaltySpin(void) { }
 // records every frame, so of the DS's four blocks only the text needs
 // keeping -- the box's canvas, which the question is typed over
 // (platform/lp_text.c). AaPort_RestoreState is state 10's restore.
-void AaPort_SaveState(void) { LP_TextKeep(); }
+// At Start the text kept, and where the script stands taken for a
+// suspended game (the window may move under the question).
+void AaPort_SaveState(void) { LP_TextKeep(); LP_GameSuspendMark(); }
 void AaPort_RestoreState(void) { LP_TextRestore(); }
 // The backup's lock (sub_020688AC) and its release (sub_02068850): the
 // cartridge's SRAM has no card to share, so neither has anything to do.
 void AaPort_SaveLock(void) {}
 void AaPort_SaveUnlock(void) {}
-// The part's start (game state 13): the backup always "loaded", and
-// never holds a suspended game, until M9 writes one.
+// The part's start (game state 13): the backup always "loaded".
 int AaPort_SaveLoaded(void) { return 1; }
 // A case's closing card (game state 11): the title logo card the pack
 // carries (tools/aa_pack_util.py, bake_card), platform/lp_scene.c.
 void AaPort_ClosingCard(void) { LP_SceneCard(); }
-int AaPort_SaveSuspended(void) { return 0; }
 // sub_02007580(globals, 0x02273600, 0x2CC): the globals put by for the
 // slot to copy. The port's slot takes what it keeps (decision D24)
 // straight from the globals when it is written, so there is nothing to
@@ -651,7 +652,12 @@ typedef struct PortSaveBlock {
 	uint32_t sum;
 	uint8_t part, progress, version, exists;
 	uint8_t place[SAVE_PLACES];
-	uint8_t pad2[2];
+	// sub_020287B4's byte, "it is a suspended game" (decision D24 B):
+	// set when a save from Start has written its image beside the
+	// slot (platform/lp_game.c). Was padding, so a save made before
+	// reads as not suspended.
+	uint8_t suspended;
+	uint8_t pad1;
 } PortSaveBlock;
 
 static uint32_t SaveSum(const PortSaveBlock *b)
@@ -700,16 +706,22 @@ int AaPort_SaveWriteHeader(const AaGlobals *g)
 
 // sub_0202859C and sub_020287FC(1): the slot -- the part the player
 // continues from, the places as the section's end left them (its copy
-// at +0x2AA, the half state3_sub2 filled) -- and "a save exists". The
-// suspended flag (sub_020287B4) is not kept: Continue restarts the part
-// either way (decision D24).
+// at +0x2AA, the half state3_sub2 filled) -- and "a save exists"; and
+// from Start (sub_020287B4(1)) the suspended game's image beside it,
+// the flag set only once the image is whole (decision D24 B).
 int AaPort_SaveWriteSlot(const AaGlobals *g, unsigned suspended)
 {
 	PortSaveBlock b;
 	unsigned i;
 
-	(void) suspended;
 	SaveBase(&b);
+	// The flag down first, so an image torn by a power cut is never
+	// taken for the one the flag was set for.
+	if (b.suspended) {
+		b.suspended = 0;
+		SaveStore(&b);
+	}
+	b.suspended = (uint8_t) (suspended ? LP_GameSuspendWrite() : 0);
 	b.exists = 1;
 	b.part = g->section;
 	for (i = 0; i < SAVE_PLACES && SAVE_PLACES + i < AA_PLACES; ++i)
@@ -777,4 +789,20 @@ void AaPort_SavePlaces(AaGlobals *g)
 		g->place[i] = b.place[i];
 		g->place[SAVE_PLACES + i] = b.place[i];
 	}
+}
+
+// sub_02028798: the slot holds a suspended game this build can read back.
+int AaPort_SaveSuspended(void)
+{
+	PortSaveBlock b;
+
+	return SaveLoad(&b) && b.exists && b.suspended && LP_GameSuspendValid();
+}
+
+// State 13's sub-state 8: the records back from the suspended game.
+int AaPort_SuspendRead(AaCtx *ctx, AaGlobals *g)
+{
+	(void) ctx;
+	(void) g;
+	return AaPort_SaveSuspended() && LP_GameSuspendRead();
 }

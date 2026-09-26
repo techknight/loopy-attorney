@@ -675,6 +675,63 @@ static void Restore(AaCtx *ctx, AaGlobals *g)
 	g->second_ctx = 0;                      /* sub_020250F0(0) */
 }
 
+// -- the suspended game (decision D24 B, aa_save.h) ------------------------
+
+const AaCtx *AaSave_KeptContext(void) { return &sv.ctx; }
+const AaDisplay *AaSave_KeptDisplay(void) { return &sv.display; }
+const AaObject *AaSave_KeptObjects(void) { return sv.objects; }
+
+// The globals as Start found them: what Restore puts back on No, applied
+// to a copy -- the game state from return_state, the script's switch as
+// put by, the object pass on.
+void AaSave_KeptGlobals(const AaGlobals *g, AaGlobals *out)
+{
+	*out = *g;
+	out->state = (uint8_t) g->return_state;
+	out->sub_state = (uint8_t) (g->return_state >> 8);
+	out->state_b2 = (uint8_t) (g->return_state >> 16);
+	out->state_b3 = (uint8_t) (g->return_state >> 24);
+	out->script_on = sv.script_on;
+	out->byte37 |= 3;
+	out->second_ctx = 0;
+}
+
+#define SCENE_RESUMED    0x04u          // 13 [8]: the scene's byte 0 |= 4
+#define MUSIC_RESUME     0x14u          // 13 [8]: sub_020254E4(0x14, +0x32)
+
+// State 13's sub-state 8 (0x02026384) after its copies, where the port's
+// screen is rebuilt from the records as Restore rebuilds it after No:
+// the touch stack popped once (the slot holds it with the question on
+// top, as the DS's does), the box's text, the name tag, the top screen
+// shown, the backdrop, the music from +0x32 rising over 0x14 frames, a
+// fade in, the scene's byte 0 |= 4. The game state is the one the slot's
+// globals hold -- Start's (AaSave_KeptGlobals).
+//
+// Not yet: 13 [8]'s cases by game state -- state 4 with the dialogue
+// over the examine screen (display bits 0x200 and 0x800 dropped), states
+// 5 and 6 loading their own pictures -- and the slide group by +0x240.
+void AaSave_Resume(AaCtx *ctx, AaGlobals *g)
+{
+	unsigned track = g->sound->track;
+
+	g->touch->request = 0;
+	AaTouch_Request(g->touch, REQ_POP, g->lives);
+	AaPort_RestoreState();
+	AaPort_NameTag(ctx->speaker, g->tag_side);
+	AaPort_MenuScreen(0);
+	AaPort_PictureNow(g->scene->picture);
+	// And the room's pasted detail, which the picture's load does not
+	// carry: sub_0205D77C, as the Check's return does it
+	// (src/aa_touch_record.c).
+	AaInvest_RoomDetail(g, g->scene->picture & 0x7FFFu);
+	g->sound->track = AA_NO_TRACK;
+	g->sound->state = 0;
+	if (track != AA_NO_TRACK)
+		AaSound_Music(g->sound, MUSIC_RESUME, track);
+	Fade(g, 1);
+	g->scene->flags |= SCENE_RESUMED;
+}
+
 void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	unsigned i, next;

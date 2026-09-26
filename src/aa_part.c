@@ -15,6 +15,7 @@
 #include "aa_state.h"
 #include "aa_anim.h"
 #include "aa_render.h"
+#include "aa_save.h"
 #include "aa_sound.h"
 #include "aa_section.h"
 #include "aa_touch.h"
@@ -398,10 +399,23 @@ void AaState_PartStart(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		}
 		CardBlend(g);
 		return;
-	case 4:                         /* 0x02026338: the backup's read, M9 */
-	case 9:                         /* 0x02026368 */
-	case 8:                         /* 0x02026384 */
-		g->state_trap = 1;
+	case 4:                         /* 0x02026338: the backup's read */
+		g->sub_state = 9;
+		return;
+	case 9:                         /* 0x02026368: sub_02042610 answers */
+		g->sub_state = 8;
+		return;
+	case 8:                         /* 0x02026384: going on from the backup */
+		// The records copied back and re-pointed by the platform
+		// (decision D24 B), then the screen rebuilt. The slot's
+		// globals carry the game state Start left, so the next frame
+		// is that state's. A slot this build cannot read starts the
+		// part over instead, as a section-end save does.
+		if (!AaPort_SuspendRead(ctx, g)) {
+			g->sub_state = 5;
+			return;
+		}
+		AaSave_Resume(ctx, g);
 		return;
 	case 5:                         /* 0x020269B8 */
 		if (g->fade_kind != 0)

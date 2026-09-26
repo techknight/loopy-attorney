@@ -21,6 +21,22 @@ void LP_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2)
 void LP_SpriteHide(unsigned slot);
 void LP_SpriteClear(void);
 
+// Everything the transfers and the OAM left, for a suspended game (the DS
+// keeps its OAM shadow and replays its transfers): the VRAM regions as
+// offsets into the interface's bytes, the OBJ palettes, the OAM.
+typedef struct {
+	uint32_t dest[12];
+	uint32_t off[12];
+	uint16_t len[12];
+	uint16_t regions;
+	uint8_t pal_have[16];
+	uint16_t pal[16][16];
+	uint16_t oam[128][3];
+	uint8_t live[128];
+} LP_SpriteState;
+void LP_SpriteGet(LP_SpriteState *s);
+void LP_SpritePut(const LP_SpriteState *s);
+
 // Draw the live entries this frame, in two passes: the ones at OBJ
 // priority 3 first, over the characters and under the layer-2 picture
 // and the window (LP_SpriteDrawUnder), then the rest over the window.

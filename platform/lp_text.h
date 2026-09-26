@@ -42,6 +42,11 @@ void LP_TextBlit(void);
 // The canvas put by and put back (the save question from Start).
 void LP_TextKeep(void);
 void LP_TextRestore(void);
+// The kept text for a suspended game: the packed canvas (writable, to
+// read a saved one back into) and where it sat.
+uint8_t *LP_TextKeptBuffer(unsigned *size);
+void LP_TextKeptWhere(unsigned *x, unsigned *y, int *dy);
+void LP_TextKeptPut(unsigned x, unsigned y, int dy);
 
 // The text layer's scroll, in screen rows: the window's slide moves the
 // box and the text together on the DS, because there they are one layer.

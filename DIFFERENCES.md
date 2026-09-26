@@ -475,20 +475,25 @@ entries are added as each part of the game is ported, and the ones marked
 
 ## Saving
 
-- **A save from Start restarts its part.** The DS's save is a snapshot
-  of the whole running game, 21,896 bytes a slot, written after "Yes" to
-  "Save cleared stage data up to this point?" at every section's end or
-  to "Save game and suspend play?" from Start; Continue then resumes a
-  Start save at the very line, and restarts a section-end save's part
-  from its beginning. The port does not yet write that snapshot (its
-  records hold pointers a restore would have to put back, and they are
-  still changing); it keeps what a section-end save needs -- the part,
-  the progress byte that unlocks the episodes, the places -- in one record,
-  checked as the DS checks its header. Both questions are asked, with
-  the DS's keys, timings and messages, and both "Yes" answers write that
-  record; Start's then ends at the title, as the DS's does. **Continue
-  always starts the saved part from its beginning**; a save from Start
-  loses the progress made within its part (decision D24). (No switch.)
+- **A save from Start is the port's own snapshot, not the DS's slot.**
+  The DS's save is a snapshot of the whole running game, 21,896 bytes a
+  slot, written after "Yes" to "Save game and suspend play?" from Start
+  (or "Save cleared stage data up to this point?" at a section's end);
+  Continue resumes a Start save at the very line and restarts a
+  section-end save's part. The port does the same with its own records
+  (decision D24): the section-end save keeps the part, the progress
+  byte that unlocks the episodes and the places in one record, checked
+  as the DS checks its header; a save from Start writes, beside it,
+  about 15 KB of the game as Start found it -- the globals, the script's
+  context and where it stood, the display, the objects, the scene, the
+  touch machine, the box's text, the sprites -- and Continue reads it
+  back and goes on from the line, the screen rebuilt from it and the
+  music restarted, as the DS's state 13 does. The differences: **the
+  DS's second choice on Continue, restarting a suspended part, is not
+  offered** (its plates are the touch screen's; New Game and the
+  episode select reach any part); and **a suspended game written by a
+  build whose records had another shape is not read** -- Continue then
+  starts its part over. (No switch.)
 - **The questions are typed in the dialogue box.** The DS types them on
   its touch screen, over a panel, with Yes and No as plates and "Press
   START at anytime during the game to save your data." along the

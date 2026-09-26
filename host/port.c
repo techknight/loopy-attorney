@@ -327,6 +327,15 @@ void AaPort_RestoreState(void) { port_save.restores++; }
 int AaPort_SaveLoaded(void) { return !port_trace.save_missing; }
 void AaPort_ClosingCard(void) { Census("closing-card", 0, 0); port_trace.closing_cards++; }
 int AaPort_SaveSuspended(void) { return port_trace.save_suspended != 0; }
+// The host keeps no records to read back: a suspended game starts its
+// part over here (state 13's sub-state 8 falls back to 5).
+int AaPort_SuspendRead(AaCtx *ctx, AaGlobals *g)
+{
+	(void) ctx;
+	(void) g;
+	port_trace.suspend_reads++;
+	return 0;
+}
 
 void AaPort_SaveGlobals(void)
 {

@@ -76,6 +76,29 @@ unsigned AaScript_Section(int current)
 	return slot[current & 1].section;
 }
 
+// A pointer into a window, as the window's number and the section offset
+// AaPort_ScriptBody takes back: a suspended game's context is written
+// position-free, as the DS's is (sub_02023E34 takes its buffer's base
+// off +0x0C and +0x10 before the copy, sub_02023E10 puts it back).
+int AaScript_Where(const void *p, int *current, uint32_t *at)
+{
+	const uint8_t *q = (const uint8_t *) p;
+	int s;
+
+	for (s = 0; s < SLOTS; ++s) {
+		const AaScriptSection *sec = &aa_script_index[slot[s].section];
+
+		if (slot[s].first == 0xFFFFu || q < slot[s].window
+		    || q >= slot[s].window + slot[s].filled)
+			continue;
+		*current = s;
+		*at = sec->table_bytes + slot[s].first * AA_SCRIPT_CHUNK
+		      + (uint32_t) (q - slot[s].window);
+		return 1;
+	}
+	return 0;
+}
+
 int AaScript_Open(int current, unsigned section)
 {
 	int s = current & 1;

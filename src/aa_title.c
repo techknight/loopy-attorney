@@ -377,9 +377,12 @@ static void ChooseStep(AaCtx *ctx, AaGlobals *g, AaTouch *t)
 // read (sub_02028388) gives the saved part; the touch screen's context
 // shows its title (resident message 8 + part) or, with no save,
 // message 7, "Load failed.", which any key takes back to the title.
-// A suspended game would offer resume or restart (docs\save.md); the
-// port saves at a section's end only (decision D24), so Continue always
-// restarts the saved part, as the DS does for a section-end save.
+// A section-end save restarts its part (sub_02049DEC, "not suspended");
+// a suspended one (decision D24 B) goes on from the line: the cursor
+// starts at 0 (row 0, "resume") and the choice jumps to state 13's
+// sub-state 4 (g[8] = 0x0000040D), whose sub-state 8 reads the slot back.
+// The DS's second row, restarting a suspended game's part, is not
+// offered: its plates are the touch screen's.
 #define CONTINUE_TITLE      8u          // resident message 8 + part
 #define CONTINUE_FAILED     7u          // "Load failed."
 #define CONTINUE_BLINK      20u
@@ -393,7 +396,8 @@ static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	switch (t->phase[d]) {
 	case 0:         /* 0x0204A2EC: the slot read, the panel in */
 		if (t->state_b3[d] == 0) {
-			g->card_option = 1;     /* no suspended game: the one plate */
+			/* g[0x23] = 1 unless suspended (sub_0204A2EC [0]) */
+			g->card_option = AaPort_SaveSuspended() ? 0u : 1u;
 			if (AaPort_SaveRead(&part, &g->progress) > 0) {
 				g->section = (uint8_t) part;
 				AaTitle_Message(ctx, g, CONTINUE_TITLE + part);
@@ -442,6 +446,16 @@ static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		AaPort_TitleMenu(AA_TITLE_MENU_OFF, 0, 0);
 		AaTitle_Message(ctx, g, AA_TITLE_NO_MESSAGE);
 		AaPort_TitleArt(AA_TITLE_ART_NONE);
+		if (g->card_option == 0 && AaPort_SaveSuspended()) {
+			/* suspended, row 0: g[8] = 0x0000040D, state 13 at
+			   sub-state 4 -- the slot's globals replace these there */
+			g->state = 13;
+			g->sub_state = 4;
+			g->state_b2 = 0;
+			g->state_b3 = 0;
+			t->state[0] = AA_TS_REST;
+			return;
+		}
 		AaPort_SavePlaces(g);                       /* 0x022738AA -> +0x28C, +0x2AA */
 		Fade(g, 1, 1, BOOT_FADE_LAYERS);
 		StartPart(g, g->section);

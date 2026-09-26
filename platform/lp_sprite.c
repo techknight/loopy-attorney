@@ -180,6 +180,52 @@ void LP_SpriteClear(void)
 	memset(oam, 0, sizeof oam);
 }
 
+void LP_SpriteGet(LP_SpriteState *s)
+{
+	unsigned i;
+
+	memset(s, 0, sizeof *s);
+	s->regions = (uint16_t) regions;
+	for (i = 0; i < regions && i < REGIONS; ++i) {
+		s->dest[i] = region[i].dest;
+		s->len[i] = region[i].len;
+		s->off[i] = (uint32_t) (region[i].bytes - aa_iface_bytes);
+	}
+	for (i = 0; i < PALETTES; ++i) {
+		s->pal_have[i] = obj_pal_have[i];
+		memcpy(s->pal[i], obj_pal[i], sizeof s->pal[i]);
+	}
+	for (i = 0; i < OAM_SLOTS; ++i) {
+		s->oam[i][0] = oam[i].a0;
+		s->oam[i][1] = oam[i].a1;
+		s->oam[i][2] = oam[i].a2;
+		s->live[i] = oam[i].live;
+	}
+}
+
+void LP_SpritePut(const LP_SpriteState *s)
+{
+	unsigned i;
+
+	regions = s->regions <= REGIONS ? s->regions : 0u;
+	for (i = 0; i < regions; ++i) {
+		region[i].dest = s->dest[i];
+		region[i].len = s->len[i];
+		region[i].bytes = aa_iface_bytes + s->off[i];
+	}
+	for (i = 0; i < PALETTES; ++i) {
+		obj_pal_have[i] = s->pal_have[i];
+		memcpy(obj_pal[i], s->pal[i], sizeof obj_pal[i]);
+		map_made[i] = 0;        // the maps are made again against the palette
+	}
+	for (i = 0; i < OAM_SLOTS; ++i) {
+		oam[i].a0 = s->oam[i][0];
+		oam[i].a1 = s->oam[i][1];
+		oam[i].a2 = s->oam[i][2];
+		oam[i].live = s->live[i];
+	}
+}
+
 // The DS's shape (attr0 bits 14-15) and size (attr1 bits 14-15).
 static void Shape(unsigned a0, unsigned a1, unsigned *w, unsigned *h)
 {
