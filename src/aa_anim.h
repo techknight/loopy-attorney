@@ -59,6 +59,7 @@ typedef struct AaObject {
 	uint16_t picture;               // +0x3C  the background it was made over
 	uint16_t room;                  // +0x3E  and the room (globals + 0x68)
 	uint8_t prio;                   // +0x36  the draw list's key, highest first
+	uint8_t hw;                     // +0x53  the OBJ priority: 0-1 over the box, 2-3 under
 	uint16_t order;                 // the port's: where it sits among equal keys
 	uint8_t jitter;                 // +0x3B  the per-ID routine of IDs 1-4, 0xA-0xC
 	int16_t aux;                    // +0x42  that routine's saved x; the drift's phase

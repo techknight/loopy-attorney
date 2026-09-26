@@ -95,6 +95,13 @@ entries are added as each part of the game is ported, and the ones marked
   `sai_11` / `sai_13` texture sets), which the port has not unpacked;
   the slots sit on the fill for now.
 
+  What the DS keeps on its top screen while the record is up -- the
+  text box and its line, the name tag, the item icon window, the
+  interface sprites -- waits **under** the record here, and comes back
+  as it was when the record goes. In a testimony the DS's R
+  (`state6_sub1`, 0x0202E4FC) leaves the box and the statement up on the
+  top screen; here they would have covered the grid's second row.
+
   The 32-line strip is the screens' controls, as everywhere else: the
   DS's plates are its words, on the keys the plates' own rows name.
   `Back` is B; the plate at (176, 0) that names the *other* list --
@@ -127,8 +134,7 @@ entries are added as each part of the game is ported, and the ones marked
   fade and shows the picture the frame it is loaded. Six pictures the
   pages need are in the pack for this alone (tools/aa_census.py,
   `check_pictures`). The fifth case's models (kinds 1 and 2, touch
-  state `0D`) are not ported. The trial's present -- the record opened
-  during a cross-examination, `state_b3` 1 -- is Phase B's.
+  state `0D`) are not ported.
 
   **The "added to the Court Record" pop-up** (game state 8; 2026-09-23):
   on the DS the item's panel -- the detail's own panel and blocks --
@@ -139,10 +145,13 @@ entries are added as each part of the game is ported, and the ones marked
   (then the panel slides on out to the left, fourteen a frame). The
   port draws the top screen as it is, at the x the original slides,
   and does not draw the list: its one function is the key, and the
-  strip says `A Next`. The panel's four sixteen-colour banks go at the
-  top of the palette (entries 192-255); a picture of more than 112
-  colours has its last ones borrowed for the pop-up's frames. The
-  music duck and the timings are the original's.
+  strip says `A Next`. Its colours take two of the four banks the
+  scene's objects share: the icon's sixteen in one, and the panel's,
+  the name's and the description's together in the other, which they
+  fit with the DS's colours unchanged. An item whose colours did not
+  fit would fall back to four banks at the top of the palette (entries
+  192-255), borrowing a rich picture's last colours for the pop-up's
+  frames. The music duck and the timings are the original's.
 
 - **The trial's touch screen draws no portrait.** Under a courtroom
   message the DS's touch screen shows a copy of the text box and the

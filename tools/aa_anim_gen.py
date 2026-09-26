@@ -92,14 +92,15 @@ def main(argv):
         '\tint16_t x, y;',
         '\tuint32_t flags;',
         '\tuint8_t prio;',
+        '\tuint8_t hw;',
         '} AaAnimRecord;',
         '',
         '// By animation ID.',
         f'static const AaAnimRecord aa_anim_record[{len(recs)}] = {{',
     ]
     for i in range(0, len(recs), 4):
-        lines.append('\t' + ' '.join(f'{{{s}, {x}, {y}, 0x{f:08X}u, {p}}},'
-                                      for s, x, y, f, p in recs[i:i + 4]))
+        lines.append('\t' + ' '.join(f'{{{s}, {x}, {y}, 0x{f:08X}u, {p}, {h}}},'
+                                      for s, x, y, f, p, h in recs[i:i + 4]))
     lines += [
         '};',
         '',

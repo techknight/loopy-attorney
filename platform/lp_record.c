@@ -260,20 +260,22 @@ static void DetailPalettes(void)
 		        PANEL_BANK);
 }
 
-// One 4bpp block into the frame, colour 0 transparent, lifted into its
-// own bank.
+// One 4bpp block into the frame, colour 0 transparent, each index through
+// `lut` to the palette entry it lands on: its own bank's, or the pop-up's
+// shared one (PopupMerge).
 //
 // The record draws its panel and blocks every frame -- 26 K pixels on the
 // detail -- so this runs from work RAM, and a row wholly on the surface
 // is drawn without testing each pixel's x.
-LP_RAMLEAF static void RecordBlit(const uint8_t *block, unsigned w, unsigned h,
-                                  int x0, int y0, unsigned bank)
+LP_RAMLEAF static void RecordPaint(const uint8_t *block, unsigned w, unsigned h,
+                                   int x0, int y0, const uint8_t *lut)
 {
 	uint8_t *fb = LP_Fb();
-	unsigned base = BankAt(bank);
 	unsigned y;
 	int inside = x0 >= 0 && x0 + (int) w <= LP_FB_W;
 
+	if (x0 >= LP_FB_W || x0 + (int) w <= 0)
+		return;                 // wholly off the side: the pop-up's way out
 	for (y = 0; y < h; ++y) {
 		const uint8_t *src = &block[y * (w / 2)];
 		int yy = y0 + (int) y;
@@ -288,9 +290,9 @@ LP_RAMLEAF static void RecordBlit(const uint8_t *block, unsigned w, unsigned h,
 				unsigned b = *src++;
 
 				if (b & 15u)
-					dst[0] = (uint8_t) (base + (b & 15u));
+					dst[0] = lut[b & 15u];
 				if (b >> 4)
-					dst[1] = (uint8_t) (base + (b >> 4));
+					dst[1] = lut[b >> 4];
 			}
 			continue;
 		}
@@ -299,12 +301,23 @@ LP_RAMLEAF static void RecordBlit(const uint8_t *block, unsigned w, unsigned h,
 			int xx = x0 + (int) x;
 
 			if ((b & 15u) && xx >= 0 && xx < LP_FB_W)
-				fb[yy * LP_FB_W + xx] = (uint8_t) (base + (b & 15u));
+				fb[yy * LP_FB_W + xx] = lut[b & 15u];
 			if ((b >> 4) && xx + 1 >= 0 && xx + 1 < LP_FB_W)
-				fb[yy * LP_FB_W + xx + 1] =
-				        (uint8_t) (base + (b >> 4));
+				fb[yy * LP_FB_W + xx + 1] = lut[b >> 4];
 		}
 	}
+}
+
+// The ordinary case: a block in its own bank.
+static void RecordBlit(const uint8_t *block, unsigned w, unsigned h,
+                       int x0, int y0, unsigned bank)
+{
+	uint8_t lut[16];
+	unsigned base = BankAt(bank), i;
+
+	for (i = 0; i < 16u; ++i)
+		lut[i] = (uint8_t) (base + i);
+	RecordPaint(block, w, h, x0, y0, lut);
 }
 
 // **The record's four marks** (sub_02030C68 and the page arrows,
@@ -585,9 +598,15 @@ static void DetailDraw(const AaGlobals *g)
 // under it is not drawn, since its one function is the key.
 //
 // Its palettes: the scene is showing, so the background range is the
-// picture's. The four banks go at the top of the palette (192..255),
-// which a picture of fewer than 112 colours never reaches; a richer one
-// loses its last colours for the pop-up's frames (DIFFERENCES.md).
+// picture's. **Two of the objects' banks** hold them when the item's
+// colours allow (PopupMerge): the icon in one, and the panel, the name and
+// the detail in the other, whose colours between them fit sixteen. The
+// objects keep the other two, and the picture keeps every colour of its
+// own. Until 2026-09-26 four banks went at the top of the palette
+// (192..255), which a picture of 176 colours reaches: the judge's
+// backdrop lost its last colours for the pop-up's frames (the user, on
+// the console). An item whose colours do not fit falls back to that
+// (DIFFERENCES.md).
 #define POPUP_BANKS  4u
 // The first bank: right above the picture's own colours when the four
 // fit there, else the top of the palette.
@@ -604,51 +623,189 @@ static unsigned PopupBank0(void)
 #define POPUP_X_WRAP 0x200              // rec->x is nine bits wide
 #define POPUP_MODE   3u
 
+// An OAM x: nine bits, signed.
+static int Wrap9(int v)
+{
+	return ((v & 0x1FF) ^ 0x100) - 0x100;
+}
+
 int LP_PopupUp(const AaGlobals *g)
 {
 	return g && g->state == 8 && g->sub_state != 0;
 }
 
+// -- the pop-up's shared bank --
+
+static unsigned merge_item = 0xFFFFu;   // the item PopupMerge last ran for
+static int merge_ok;
+static uint8_t merge_lut[3][16];        // name, detail, panel: index -> slot
+static uint16_t merge_pal[16];
+static int popup_held;                  // two of the objects' banks are the pop-up's
+
+static uint16_t BlockColour(const uint8_t *block, unsigned pixels, unsigned i)
+{
+	const uint8_t *pal = block + pixels / 2;
+
+	return (uint16_t) ((pal[2 * i] << 8) | pal[2 * i + 1]);
+}
+
+// Which of its sixteen indices a block draws with. A byte array rather
+// than a mask: `1 << v` is a libgcc call a pixel on the SH-1.
+static void Seen(const uint8_t *block, unsigned pixels, uint8_t *seen)
+{
+	unsigned i;
+
+	memset(seen, 0, 16);
+	for (i = 0; i < pixels / 2; ++i) {
+		seen[block[i] & 15u] = 1;
+		seen[block[i] >> 4] = 1;
+	}
+}
+
+// The panel's colours, then each colour the name and the detail draw with
+// that is not among them in a slot the panel does not draw with: one bank
+// for the three, and the indices each block's pixels go through. Once an
+// item.
+static int PopupMerge(void)
+{
+	unsigned pw = AaPack_RecordPanelWidth() * AaPack_RecordPanelHeight();
+	const uint8_t *blocks[2];
+	uint8_t seen[16], taken[16];
+	unsigned b, i, k, w, h;
+
+	if (!panel_have)
+		return 0;
+	if (merge_item == loaded_item)
+		return merge_ok;
+	merge_item = loaded_item;
+	merge_ok = 0;
+	blocks[0] = name;
+	blocks[1] = detail;
+	Seen(panel, pw, taken);
+	taken[0] = 1;
+	for (i = 0; i < 16u; ++i) {
+		merge_pal[i] = BlockColour(panel, pw, i);
+		merge_lut[2][i] = (uint8_t) i;
+	}
+	for (b = 0; b < 2u; ++b) {
+		AaPack_ItemShape(b == 0 ? AA_ITEM_NAME : AA_ITEM_DETAIL, &w, &h);
+		Seen(blocks[b], w * h, seen);
+		for (i = 1; i < 16u; ++i) {
+			uint16_t c;
+
+			if (!seen[i])
+				continue;
+			c = BlockColour(blocks[b], w * h, i);
+			for (k = 1; k < 16u && !(taken[k] && merge_pal[k] == c); ++k)
+				;
+			if (k == 16u) {
+				for (k = 1; k < 16u && taken[k]; ++k)
+					;
+				if (k == 16u)
+					return 0;
+				taken[k] = 1;
+				merge_pal[k] = c;
+			}
+			merge_lut[b][i] = (uint8_t) k;
+		}
+	}
+	merge_ok = 1;
+	return 1;
+}
+
+void LP_PopupBanks(const AaGlobals *g)
+{
+	int want = 0;
+
+	if (LP_PopupUp(g)) {
+		AaPort_ItemArt(g->popup_item);
+		want = have && PopupMerge();
+	}
+	if (want) {
+		LP_AnimReserveBanks(2);         // again each frame: the icon window lets go of its own
+		popup_held = 1;
+	} else if (popup_held) {
+		popup_held = 0;
+		LP_AnimReserveBanks(0);
+	}
+}
+
+int LP_RecordView(const AaGlobals *g)
+{
+	return LP_RecordUp(g) && !LP_PopupUp(g) && !AaRecord_CheckUp(g);
+}
+
 void LP_PopupDraw(const AaGlobals *g)
 {
 	const uint8_t *blocks[3];
-	unsigned which, w, h;
+	uint8_t lut[4][16];
+	unsigned which, w, h, i;
 	int x = (int) (g->screen->x & (POPUP_X_WRAP - 1));
+	int px = x;
 
 	if (!LP_PopupUp(g))
 		return;
 	AaPort_ItemArt(g->popup_item);
 	if (!have)
 		return;
-	// Past 0x180 the offset has gone under nought: the way out.
-	if (x >= POPUP_X_WRAP * 3 / 4)
-		x -= POPUP_X_WRAP;
-	if (x >= LP_FB_W || x <= -(int) AaPack_RecordPanelWidth())
-		return;
-	for (which = 0; which < 3u; ++which) {
-		AaPack_ItemShape(which, &w, &h);
-		Palette(which == 0 ? icon : (which == 1 ? name : detail), w * h,
-		        POPUP_BANK0 + which);
-	}
-	if (panel_have) {
-		Palette(panel, AaPack_RecordPanelWidth() * AaPack_RecordPanelHeight(),
-		        POPUP_BANK0 + 3u);
-		// The panel is a background on the DS, not moved by the
-		// record's x: at rest (x = 8) its windows have to be where the
-		// blocks are, so it goes REST_X to the left of them.
-		RecordBlit(panel, AaPack_RecordPanelWidth(), AaPack_RecordPanelHeight(),
-		     AaPack_RecordPanelX() + x - REST_X, 0, POPUP_BANK0 + 3u);
-	}
+	// **Each sprite wraps on its own** (sub_0203093C): its attr1 is its
+	// own base plus rec->x, nine bits, so on the way out (kind 3, x from
+	// 8 down fourteen a frame to park at 8 - 266 = 0xFE) a block reads
+	// as negative while its base plus x is past 0x100. And the icon at
+	// x 0xFE is written at 0x140, off the screen. Reading one x for the
+	// lot, the parked icon came back in at the right (the user, on the
+	// console). The panel is BG2 on the DS, moved through the tilemap's
+	// ring rather than an x, so it is unwrapped by the direction: gone
+	// to the left once kind 3 has taken x below the rest.
+	if (g->screen->slide == 3 && px > REST_X)
+		px -= POPUP_X_WRAP;
 	blocks[0] = icon;
 	blocks[1] = name;
 	blocks[2] = detail;
+	// Each block's (and last the panel's) indices to palette entries.
+	if (popup_held && merge_ok && merge_item == loaded_item) {
+		unsigned base = LP_AnimReservedBase();
+
+		AaPack_ItemShape(AA_ITEM_ICON, &w, &h);
+		for (i = 1; i < 16u; ++i) {
+			LP_PalSetFaded(base + i, BlockColour(icon, w * h, i));
+			LP_PalSetFaded(base + LP_PAL_BANK_SIZE + i, merge_pal[i]);
+		}
+		for (i = 0; i < 16u; ++i) {
+			lut[0][i] = (uint8_t) (base + i);
+			for (which = 1; which < 4u; ++which)
+				lut[which][i] = (uint8_t) (base + LP_PAL_BANK_SIZE
+				                           + merge_lut[which - 1u][i]);
+		}
+	} else {
+		for (which = 0; which < 4u; ++which) {
+			unsigned at = BankAt(POPUP_BANK0 + which);
+
+			if (which < 3u) {
+				AaPack_ItemShape(which, &w, &h);
+				Palette(blocks[which], w * h, POPUP_BANK0 + which);
+			} else if (panel_have)
+				Palette(panel, AaPack_RecordPanelWidth()
+				               * AaPack_RecordPanelHeight(),
+				        POPUP_BANK0 + 3u);
+			for (i = 0; i < 16u; ++i)
+				lut[which][i] = (uint8_t) (at + i);
+		}
+	}
+	if (panel_have)
+		// The panel is a background on the DS, not moved by the
+		// record's x: at rest (x = 8) its windows have to be where the
+		// blocks are, so it goes REST_X to the left of them.
+		RecordPaint(panel, AaPack_RecordPanelWidth(), AaPack_RecordPanelHeight(),
+		            AaPack_RecordPanelX() + px - REST_X, 0, lut[3]);
 	for (which = 0; which < 3u; ++which) {
-		int bx = (which == AA_ITEM_ICON ? ICON_X : PANEL_X) + x;
+		int bx = which == AA_ITEM_ICON ? Wrap9(x == 0xFE ? 0x140 : ICON_X + x)
+		                               : Wrap9(PANEL_X + x);
 		int by = which == AA_ITEM_DETAIL ? DETAIL_Y
 		       : (which == AA_ITEM_NAME ? NAME_Y : ICON_Y);
 
 		AaPack_ItemShape(which, &w, &h);
-		RecordBlit(blocks[which], w, h, bx, by, POPUP_BANK0 + which);
+		RecordPaint(blocks[which], w, h, bx, by, lut[which]);
 	}
 	// The whole surface declared dirty: a band the height of the panel
 	// left copies of it behind as it slid out (m6-popup-sheet.png, the

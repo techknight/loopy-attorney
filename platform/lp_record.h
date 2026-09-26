@@ -36,6 +36,17 @@ void LP_RecordAway(void);
 // drawn (DIFFERENCES.md). Up from the entry's request to the way down.
 int LP_PopupUp(const struct AaGlobals *g);
 void LP_PopupDraw(const struct AaGlobals *g);
+// Before the object pass: while the pop-up is up it holds two of the
+// objects' banks (LP_AnimReserveBanks), and lets them go after.
+void LP_PopupBanks(const struct AaGlobals *g);
+
+// **The record has the whole view** (D12): the list or the detail is up,
+// and neither the pop-up (which keeps its box, saying what was added) nor
+// the Check (whose view is its picture, with the box's page arrow). What
+// the DS keeps on its top screen meanwhile -- the box, the name tag, the
+// text, the icon window, the interface sprites -- is not drawn, and comes
+// back as it was.
+int LP_RecordView(const struct AaGlobals *g);
 
 // For a bring-up ROM's readout.
 unsigned LP_RecordLoads(void);

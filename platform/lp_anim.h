@@ -46,6 +46,8 @@ void LP_AnimReset(void);
 // whatever the backdrop put there. Between LP_FbClear() and
 // LP_VideoPresent(), like any other writer.
 void LP_AnimDraw(struct AaGlobals *g);
+void LP_AnimDrawMid(struct AaGlobals *g);   // OBJ priority 2: after LP_SpriteDrawUnder
+void LP_AnimDrawOver(struct AaGlobals *g);  // OBJ priority 0-1: over the box, after it
 
 // For a bring-up ROM's readout.
 unsigned LP_AnimPairsLoaded(void);

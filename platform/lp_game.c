@@ -95,6 +95,9 @@
 #ifndef LP_GAME_AUTO
 #define LP_GAME_AUTO 0
 #endif
+#ifndef LP_GAME_AUTO_SKIP
+#define LP_GAME_AUTO_SKIP 0
+#endif
 
 // For a capture of the save's questions, which a key script cannot time:
 // LP_GAME_ERASE holds B and R for the first frames, as a player holding
@@ -187,7 +190,7 @@ int LP_GameUnpackError(void) { return unpack_error; }
 //
 // A build whose records have another shape reads as no suspended game,
 // and Continue then starts the part over.
-#define SUSPEND_VERSION 1u
+#define SUSPEND_VERSION 2u              // 2: the objects' OBJ priority (hw)
 
 typedef struct {
 	uint32_t version;
@@ -680,6 +683,22 @@ static void Logic(unsigned held, unsigned pressed)
 		if (hold)
 			goto no_auto;
 	}
+	// With LP_GAME_AUTO_SKIP (frames), LP_GAME_AUTO also holds B, which
+	// fast-forwards every message (AA_SKIP_ALL), and each choice is left
+	// on the screen that many frames before it is answered: a timed
+	// capture then reaches the trial's later choices in minutes and
+	// cannot miss one.
+	if (LP_GAME_AUTO && LP_GAME_AUTO_SKIP) {
+		static unsigned shown;
+
+		if (!LP_ChoiceUp()) {
+			shown = 0;
+			pad.held |= AA_KEY_B;
+		} else if (shown < (unsigned) LP_GAME_AUTO_SKIP) {
+			shown++;
+			goto no_auto;
+		}
+	}
 	if (LP_GAME_AUTO && (frames_run % (unsigned) (LP_GAME_AUTO + 0)) == 0u
 	    && !AaTouch_Busy(&touch)
 	    && !(LP_GAME_CHOICE_AWAY && choice_away != 0u && choice_away < CHOICE_AWAY_DONE)) {
@@ -847,6 +866,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 {
 	uint32_t began;
 	unsigned k;
+	int record_view;
 
 	if (unpack_error)
 		return;
@@ -888,9 +908,11 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// dialogue box, the Examine cursor.
 	// Under a question (the save's, the erase's) the top is blank to the
 	// box (AaPort_MenuScreen): nothing of the scene is drawn.
+	LP_PopupBanks(&g);              // before the objects are given theirs
 	if (!LP_MenuBlank()) {
 		LP_AnimDraw(&g);
 		LP_SpriteDrawUnder();   // OBJ priority 3: under BG2 and the box
+		LP_AnimDrawMid(&g);     // objects at 2: over those, still under the box
 		LP_Layer2Draw(&display);
 	}
 #ifdef LP_LOADTRACE
@@ -919,22 +941,32 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	if (LP_RecordUp(&g))
 		LP_RecordTargets(&g, LP_MouseList(RecordCurrent, &touch, AA_KEY_LEFT,
 		                                  AA_KEY_RIGHT, 0));
-	LP_WindowDraw(&display);
+	// While the court record has the view (D12) the box, the icon window
+	// and the interface sprites wait under it, as they do on the DS's
+	// top screen: nothing hides them there, and the R of a testimony
+	// (state6_sub1, 0x0202E4FC) leaves the box and the line alone.
+	record_view = LP_RecordView(&g);
+	if (!record_view)
+		LP_WindowDraw(&display);
 	// The item icon window, on the same layer -- and not under the save
 	// question, whose sub-state 1 (0x02027958) hides every OAM entry and
 	// clears the maps the box and the icon are on.
-	if (!LP_MenuBlank())
+	if (!LP_MenuBlank() && !record_view)
 		LP_IconDraw();
 #ifdef LP_LOADTRACE
 	LP_TraceSplit(3);
 #endif
+	// The objects at OBJ priority 0-1, over the box: the shouts.
+	if (!LP_MenuBlank() && !record_view)
+		LP_AnimDrawOver(&g);
 	// The interface sprites at OBJ priorities 0-2 and the verdict's
 	// letters are above every BG on the DS -- above the box (the
 	// caption's bracket sits on it) and below the text, which is OAM
 	// 0-23 (platform/lp_text.c blits it after the step). The ones at
 	// priority 3 went in above, under the box.
 	if (!LP_MenuBlank()) {
-		LP_SpriteDraw();
+		if (!record_view)
+			LP_SpriteDraw();
 		LP_VerdictDraw();
 		LP_CursorDraw(&g);
 	}

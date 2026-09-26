@@ -687,7 +687,20 @@ int main(void)
 			      c ? C_FRAME : C_DARK);
 		}
 #endif
-		LP_TextBlit();
+#if defined(LP_MESSAGE_READOUT)
+		LP_TextBlit();          // the readouts are typed into the canvas
+#else
+		// **The text is shown only while the context says so**: the
+		// DS's text is the 24 sprites sub_02023E58 writes every frame,
+		// and with ctx +0x2D (window_shown) clear it ORs 0x200 into all
+		// of them, hiding them -- "Hold it!" clears it and the
+		// testimony's line goes with the box (state6_sub1,
+		// 0x0202E4FC), and so does the box's slide (sub_0201C4B0).
+		// Nor while the court record has the view (D12): on the DS the
+		// line waits on the top screen, here under the record.
+		if (SceneCtx()->window_shown && !LP_RecordView(SceneGlobals()))
+			LP_TextBlit();
+#endif
 #ifdef LP_LOADTRACE
 		{
 			uint32_t t2 = LP_ClockMS();

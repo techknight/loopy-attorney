@@ -12,16 +12,10 @@
 // **What is here and what is not.** Every mode and phase the
 // investigation reaches is transcribed: the entry, the pad's walk of
 // the grid, the page turns, the tab flip, the list-to-detail slide and
-// back, Back, and Present with the table sub_020304CC walks. Three
-// things are named at their sites and not transcribed:
-//
-//   * the trial's present (`state_b3` 1: sub_02031514 and the pieces it
-//     shows), which is Phase B's;
-//   * the Check view (touch state 0D, from the detail's A on an item
-//     the table at 0x020AB048 gives a +0xA to -- thirteen items in
-//     cases 1-4), which is its own screen and comes next;
-//   * the fifth case's guided record (+0xE9D, mode 10) and its X
-//     (+0xE4E), which cases 1-4 never set.
+// back, Back, Present with the table sub_020304CC walks, and the trial's
+// present (`state_b3` 1: sub_02031514). One thing is named at its sites
+// and not transcribed: the fifth case's guided record (+0xE9D, mode 10)
+// and its X (+0xE4E), which cases 1-4 never set.
 //
 // **The pen's paths are transcribed where they decide something and
 // named where they only draw.** The item elements' handlers
@@ -1478,7 +1472,10 @@ static void DetailInput(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		}
 		if (t->request != REQ_REC_PRESENT)
 			return;
-		if (d >= 1 && t->state[d - 1] == AA_TS_TEXT2) {
+		// Two down, not one: the list is under the detail, and the
+		// screen it was opened over is under that (0x02091F64,
+		// `sub r3, r3, #2`; 0x02092000 tests the same r3).
+		if (d >= 2 && t->state[d - 2] == AA_TS_TEXT2) {
 			t->depth = 0;
 			t->mode[0] = 6;
 			t->phase[0] = 0;
@@ -1491,7 +1488,7 @@ static void DetailInput(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			t->state_b3[d] = (uint8_t) (g->sub_state == 7 ? 3 : 2);
 			return;
 		}
-		if (d >= 1 && t->state[d - 1] == AA_TS_TEXT) {
+		if (d >= 2 && t->state[d - 2] == AA_TS_TEXT) {
 			t->mode[d] = 5;
 			t->phase[d] = 0;
 			t->state_b3[d] = 1;

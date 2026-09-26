@@ -478,6 +478,7 @@ AaObject *AaAnim_Object(AaGlobals *g, unsigned id, uint32_t flags)
 	obj->x = (int16_t) x;
 	obj->y = rec->y;
 	obj->prio = rec->prio;
+	obj->hw = rec->hw;                      // sub_02021BA8 -> sub_02022CC8
 	obj->picture = g->scene->picture;
 	obj->room = g->room_index;
 	obj->order = g->obj_order++;
@@ -505,7 +506,6 @@ void AaAnim_CharacterAt(AaObject *obj, AaGlobals *g, unsigned character, unsigne
                         int x, int y)
 {
 	unsigned who = character & 0xFF;
-	int was_live = (obj->flags & AA_OF_LIVE) != 0;
 	uint32_t kept;
 
 	if (who == 0) {
@@ -528,11 +528,14 @@ void AaAnim_CharacterAt(AaObject *obj, AaGlobals *g, unsigned character, unsigne
 	if (character & 0x2000)
 		obj->flags |= AA_OF_MIRRORED;
 	obj->id = 0xFF;
-	obj->prio = 1;                          // the character's descriptor byte, 0x31
+	obj->prio = 1;                          // the character's descriptor byte, 0x31:
+	obj->hw = 3;                            // the key 1, under the box
 	obj->picture = g->scene->picture;
 	obj->room = g->room_index;
-	if (!was_live)                          // it keeps its place once it has one
-		obj->order = g->obj_order++;
+	// The newest among its key every time: sub_0202315C unlinks the live
+	// character (sub_02021440) and sub_02021BA8 inserts it again, so a
+	// banner made before it is behind it and one made after is in front.
+	obj->order = g->obj_order++;
 	obj->slot = (uint16_t) slot;
 	obj->character = (uint16_t) character;
 	obj->x = (int16_t) x;

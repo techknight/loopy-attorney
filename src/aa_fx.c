@@ -386,6 +386,13 @@ void AaFx_Run(AaCtx *ctx, AaGlobals *g)
 	case 0x43:                              // undoes opcodes 13 / 14: rows 2-11 of the
 		AaPort_BoxClear();              // window's map cleared, the icon's sprite
 		AaPort_HideSprite(51);          // hidden, and the script runs again
+		// The port keeps the icon window apart from the box and the OAM
+		// (platform/lp_icon.c), so the same two things are said to it:
+		// the 0x140 map words from +0x40 are the icon's frame, and
+		// entry 51 is the icon. Without these the statue stayed in the
+		// corner until the next {13} (the user, on the console).
+		AaPort_IconBoxClear();
+		AaPort_IconShown(0);
 		ctx->run_state = 0;
 		ctx->icon_phase = 2;
 		ctx->icon_level = 0;

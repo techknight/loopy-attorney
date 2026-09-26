@@ -4694,6 +4694,45 @@ static void test_case_closing(void)
 	CHECK(g.sub_state == 2 && g.state == 11 && !g.state_trap);
 }
 
+// Presenting from the item's detail: the detail looks **two** down its
+// stack, past the list, at what the record was opened over (0x02091F64,
+// `sub r3, r3, #2`; 0x02092000 tests the same r3). One down found the
+// list, never answered request 0x1B, and the record stayed up over the
+// objection (the user, on the console).
+static void test_detail_present_depth(void)
+{
+	AaCtx ctx;
+	AaGlobals g;
+
+	StartBig(&ctx, &g);
+	g.section = 1;
+	AaSection_Enter(&g, 1);
+	g.state = 7;
+	g.state_b3 = 1;
+	g.screen->evidence_count = 1;
+	g.screen->evidence[0] = 20;
+	// A testimony (touch state 04) under the list and the detail.
+	touch.depth = 2;
+	touch.state[0] = AA_TS_TEXT2;
+	touch.state[1] = AA_TS_RECORD;
+	touch.state[2] = AA_TS_DETAIL;
+	touch.mode[2] = 1;
+	touch.phase[2] = 0;
+	touch.request = 0x1B;
+	AaTouch_State0C(&ctx, &g, &idle);
+	CHECK(touch.depth == 0 && touch.mode[0] == 6 && touch.phase[0] == 0);
+	// Over a plain message (touch state 02): the detail's own mode 5,
+	// with b3 1.
+	touch.depth = 2;
+	touch.state[0] = AA_TS_TEXT;
+	touch.mode[2] = 1;
+	touch.phase[2] = 0;
+	touch.state_b3[2] = 0;
+	touch.request = 0x1B;
+	AaTouch_State0C(&ctx, &g, &idle);
+	CHECK(touch.depth == 2 && touch.mode[2] == 5 && touch.state_b3[2] == 1);
+}
+
 static void test_record_check(void)
 {
 	static const AaPad a_key = { 0, AA_KEY_A };
@@ -5286,6 +5325,7 @@ void test_vm(void)
 	test_touch_flow();
 	test_record_flow();
 	test_record_check();
+	test_detail_present_depth();
 	test_record_popup();
 	test_section_end();
 	test_part_start();

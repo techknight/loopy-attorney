@@ -464,7 +464,10 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		// second row names the list on show.
 		const AaTouch *t = g->touch;
 		unsigned kind = t->state[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
-		int present = t->by_present || g->state_b3 == 2;
+		// b3 1 is the record opened in a testimony (R of state6_sub1),
+		// b3 2 from the investigation: in both X presents
+		// (sub_02031514) and R turns no tab (sub_020954C0).
+		int present = t->by_present || g->state_b3 == 1 || g->state_b3 == 2;
 		unsigned mode = t->mode[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
 		static int last_present;
 

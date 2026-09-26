@@ -697,6 +697,17 @@ static unsigned ObjectPalettes(AaObject *obj, uint8_t *out)
 	return m;
 }
 
+// Where a piece's left edge lands. A mirrored object (flag bit 0) has each
+// piece put at the object's x less the piece's offset and width, and
+// flipped (sub_02020D24: attr1 = x - (px + width) | 0x1000), so the whole
+// figure turns about the object's x -- the courtroom's left gallery is the
+// right one's art, turned this way (objects 0x9D, 0xA5).
+static int PieceLeft(const AaObject *obj, int px, unsigned w)
+{
+	return (obj->flags & AA_OF_MIRRORED) ? obj->x - px - (int) w
+	                                     : obj->x + px;
+}
+
 // One object's current layout. `map` gives each of its palettes a bank
 // (PAL_NONE: none was free); a piece in a palette without one is drawn in
 // `bank`, the object's own, and counted. Pieces are drawn **first
@@ -758,7 +769,7 @@ static void DrawObject(AaObject *obj, unsigned bank, const uint8_t *map)
 		// can show, and every sprite pair in the game keeps its tiles
 		// run-length packed, so skipping one saves the unpacking too.
 		if (solid_on) {
-			int px0 = obj->x + px, py0 = obj->y + py;
+			int px0 = PieceLeft(obj, px, w), py0 = obj->y + py;
 
 			if (py0 >= solid_top && py0 + (int) h <= solid_bottom
 			    && px0 >= solid_left
@@ -784,7 +795,7 @@ static void DrawObject(AaObject *obj, unsigned bank, const uint8_t *map)
 			tiles = PieceTiles(tilebase, packed, tile, bytes);
 			if (!tiles)
 				continue;
-			PieceBlit(tiles, w, h, obj->x + px, obj->y + py,
+			PieceBlit(tiles, w, h, PieceLeft(obj, px, w), obj->y + py,
 			     PAL_BANK_FIRST + use * PAL_BANK_SIZE,
 			     (obj->flags & AA_OF_MIRRORED) != 0);
 		}
@@ -812,8 +823,7 @@ static int ObjectBox(AaObject *obj, int *ox, int *oy, int *ow, int *oh)
 	n = Be16(layout);
 	for (k = 0; k < n; ++k) {
 		const uint8_t *p = layout + 4 + 4 * k;
-		int px = obj->x + (int8_t) p[0];
-		int py = obj->y + (int8_t) p[1];
+		int px, py = obj->y + (int8_t) p[1];
 		unsigned attr = Be16(p + 2);
 		unsigned which, w, h, bytes;
 
@@ -822,6 +832,7 @@ static int ObjectBox(AaObject *obj, int *ox, int *oy, int *ow, int *oh)
 		AaPack_Shape(attr >> 12, &w, &h, &bytes);
 		if (!w || which >= pals)
 			continue;
+		px = PieceLeft(obj, (int8_t) p[0], w);
 		if (solid_on && py >= solid_top && py + (int) h <= solid_bottom
 		    && px >= solid_left && px + (int) w <= solid_right)
 			continue;
@@ -843,12 +854,161 @@ static int ObjectBox(AaObject *obj, int *ox, int *oy, int *ow, int *oh)
 	return *ow > 0 && *oh > 0;
 }
 
-void LP_AnimDraw(AaGlobals *g)
+// **Three passes by OBJ priority** (AaObject.hw). 0-1 are over the
+// dialogue box, BG1 at priority 1 in every preset that writes it; 2-3 are
+// under it. And 2 is over the interface sprites at 3 -- the witness stand
+// and the benches (OAM 30-33): "Select your answer" (0x45, priority 2)
+// is in front of the stand on the DS (ref-ds-choice-5.png), so priority
+// decides before OAM order. The shouts are 0, the testimony's banner and
+// the answer bar 2, the character 3.
+#define LAYER_OVER 1u                   // hw 0-1: LP_AnimDrawOver
+#define LAYER_MID  2u                   // hw 2:   LP_AnimDrawMid
+#define LAYER_BACK 4u                   // hw 3:   LP_AnimDraw
+
+static unsigned Layer(const AaObject *obj)
 {
-	anim_g = g;
-	AaObject *list[AA_OBJECTS];
+	return obj->hw <= 1u ? LAYER_OVER : obj->hw == 2u ? LAYER_MID : LAYER_BACK;
+}
+
+static unsigned layers_pending;         // the later passes LP_AnimDraw found objects for
+
+// The objects the frame shows, in **the draw list's order**: key highest
+// first and, among equal keys, oldest first -- sub_020226C8 inserts a new
+// object before the first with a smaller key, the core's pass keeps the
+// same order (src/aa_anim.c), and sub_02020D24 writes the list's head
+// into OAM entry 127, the back. So list[0] is drawn first. Until
+// 2026-09-26 this ran the other way round, which put the shouts behind
+// the witness and Larry over "Select your answer" (the user, on the
+// console).
+static unsigned Collect(AaGlobals *g, AaObject **list, unsigned *layers)
+{
 	unsigned n = 0, i, j;
 
+	*layers = 0;
+	for (i = 0; i < AA_OBJECTS; ++i) {
+		AaObject *obj = &g->objects[i];
+
+		if ((obj->flags & (AA_OF_LIVE | AA_OF_DRAWN))
+		    == (AA_OF_LIVE | AA_OF_DRAWN)
+		    && !(obj->flags & AA_OF_SECOND) && obj->layout && obj->passed) {
+			list[n++] = obj;
+			*layers |= Layer(obj);
+		}
+	}
+	for (i = 1; i < n; ++i) {
+		AaObject *hold = list[i];
+
+		for (j = i; j > 0 && (list[j - 1]->prio < hold->prio ||
+		                      (list[j - 1]->prio == hold->prio &&
+		                       list[j - 1]->order > hold->order)); --j)
+			list[j] = list[j - 1];
+		list[j] = hold;
+	}
+	return n;
+}
+
+// Banks are handed out **character first**, then by the draw order, and
+// an object that gets none is not drawn: somebody else's sixteen colours
+// would be nonsense on screen, and a missing object is at least honest
+// about what the port cannot do yet. The count is what the decision D11 is
+// about. Both passes call this on the same list and get the same banks.
+// The section of its pair an object's animation draws from: its palettes.
+static const uint8_t *ObjectSection(const AaObject *obj)
+{
+	const uint8_t *gfx = PairGfx(obj->pair);
+
+	return gfx && obj->anim ? gfx + Be32(obj->anim + 4) : 0;
+}
+
+#define NO_TWIN 0xFFu
+
+// A bank for list[i]: **the one an object drawn from the same section
+// already has**, whose sixteen colours are the same ones -- the DS gives
+// each object a palette slot of its own and loads the same colours into
+// both, so sharing looks the same -- or else a new one while any is
+// left. The courtroom's overview has both galleries from one section
+// (objects 0x9C and 0x9D, 0xA4 and 0xA5, pair 255), and with a bank each
+// they crowded out the judge and the cast (the user, on the console).
+static unsigned Give(AaObject **list, unsigned i, unsigned n, unsigned *mine,
+                     uint8_t *twin, unsigned *banks, unsigned pool)
+{
+	const uint8_t *section = ObjectSection(list[i]);
+	unsigned j;
+
+	for (j = 0; section && j < n; ++j)
+		if (j != i && mine[j] != 0xFFFFu && twin[j] == NO_TWIN
+		    && ObjectSection(list[j]) == section) {
+			mine[i] = mine[j];
+			twin[i] = (uint8_t) j;
+			return 1;
+		}
+	if (*banks >= pool)
+		return 0;
+	mine[i] = (*banks)++;
+	return 1;
+}
+
+static unsigned Assign(AaObject **list, unsigned n, unsigned *mine,
+                       uint8_t (*map)[OBJ_PALS], unsigned *only, int count)
+{
+	unsigned banks = layer2_bank ? 1u : 0u;
+	unsigned pool = PAL_BANKS - reserved;
+	uint8_t pal[AA_OBJECTS][OBJ_PALS];
+	uint8_t twin[AA_OBJECTS];
+	unsigned pal_n[AA_OBJECTS];
+	unsigned drawing = 0, pass, p, i;
+
+	for (i = 0; i < n; ++i) {
+		mine[i] = 0xFFFFu;
+		twin[i] = NO_TWIN;
+	}
+	for (i = 0; i < n; ++i)
+		if (list[i]->id == 0xFFu)
+			Give(list, i, n, mine, twin, &banks, pool);
+	for (i = 0; i < n; ++i)
+		if (mine[i] == 0xFFFFu)
+			Give(list, i, n, mine, twin, &banks, pool);
+	// **Then a second palette's bank**, for an object whose frame wants
+	// one, the character first -- only from what is left once every
+	// object has its first, so a palette never costs another object its
+	// place on screen. A twin takes its first's banks.
+	for (i = 0; i < n; ++i) {
+		memset(map[i], PAL_NONE, sizeof map[i]);
+		pal_n[i] = 0;
+		if (mine[i] == 0xFFFFu || twin[i] != NO_TWIN)
+			continue;
+		pal_n[i] = ObjectPalettes(list[i], pal[i]);
+		if (pal_n[i])
+			map[i][pal[i][0]] = (uint8_t) mine[i];
+	}
+	for (pass = 0; pass < 2u; ++pass)
+		for (i = 0; i < n; ++i)
+			if (mine[i] != 0xFFFFu && (list[i]->id == 0xFFu) == (pass == 0u))
+				for (p = 1; p < pal_n[i] && banks < pool; ++p)
+					map[i][pal[i][p]] = (uint8_t) banks++;
+	for (i = 0; i < n; ++i)
+		if (twin[i] != NO_TWIN)
+			memcpy(map[i], map[twin[i]], sizeof map[i]);
+	for (i = 0; i < n; ++i)
+		if (mine[i] == 0xFFFFu) {
+			if (count)
+				palette_clashes++;
+		} else {
+			*only = i;
+			drawing++;
+		}
+	return drawing;
+}
+
+// The back pass: the objects at OBJ priority 3, before the interface
+// sprites at 3 and the box, with the pieces the box's flat body hides
+// skipped. LP_AnimDrawMid and LP_AnimDrawOver draw the rest.
+void LP_AnimDraw(AaGlobals *g)
+{
+	AaObject *list[AA_OBJECTS];
+	unsigned n, i;
+
+	anim_g = g;
 	pieces_drawn = 0;
 	palette_clashes = 0;
 	hidden_pieces = 0;
@@ -856,74 +1016,13 @@ void LP_AnimDraw(AaGlobals *g)
 	drawn_count = 0;
 	solid_on = LP_WindowSolid(g->display, &solid_top, &solid_bottom,
 	                          &solid_left, &solid_right);
-	for (i = 0; i < AA_OBJECTS; ++i) {
-		AaObject *obj = &g->objects[i];
-
-		if ((obj->flags & (AA_OF_LIVE | AA_OF_DRAWN))
-		    == (AA_OF_LIVE | AA_OF_DRAWN)
-		    && !(obj->flags & AA_OF_SECOND) && obj->layout && obj->passed)
-			list[n++] = obj;
-	}
-	// The core's pass sorts by priority **highest first** because that is
-	// the order the original's draw list is kept in and the order its
-	// random numbers come out in. A bitmap draws the other way round, so
-	// this sorts lowest first and leaves the core's order alone.
-	for (i = 1; i < n; ++i) {
-		AaObject *hold = list[i];
-
-		for (j = i; j > 0 && (list[j - 1]->prio > hold->prio ||
-		                      (list[j - 1]->prio == hold->prio &&
-		                       list[j - 1]->order < hold->order)); --j)
-			list[j] = list[j - 1];
-		list[j] = hold;
-	}
-	// Banks are handed out **character first**, then by the draw order,
-	// and an object that gets none is not drawn: somebody else's sixteen
-	// colours would be nonsense on screen, and a missing object is at
-	// least honest about what the port cannot do yet. The count is what
-	// the decision D11 is about.
+	n = Collect(g, list, &layers_pending);
 	{
-		unsigned banks = layer2_bank ? 1u : 0u;
-		unsigned pool = PAL_BANKS - reserved;
 		unsigned mine[AA_OBJECTS];
 		uint8_t map[AA_OBJECTS][OBJ_PALS];
-		uint8_t pal[AA_OBJECTS][OBJ_PALS];
-		unsigned pal_n[AA_OBJECTS];
-		unsigned drawing = 0, only = 0, pass, p;
+		unsigned only = 0;
+		unsigned drawing = Assign(list, n, mine, map, &only, 1);
 
-		for (i = 0; i < n; ++i)
-			mine[i] = 0xFFFFu;
-		for (i = 0; i < n && banks < pool; ++i)
-			if (list[i]->id == 0xFFu)
-				mine[i] = banks++;
-		for (i = 0; i < n && banks < pool; ++i)
-			if (mine[i] == 0xFFFFu)
-				mine[i] = banks++;
-		// **Then a second palette's bank**, for an object whose frame
-		// wants one, the character first -- only from what is left once
-		// every object has its first, so a palette never costs another
-		// object its place on screen.
-		for (i = 0; i < n; ++i) {
-			memset(map[i], PAL_NONE, sizeof map[i]);
-			pal_n[i] = 0;
-			if (mine[i] == 0xFFFFu)
-				continue;
-			pal_n[i] = ObjectPalettes(list[i], pal[i]);
-			if (pal_n[i])
-				map[i][pal[i][0]] = (uint8_t) mine[i];
-		}
-		for (pass = 0; pass < 2u; ++pass)
-			for (i = 0; i < n; ++i)
-				if (mine[i] != 0xFFFFu && (list[i]->id == 0xFFu) == (pass == 0u))
-					for (p = 1; p < pal_n[i] && banks < pool; ++p)
-						map[i][pal[i][p]] = (uint8_t) banks++;
-		for (i = 0; i < n; ++i)
-			if (mine[i] == 0xFFFFu)
-				palette_clashes++;
-			else {
-				only = i;
-				drawing++;
-			}
 		list_count = n;
 		drawn_count = drawing;
 
@@ -935,7 +1034,8 @@ void LP_AnimDraw(AaGlobals *g)
 #ifndef LP_ANIM_NO_UNDER
 #define LP_ANIM_NO_UNDER 0
 #endif
-		if (!LP_ANIM_NO_UNDER && drawing == 1 && list[only]->id == 0xFFu) {
+		if (!LP_ANIM_NO_UNDER && drawing == 1 && list[only]->id == 0xFFu
+		    && Layer(list[only]) == LAYER_BACK) {
 			AaObject *obj = list[only];
 			int mirror = (obj->flags & AA_OF_MIRRORED) != 0;
 			int bx, by, bw, bh;
@@ -984,7 +1084,43 @@ void LP_AnimDraw(AaGlobals *g)
 		UnderRestore();
 		UnderForget();
 		for (i = 0; i < n; ++i)
-			if (mine[i] != 0xFFFFu)
+			if (mine[i] != 0xFFFFu && Layer(list[i]) == LAYER_BACK)
 				DrawObject(list[i], mine[i], map[i]);
 	}
+}
+
+// A later pass: the list and the banks are LP_AnimDraw's, worked out
+// again the same way.
+static void DrawLayer(AaGlobals *g, unsigned layer)
+{
+	AaObject *list[AA_OBJECTS];
+	unsigned mine[AA_OBJECTS];
+	uint8_t map[AA_OBJECTS][OBJ_PALS];
+	unsigned n, i, only = 0, layers;
+
+	if (!(layers_pending & layer))
+		return;
+	layers_pending &= ~layer;
+	n = Collect(g, list, &layers);
+	Assign(list, n, mine, map, &only, 0);
+	for (i = 0; i < n; ++i)
+		if (mine[i] != 0xFFFFu && Layer(list[i]) == layer)
+			DrawObject(list[i], mine[i], map[i]);
+}
+
+// OBJ priority 2 -- the testimony's banner, "Select your answer" -- after
+// the interface sprites at 3 and still under the box, whose flat body
+// hides pieces as it does for the back pass.
+void LP_AnimDrawMid(AaGlobals *g)
+{
+	DrawLayer(g, LAYER_MID);
+}
+
+// OBJ priority 0-1 -- "Hold it!", "Objection!" -- after the box and the
+// icon window and before the interface sprites at 0-2, whose OAM entries
+// are lower and so in front. Nothing hides these pieces.
+void LP_AnimDrawOver(AaGlobals *g)
+{
+	solid_on = 0;
+	DrawLayer(g, LAYER_OVER);
 }

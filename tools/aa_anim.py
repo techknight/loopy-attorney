@@ -77,11 +77,14 @@ def slots(rom):
 
 
 def records(rom):
-    """-> [(slot, x, y, flags, prio)] by animation ID: the objects' records
-    (sub_020221AC, sub_02022038), the English variant where a record names
-    one.  x and y are signed; flags are OR-ed into the new object's; prio is
-    the byte at +0xE, which sub_02021BA8 masks to its low nibble and
-    sub_020226C8 sorts the draw list by, highest first."""
+    """-> [(slot, x, y, flags, prio, hw)] by animation ID: the objects'
+    records (sub_020221AC, sub_02022038), the English variant where a record
+    names one.  x and y are signed; flags are OR-ed into the new object's.
+    The byte at +0xE is two things, split by sub_02021BA8: its low nibble
+    is prio, which sub_020226C8 sorts the draw list by, highest first; its
+    high nibble, clamped to 3 by sub_02022CC8, is hw, the OBJ priority
+    sub_02020D24 writes into attr2 (0-1 over the dialogue box, 2-3 under
+    it)."""
     arm9, base = rom.arm9(), rom.arm9_base
     out = []
     for i in range(aa_census.ANIM_COUNT):
@@ -93,7 +96,8 @@ def records(rom):
         x, y = struct.unpack_from('<2h', arm9, at + 8)
         flags, = struct.unpack_from('<I', arm9, at + 0x10)
         prio = arm9[at + 0xE] & 0x0F
-        out.append((slot, x, y, flags, prio))
+        hw = min(arm9[at + 0xE] >> 4, 3)
+        out.append((slot, x, y, flags, prio, hw))
     return out
 
 
