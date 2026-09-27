@@ -44,6 +44,7 @@ Only hashes of the tables leave this tool (--write-golden); the header is
 stamped and gitignored.
 """
 import argparse
+import bisect
 import hashlib
 import json
 import math
@@ -346,12 +347,100 @@ class Resolver:
         return wid, r, self.cls.get(wid)
 
 
+# **The DS's levels, which the synth has none of.** A note's loudness on
+# the DS is its velocity times its track's volume (0xC1) times its
+# expression (0xD5), each taken in decibels as the NITRO sound library
+# takes them, a value squared: 40 log10(v / 127). The synth has one
+# level. So the levels decide which notes it plays at all, measured
+# against the song's own typical note (its 90th percentile), the way
+# "fades thin" (DIFFERENCES.md, Sound) decides for the script's fades:
+#
+#   INAUDIBLE_DB  a note that starts this far under the song's typical
+#                 note is not played -- on the DS it is not heard, and
+#                 here it would be as loud as the melody (and take a
+#                 voice from it). A note sounding when its track's
+#                 level falls this far is released then: that is where
+#                 a composed fade-out, or a held note dying away, ends.
+#   THIN_DB       while a track's level is falling (a composed fade)
+#                 and this far under, only the top note of a chord is
+#                 played -- the library's own fade drops inner voices
+#                 first, for the same reason: the melody is what is
+#                 heard last.
+INAUDIBLE_DB = -30.0
+THIN_DB = -12.0
+FALL_TICKS = 96                         # a fade: lower than a quarter note ago
+
+
+def level_db(v):
+    return -120.0 if v <= 0 else 40.0 * math.log10(v / 127.0)
+
+
+def track_levels(seq):
+    """-> {track: ([ticks], [dB of volume x expression])}, in tick order,
+    from 0 dB at the start."""
+    cur, out = {}, {}
+    ccs = [(e.t, i, e) for i, e in enumerate(seq.events)
+           if e.kind == 'cc' and e.a in (7, 11)]
+    for t, _i, e in sorted(ccs, key=lambda c: (c[0], c[1])):
+        v, x = cur.get(e.ch, (127, 127))
+        if e.a == 7:
+            v = e.b
+        else:
+            x = e.b
+        cur[e.ch] = (v, x)
+        ts, ds = out.setdefault(e.ch, ([], []))
+        if ts and ts[-1] == t:
+            ds[-1] = level_db(v) + level_db(x)
+        else:
+            ts.append(t)
+            ds.append(level_db(v) + level_db(x))
+    return out
+
+
+def level_at(levels, track, t):
+    ts, ds = levels.get(track, ((), ()))
+    i = bisect.bisect_right(ts, t) - 1
+    return ds[i] if i >= 0 else 0.0
+
+
+def falling(levels, track, t):
+    """The track's level went down within FALL_TICKS before `t`."""
+    ts, ds = levels.get(track, ((), ()))
+    i = bisect.bisect_right(ts, t) - 1
+    while i >= 1 and ts[i] > t - FALL_TICKS:
+        if ds[i] < ds[i - 1]:
+            return True
+        i -= 1
+    return False
+
+
+def faded_at(levels, track, t0, t1, vel_db, line):
+    """The first tick in (t0, t1) at which the track's level puts a note
+    of velocity `vel_db` at or under `line`; None if it never does."""
+    ts, ds = levels.get(track, ((), ()))
+    i = bisect.bisect_right(ts, t0)
+    while i < len(ts) and ts[i] < t1:
+        if vel_db + ds[i] <= line:
+            return ts[i]
+        i += 1
+    return None
+
+
 def song_material(seq, imap, res, report):
     """Every sounding note mapped to the synth: [(on_ms, off_ms, preset,
     note, wave)], the bends [(ms, track, msb)] and the drop counts."""
     notes, bends = [], []
     prog = {}
-    drops = {'unresolved': 0, 'unclassed': 0}
+    drops = {'unresolved': 0, 'unclassed': 0, 'inaudible on the DS': 0,
+             'thinned in composed fades': 0, 'ended by a composed fade': 0}
+    levels = track_levels(seq)
+    heard = sorted(level_db(e.b) + level_at(levels, e.ch, e.t)
+                   for e in seq.events if e.kind == 'note')
+    ref = heard[int(len(heard) * 0.9)] if heard else 0.0
+    top = {}                            # (track, tick) -> the chord's top key
+    for e in seq.events:
+        if e.kind == 'note':
+            top[(e.ch, e.t)] = max(top.get((e.ch, e.t), -1), e.a)
     for e in seq.events:
         if e.kind == 'prog':
             prog[e.ch] = (seq.bank if e.b == 0 else e.b, e.a)
@@ -365,9 +454,23 @@ def song_material(seq, imap, res, report):
             if cls is None:
                 drops['unclassed'] += 1
                 continue
+            vel_db = level_db(e.b)
+            here = vel_db + level_at(levels, e.ch, e.t)
+            if here <= ref + INAUDIBLE_DB:
+                drops['inaudible on the DS'] += 1
+                continue
+            if (here <= ref + THIN_DB and falling(levels, e.ch, e.t)
+                    and e.a != top[(e.ch, e.t)]):
+                drops['thinned in composed fades'] += 1
+                continue
+            end = e.t + e.gate
+            gone = faded_at(levels, e.ch, e.t, end, vel_db, ref + INAUDIBLE_DB)
+            if gone is not None:
+                end = gone
+                drops['ended by a composed fade'] += 1
             preset, note, hold = imap.map_note(wid, cls, region, e.a)
             on = seq.seconds(e.t) * 1000.0
-            off = seq.seconds(e.t + e.gate) * 1000.0
+            off = seq.seconds(end) * 1000.0
             off = max(off, on + hold, on + 1.0)
             notes.append((on, off, preset, note, wid))
         elif e.kind == 'bend':

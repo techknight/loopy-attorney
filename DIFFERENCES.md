@@ -392,6 +392,19 @@ entries are added as each part of the game is ported, and the ones marked
   23) releases every note and resumes from the same event. Bringing
   faded-out music back (opcode 05 with track 0xFF) starts the song from
   its beginning, since a stopped sequence keeps no place. (No switch.)
+- **The songs' own dynamics decide which notes play.** The DS's
+  sequences shape their music with each part's volume and expression and
+  each note's velocity -- a held note dying away, a part fading out at a
+  song's end (the opening's, over its last three seconds), a quiet echo
+  under the tune. The synth plays every note at one level, so the level
+  the DS would give a note decides whether it plays at all, against the
+  song's own typical note: one 30 dB or more under it is not played (on
+  the DS it is barely heard, and here it would be as loud as the melody
+  and take a voice from it); a note still sounding when its part fades
+  that far is released there; and while a part is fading and 12 dB
+  down, only the top note of a chord plays -- the same thinning the
+  script's fades get, applied where the music composes its own.
+  (No switch.)
 - **Stopping an effect stops the channel.** The DS stops one effect by
   its id (opcode 06 with the flag clear); the synth plays one gesture at
   a time on its channel, so the port silences the channel when the id is
