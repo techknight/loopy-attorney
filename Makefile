@@ -185,6 +185,8 @@ GEN_HEADERS = src/aa_gen/aa_text_gen.h src/aa_gen/aa_anim_gen.h \
               src/aa_gen/aa_record_gen.h \
               src/aa_gen/aa_present_gen.h src/aa_gen/aa_xexam_gen.h \
               src/aa_gen/aa_iface_gen.h \
+              src/aa_gen/aa_record_art_gen.h \
+              src/aa_gen/aa_desc_gen.h \
               src/aa_gen/aa_arrow_gen.h \
               src/aa_gen/aa_cursor_gen.h \
               src/aa_gen/aa_font_gen.h \
@@ -223,6 +225,12 @@ src/aa_gen/aa_xexam_gen.h: tools/aa_xexam_gen.py tools/aa_facts.py tools/aa_rom.
 
 src/aa_gen/aa_iface_gen.h: tools/aa_iface_gen.py tools/aa_facts.py tools/aa_rom.py
 	python3 tools/aa_iface_gen.py
+
+src/aa_gen/aa_record_art_gen.h: tools/aa_record_art_gen.py tools/aa_record_art.py tools/aa_census.py tools/aa_codec.py tools/aa_rom.py
+	python3 tools/aa_record_art_gen.py
+
+src/aa_gen/aa_desc_gen.h: tools/aa_desc_gen.py tools/aa_font_gen.py tools/aa_census.py tools/aa_record_gen.py tools/aa_script.py tools/aa_mes.py tools/aa_facts.py tools/aa_rom.py
+	python3 tools/aa_desc_gen.py
 
 src/aa_gen/aa_arrow_gen.h: tools/aa_arrow_gen.py tools/aa_rom.py
 	python3 tools/aa_arrow_gen.py

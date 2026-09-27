@@ -19,6 +19,8 @@ int LP_ChoiceOpen(const struct AaCtx *ctx, const struct AaGlobals *g);
 
 // Let it go, and give the reserved palette bank back.
 void LP_ChoiceClose(void);
+// The answers' colours laid again (after the court record had the banks).
+void LP_ChoiceRepalette(void);
 
 // 1 while the answers are up.
 int LP_ChoiceUp(void);

@@ -15,21 +15,26 @@
 // Two screens, told apart by the touch machine's kind
 // (src/aa_touch_record.c):
 //
-//   * **the list** (state 0B): the item's name bar, the eight-slot grid
-//     of icons at the rectangles of 0x020B12E4 -- (34, 62) (82, 62)
+//   * **the list** (state 0B): the item's name on its bar, the eight-slot
+//     grid of icons in the rectangles of 0x020B12E4 -- (34, 62) (82, 62)
 //     (130, 62) (178, 62) and the row below at 110, 44 square -- the
 //     cursor frame round the slot the cursor is on, and the two page
-//     arrows when the list has more than one page. The tab's own word
-//     and the plates are the strip's (platform/lp_strip.c);
-//   * **the detail** (state 0C): the item's icon, name and detail text
-//     over the panel, which is the layout the port has drawn since M5
-//     (below).
+//     arrows when the list has more than one page;
+//   * **the detail** (state 0C): the item's icon, name and note in the
+//     DS's touch-screen layout, and its long description on the desk.
+//
+// Both on the DS's touch screen itself -- its courthouse picture and the
+// record's furniture, composed into the backdrop once a screen (below,
+// "the DS's touch screen under the record"). The keys are the strip's
+// (platform/lp_strip.c); the plates in the view are the DS's pictures of
+// them. The pop-up (game state 8) is the DS's top screen, and draws the
+// same three blocks on the panel the top screen has.
 //
 // ## Nothing here is designed
 //
-// The detail's layout came out of the OAM `src/aa_state.c` has carried
-// since the pop-up was ported (`AaScreen_Sprites`) read against the
-// loader `sub_02030A3C`:
+// The pop-up's layout came out of the OAM `src/aa_state.c` has carried
+// since it was ported (`AaScreen_Sprites`) read against the loader
+// `sub_02030A3C`:
 //
 //   | block  | sprite entries | tile        | at              | size    |
 //   |--------|----------------|-------------|-----------------|---------|
@@ -38,23 +43,23 @@
 //   | detail | 41..42         | 0x40 = 0x2000 | (96 + x, 40)  | 128 x 64|
 //
 // The list's grid is the element table's, to the pixel, and its icons
-// are the same 64 x 64 blocks the DS textures its 44-square slots with
-// (sub_02084090: the icon's texture on a quad the slot's size), scaled
-// the same way -- nearest, at load. The name bar's block is the one the
-// DS textures the bar with (sub_02084298). What is **not** drawn is the
-// touch screen's own furniture: the wooden shelf, the tab plates and
-// the bar's frame (the `sai_11` / `sai_13` texture sets, VRAM mode 9),
-// which is art the port has not unpacked; the slots sit on the fill.
+// are the same 64 x 64 blocks the DS textures its slots with
+// (sub_02084090), scaled nearest at load to the 40 square the DS shows.
+// The name's block is the one the DS textures the bar with
+// (sub_02084298).
 //
 // ## The palettes
 //
 // The whole background range is free while the record is up (no scene
 // shows), and the two screens lay it out differently:
 //
-//   * the list: eight banks for the eight slots, one for the name, one
-//     for the arrows, and the last bank for the cursor frame's sprites;
-//   * the detail: the panel, the icon, the name, the detail and the two
-//     marks, as before.
+//   * the list: eight banks for the eight slots, one for the arrows, and
+//     the last bank for the cursor frame's sprites; the name bank holds
+//     one of the art's (the name's colours ride in its spare entries);
+//   * the detail: the icon, the name, the note, and the description's
+//     white.
+//
+// The art's own banks are the objects' (16..79) and the name bank.
 //
 // Switching screens reloads them, which is what the DS does with its
 // textures at the same moments.
@@ -78,6 +83,12 @@
 #include "lp_scene.h"
 #include "lp_video.h"
 #include "lp_mouse.h"
+
+#include "lp_strip.h"
+#include "lp_text.h"
+
+#include "aa_gen/aa_record_art_gen.h"
+#include "aa_gen/aa_desc_gen.h"
 
 // Where each of the detail's blocks goes, from the OAM above: at the
 // pop-up record's x plus these. **That x rests at 8**, not 0 --
@@ -137,20 +148,36 @@ uint8_t *LP_RecordBorrow(unsigned *size)
 #define LIST_MARK_BANK 9u
 #define FRAME_BANK   15u                // absolute: 240..255
 
-// The grid, from the element table at 0x020B12E4 (src/aa_list.h).
+// The grid, from the element table at 0x020B12E4 (src/aa_list.h); the
+// icons are 40 square, 2 in from each slot's corner (the DS's shelf
+// shows its slot frames round them).
 #define GRID_X0      34
 #define GRID_Y0      62
 #define GRID_STEP    48
 #define GRID_SIDE    44u
-// The name bar: the DS centres the 128-wide block on the bar, whose
-// rest is x 0xC0 in its own units; on the view it is centred.
-#define LIST_NAME_X  ((LP_FB_W - (int) NAME_W) / 2)
-#define LIST_NAME_Y  36
-// The page arrows' elements are (0, 0x28) and (0xEC, 0x28), 0x14 x 0x40
-// (sub_02084A1C); the sprites sit in their middles.
-#define ARROW_LEFT_X  2
-#define ARROW_RIGHT_X 238
-#define ARROW_Y       64
+#define GRID_ICON    40u
+#define GRID_INSET   2
+// The name on the bar: sub_020928E0 puts the 128-wide block at
+// s24 + (s28 - 128) / 2, s26 + 2 of the list's block -- (64, 38) at the
+// list's rest, (98, 40) at the detail's.
+#define LIST_NAME_X  64
+#define LIST_NAME_Y  38
+// The page arrows over the side bars: texture records 0x19 and 0x1D at
+// (0 + wobble, 96) and (240 - wobble, 96), the wobble 0, 1, 2, 3, 2, 1 a
+// step every three frames (0x020C9F44).
+#define ARROW_LEFT_X  0
+#define ARROW_RIGHT_X 240
+#define ARROW_Y       96
+// The detail's content on the DS's touch screen (0C): the icon in its
+// frame (0x020CA194), the name on the panel's bar, the note on its green
+// (0x020CA1C4, 50 rows of the 64 showing).
+#define DET_ICON_X   21
+#define DET_ICON_Y   40
+#define DET_NAME_X   98
+#define DET_NAME_Y   40
+#define DET_NOTE_X   96
+#define DET_NOTE_Y   56
+#define DET_NOTE_H   50u
 
 static unsigned loaded_item = 0xFFFFu;
 static int have;
@@ -159,7 +186,7 @@ static int last_result;
 
 // The slots' icons, scaled to their squares at load and kept as
 // palette indices with the bank already in, 0 transparent.
-static uint8_t grid_px[GRID_SLOTS][GRID_SIDE * GRID_SIDE];
+static uint8_t grid_px[GRID_SLOTS][GRID_ICON * GRID_ICON];
 static uint8_t grid_item[GRID_SLOTS];
 static unsigned grid_count;
 static uint32_t grid_key = 0xFFFFFFFFu;         // (tab, row, count, first item)
@@ -318,6 +345,7 @@ static void RecordBlit(const uint8_t *block, unsigned w, unsigned h,
 	for (i = 0; i < 16u; ++i)
 		lut[i] = (uint8_t) (base + i);
 	RecordPaint(block, w, h, x0, y0, lut);
+	LP_FbTouch(x0, y0, (int) w, (int) h);   // the art under it is the backdrop
 }
 
 // **The record's four marks** (sub_02030C68 and the page arrows,
@@ -441,14 +469,14 @@ static void GridLoad(const AaGlobals *g)
 		}
 		Palette(scratch, ICON_SIDE * ICON_SIDE, GRID_BANK0 + i);
 		memcpy(grid_pal[i], scratch + ICON_SIDE * ICON_SIDE / 2, sizeof grid_pal[i]);
-		for (y = 0; y < GRID_SIDE; ++y) {
-			unsigned sy = y * ICON_SIDE / GRID_SIDE;
+		for (y = 0; y < GRID_ICON; ++y) {
+			unsigned sy = y * ICON_SIDE / GRID_ICON;
 			const uint8_t *src = &scratch[sy * (ICON_SIDE / 2)];
-			uint8_t *dst = &grid_px[i][y * GRID_SIDE];
+			uint8_t *dst = &grid_px[i][y * GRID_ICON];
 			unsigned x;
 
-			for (x = 0; x < GRID_SIDE; ++x) {
-				unsigned sx = x * ICON_SIDE / GRID_SIDE;
+			for (x = 0; x < GRID_ICON; ++x) {
+				unsigned sx = x * ICON_SIDE / GRID_ICON;
 				unsigned v = (src[sx >> 1] >> ((sx & 1u) * 4u)) & 15u;
 
 				dst[x] = (uint8_t) (v ? BankAt(GRID_BANK0 + i) + v : 0u);
@@ -464,18 +492,19 @@ static void GridDraw(void)
 	unsigned i, y;
 
 	for (i = 0; i < grid_count; ++i) {
-		int x0 = GRID_X0 + (int) (i & 3u) * GRID_STEP;
-		int y0 = GRID_Y0 + (int) (i >> 2) * GRID_STEP;
+		int x0 = GRID_X0 + GRID_INSET + (int) (i & 3u) * GRID_STEP;
+		int y0 = GRID_Y0 + GRID_INSET + (int) (i >> 2) * GRID_STEP;
 
-		for (y = 0; y < GRID_SIDE; ++y) {
-			const uint8_t *src = &grid_px[i][y * GRID_SIDE];
+		for (y = 0; y < GRID_ICON; ++y) {
+			const uint8_t *src = &grid_px[i][y * GRID_ICON];
 			uint8_t *dst = &fb[(y0 + (int) y) * LP_FB_W + x0];
 			unsigned x;
 
-			for (x = 0; x < GRID_SIDE; ++x)
+			for (x = 0; x < GRID_ICON; ++x)
 				if (src[x])
 					dst[x] = src[x];
 		}
+		LP_FbTouch(x0, y0, (int) GRID_ICON, (int) GRID_ICON);
 	}
 }
 
@@ -491,6 +520,244 @@ static unsigned Kind(const AaGlobals *g)
 	const AaTouch *t = g->touch;
 
 	return t->state[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
+}
+
+// -- the DS's touch screen under the record -------------------------------
+//
+// **The record's art** (the user, 2026-09-26: "it's just a black screen
+// behind the items"): the courthouse picture sub_0203ADD0 leaves under
+// both record screens, with the stripes its mode 0xD lays over it, and
+// the record's furniture -- the list's shelf, name bar and side bars, the
+// detail's band, rails, desk and frames, the title, the plates and the
+// light grey frame round them -- in the DS's own layout, from the ROM by
+// tools/aa_record_art.py. A variant (list or detail, Evidence or
+// Profiles, with Check, with Present) is composed once into the scene's
+// backdrop buffer, which the record borrows while it has the view
+// (LP_SceneLend; the room comes back after it), so a frame draws only
+// what changes on it: the icons, the name, the arrows.
+//
+// The stripes are the port's on the backdrop only (the DS lays them over
+// its 3D layer too): every line y % 4 == 2 in a twin of the backdrop's
+// bank, each colour four steps lighter (the DS's is 3.5).
+//
+// The art's banks: the objects' four -- nothing of the scene is drawn
+// under the record (platform/lp_game.c) -- and the list's name bank for
+// the furniture bank with entries to spare, where the list's name puts
+// its colours.
+#define ART_NONE 0xFFu
+
+static void Seen(const uint8_t *block, unsigned pixels, uint8_t *seen);
+static uint16_t BlockColour(const uint8_t *block, unsigned pixels, unsigned i);
+
+static unsigned art_variant = ART_NONE;
+static const uint8_t *art_pix;          // the unpacked pieces, in the loan's scratch
+static const uint8_t *desc_txt;         // and the descriptions after them
+
+static unsigned ArtBase(unsigned b)
+{
+	unsigned k, n = 0;
+
+	if (b == AA_RECART_NAME_BANK)
+		return BankAt(LIST_NAME_BANK);
+	for (k = 0; k < b; ++k)
+		if (k != AA_RECART_NAME_BANK)
+			n++;
+	return LP_PAL_BANK_FIRST + n * LP_PAL_BANK_SIZE;
+}
+
+static void ArtPalettes(void)
+{
+	unsigned b, i;
+
+	for (b = 0; b < AA_RECART_BANKS; ++b)
+		for (i = 1; i < 16u; ++i)
+			LP_PalSetFaded(ArtBase(b) + i, aa_recart_bank[b][i]);
+}
+
+// One window of a piece: repeated where the window is larger, cropped
+// where smaller, flipped; clipped to the view. No modulo and no variable
+// shift: both are libgcc calls on the SH-1.
+static void ArtPlace(uint8_t *fb, const AaRecArtPlace *p)
+{
+	const AaRecArtPiece *pc = &aa_recart_piece[p->piece];
+	const uint8_t *src = art_pix + pc->off;
+	unsigned rb = (pc->w + 1u) / 2u;
+	unsigned base = ArtBase(2u + pc->bank);
+	unsigned i, j, ii, jj = 0;
+
+	for (j = 0; j < p->h; ++j) {
+		int y = p->y + (int) j;
+		unsigned sj = (p->flip & 2u) ? pc->h - 1u - jj : jj;
+		const uint8_t *row = src + sj * rb;
+
+		if (++jj == pc->h)
+			jj = 0;
+		if (y < 0 || y >= AA_VIEW_H)
+			continue;
+		for (i = 0, ii = 0; i < p->w; ++i) {
+			int x = p->x + (int) i;
+			unsigned si = (p->flip & 1u) ? pc->w - 1u - ii : ii;
+			unsigned b = row[si >> 1];
+			unsigned v = (si & 1u) ? b >> 4 : b & 15u;
+
+			if (++ii == pc->w)
+				ii = 0;
+			if (v && x >= 0 && x < LP_FB_W)
+				fb[y * LP_FB_W + x] = (uint8_t) (base + v);
+		}
+	}
+}
+
+// A piece the frame draws, at (x, y) its own size.
+static void ArtPiece(unsigned piece, int x, int y)
+{
+	AaRecArtPlace p;
+
+	p.x = (int16_t) x;
+	p.y = (int16_t) y;
+	p.w = aa_recart_piece[piece].w;
+	p.h = aa_recart_piece[piece].h;
+	p.piece = (uint8_t) piece;
+	p.flip = 0;
+	ArtPlace(LP_Fb(), &p);
+	LP_FbTouch(x, y, p.w, p.h);
+}
+
+static void ArtCompose(unsigned v)
+{
+	unsigned view = LP_FB_W * LP_FB_H;
+	uint8_t *buf = LP_SceneLend();
+	uint8_t *tail = buf + view;
+	unsigned cap = LP_SceneLendSize() - view;
+	unsigned y, k;
+
+	art_variant = v;
+	art_pix = 0;
+	desc_txt = 0;
+	// The backdrop in the loan's scratch, widened into the view: the
+	// stripe lines through the twin bank.
+	if (aa_inflate(aa_recart_backdrop_z, (unsigned) sizeof aa_recart_backdrop_z,
+	               tail, cap) != (int) AA_RECART_BACKDROP_RAW) {
+		memset(buf, 0, view);
+		LP_SceneLendShow();
+		return;
+	}
+	for (y = 0; y < AA_VIEW_H; ++y) {
+		const uint8_t *s = tail + y * (LP_FB_W / 2u);
+		uint8_t *d = buf + y * LP_FB_W;
+		unsigned base = (y & 3u) == 2u ? ArtBase(1) : ArtBase(0);
+		unsigned x;
+
+		for (x = 0; x < LP_FB_W; x += 2u) {
+			unsigned b = *s++;
+
+			d[x] = (uint8_t) (base + (b & 15u));
+			d[x + 1u] = (uint8_t) (base + (b >> 4));
+		}
+	}
+	memset(buf + LP_FB_W * AA_VIEW_H, 0, view - LP_FB_W * AA_VIEW_H);
+	// Then the pieces, which stay in the scratch for the arrows.
+	if (aa_inflate(aa_recart_pieces_z, (unsigned) sizeof aa_recart_pieces_z,
+	               tail, cap) == (int) AA_RECART_PIECES_RAW) {
+		art_pix = tail;
+		for (k = 0; k < AA_RECART_SEGS_PER; ++k) {
+			unsigned s = aa_recart_variant[v][k], i;
+
+			if (s == 0xFFu)
+				break;
+			for (i = 0; i < aa_recart_segment[s][1]; ++i)
+				ArtPlace(buf, &aa_recart_place[aa_recart_segment[s][0] + i]);
+		}
+		// The descriptions after the pieces, for the detail's desk.
+		{
+			unsigned at = (AA_RECART_PIECES_RAW + 3u) & ~3u;
+
+			if (at + AA_DESC_RAW <= cap
+			    && aa_inflate(aa_desc_z, (unsigned) sizeof aa_desc_z, tail + at,
+			                  cap - at) == (int) AA_DESC_RAW)
+				desc_txt = tail + at;
+		}
+	}
+	LP_SceneLendShow();
+}
+
+// **The item's description on the desk** (sub_0208E2CC:
+// sub_020420C8(0, 0x71, 0x7000, ...)): two or three lines in the
+// dialogue's font, white, the pen from x 18 with each glyph at the pen
+// rounded down to even, lines 16 apart from y 0x71 -- the way the DS's
+// baked texture has them (tools/aa_desc_gen.py reads it back and checks
+// the port's font redraws it bit for bit). Not while the detail leaves
+// (its mode 5).
+#define DESC_X      0
+#define DESC_Y      0x71
+#define DESC_W      256
+#define DESC_H      48
+#define DESC_BANK   5u                  // a detail bank nothing else uses
+#define DESC_INK    (BankAt(DESC_BANK) + 1u)
+#define DESC_WHITE  0x7FFFu
+
+static void DescDraw(unsigned item)
+{
+	const uint8_t *p;
+	int pen = AA_DESC_PEN0, y = DESC_Y;
+
+	if (!desc_txt || item >= AA_DESC_ITEMS || aa_desc_at[item] == 0xFFFFu)
+		return;
+	for (p = desc_txt + aa_desc_at[item]; *p != AA_DESC_END; ++p) {
+		unsigned c = *p;
+
+		if (c == AA_DESC_LINE) {
+			pen = AA_DESC_PEN0;
+			y += AA_DESC_PITCH;
+		} else if (c == AA_DESC_NARROW) {
+			pen += AA_DESC_NARROW_W;
+		} else if (c < AA_DESC_CODES) {
+			unsigned glyph = aa_desc_glyph[c];
+
+			LP_StripGlyph(glyph, pen & ~1, y, DESC_INK);
+			pen += (int) LP_TextAdvance(glyph);
+		}
+	}
+	LP_FbTouch(DESC_X, DESC_Y, DESC_W, DESC_H);
+}
+
+// Which variant the screen wants: detail << 3 | profiles << 2 | check
+// << 1 | present (tools/aa_record_art.py, variant_index). The list's tab
+// is the tray on show, which turns at the flip's middle.
+static unsigned ArtVariant(const AaGlobals *g)
+{
+	const AaTouch *t = g->touch;
+	unsigned detail = Kind(g) == AA_TS_DETAIL;
+	unsigned profiles = detail ? t->cursor.profiles != 0 : TrayShown(&t->cursor) != 0;
+	unsigned check = detail && AaRecord_HasCheck(g);
+	unsigned present = t->by_present || g->state_b3 == 1 || g->state_b3 == 2;
+
+	return detail << 3 | profiles << 2 | check << 1 | present;
+}
+
+// The list's name through the name bank's spare entries: each colour
+// the block draws with, in the order it first meets them.
+static uint8_t name_lut[16];
+
+static void NameColours(void)
+{
+	unsigned base = ArtBase(AA_RECART_NAME_BANK);
+	unsigned next = AA_RECART_FREE_SLOT, i;
+	uint8_t seen[16];
+
+	memset(name_lut, 0, sizeof name_lut);
+	if (!have)
+		return;
+	Seen(name, NAME_W * NAME_H, seen);
+	for (i = 1; i < 16u; ++i) {
+		if (!seen[i])
+			continue;
+		if (next > 15u)
+			next = 15u;             // more than the spare entries: the last shared
+		LP_PalSetFaded(base + next, BlockColour(name, NAME_W * NAME_H, i));
+		name_lut[i] = (uint8_t) (base + next);
+		next++;
+	}
 }
 
 // The fill's palette index. **Not 0**: index 0 is transparent to the
@@ -512,26 +779,27 @@ static void ListDraw(const AaGlobals *g)
 
 	if (PalettesStale(1u)) {
 		GridRepalette();
-		if (have)
-			Palette(name, NAME_W * NAME_H, LIST_NAME_BANK);
-		if (MarksLoad())
-			Palette(marks, MARK_COUNT * MARK_PIXELS, LIST_MARK_BANK);
+		ArtPalettes();
+		NameColours();          // after: they share the name bank
 		pal_mode = 1u;
 		pal_item = loaded_item;
 		pal_scene_loads = LP_SceneLoads();
 	}
 	GridLoad(g);
-	if (have)
-		RecordBlit(name, NAME_W, NAME_H, LIST_NAME_X, LIST_NAME_Y, LIST_NAME_BANK);
+	if (have) {
+		RecordPaint(name, NAME_W, NAME_H, LIST_NAME_X, LIST_NAME_Y, name_lut);
+		LP_FbTouch(LIST_NAME_X, LIST_NAME_Y, (int) NAME_W, (int) NAME_H);
+	}
 	if (c->slide != TRAY_EDGE)      // edge-on: sub_020928E0 draws no tray
 		GridDraw();
 	// The page arrows, when there is a page to turn to (sub_02084A1C
-	// takes their elements only then).
-	if (last != 0 && marks_have) {
-		RecordBlit(MarkSprite(MARK_LEFT), MARK_SIDE, MARK_SIDE,
-		     ARROW_LEFT_X, ARROW_Y, LIST_MARK_BANK);
-		RecordBlit(MarkSprite(MARK_RIGHT), MARK_SIDE, MARK_SIDE,
-		     ARROW_RIGHT_X, ARROW_Y, LIST_MARK_BANK);
+	// takes their elements only then), wobbling out and back.
+	if (last != 0 && art_pix) {
+		static const uint8_t wobble[6] = { 0, 1, 2, 3, 2, 1 };
+		int w = wobble[(g->frames / 3u) % 6u];
+
+		ArtPiece(AA_RECART_P_ARROW_L, ARROW_LEFT_X + w, ARROW_Y);
+		ArtPiece(AA_RECART_P_ARROW_R, ARROW_RIGHT_X - w, ARROW_Y);
 	}
 }
 
@@ -545,42 +813,37 @@ static void DetailDraw(const AaGlobals *g)
 		return;
 	if (PalettesStale(2u)) {
 		DetailPalettes();
-		if (MarksLoad())
-			Palette(marks, MARK_COUNT * MARK_PIXELS, MARK_BANK);
+		ArtPalettes();
+		LP_PalSetFaded(DESC_INK, DESC_WHITE);
 		pal_mode = 2u;
 		pal_item = loaded_item;
 		pal_scene_loads = LP_SceneLoads();
 	}
-	// **The panel goes on top of the fill**, under the blocks. It is
-	// three pieces of the original put back together at build time --
-	// the ARM9's map at 0x020A6D38, /data.bin's 35 tiles at 0x01A817F4
-	// and the palette sub_02030D60 sends to slot 0x11 -- and its two
-	// windows are index 0, so the fill shows through them and the icon,
-	// the name and the detail land in the holes.
-	if (panel_have)
-		RecordBlit(panel, AaPack_RecordPanelWidth(), AaPack_RecordPanelHeight(),
-		     AaPack_RecordPanelX(), 0, PANEL_BANK);
+	// **The DS's touch-screen detail** (0C): the icon in its frame, the
+	// name on the panel's bar, the note on its green -- the same three
+	// blocks the DS textures there. (The pop-up's panel, which the port
+	// drew here before the art, is the top screen's; the two marks,
+	// OAM 34 and 35, are the top screen's too.)
 	blocks[0] = icon;
 	blocks[1] = name;
 	blocks[2] = detail;
 	for (which = 0; which < 3u; ++which) {
-		int bx = (which == AA_ITEM_ICON ? ICON_X : PANEL_X) + REST_X;
-		int by = which == AA_ITEM_DETAIL ? DETAIL_Y
-		       : (which == AA_ITEM_NAME ? NAME_Y : ICON_Y);
+		int bx = which == AA_ITEM_ICON ? DET_ICON_X
+		       : (which == AA_ITEM_NAME ? DET_NAME_X : DET_NOTE_X);
+		int by = which == AA_ITEM_ICON ? DET_ICON_Y
+		       : (which == AA_ITEM_NAME ? DET_NAME_Y : DET_NOTE_Y);
 
 		AaPack_ItemShape(which, &w, &h);
+		if (which == AA_ITEM_DETAIL && h > DET_NOTE_H)
+			h = DET_NOTE_H;
 		RecordBlit(blocks[which], w, h, bx, by, which);
 	}
-	// The two marks last, over everything, the way the original's OAM
-	// 34 and 35 sit above the item's blocks (sub_02030C68 writes their x
-	// as a constant, 0 and 0xE0).
-	if (marks_have) {
-		unsigned m;
+	{
+		const AaTouch *t = g->touch;
+		unsigned d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
 
-		for (m = 0; m < 2u; ++m)
-			if (mark_shown[m])
-				RecordBlit(MarkSprite(m), MARK_SIDE, MARK_SIDE, mark_x[m], mark_y[m],
-				     MARK_BANK);
+		if (t->mode[d] != 5)
+			DescDraw(loaded_item);
 	}
 }
 
@@ -829,14 +1092,18 @@ void LP_RecordDraw(const AaGlobals *g)
 		return;
 	}
 	// **The view is the record's while it is up**, which is what D12
-	// settled. Filling it first is not tidiness: the screens' palettes
-	// land in the background's range, which is only free *because* no
-	// background is showing. Leaving the backdrop under them painted
-	// the office in the record's sixteen colours --
-	// `screenshots\m5-record-clash.png`.
-	LP_PalSetFaded(FILL_INDEX, 0);
-	memset(LP_Fb(), LP_RECORD_FILL, (size_t) LP_FB_W * AA_VIEW_H);
-	LP_FbTouch(0, 0, LP_FB_W, AA_VIEW_H);
+	// settled: the DS's touch screen under it is the backdrop, composed
+	// when the screen changes (above). The screens' palettes land in the
+	// background's range, which is only free *because* no picture is
+	// showing -- the room's is loaded again when the record goes.
+	{
+		unsigned v = ArtVariant(g);
+
+		if (!LP_SceneLentCurrent() || v != art_variant) {
+			ArtCompose(v);
+			pal_mode = 0;           // and every palette laid again
+		}
+	}
 	if (Kind(g) == AA_TS_RECORD)
 		ListDraw(g);
 	else

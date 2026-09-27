@@ -188,6 +188,11 @@ LP_RAMLEAF static void Glyph(unsigned glyph, int x, int y, uint8_t ink)
 // use from tools/aa_script.py's PUNCTUATION table. Without these the
 // select's arrows, "Saving..."'s dots and the reveal's "? ? ?" were
 // blank.
+void LP_StripGlyph(unsigned glyph, int x, int y, unsigned ink)
+{
+	Glyph(glyph, x, y, (uint8_t) ink);
+}
+
 static unsigned GlyphOf(char c)
 {
 	if (c >= '0' && c <= '9')

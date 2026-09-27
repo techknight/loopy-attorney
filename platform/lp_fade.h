@@ -41,5 +41,8 @@ unsigned LP_FadeLevel(void);
 unsigned LP_FadeDimLevel(void);
 // What the dim is over (AaPort_Dim's `what`), for a suspended game.
 unsigned LP_FadeDimWhat(void);
+// Hold the banner's dim off while the court record has the view (its
+// banks are the dimmed ranges'); nonzero holds, 0 lets it back.
+void LP_FadeDimHold(int held);
 
 #endif

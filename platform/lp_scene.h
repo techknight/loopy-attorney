@@ -45,3 +45,15 @@ void LP_SceneScroll(int x, int y);
 // The loaded picture's own colours sent to the palette again, for a
 // screen that borrowed the background's range (the court record).
 void LP_SceneRepalette(void);
+
+// **The court record's loan of the backdrop** (platform/lp_record.c): the
+// buffer to compose its art into (LP_FB_W x LP_FB_H, 8 bits), shown as
+// the backdrop by LP_SceneLendShow; LP_SceneLentCurrent is 0 again once a
+// picture has been loaded over it (the Check's). LP_SceneGiveBack loads
+// the scene's picture again when the record has gone.
+uint8_t *LP_SceneLend(void);
+unsigned LP_SceneLendSize(void);        // the whole buffer: the view, then scratch
+void LP_SceneLendShow(void);
+int LP_SceneLent(void);
+int LP_SceneLentCurrent(void);
+void LP_SceneGiveBack(unsigned picture);

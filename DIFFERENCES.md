@@ -85,15 +85,25 @@ entries are added as each part of the game is ported, and the ones marked
   port gives the record the **whole 256x192 view** while it is open
   and brings the scene back after it. The list is drawn at the touch
   screen's own coordinates (the touch screen is 192 lines tall, the
-  same as the view): the name bar centred, the grid where the element
-  table puts it, the arrows where their elements are. The detail is
-  the item's three blocks over the panel the pop-up uses -- the icon
-  at (0, 24) 64x64, the name at (96, 24) 128x16 and the description at
-  (96, 40) 128x64 -- which is the same three pictures the DS textures
-  its detail screen with. Not drawn: the touch screen's own furniture
-  (the wooden shelf, the tab plates' art, the bar's frame -- the
-  `sai_11` / `sai_13` texture sets), which the port has not unpacked;
-  the slots sit on the fill for now.
+  same as the view), on the touch screen's own art: the courthouse
+  picture under it, the wooden shelf, the name bar, the red side bars,
+  the title, the plates and the grey frame round them, and on the
+  detail the band, rails, desk and frames -- all from the ROM, in the
+  DS's layout (tools/aa_record_art.py). The detail is the DS's touch
+  screen too: the icon in its frame, the name on the panel's bar, the
+  note on its green, and the item's long description on the desk,
+  which the DS keeps as a picture of text and the port as the text,
+  drawn in the same font to the same pixels. The plates are pictures
+  here; the keys are the strip's, as everywhere (below).
+
+  **The stripes are on the picture only.** The DS lays faint lines
+  over the whole touch screen, its 3D furniture included; the port
+  lightens every fourth line of the courthouse picture alone, four
+  steps where the DS's are three and a half (the Loopy's colours are
+  whole steps). Its colours are the scene's objects' while the record
+  is up, since no object shows; the room's picture is loaded again
+  when the record goes, which is a short pause the DS has not got.
+  (No switch. The user's choice, 2026-09-26.)
 
   What the DS keeps on its top screen while the record is up -- the
   text box and its line, the name tag, the item icon window, the

@@ -910,7 +910,22 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// box (AaPort_MenuScreen): nothing of the scene is drawn.
 	LP_PopupBanks(&g);              // before the objects are given theirs
 	LP_AnimExtraBanks(LP_RecordUp(&g) || LP_PopupUp(&g) ? 0u : 2u);
-	if (!LP_MenuBlank()) {
+	record_view = LP_RecordView(&g);
+	LP_FadeDimHold(record_view);
+	// The record has gone (and no Check is up): its art was the backdrop,
+	// so the room's picture comes back, with its pasted details, placed.
+	if (LP_SceneLent() && !record_view && !AaRecord_CheckUp(&g)) {
+		LP_SceneGiveBack(g.scene->picture);
+		AaInvest_RoomDetail(&g, g.scene->picture & 0x7FFFu);
+		LP_SceneScroll(g.scene->scroll_x, g.scene->scroll_y);
+		// The objects' banks were the record's art: what lays its
+		// colours once lays them again (the objects do every frame).
+		LP_ChoiceRepalette();
+		LP_Layer2Repalette();
+	}
+	// Nothing of the scene is drawn under the record: it has the whole
+	// view, and the objects' banks are its art's while it does.
+	if (!LP_MenuBlank() && !record_view) {
 		LP_AnimDraw(&g);
 		LP_SpriteDrawUnder();   // OBJ priority 3: under BG2 and the box
 		LP_AnimDrawMid(&g);     // objects at 2: over those, still under the box
@@ -946,7 +961,6 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// and the interface sprites wait under it, as they do on the DS's
 	// top screen: nothing hides them there, and the R of a testimony
 	// (state6_sub1, 0x0202E4FC) leaves the box and the line alone.
-	record_view = LP_RecordView(&g);
 	if (!record_view)
 		LP_WindowDraw(&display);
 	// The item icon window, on the same layer -- and not under the save

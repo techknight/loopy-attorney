@@ -181,6 +181,15 @@ static void Palette(void)
 	}
 }
 
+// The answers' colours again: the court record's art lays the objects'
+// banks while it has the view (platform/lp_record.c), and a choice left
+// for the record comes back to them.
+void LP_ChoiceRepalette(void)
+{
+	if (phase != PHASE_NONE)
+		Palette();
+}
+
 int LP_ChoiceOpen(const struct AaCtx *ctx, const struct AaGlobals *g)
 {
 	int found;

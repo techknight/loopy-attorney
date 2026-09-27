@@ -25,4 +25,9 @@ void LP_StripTitle(unsigned what, unsigned cursor, unsigned count);
 // The title menu on show (AA_TITLE_MENU_*, without the blink bit).
 unsigned LP_StripTitleWhat(void);
 
+// One of the font's glyphs at (x, y) in one palette entry, clipped; the
+// caller declares what it touched. The court record's descriptions use it
+// (platform/lp_record.c).
+void LP_StripGlyph(unsigned glyph, int x, int y, unsigned ink);
+
 #endif

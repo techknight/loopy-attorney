@@ -18,6 +18,7 @@ struct AaDisplay;
 void LP_Layer2Draw(const struct AaDisplay *d);
 // A picture has arrived on the layer BG2 shares with the burst.
 void LP_Layer2Drop(void);
+void LP_Layer2Repalette(void);          // after the court record had the banks
 
 // For a bring-up ROM's readout.
 unsigned LP_Layer2Loads(void);

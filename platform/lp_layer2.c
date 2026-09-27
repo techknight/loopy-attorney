@@ -121,6 +121,14 @@ void AaPort_GavelClear(void)
 // command 0x11 leaves the layer on, blended, and {1B 0008} forty frames
 // later replaces it. Nothing in the script clears it (no 0x0F, no 47),
 // and the port kept drawing it over the whole trial (2026-09-24).
+// Its colours again, into the bank it holds, when the court record has
+// had the objects' banks (platform/lp_record.c).
+void LP_Layer2Repalette(void)
+{
+	if (loaded)
+		Palette(LP_AnimLayer2Base());
+}
+
 void LP_Layer2Drop(void)
 {
 	loaded = 0;

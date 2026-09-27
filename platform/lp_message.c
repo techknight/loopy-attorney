@@ -469,7 +469,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 		pad.held |= AA_KEY_B;
 		ctx.flags |= AA_CF_SKIP_OK;
 	}
-	if (LP_MESSAGE_ITEM && screen.evidence_count != 0
+	if (LP_MESSAGE_ITEM && (screen.evidence_count != 0 || !SCENE_SETUP)
 	    && screen.evidence_count < AA_RECORD_SLOTS
 	    && AaRecord_Find(&screen, 0, LP_MESSAGE_ITEM) < 0)
 		screen.evidence[screen.evidence_count++] = (uint8_t) LP_MESSAGE_ITEM;
@@ -573,14 +573,27 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// order the DS's layers have it in.
 	LP_PopupBanks(&g);              // before the objects are given theirs
 	LP_AnimExtraBanks(LP_RecordUp(&g) || LP_PopupUp(&g) ? 0u : 2u);
-	LP_AnimDraw(&g);
-	LP_SpriteDrawUnder();           // OBJ priority 3: under BG2 and the box
-	LP_AnimDrawMid(&g);             // objects at 2: over those, still under the box
+	// The record's art was the backdrop: the room back once it has gone
+	// (platform/lp_game.c), and nothing of the scene drawn under it.
+	LP_FadeDimHold(LP_RecordView(&g));
+	if (LP_SceneLent() && !LP_RecordView(&g) && !AaRecord_CheckUp(&g)) {
+		LP_SceneGiveBack(g.scene->picture);
+		AaInvest_RoomDetail(&g, g.scene->picture & 0x7FFFu);
+		LP_SceneScroll(g.scene->scroll_x, g.scene->scroll_y);
+		LP_ChoiceRepalette();
+		LP_Layer2Repalette();
+	}
+	if (!LP_RecordView(&g)) {
+		LP_AnimDraw(&g);
+		LP_SpriteDrawUnder();   // OBJ priority 3: under BG2 and the box
+		LP_AnimDrawMid(&g);     // objects at 2: over those, still under the box
+	}
 	// The layer-2 picture -- the gavel's burst or an overlay -- goes
 	// over the scene and **under** the window, which is where the DS's
 	// layer 2 sits. It draws nothing unless the core has
 	// AA_DF_LAYER_2 on (platform/lp_layer2.c).
-	LP_Layer2Draw(&display);
+	if (!LP_RecordView(&g))
+		LP_Layer2Draw(&display);
 	// **The answers come up while the choice opcode waits** (D13). The
 	// VM parks on 08 or 09 -- the handler returns blocked without moving
 	// the pointer, so ctx.token stays that opcode -- and that is the
@@ -676,8 +689,13 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// sub-state 0, with the state to come back to kept the way that key
 	// keeps it. Nothing else is short-circuited: the record then runs
 	// its own entry, load and draw.
-	if (LP_MESSAGE_RECORD && frames_run == LP_MESSAGE_RECORD
-			&& g.state == 3) {
+	// At the first frame from that one on that is in the talk state: a
+	// single frame missed it whenever the scene was between messages.
+	static int record_opened;
+
+	if (LP_MESSAGE_RECORD && !record_opened
+	    && frames_run >= (unsigned) LP_MESSAGE_RECORD && g.state == 3) {
+		record_opened = 1;
 		g.return_state = (uint32_t) (g.state | (g.sub_state << 8));
 		g.state = 7;
 		g.sub_state = 0;

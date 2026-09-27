@@ -116,14 +116,33 @@ static uint16_t DimOne(uint16_t rgb, unsigned level)
 	return (uint16_t) ((r << 10) | (g << 5) | b);
 }
 
+// **Not while the court record has the view** (platform/lp_game.c): the
+// banner's dim is the DS's top screen's, and the record is its touch
+// screen's, which nothing dims -- here its banks are the dimmed ranges'
+// (the objects', the picture's), and a record opened from a choice came
+// up dark.
+static int dim_held;
+
+void LP_FadeDimHold(int held)
+{
+	dim_held = held != 0;
+}
+
+static unsigned DimWhat(void)
+{
+	return dim_held ? 0u : dim_what;
+}
+
 // Which entries this frame's `what` names. The character's bank is the
 // first of the cast's, because LP_AnimDraw hands that one out first.
 static int Dimmed(unsigned idx)
 {
-	if ((dim_what & AA_DIM_CHARACTER) && idx >= LP_PAL_BANK_FIRST
+	unsigned what = DimWhat();
+
+	if ((what & AA_DIM_CHARACTER) && idx >= LP_PAL_BANK_FIRST
 	    && idx < LP_PAL_BANK_FIRST + LP_PAL_BANK_SIZE)
 		return 1;
-	if ((dim_what & AA_DIM_PICTURE) && idx >= AaPack_PaletteBase())
+	if ((what & AA_DIM_PICTURE) && idx >= AaPack_PaletteBase())
 		return 1;
 	return 0;
 }
@@ -217,12 +236,12 @@ void LP_FadeApply(const AaDisplay *d)
 		return;
 	}
 	if (level == applied && white == white_applied
-	    && dim_level == dim_applied && dim_what == dim_what_applied)
+	    && dim_level == dim_applied && DimWhat() == dim_what_applied)
 		return;                         // already on the screen
 	for (i = 0; i < 256; ++i)
 		LP_PalSet(i, Compose(i, level, white));
 	applied = level;
 	white_applied = white;
 	dim_applied = dim_level;
-	dim_what_applied = dim_what;
+	dim_what_applied = DimWhat();
 }

@@ -207,7 +207,7 @@ static int WidenedWrong(const uint8_t *dst, unsigned v, unsigned base, int mirro
 // op_46 does turn the background module's own layer on -- but that module
 // uses *two* layers, and an overlay takes only the upper one. It goes
 // through platform/lp_layer2.c with the gavel's burst, which shares it.
-static void LoadBackdrop(unsigned picture)
+static void LoadBackdrop(unsigned picture, int keep_layer2)
 {
 	AaPackInfo info;
 	unsigned base = AaPack_PaletteBase();
@@ -286,7 +286,8 @@ static void LoadBackdrop(unsigned picture)
 	// Every pixel moved, so whatever the object draw was keeping under
 	// the character is not what is there now.
 	LP_AnimBackdropChanged();
-	LP_Layer2Drop();                // BG2 is the picture's now (lp_layer2.c)
+	if (!keep_layer2)
+		LP_Layer2Drop();        // BG2 is the picture's now (lp_layer2.c)
 	// The picture's own colours went in through LP_PalSetFaded above, so
 	// the fade's snapshot already holds them and the screen already has
 	// them scaled by whatever is running -- which is what a scene
@@ -337,7 +338,7 @@ void AaPort_Background(unsigned picture)
 		last_picture = 0xFFFFu;
 		return;
 	}
-	LoadBackdrop(picture);
+	LoadBackdrop(picture, 0);
 }
 
 // sub_0201EC30(picture): the room's picture, loaded. The mirror bit the
@@ -345,7 +346,60 @@ void AaPort_Background(unsigned picture)
 // business (AaScene_SetPicture); the pixels are the same.
 void AaPort_PictureNow(unsigned picture)
 {
-	LoadBackdrop(picture);
+	LoadBackdrop(picture, 0);
+}
+
+// -- the court record's loan --------------------------------------------
+//
+// **The record's art is a backdrop while it has the view** (D12): the
+// DS's touch screen, a courthouse picture with the record's furniture on
+// it, composed once into this buffer so a frame draws only what changes
+// (platform/lp_record.c). The room's picture is gone while it is, and is
+// loaded again when the record goes -- the RAM has not got a second
+// 48 KB, and the Check already reloads the room the same way.
+static int lent;
+static unsigned lent_loads;
+
+uint8_t *LP_SceneLend(void)
+{
+	lent = 1;
+	return backdrop;
+}
+
+unsigned LP_SceneLendSize(void) { return (unsigned) sizeof backdrop; }
+
+// The composed image is in: the surface restores from it from now on.
+void LP_SceneLendShow(void)
+{
+	backdrop_w = LP_FB_W;
+	backdrop_h = LP_FB_H;
+	LP_FbBackdrop(backdrop);
+	LP_FbTouchAll();
+	LP_AnimBackdropChanged();
+	lent_loads = loads;
+}
+
+int LP_SceneLent(void) { return lent; }
+
+// Still the record's art: no picture has been loaded over it since (the
+// Check loads its own).
+int LP_SceneLentCurrent(void) { return lent && lent_loads == loads; }
+
+// The room back, as it was: its picture (the overlay on layer 2 left up),
+// the view placed by the next LP_SceneScroll. `picture` is the scene's;
+// its details are the caller's to paste again (AaInvest_RoomDetail).
+void LP_SceneGiveBack(unsigned picture)
+{
+	if (!lent)
+		return;
+	lent = 0;
+	if ((picture & 0x7FFFu) == 0xFFFu || last_picture == 0xFFFFu) {
+		LP_FbBackdrop(0);
+		LP_FbTouchAll();
+		LP_AnimBackdropChanged();
+		return;
+	}
+	LoadBackdrop(picture, 1);
 }
 
 // sub_0201E164(picture): shown. 0xFFF is "no picture" -- the scene's
@@ -364,7 +418,7 @@ void AaPort_PictureShow(unsigned word)
 		return;
 	}
 	if (picture != last_picture)
-		LoadBackdrop(picture);
+		LoadBackdrop(picture, 0);
 }
 
 // sub_0205D9BC(record, 1, mode): a story detail pasted into the room's
@@ -382,6 +436,8 @@ void AaPort_ScenePaste(unsigned overlay, unsigned mode)
 	unsigned y;
 
 	(void) mode;
+	if (lent)
+		return;                 // pasted again when the room comes back
 	if (!AaPack_PasteInfo(overlay, &info) || info.raw > sizeof paste_buf
 	    || info.picture != last_picture) {
 		LP_PortTrap(LP_TRAP_BACKGROUND);
@@ -401,6 +457,8 @@ void AaPort_ScenePaste(unsigned overlay, unsigned mode)
 
 void LP_SceneScroll(int x, int y)
 {
+	if (lent)
+		return;                 // the record's art is the backdrop, placed whole
 	if (backdrop_w <= LP_FB_W && backdrop_h <= LP_FB_H)
 		return;                 // a picture the view holds whole
 	if (x < 0)
