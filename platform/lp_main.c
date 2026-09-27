@@ -375,9 +375,12 @@ int main(void)
 		// The fields since the last frame began, rounded (the clock
 		// counts in 2 ms): the game's frames this step owes, so its
 		// logic keeps the DS's 60 a second when a frame's drawing takes
-		// two fields (platform/lp_game.c, LP_GameStep). At most three,
-		// and one after a picture load, as the DS's loader holds the
-		// script while it spreads a picture over frames.
+		// two fields (platform/lp_game.c, LP_GameStep). At most four --
+		// a character drawn whole on the console is about four fields,
+		// and at three each one cost the game a field (the user, perf9:
+		// the trial's characters slow) -- and one after a picture load,
+		// as the DS's loader holds the script while it spreads a picture
+		// over frames.
 		{
 			static uint32_t last_top;
 			static unsigned last_loads;
@@ -387,8 +390,8 @@ int main(void)
 				fields = (unsigned) (((frame_top - last_top) * 60u + 500u) / 1000u);
 			if (fields < 1u)
 				fields = 1u;
-			if (fields > 3u)
-				fields = 3u;
+			if (fields > 4u)
+				fields = 4u;
 			if (LP_SceneLoads() != last_loads) {
 				last_loads = LP_SceneLoads();
 				fields = 1u;

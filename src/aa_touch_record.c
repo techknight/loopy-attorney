@@ -556,6 +556,39 @@ static void LeaveBy(AaCtx *ctx, AaGlobals *g, unsigned b3)
 	}
 }
 
+// The detail's own leaving by b3 (0x020904B8), which is not the list's:
+// it sets the depth outright, and **presents from the list's depth** --
+// one down, where the dialogue takes the list's slot, as it does when the
+// list presents. Through the list's LeaveBy the dialogue took the
+// detail's slot over the list, and when its message halted the list came
+// back with neither C nor A working (the user, perf9: presenting the
+// passport from its description).
+static void DetailLeaveBy(AaCtx *ctx, AaGlobals *g, unsigned b3)
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth;
+
+	switch (b3) {
+	case 1:
+		t->depth = 0;
+		break;
+	case 2:
+		t->depth = d - 1u;
+		Present(ctx, g);
+		break;
+	case 3:
+		t->depth = d - 2u;
+		break;
+	case 4:
+		t->phase[d]++;
+		break;
+	default:
+		t->depth = d - 1u;
+		g->sub_state = 1;
+		break;
+	}
+}
+
 // -- state 0B, the list -------------------------------------------------
 
 // Mode 0, sub_02095D00: the cursor block set up by how the record was
@@ -1714,7 +1747,7 @@ static void DetailLeave(AaCtx *ctx, AaGlobals *g)
 		break;
 	}
 	case 3:
-		LeaveBy(ctx, g, t->state_b3[d]);
+		DetailLeaveBy(ctx, g, t->state_b3[d]);
 		break;
 	case 4:
 		g->state_trap = 1;      /* the fifth case's screen 0x10 */

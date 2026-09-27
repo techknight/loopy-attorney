@@ -47,6 +47,9 @@ void LP_PopupBanks(const struct AaGlobals *g);
 // text, the icon window, the interface sprites -- is not drawn, and comes
 // back as it was.
 int LP_RecordView(const struct AaGlobals *g);
+// The record's art composed for this frame, before the frame's second
+// clear (platform/lp_game.c): the clear then shows it.
+void LP_RecordPrepare(const struct AaGlobals *g);
 
 // For a bring-up ROM's readout.
 unsigned LP_RecordLoads(void);

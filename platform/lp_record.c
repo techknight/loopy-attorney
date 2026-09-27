@@ -623,27 +623,50 @@ static void ArtPiece(unsigned piece, int x, int y)
 	LP_FbTouch(x, y, p.w, p.h);
 }
 
-static void ArtCompose(unsigned v)
+// **A new variant keeps the pieces and the descriptions**: they stay
+// unpacked in the loan's scratch, after the view, and only the backdrop
+// is unpacked again -- into the view's own second half, and widened
+// forward in place (byte k of the packed rows lands at 2k and 2k + 1,
+// never past k's own place in the second half, so nothing is read after
+// it is written). The entry turns the tab at the tray's middle, which
+// is a new variant, and unpacking all three again there held the entry
+// for most of half a second on the console (the user, perf9).
+static void ArtCompose(unsigned v, int fresh)
 {
 	unsigned view = LP_FB_W * LP_FB_H;
+	unsigned shown = LP_FB_W * AA_VIEW_H;
 	uint8_t *buf = LP_SceneLend();
 	uint8_t *tail = buf + view;
+	uint8_t *packed = buf + shown - AA_RECART_BACKDROP_RAW;
 	unsigned cap = LP_SceneLendSize() - view;
 	unsigned y, k;
 
 	art_variant = v;
-	art_pix = 0;
-	desc_txt = 0;
-	// The backdrop in the loan's scratch, widened into the view: the
-	// stripe lines through the twin bank.
+	if (fresh || !art_pix) {
+		art_pix = 0;
+		desc_txt = 0;
+		if (aa_inflate(aa_recart_pieces_z, (unsigned) sizeof aa_recart_pieces_z,
+		               tail, cap) == (int) AA_RECART_PIECES_RAW) {
+			unsigned at = (AA_RECART_PIECES_RAW + 3u) & ~3u;
+
+			art_pix = tail;
+			// The descriptions after the pieces, for the detail's desk.
+			if (at + AA_DESC_RAW <= cap
+			    && aa_inflate(aa_desc_z, (unsigned) sizeof aa_desc_z, tail + at,
+			                  cap - at) == (int) AA_DESC_RAW)
+				desc_txt = tail + at;
+		}
+	}
+	// The backdrop, widened into the view: the stripe lines through the
+	// twin bank.
 	if (aa_inflate(aa_recart_backdrop_z, (unsigned) sizeof aa_recart_backdrop_z,
-	               tail, cap) != (int) AA_RECART_BACKDROP_RAW) {
+	               packed, AA_RECART_BACKDROP_RAW) != (int) AA_RECART_BACKDROP_RAW) {
 		memset(buf, 0, view);
 		LP_SceneLendShow();
 		return;
 	}
 	for (y = 0; y < AA_VIEW_H; ++y) {
-		const uint8_t *s = tail + y * (LP_FB_W / 2u);
+		const uint8_t *s = packed + y * (LP_FB_W / 2u);
 		uint8_t *d = buf + y * LP_FB_W;
 		unsigned base = (y & 3u) == 2u ? ArtBase(1) : ArtBase(0);
 		unsigned x;
@@ -655,11 +678,9 @@ static void ArtCompose(unsigned v)
 			d[x + 1u] = (uint8_t) (base + (b >> 4));
 		}
 	}
-	memset(buf + LP_FB_W * AA_VIEW_H, 0, view - LP_FB_W * AA_VIEW_H);
+	memset(buf + shown, 0, view - shown);
 	// Then the pieces, which stay in the scratch for the arrows.
-	if (aa_inflate(aa_recart_pieces_z, (unsigned) sizeof aa_recart_pieces_z,
-	               tail, cap) == (int) AA_RECART_PIECES_RAW) {
-		art_pix = tail;
+	if (art_pix)
 		for (k = 0; k < AA_RECART_SEGS_PER; ++k) {
 			unsigned s = aa_recart_variant[v][k], i;
 
@@ -668,17 +689,31 @@ static void ArtCompose(unsigned v)
 			for (i = 0; i < aa_recart_segment[s][1]; ++i)
 				ArtPlace(buf, &aa_recart_place[aa_recart_segment[s][0] + i]);
 		}
-		// The descriptions after the pieces, for the detail's desk.
-		{
-			unsigned at = (AA_RECART_PIECES_RAW + 3u) & ~3u;
-
-			if (at + AA_DESC_RAW <= cap
-			    && aa_inflate(aa_desc_z, (unsigned) sizeof aa_desc_z, tail + at,
-			                  cap - at) == (int) AA_DESC_RAW)
-				desc_txt = tail + at;
-		}
-	}
 	LP_SceneLendShow();
+}
+
+// **Composed before the frame's second clear**, not in the draw: the
+// draw comes after it, so the frame the art was composed in went out
+// with the room still in the framebuffer and the record's colours
+// already laid -- the room in the record's palette, held there while
+// the entry composed again (the user, perf9). Here the clear that
+// follows puts the art in the view the same frame.
+static unsigned ArtVariant(const AaGlobals *g);
+
+void LP_RecordPrepare(const AaGlobals *g)
+{
+	unsigned v;
+
+	if (!LP_RecordView(g))
+		return;
+	v = ArtVariant(g);
+	if (!LP_SceneLentCurrent()) {
+		ArtCompose(v, 1);
+		pal_mode = 0;                   // and every palette laid again
+	} else if (v != art_variant) {
+		ArtCompose(v, 0);
+		pal_mode = 0;
+	}
 }
 
 // **The item's description on the desk** (sub_0208E2CC:
@@ -1096,14 +1131,7 @@ void LP_RecordDraw(const AaGlobals *g)
 	// when the screen changes (above). The screens' palettes land in the
 	// background's range, which is only free *because* no picture is
 	// showing -- the room's is loaded again when the record goes.
-	{
-		unsigned v = ArtVariant(g);
-
-		if (!LP_SceneLentCurrent() || v != art_variant) {
-			ArtCompose(v);
-			pal_mode = 0;           // and every palette laid again
-		}
-	}
+	LP_RecordPrepare(g);            // composed already, as a rule
 	if (Kind(g) == AA_TS_RECORD)
 		ListDraw(g);
 	else

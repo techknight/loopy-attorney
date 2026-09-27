@@ -64,10 +64,12 @@ unsigned LP_AnimPiecesHidden(void);
 unsigned LP_AnimListCount(void);
 unsigned LP_AnimDrawnCount(void);
 // Frames that cost nothing because nothing about the character changed,
-// frames whose ground was kept, and frames too big to keep.
+// frames whose ground was kept, frames too big to keep, and frames put
+// back only where a few pieces changed.
 unsigned LP_AnimKept(void);
 unsigned LP_AnimSaved(void);
 unsigned LP_AnimTooBig(void);
+unsigned LP_AnimPartial(void);
 // Times the arena was compacted to the live objects' pairs.
 unsigned LP_AnimEvictions(void);
 

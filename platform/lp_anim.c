@@ -145,17 +145,34 @@ static int under_x, under_y, under_w, under_h;
 static int under_valid;
 // What was drawn there, so an unchanged frame can be left alone.
 static const uint8_t *drawn_layout;
-static int drawn_x, drawn_y, drawn_mirror;
-static unsigned kept_frames, saved_frames, too_big;
+static int drawn_x, drawn_y, drawn_mirror, drawn_clip, drawn_wide;
+static unsigned drawn_bank;
+static uint8_t drawn_map[8];
+// The drawn layout's entries, copied: the layout itself lives in the
+// pairs' arena, which a load can write over while the character is kept.
+#define DRAWN_PIECES 96u
+static uint8_t drawn_copy[4u + 4u * DRAWN_PIECES];
+static int drawn_copied;
+
+static void DrawnCopy(const uint8_t *layout)
+{
+	unsigned n = layout ? ((unsigned) layout[0] << 8 | layout[1]) : 0u;
+
+	drawn_copied = layout && n <= DRAWN_PIECES;
+	if (drawn_copied)
+		memcpy(drawn_copy, layout, 4u + 4u * n);
+}
+static unsigned kept_frames, saved_frames, too_big, partial_frames;
 
 unsigned LP_AnimKept(void) { return kept_frames; }
+unsigned LP_AnimPartial(void) { return partial_frames; }
 unsigned LP_AnimSaved(void) { return saved_frames; }
 unsigned LP_AnimTooBig(void) { return too_big; }
 
 // The guard that says whether anything has drawn over the kept character
 // (lp_video.h, LP_FbGuardArm), and the surface's generation when it was
 // armed.
-#define UNDER_GUARD 0u
+#define UNDER_GUARD LP_GUARD_UNDER
 static uint32_t under_gen;
 
 static void UnderForget(void)
@@ -219,9 +236,14 @@ static int UnderMark(int x, int y, int w, int h)
 
 // A scene change moves every pixel, so nothing under the character is
 // what it was. lp_scene.c calls this when a background arrives.
+static void MidLetGo(int restore);
+static void MidCheck(AaObject **list, unsigned n, const unsigned *mine,
+                     uint8_t (*map)[8]);
+
 void LP_AnimBackdropChanged(void)
 {
 	UnderForget();
+	MidLetGo(0);                    // the whole surface is put back anyway
 }
 
 // **What a frame costs, measured on LoopyMSE** (the strip's ruler in
@@ -563,6 +585,10 @@ LP_RAMLEAF static void CellFastMirror(const uint8_t *src, uint8_t *dst,
 	}
 }
 
+// The rectangle a draw is confined to: the framebuffer, except while
+// PartialRedraw puts back one part of a kept character.
+static int clip_x0 = 0, clip_y0 = 0, clip_x1 = LP_FB_W, clip_y1 = LP_FB_H;
+
 // The same cell when it straddles an edge: every pixel checked. Rare,
 // so it may be slow.
 static void CellSlow(const uint8_t *src, int x0, int y0, unsigned base,
@@ -574,7 +600,7 @@ static void CellSlow(const uint8_t *src, int x0, int y0, unsigned base,
 	for (row = 0; row < 8; ++row) {
 		int y = y0 + (int) row;
 
-		if (y < 0 || y >= LP_FB_H)
+		if (y < clip_y0 || y >= clip_y1)
 			continue;
 		for (b = 0; b < 4; ++b) {
 			unsigned v = src[row * 4 + b];
@@ -587,7 +613,7 @@ static void CellSlow(const uint8_t *src, int x0, int y0, unsigned base,
 					continue;
 				if (mirror)
 					x = flip_about - x;
-				if (x < 0 || x >= LP_FB_W)
+				if (x < clip_x0 || x >= clip_x1)
 					continue;
 				fb[y * LP_FB_W + x] = (uint8_t) (base + c);
 			}
@@ -612,7 +638,7 @@ LP_RAMLEAF static void PieceBlit(const uint8_t *tiles, unsigned w, unsigned h,
 
 	for (cy = 0; cy < (h >> 3); ++cy) {
 		int y = y0 + (int) cy * 8;
-		int yin = y >= 0 && y + 8 <= LP_FB_H;
+		int yin = y >= clip_y0 && y + 8 <= clip_y1;
 
 		for (cx = 0; cx < across; ++cx) {
 			const uint8_t *cell = tiles + (cy * across + cx) * 32u;
@@ -621,9 +647,9 @@ LP_RAMLEAF static void PieceBlit(const uint8_t *tiles, unsigned w, unsigned h,
 			// edge on the screen is 2 * x0 + w - 1 - (x + 7).
 			int mx = x0 + (int) w - 8 - (int) cx * 8;
 
-			if (!mirror && yin && x >= 0 && x + 8 <= LP_FB_W)
+			if (!mirror && yin && x >= clip_x0 && x + 8 <= clip_x1)
 				CellFast(cell, fb + y * LP_FB_W + x, base);
-			else if (mirror && yin && mx >= 0 && mx + 8 <= LP_FB_W)
+			else if (mirror && yin && mx >= clip_x0 && mx + 8 <= clip_x1)
 				CellFastMirror(cell, fb + y * LP_FB_W + mx, base);
 			else
 				CellSlow(cell, x, y, base, mirror,
@@ -836,6 +862,15 @@ static void DrawObject(AaObject *obj, unsigned bank, const uint8_t *map)
 				Palette(use, section + 4 + 32u * which);
 				loaded |= 1u << which;
 			}
+			// Outside the clip: its palette is loaded (above) and
+			// nothing else -- not even its tiles unpacked.
+			{
+				int bx0 = PieceLeft(obj, px, w), by0 = obj->y + py;
+
+				if (bx0 >= clip_x1 || bx0 + (int) w <= clip_x0
+				    || by0 >= clip_y1 || by0 + (int) h <= clip_y0)
+					continue;
+			}
 			tiles = PieceTiles(tilebase, packed, tile, bytes);
 			if (!tiles)
 				continue;
@@ -845,6 +880,119 @@ static void DrawObject(AaObject *obj, unsigned bank, const uint8_t *map)
 		}
 		pieces_drawn++;
 	}
+}
+
+// **A kept character whose frame changed in a few pieces** -- a mouth, an
+// eye -- is put back only there: the union of the pieces that differ,
+// old and new, restored from the backdrop and drawn again, every piece
+// that crosses it clipped to it. A piece is the same when its entry is
+// (offset, tile, palette, shape); the ones in only one of the two frames
+// are what changed, and the ones in both must still come in the same
+// order -- then everything outside the union is drawn by the same pieces
+// in the same order, and is the same. A frame that fails that, or
+// changed over half the rectangle, is drawn whole instead. The
+// talking characters at the desks and the stand were drawn whole at
+// every movement of the mouth, a 128-pixel-square figure for a few 8x8
+// cells of lips (the user, perf9: "Phoenix, Payne, Larry and Sahwit's
+// text speed and animation speed are noticeably slower").
+static int PartialRedraw(AaObject *obj, unsigned bank, const uint8_t *map)
+{
+	const uint8_t *old = drawn_copied ? drawn_copy : 0, *now = obj->layout;
+	const uint8_t *bg = LP_FbBackdropPlain();
+	uint8_t *fb = LP_Fb();
+	int x0 = LP_FB_W, y0 = LP_FB_H, x1 = 0, y1 = 0, r;
+	unsigned n_old, n_new, i, j, pass;
+	// Which entries of each frame have a twin in the other.
+	static uint8_t twin_old[DRAWN_PIECES], twin_new[DRAWN_PIECES];
+
+	if (!old || !now || !bg)
+		return 0;
+	n_old = Be16(old);
+	n_new = Be16(now);
+	if (n_old > DRAWN_PIECES || n_new > DRAWN_PIECES)
+		return 0;
+	memset(twin_new, 0, n_new);
+	for (i = 0; i < n_old; ++i) {
+		const uint8_t *a = old + 4 + 4 * i;
+
+		twin_old[i] = 0;
+		for (j = 0; j < n_new; ++j) {
+			const uint8_t *b = now + 4 + 4 * j;
+
+			if (!twin_new[j] && a[0] == b[0] && a[1] == b[1]
+			    && a[2] == b[2] && a[3] == b[3]) {
+				twin_old[i] = twin_new[j] = 1;
+				break;
+			}
+		}
+	}
+	// The twins in the same order in both.
+	for (i = 0, j = 0;; ++i, ++j) {
+		while (i < n_old && !twin_old[i])
+			++i;
+		while (j < n_new && !twin_new[j])
+			++j;
+		if (i >= n_old || j >= n_new) {
+			if (i < n_old || j < n_new)
+				return 0;
+			break;
+		}
+		if (memcmp(old + 4 + 4 * i, now + 4 + 4 * j, 4) != 0)
+			return 0;
+	}
+	for (pass = 0; pass < 2u; ++pass) {
+		const uint8_t *list = pass ? now : old;
+		const uint8_t *twin = pass ? twin_new : twin_old;
+		unsigned n = pass ? n_new : n_old;
+
+		for (i = 0; i < n; ++i) {
+			const uint8_t *p = list + 4 + 4 * i;
+			unsigned w, h, bytes;
+			int px, py;
+
+			if (twin[i])
+				continue;
+			AaPack_Shape(Be16(p + 2) >> 12, &w, &h, &bytes);
+			if (!w)
+				continue;
+			px = PieceLeft(obj, (int8_t) p[0], w);
+			py = obj->y + (int8_t) p[1];
+			if (px < x0) x0 = px;
+			if (py < y0) y0 = py;
+			if (px + (int) w > x1) x1 = px + (int) w;
+			if (py + (int) h > y1) y1 = py + (int) h;
+		}
+	}
+	// What of it is inside the kept rectangle: the rest is under the box.
+	if (x0 < under_x) x0 = under_x;
+	if (y0 < under_y) y0 = under_y;
+	if (x1 > under_x + under_w) x1 = under_x + under_w;
+	if (y1 > under_y + under_h) y1 = under_y + under_h;
+	if (x1 <= x0 || y1 <= y0)
+		return 1;                       // nothing that shows has changed
+	if ((x1 - x0) * (y1 - y0) * 2 > under_w * under_h)
+		return 0;
+	for (r = y0; r < y1; ++r) {
+		unsigned at = (unsigned) r * LP_FB_W + (unsigned) x0;
+
+		LP_CopyEq(fb + at, bg + at, (unsigned) (x1 - x0));
+	}
+	clip_x0 = x0;
+	clip_y0 = y0;
+	clip_x1 = x1;
+	clip_y1 = y1;
+	blit_touch = 0;
+	DrawObject(obj, bank, map);
+	blit_touch = 1;
+	clip_x0 = 0;
+	clip_y0 = 0;
+	clip_x1 = LP_FB_W;
+	clip_y1 = LP_FB_H;
+	// Marked for both pages; the character's own guard is left alone,
+	// as the whole draw leaves it -- the layers over it hear.
+	LP_FbBackdropMarkSkip(1u << UNDER_GUARD, x0, y0, x1 - x0, y1 - y0);
+	partial_frames++;
+	return 1;
 }
 
 // The rectangle DrawObject would cover, by the same rules it draws by --
@@ -1067,32 +1215,72 @@ void LP_AnimDraw(AaGlobals *g)
 		unsigned only = 0;
 		unsigned drawing = Assign(list, n, mine, map, &only, 1);
 
+		MidCheck(list, n, mine, map);
+
+		unsigned back = 0;
+
 		list_count = n;
 		drawn_count = drawing;
+		// Only the back pass's own objects count against the save-under:
+		// the ones at OBJ priority 2 and 0-1 are drawn later, over it, and
+		// declare themselves as they go. Counting them took the judge off
+		// the save-under for every choice -- "Select your answer" is at
+		// priority 2 -- and he and the answers over him were drawn again
+		// every frame.
+		for (i = 0; i < n; ++i)
+			if (mine[i] != 0xFFFFu && Layer(list[i]) == LAYER_BACK) {
+				back++;
+				only = i;
+			}
 
 		// **The save-under path**, and the only one it is safe on: one
-		// object drawn, and it the character. With more than one the
+		// object drawn in this pass, and it the character. With more than one the
 		// rectangles overlap and putting one back would take a bite
 		// out of another; that wants a second buffer and a reason to
 		// have it, and today PAL_BANKS is 1 so it cannot arise.
 #ifndef LP_ANIM_NO_UNDER
 #define LP_ANIM_NO_UNDER 0
 #endif
-		if (!LP_ANIM_NO_UNDER && drawing == 1 && list[only]->id == 0xFFu
-		    && Layer(list[only]) == LAYER_BACK) {
+		if (!LP_ANIM_NO_UNDER && back == 1 && list[only]->id == 0xFFu) {
 			AaObject *obj = list[only];
 			int mirror = (obj->flags & AA_OF_MIRRORED) != 0;
+			// **Kept above the box.** The dialogue box is opaque from
+			// edge to edge (LP_WindowSolid), so what of the character
+			// lies under it is never seen, and the box and the text,
+			// drawn there every frame, would dirty a rectangle that
+			// reached down into it -- the character was redrawn every
+			// frame of every line for that (the user, 2026-09-27: the
+			// trial's slow text). So the rectangle stops at the box --
+			// at its top edge for the box at rest, at its bottom edge
+			// for the box risen over a choice (D14), when it covers the
+			// top of the character. Only an end: a box across the
+			// middle would leave a part below it unkept and unrestored.
 			int bx, by, bw, bh;
+			int have = ObjectBox(obj, &bx, &by, &bw, &bh);
+			int lo = 0, hi = LP_FB_H, clip;
+
+			if (have && solid_on && solid_left <= 0
+			    && solid_right >= LP_FB_W) {
+				if (solid_top <= by && solid_bottom > by)
+					lo = solid_bottom;
+				else if (solid_top < by + bh
+				         && solid_bottom >= by + bh)
+					hi = solid_top;
+			}
+			clip = lo << 16 | hi;
 
 			// Kept only while nothing else has drawn inside the
 			// rectangle since (the guard) and the surface has not been
 			// rewritten whole (the generation): a writer landing on the
 			// character -- the answer plates, the mouse's arrow -- is
 			// restored away by the next clear, and a kept character
-			// would keep the hole until its frame changed.
+			// would keep the hole until its frame changed. And only
+			// while the box is where it was: gone, the character under
+			// it has to be drawn.
 			if (under_valid && drawn_layout == obj->layout
 			    && drawn_x == obj->x && drawn_y == obj->y
-			    && drawn_mirror == mirror && LP_FbGen() == under_gen) {
+			    && drawn_mirror == mirror && drawn_clip == clip
+			    && LP_FbGen() == under_gen) {
 				int gx, gy, gw, gh;
 
 				if (LP_FbGuardDirty(UNDER_GUARD, &gx, &gy, &gw, &gh) == 0) {
@@ -1100,9 +1288,30 @@ void LP_AnimDraw(AaGlobals *g)
 					return;
 				}
 			}
+			if (under_valid && drawn_layout && drawn_layout != obj->layout
+			    && drawn_x == obj->x && drawn_y == obj->y
+			    && drawn_mirror == mirror && drawn_clip == clip
+			    && drawn_wide == (obj->record && (obj->record->flags & 1u))
+			    && drawn_bank == mine[only]
+			    && !memcmp(drawn_map, map[only], sizeof drawn_map)
+			    && LP_FbGen() == under_gen) {
+				int gx, gy, gw, gh;
+
+				if (LP_FbGuardDirty(UNDER_GUARD, &gx, &gy, &gw, &gh) == 0
+				    && PartialRedraw(obj, mine[only], map[only])) {
+					drawn_layout = obj->layout;
+					DrawnCopy(obj->layout);
+					return;
+				}
+			}
 			UnderRestore();
-			if (ObjectBox(obj, &bx, &by, &bw, &bh)
-			    && UnderMark(bx, by, bw, bh)) {
+			if (have && lo > by) {
+				bh -= lo - by;
+				by = lo;
+			}
+			if (have && by + bh > hi)
+				bh = hi - by;
+			if (have && bh > 0 && UnderMark(bx, by, bw, bh)) {
 				blit_touch = 0;
 				DrawObject(obj, mine[only], map[only]);
 				blit_touch = 1;
@@ -1116,6 +1325,11 @@ void LP_AnimDraw(AaGlobals *g)
 				drawn_x = obj->x;
 				drawn_y = obj->y;
 				drawn_mirror = mirror;
+				drawn_clip = clip;
+				drawn_wide = obj->record && (obj->record->flags & 1u);
+				drawn_bank = mine[only];
+				memcpy(drawn_map, map[only], sizeof drawn_map);
+				DrawnCopy(obj->layout);
 			} else {
 				// Too big to keep, so the old way: declared,
 				// restored and drawn again every frame.
@@ -1134,8 +1348,9 @@ void LP_AnimDraw(AaGlobals *g)
 }
 
 // A later pass: the list and the banks are LP_AnimDraw's, worked out
-// again the same way.
-static void DrawLayer(AaGlobals *g, unsigned layer)
+// again the same way. With a box, the rectangle the pass covered is
+// grown into it.
+static void DrawLayer(AaGlobals *g, unsigned layer, int *box)
 {
 	AaObject *list[AA_OBJECTS];
 	unsigned mine[AA_OBJECTS];
@@ -1148,8 +1363,99 @@ static void DrawLayer(AaGlobals *g, unsigned layer)
 	n = Collect(g, list, &layers);
 	Assign(list, n, mine, map, &only, 0);
 	for (i = 0; i < n; ++i)
-		if (mine[i] != 0xFFFFu && Layer(list[i]) == layer)
+		if (mine[i] != 0xFFFFu && Layer(list[i]) == layer) {
+			int bx, by, bw, bh;
+
 			DrawObject(list[i], mine[i], map[i]);
+			if (box && ObjectBox(list[i], &bx, &by, &bw, &bh)) {
+				if (bx < box[0]) box[0] = bx;
+				if (by < box[1]) box[1] = by;
+				if (bx + bw > box[2]) box[2] = bx + bw;
+				if (by + bh > box[3]) box[3] = by + bh;
+			}
+		}
+}
+
+// **The objects at OBJ priority 2 are held** while they stand still: the
+// judge's bench in front of him, the courtroom overview's figures, "Select
+// your answer" at rest. Drawn every frame, each was restored and drawn
+// again whole -- 8 ms a frame at the judge's bench, 10 over the overview
+// -- and, over the character, dirtied its kept rectangle. Held, they are
+// drawn once without a touch, marked for both pages and guarded, and
+// drawn again only when something lands on them (the character under
+// them redrawn, which puts back what they cover first, so the drawing
+// again is exact). **When they change**, what they covered comes back at
+// once, before the character's pass: LP_AnimDraw sees the change before
+// it draws the character, and the character it then draws finds its
+// rectangle dirtied and draws itself again over the ground.
+#define MID_MAX 4u
+typedef struct {
+	const uint8_t *layout;
+	int x, y, mirror;
+	unsigned bank;
+	uint8_t map[OBJ_PALS];
+} MidSig;
+static MidSig mid_sig[MID_MAX], mid_now[MID_MAX];
+static unsigned mid_n, mid_now_n;
+static int mid_held, mid_same, mid_now_ok;
+static int mid_box[4];
+static uint32_t mid_gen;
+
+static void MidLetGo(int restore)
+{
+	const uint8_t *bg = LP_FbBackdropPlain();
+	uint8_t *fb = LP_Fb();
+	int x = mid_box[0], y = mid_box[1];
+	int w = mid_box[2] - x, h = mid_box[3] - y, r;
+
+	if (!mid_held)
+		return;
+	mid_held = 0;
+	LP_FbGuardDrop(LP_GUARD_MID);
+	if (!restore || w <= 0 || h <= 0)
+		return;
+	if (!bg || mid_gen != LP_FbGen()) {
+		LP_FbTouch(x, y, w, h);
+		return;
+	}
+	for (r = 0; r < h; ++r) {
+		unsigned at = (unsigned) (y + r) * LP_FB_W + (unsigned) x;
+
+		LP_CopyEq(fb + at, bg + at, (unsigned) w);
+	}
+	LP_FbBackdropMark(x, y, w, h);
+}
+
+// This frame's objects at priority 2, against the held ones.
+static void MidCheck(AaObject **list, unsigned n, const unsigned *mine,
+                     uint8_t (*map)[OBJ_PALS])
+{
+	unsigned i;
+
+	memset(mid_now, 0, sizeof mid_now);
+	mid_now_n = 0;
+	mid_now_ok = 1;
+	for (i = 0; i < n; ++i) {
+		MidSig *s;
+
+		if (mine[i] == 0xFFFFu || Layer(list[i]) != LAYER_MID)
+			continue;
+		if (mid_now_n >= MID_MAX) {
+			mid_now_ok = 0;
+			break;
+		}
+		s = &mid_now[mid_now_n++];
+		s->layout = list[i]->layout;
+		s->x = list[i]->x;
+		s->y = list[i]->y;
+		s->mirror = (list[i]->flags & AA_OF_MIRRORED) != 0;
+		s->bank = mine[i];
+		memcpy(s->map, map[i], sizeof s->map);
+	}
+	mid_same = mid_held && mid_now_ok && mid_now_n == mid_n
+	           && !memcmp(mid_now, mid_sig, sizeof mid_sig);
+	if (mid_held && !mid_same)
+		MidLetGo(1);
 }
 
 // OBJ priority 2 -- the testimony's banner, "Select your answer" -- after
@@ -1157,7 +1463,38 @@ static void DrawLayer(AaGlobals *g, unsigned layer)
 // hides pieces as it does for the back pass.
 void LP_AnimDrawMid(AaGlobals *g)
 {
-	DrawLayer(g, LAYER_MID);
+	int gx, gy, gw, gh;
+	int box[4] = { LP_FB_W, LP_FB_H, 0, 0 };
+
+	if (!(layers_pending & LAYER_MID))
+		return;
+	if (mid_held && mid_same && mid_gen == LP_FbGen()
+	    && LP_FbGuardDirty(LP_GUARD_MID, &gx, &gy, &gw, &gh) == 0) {
+		layers_pending &= ~LAYER_MID;
+		return;                         // on the screen as they were
+	}
+	if (!LP_FbBackdropPlain() || !mid_now_ok) {
+		MidLetGo(0);
+		DrawLayer(g, LAYER_MID, 0);
+		return;
+	}
+	blit_touch = 0;
+	DrawLayer(g, LAYER_MID, box);
+	blit_touch = 1;
+	if (box[2] <= box[0] || box[3] <= box[1]) {
+		MidLetGo(0);
+		return;
+	}
+	LP_FbBackdropMarkSkip(1u << UNDER_GUARD, box[0], box[1],
+	                      box[2] - box[0], box[3] - box[1]);
+	LP_FbGuardArm(LP_GUARD_MID, box[0], box[1], box[2] - box[0],
+	              box[3] - box[1]);
+	memcpy(mid_box, box, sizeof mid_box);
+	memcpy(mid_sig, mid_now, sizeof mid_sig);
+	mid_n = mid_now_n;
+	mid_held = 1;
+	mid_same = 1;
+	mid_gen = LP_FbGen();
 }
 
 // OBJ priority 0-1 -- "Hold it!", "Objection!" -- after the box and the
@@ -1166,5 +1503,5 @@ void LP_AnimDrawMid(AaGlobals *g)
 void LP_AnimDrawOver(AaGlobals *g)
 {
 	solid_on = 0;
-	DrawLayer(g, LAYER_OVER);
+	DrawLayer(g, LAYER_OVER, 0);
 }

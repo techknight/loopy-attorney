@@ -20,6 +20,20 @@
 //                                        the same frame's video counters
 //   M <ms> <frame> <kind> <a> <b> 0 0   a mark ('B': a picture loaded, its
 //                                        number and its milliseconds)
+//   H <ms> <frame> <n0> <n1> <n2> <n3> <n4<<16|n5>
+//                                        every frame since the last picture
+//                                        load, by its work before the
+//                                        present (the total less the blit
+//                                        and the wait, which would round
+//                                        every frame to its fields): under
+//                                        8, 13, 17, 21 and 25 ms, and the
+//                                        rest -- written just before each
+//                                        'B' mark, so the frames are the
+//                                        last picture's. The console is
+//                                        about twice LoopyMSE's cost and the
+//                                        game's catch-up stops at four
+//                                        fields, so past about 25 here the
+//                                        console loses time
 //   L <lost>                            events the buffer had no room for
 //
 // <ms> is LP_ClockMS() (2 ms resolution) when the event ended.
@@ -102,8 +116,16 @@ int __wrap_aa_inflate(const uint8_t *src, unsigned src_len, uint8_t *dst,
 	return n;
 }
 
+// Frames by cost since the last picture load (the H line).
+static uint16_t hist[6];
+
 void LP_TraceMark(char kind, uint32_t a, uint32_t b)
 {
+	if (kind == 'B') {
+		Add('H', hist[0], hist[1], hist[2], hist[3],
+		    (uint32_t) hist[4] << 16 | hist[5]);
+		hist[0] = hist[1] = hist[2] = hist[3] = hist[4] = hist[5] = 0;
+	}
 	Add('M', (uint32_t) (unsigned char) kind, a, b, 0, 0);
 }
 
@@ -121,6 +143,14 @@ void LP_TraceFrame(uint32_t clear_ms, uint32_t scene_ms, uint32_t strip_ms,
 	uint32_t total = clear_ms + scene_ms + strip_ms + text_ms + present_ms;
 
 	++frame_no;
+	if (!after_flush) {
+		uint32_t work = total - present_ms;
+		unsigned k = work < 8u ? 0u : work < 13u ? 1u : work < 17u ? 2u
+		           : work < 21u ? 3u : work < 25u ? 4u : 5u;
+
+		if (hist[k] < 0xFFFFu)
+			hist[k]++;
+	}
 	// The frame after a flush carries the flush's own printing. The
 	// total is packed with the clear (total << 16 | clear) to keep the
 	// line at five numbers.

@@ -47,13 +47,16 @@
 #include "aa_gen/aa_iface_gen.h"
 
 #include "aa_pack.h"
+#include "aa_screen.h"
 
 #include "lp_fade.h"
+#include "lp_platform.h"
 #include "lp_port.h"
 #include "lp_record.h"
 #include "lp_scene.h"
 #include "lp_sprite.h"
 #include "lp_video.h"
+#include "lp_window.h"
 
 #define REGIONS   12
 #define PALETTES  16
@@ -240,9 +243,13 @@ static void Shape(unsigned a0, unsigned a1, unsigned *w, unsigned *h)
 }
 
 // The generation of the colours this frame: any change remakes the maps.
+// **A change, not a write** (LP_FadeChanges): the objects lay their banks
+// again every frame and the idle frame resyncs, so keyed on those the
+// maps were remade every frame -- 15 searches of the whole palette per
+// sprite palette, which made every scene with a bench slow on the console.
 static unsigned Generation(void)
 {
-	return LP_FadeResyncs() + LP_FadeWrites() + LP_SceneLoads() + pal_writes;
+	return LP_FadeChanges() + LP_SceneLoads() + pal_writes;
 }
 
 static void MapMake(unsigned p, unsigned gen)
@@ -272,6 +279,48 @@ static void MapMake(unsigned p, unsigned gen)
 		map[p][c] = (uint8_t) best;
 	}
 	map_made[p] = gen + 1u;
+}
+
+// One 8x8 cell at (cx, cy), flipped as asked, through the map `m`. From
+// work RAM and with constant shifts only: `b >> ((col & 1) * 4)` was a
+// libgcc call a pixel, and the benches are some of the largest sprites
+// the game shows, every frame of a courtroom scene.
+LP_RAMLEAF static void SpriteCell(uint8_t *fb, const uint8_t *t, int cx, int cy,
+                                  int hflip, int vflip, const uint8_t *m)
+{
+	int inside = cx >= 0 && cx + 8 <= LP_FB_W && cy >= 0 && cy + 8 <= AA_VIEW_H;
+	unsigned r, k;
+
+	for (r = 0; r < 8u; ++r, t += 4) {
+		int py = cy + (int) (vflip ? 7u - r : r);
+		uint8_t *d;
+
+		if (py < 0 || py >= AA_VIEW_H)
+			continue;
+		d = fb + py * LP_FB_W;
+		for (k = 0; k < 4u; ++k) {
+			unsigned b = t[k], lo = b & 15u, hi = b >> 4;
+			int c0 = (int) (2u * k), c1 = c0 + 1;
+
+			if (hflip) {
+				c0 = 7 - c0;
+				c1 = 7 - c1;
+			}
+			c0 += cx;
+			c1 += cx;
+			if (inside) {
+				if (lo)
+					d[c0] = m[lo];
+				if (hi)
+					d[c1] = m[hi];
+			} else {
+				if (lo && c0 >= 0 && c0 < LP_FB_W)
+					d[c0] = m[lo];
+				if (hi && c1 >= 0 && c1 < LP_FB_W)
+					d[c1] = m[hi];
+			}
+		}
+	}
 }
 
 // One entry into the framebuffer: 8x8 tiles in 1D order, low nibble the
@@ -308,33 +357,23 @@ static int Draw(unsigned slot, unsigned gen)
 		MapMake(p, gen);
 	tiles_x = w / 8u;
 	for (ty = 0; ty < h / 8u; ++ty) {
+		int cy = y + (int) (vflip ? h - 8u - ty * 8u : ty * 8u);
+
+		if (cy + 8 <= 0 || cy >= AA_VIEW_H)
+			continue;
 		for (tx = 0; tx < tiles_x; ++tx) {
-			const uint8_t *t = bytes + (ty * tiles_x + tx) * 32u;
-			unsigned row;
+			int cx = x + (int) (hflip ? w - 8u - tx * 8u : tx * 8u);
 
-			for (row = 0; row < 8u; ++row) {
-				unsigned col;
-				int py = y + (int) (vflip ? h - 1u - (ty * 8u + row) : ty * 8u + row);
-				uint8_t *dst;
-
-				if (py < 0 || py >= LP_FB_H)
-					continue;
-				dst = fb + py * LP_FB_W;
-				for (col = 0; col < 8u; ++col) {
-					unsigned v = (t[row * 4u + col / 2u] >> ((col & 1u) * 4u)) & 15u;
-					int px;
-
-					if (!v)
-						continue;
-					px = x + (int) (hflip ? w - 1u - (tx * 8u + col) : tx * 8u + col);
-					if (px < 0 || px >= LP_FB_W)
-						continue;
-					dst[px] = map[p][v];
-				}
-			}
+			if (cx + 8 <= 0 || cx >= LP_FB_W)
+				continue;
+			SpriteCell(fb, bytes + (ty * tiles_x + tx) * 32u, cx, cy,
+			           hflip, vflip, map[p]);
 		}
 	}
-	LP_FbTouch(x, y, (int) w, (int) h);
+	// The DS's screen is 192 lines, and what hangs below it is not
+	// seen there: the benches' 64-line entries at y 144 reach 208. Below
+	// the view is the port's own strip.
+	LP_FbTouch(x, y, (int) w, y + (int) h > AA_VIEW_H ? AA_VIEW_H - y : (int) h);
 	return 1;
 }
 
@@ -344,6 +383,34 @@ static int Draw(unsigned slot, unsigned gen)
 // in the notes), and under BG2's 0 to 2; they draw straight after the
 // characters. The rest lie over every BG the scene shows and draw after
 // the window. Opcode 65's witness stand is the priority-3 case.
+// The dialogue box's solid rectangle while it is up (LP_WindowSolid): an
+// entry wholly inside it cannot be seen, and is not drawn -- the benches
+// under a courtroom line (y 0x90 on, under the box's rows 16-23), which
+// cost the console a sixth of a frame's time every frame for nothing.
+static int solid_on, solid_top, solid_bottom, solid_left, solid_right;
+
+static int Hidden(unsigned slot)
+{
+	unsigned a0 = oam[slot].a0, a1 = oam[slot].a1, w, h;
+	int x = (int) (a1 & 0x1FFu), y = (int) (a0 & 0xFFu);
+
+	if (!solid_on || (a0 & 0x100u))
+		return 0;                       // affine entries: their own box
+	if (x >= 256)
+		x -= 512;
+	if (y >= 192)
+		y -= 256;
+	Shape(a0, a1, &w, &h);
+	// Measured to the view's bottom: the benches at y 144 are 64 lines
+	// tall, and the 16 below line 192 are no more on screen than the
+	// 48 under the box -- counted, they kept all three drawn under
+	// every line said at the defence's desk (the user, perf9).
+	if (y + (int) h > AA_VIEW_H)
+		h = (unsigned) (AA_VIEW_H - y);
+	return y >= solid_top && y + (int) h <= solid_bottom
+	       && x >= solid_left && x + (int) w <= solid_right;
+}
+
 static void DrawPass(int under)
 {
 	unsigned slot, gen = Generation();
@@ -357,6 +424,8 @@ static void DrawPass(int under)
 			continue;
 		if ((((oam[slot].a2 >> 10) & 3u) == 3u) != (under != 0))
 			continue;
+		if (under && Hidden(slot))
+			continue;
 		r = Draw(slot, gen);
 		if (r > 0)
 			drawn++;
@@ -367,9 +436,11 @@ static void DrawPass(int under)
 	}
 }
 
-void LP_SpriteDrawUnder(void)
+void LP_SpriteDrawUnder(const struct AaDisplay *d)
 {
 	drawn = 0;
+	solid_on = LP_WindowSolid(d, &solid_top, &solid_bottom, &solid_left,
+	                          &solid_right);
 	DrawPass(1);
 }
 

@@ -585,7 +585,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	}
 	if (!LP_RecordView(&g)) {
 		LP_AnimDraw(&g);
-		LP_SpriteDrawUnder();   // OBJ priority 3: under BG2 and the box
+		LP_SpriteDrawUnder(&display);   // OBJ priority 3: under BG2 and the box
 		LP_AnimDrawMid(&g);     // objects at 2: over those, still under the box
 	}
 	// The layer-2 picture -- the gavel's burst or an overlay -- goes

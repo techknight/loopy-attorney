@@ -40,7 +40,10 @@ void LP_SpritePut(const LP_SpriteState *s);
 // Draw the live entries this frame, in two passes: the ones at OBJ
 // priority 3 first, over the characters and under the layer-2 picture
 // and the window (LP_SpriteDrawUnder), then the rest over the window.
-void LP_SpriteDrawUnder(void);
+// The display says where the box is: what lies wholly under it is not
+// drawn.
+struct AaDisplay;
+void LP_SpriteDrawUnder(const struct AaDisplay *d);
 void LP_SpriteDraw(void);
 // The verdict's letters this frame (game state 9), after the sprites.
 void LP_VerdictDraw(void);

@@ -4178,8 +4178,12 @@ static void test_title(void)
 	g.state = 1;
 	g.sub_state = 0;
 	g.fade_kind = 0;
+	g.display->flags |= AA_DF_TEXT_LAYER;       /* the suspend's box, up */
 	TOUCH_UNTIL(touch.state[0] == AA_TS_TITLE && touch.mode[0] == 1
 	            && touch.phase[0] == 2, 400, &idle);
+	/* 0x0201A508: the title's display word, the text layer off. */
+	CHECK(g.display->flags == 0x00211910u);
+	CHECK(!(g.display->flags & AA_DF_TEXT_LAYER));
 	CHECK(g.progress == 0x21 && g.card_option == 1);
 	CHECK(port_trace.title_count == 2);
 	TouchFrame(&ctx, &g, &down_key);
@@ -4782,6 +4786,23 @@ static void test_detail_present_depth(void)
 	touch.request = 0x1B;
 	AaTouch_State0C(&ctx, &g, &idle);
 	CHECK(touch.depth == 2 && touch.mode[2] == 5 && touch.state_b3[2] == 1);
+	// And its leaving with b3 1 (0x020904B8): the depth set to 0, back
+	// to the message.
+	touch.phase[2] = 3;
+	AaTouch_State0C(&ctx, &g, &idle);
+	CHECK(touch.depth == 0 && touch.state[0] == AA_TS_TEXT);
+	// b3 2, presenting from the detail: the dialogue takes the list's
+	// slot, one down, not the detail's over the list.
+	g.state_trap = 0;
+	touch.depth = 2;
+	touch.state[1] = AA_TS_RECORD;
+	touch.state[2] = AA_TS_DETAIL;
+	touch.mode[2] = 5;
+	touch.phase[2] = 3;
+	touch.state_b3[2] = 2;
+	AaTouch_State0C(&ctx, &g, &idle);
+	CHECK(touch.depth == 1 && touch.state[1] == AA_TS_DIALOGUE);
+	CHECK(touch.state[2] == AA_TS_DETAIL);
 }
 
 static void test_record_check(void)

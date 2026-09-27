@@ -242,11 +242,19 @@ LP_RAMLEAF static void FlatRun(uint8_t c, int x, int y, unsigned n)
 	}
 }
 
+static int ScrollDy(const AaDisplay *d);
+
 // The band the box covers **solidly**, for a caller that can then skip
-// drawing what is behind it. Only the rows below the top one and above
-// the bottom one count, and only the columns between the corner tiles:
-// those are the flat body, and nothing shows through it. 0 when the box
-// is not up, or is mid-slide (then it is somewhere else entirely).
+// drawing what is behind it: where LP_WindowDraw will put it this frame,
+// its scroll included. 0 when the box is not up.
+//
+// **Risen too.** This used to answer 0 whenever the layer was scrolled,
+// and a choice keeps the box risen for as long as it is up (D14) -- so
+// the box was drawn over a character nobody knew it covered, dirtied the
+// kept rectangle every frame, and the judge behind the answers was drawn
+// again every frame and the answers with him (the user, perf9: the trial
+// slow). Mid-slide it is wherever this frame's scroll puts it, which is
+// where the draw below puts it too.
 //
 // **Up means drawn**, by LP_WindowDraw's own test: shown *and* the text
 // layer on. Opcode 48's captioned line and the answer banner clear the
@@ -257,12 +265,18 @@ LP_RAMLEAF static void FlatRun(uint8_t c, int x, int y, unsigned n)
 int LP_WindowSolid(const AaDisplay *d, int *top, int *bottom, int *left,
                    int *right)
 {
-	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER) || d->text_scroll_y)
+	int dy = ScrollDy(d);
+
+	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER))
 		return 0;
-	*top = (AA_WINDOW_ROW0 + 1) * 8;
-	*bottom = (AA_WINDOW_ROW0 + AA_WINDOW_ROWS - 1) * 8;
-	*left = 8;
-	*right = (AA_WINDOW_COLS - 1) * 8;
+	// **The whole box**, edges and corners too: none of its tiles has a
+	// transparent pixel (tools/aa_window_gen.py's nine-patch, every cell
+	// of the map non-zero), so nothing under rows 16-23 shows while it is
+	// up -- the benches below it among them.
+	*top = AA_WINDOW_ROW0 * 8 + dy;
+	*bottom = (AA_WINDOW_ROW0 + AA_WINDOW_ROWS) * 8 + dy;
+	*left = 0;
+	*right = AA_WINDOW_COLS * 8;
 	return 1;
 }
 
@@ -277,6 +291,42 @@ static int ScrollDy(const AaDisplay *d)
 	if (!s)
 		return 0;
 	return (s >= 0x100u) ? (int) (0x200u - s) : -(int) s;
+}
+
+// **The tag's art is held**, not drawn again every frame: drawn once
+// without a touch, its rows marked for both pages, a guard over it, and
+// drawn again only when it changes, moves, or something lands on it.
+// It stands above the box, over the character, and drawn every frame its
+// touch dirtied the character's kept rectangle -- the speaker redrawn
+// every frame of every line (the user, perf9: the trial's characters
+// slow). Its marks leave the character's guard alone, as the answers'
+// do; what it covers of the character is under it either way. Let go,
+// it is touched, so the next clear takes it away.
+static int tag_held, tag_held_index, tag_held_x, tag_held_y;
+static uint32_t tag_held_gen;
+
+static void TagLetGo(void)
+{
+	if (!tag_held)
+		return;
+	tag_held = 0;
+	LP_FbGuardDrop(LP_GUARD_TAG);
+	LP_FbTouch(tag_held_x, tag_held_y, AA_TAG_COLS * 8, 2 * 8);
+}
+
+// The two rows of the tag's own art at (x, y).
+static void TagArt(int x, int y)
+{
+	unsigned t;
+
+	for (t = 0; t < 2u * AA_TAG_COLS; ++t) {
+		const uint8_t *raw = tag_art + (t < AA_TAG_COLS
+		                                ? t * 32u
+		                                : 0xC0u + (t - AA_TAG_COLS) * 32u);
+
+		Cell4(raw, x + (int) (t % AA_TAG_COLS) * 8,
+		      y + (int) (t / AA_TAG_COLS) * 8);
+	}
 }
 
 void LP_WindowDraw(const AaDisplay *d)
@@ -317,11 +367,13 @@ void LP_WindowDraw(const AaDisplay *d)
 	// and the original still draws the arrow for it -- sub_02023A08 is
 	// called from the wait, not from the window.
 	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER)) {
+		TagLetGo();
 		ArrowDraw(dy);
 		return;
 	}
 	top = AA_WINDOW_ROW0 * 8 + dy;
 	if (top >= LP_FB_H) {
+		TagLetGo();
 		ArrowDraw(dy);
 		return;
 	}
@@ -360,19 +412,30 @@ void LP_WindowDraw(const AaDisplay *d)
 	// order the original writes them into the map in. Two rows of six
 	// tiles of art above, and the joining row inside the box's top edge.
 	if (tag_index >= 0) {
-		const uint8_t *art = tag_art;
 		int col = tag_right ? AA_TAG_RIGHT_COL : 0;
-		int ty = AA_TAG_ROW * 8 + dy;
-		unsigned t;
+		int tx = col * 8, ty = AA_TAG_ROW * 8 + dy;
+		int gx, gy, gw, gh;
 
-		for (t = 0; t < 2u * AA_TAG_COLS; ++t) {
-			const uint8_t *raw = art + (t < AA_TAG_COLS
-			                            ? t * 32u
-			                            : 0xC0u + (t - AA_TAG_COLS) * 32u);
-
-			Cell4(raw, (col + (int) (t % AA_TAG_COLS)) * 8,
-			      ty + (int) (t / AA_TAG_COLS) * 8);
+		if (tag_held && (tag_held_index != tag_index
+		                 || tag_held_x != tx || tag_held_y != ty))
+			TagLetGo();
+		if (!LP_FbBackdropPlain()) {
+			TagLetGo();
+			TagArt(tx, ty);
+			LP_FbTouch(tx, ty, AA_TAG_COLS * 8, 2 * 8);
+		} else if (!tag_held || tag_held_gen != LP_FbGen()
+		           || LP_FbGuardDirty(LP_GUARD_TAG, &gx, &gy, &gw, &gh) != 0) {
+			TagArt(tx, ty);
+			LP_FbBackdropMarkSkip(1u << LP_GUARD_UNDER, tx, ty,
+			                      AA_TAG_COLS * 8, 2 * 8);
+			LP_FbGuardArm(LP_GUARD_TAG, tx, ty, AA_TAG_COLS * 8, 2 * 8);
+			tag_held = 1;
+			tag_held_index = tag_index;
+			tag_held_x = tx;
+			tag_held_y = ty;
+			tag_held_gen = LP_FbGen();
 		}
+		// The joining row is inside the box's top edge, drawn with it.
 		for (c = 0; c < AA_TAG_COLS; ++c) {
 			unsigned tile = aa_tag_join[tag_right][c];
 
@@ -380,8 +443,9 @@ void LP_WindowDraw(const AaDisplay *d)
 				Cell(aa_window_tile[tile], (col + (int) c) * 8,
 				     ty + 2 * 8);
 		}
-		LP_FbTouch(col * 8, ty, AA_TAG_COLS * 8, 3 * 8);
-	}
+		LP_FbTouch(tx, ty + 2 * 8, AA_TAG_COLS * 8, 8);
+	} else
+		TagLetGo();
 	draws++;
 	ArrowDraw(dy);
 }

@@ -33,6 +33,9 @@ void LP_PalSetFaded(unsigned idx, uint16_t rgb);
 // remakes them on the other.
 uint16_t LP_FadeBase(unsigned idx);
 unsigned LP_FadeWrites(void);
+// Moves only when an entry's colour actually changes (a write of a new
+// colour, or a resync that finds one): what colour maps are keyed on.
+unsigned LP_FadeChanges(void);
 
 unsigned LP_FadeResyncs(void);
 unsigned LP_FadeCount(void);

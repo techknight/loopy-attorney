@@ -496,7 +496,11 @@ void AaPort_Control(unsigned which, int x, int y, int on)
 		for (k = 0; k < 3u; ++k)
 			LP_SpriteOam(CONTROL_ENTRY + k, yy, xx + 0xC000u + k * 0x40u,
 			             0x4DCEu + k * 0x10u);
-		LP_SpriteOam(CONTROL_ENTRY + 3, yy + 0x8010u, xx + 0xC0C0u, 0x4DFEu);
+		// 0x0202CCC4-0x0202CCD8: x + 0x8000 + (3 << 6), size 2 of the
+		// tall shape -- 16x32, as group 2's mirror has it. Read as size
+		// 3 (32x64, 0xC0C0) it drew tiles past the piece's own, and the
+		// right end of Phoenix's desk was missing (the user, perf9).
+		LP_SpriteOam(CONTROL_ENTRY + 3, yy + 0x8010u, xx + 0x80C0u, 0x4DFEu);
 		break;
 	case 2:
 		LP_SpriteOam(CONTROL_ENTRY, yy + 0x8010u, xx + 0x9000u, 0x4DFEu);

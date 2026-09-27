@@ -158,6 +158,7 @@ static int slide_y;
 static unsigned loads;
 static int last_result;
 static int drew;                        // something was on screen last frame
+static void LetGo(void);
 
 unsigned LP_ChoiceLoads(void) { return loads; }
 int LP_ChoiceLastResult(void) { return last_result; }
@@ -228,6 +229,7 @@ void LP_ChoiceClose(void)
 {
 	if (phase == PHASE_NONE)
 		return;
+	LetGo();
 	phase = PHASE_NONE;
 	choice = -1;
 	answers = 0;
@@ -295,7 +297,7 @@ int LP_ChoiceStep(void)
 // from work RAM with the row tested once; and each plate declares its own
 // band, which is all the next clear has to put back (the whole view was
 // declared twice a frame until 2026-09-26).
-LP_RAMLEAF static void PlateBlit(const uint8_t *block, int y0, int gold)
+LP_RAMLEAF static void PlateBlit(const uint8_t *block, int y0, int gold, int touch)
 {
 	uint8_t *fb = LP_Fb();
 	unsigned base = LP_AnimReservedBase() +
@@ -320,15 +322,80 @@ LP_RAMLEAF static void PlateBlit(const uint8_t *block, int y0, int gold)
 				dst[1] = (uint8_t) (base + (b >> 4));
 		}
 	}
-	LP_FbTouch(0, y0, (int) W, (int) H);
+	if (touch)
+		LP_FbTouch(0, y0, (int) W, (int) H);
+}
+
+// **The answers at rest are held**, not drawn again every frame: drawn
+// once without a touch (so no clear takes them away), their rows marked
+// for both pages, a guard over them -- and drawn again only when the
+// selection moves, the surface is rewritten, or something lands on them
+// (the character under them redrawn, the mouse's arrow). Drawn every
+// frame they cost a third of the frame, and dirtied the character's own
+// rectangle so it was drawn every frame too (the user: choices slow to
+// answer). Their marks leave the character's guard alone: the answers
+// over it change nothing it holds. Gold and plain are the same pixels
+// in two banks, so a move of the selection overwrites exactly.
+static int held;
+static unsigned held_sel;
+static uint32_t held_gen;
+static int held_y0, held_y1;
+
+static void LetGo(void)
+{
+	if (!held)
+		return;
+	held = 0;
+	LP_FbGuardDrop(LP_GUARD_CHOICE);
+	LP_FbTouch(0, held_y0, (int) W, held_y1 - held_y0);
+}
+
+static int DrawHeld(unsigned selection)
+{
+	unsigned i;
+	int gx, gy, gw, gh, y0 = AA_VIEW_H, y1 = 0;
+
+	if (!LP_FbBackdropPlain())
+		return 0;
+	if (held && held_sel == selection && held_gen == LP_FbGen()
+	    && LP_FbGuardDirty(LP_GUARD_CHOICE, &gx, &gy, &gw, &gh) == 0)
+		return 1;                       // on the screen as they were
+	for (i = 0; i < answers; ++i) {
+		int y = AaPack_ChoiceY(answers, i);
+
+		if (y < 0)
+			continue;
+		PlateBlit(art[i], y, i == selection, 0);
+		LP_FbBackdropMarkSkip(1u << LP_GUARD_UNDER, 0, y, (int) W, (int) H);
+		if (y < y0)
+			y0 = y;
+		if (y + (int) H > y1)
+			y1 = y + (int) H;
+	}
+	if (y1 <= y0)
+		return 1;
+	LP_FbGuardArm(LP_GUARD_CHOICE, 0, y0, (int) W, y1 - y0);
+	held = 1;
+	held_sel = selection;
+	held_gen = LP_FbGen();
+	held_y0 = y0;
+	held_y1 = y1;
+	return 1;
 }
 
 void LP_ChoiceDraw(unsigned selection)
 {
 	unsigned i;
 
-	if (phase == PHASE_NONE || phase == PHASE_DONE)
+	if (phase == PHASE_NONE || phase == PHASE_DONE) {
+		LetGo();
 		return;
+	}
+	if (phase == PHASE_UP && DrawHeld(selection)) {
+		drew = 1;
+		return;
+	}
+	LetGo();
 
 	// The answers sit over a scene that is still there, so whatever they
 	// covered last frame comes back first -- the same rule every other
@@ -344,7 +411,7 @@ void LP_ChoiceDraw(unsigned selection)
 			// **The gold is the cursor** (D15): the answer the
 			// selection is on draws in the second reserved bank
 			// and the others in the first.
-			PlateBlit(art[i], y, i == selection);
+			PlateBlit(art[i], y, i == selection, 1);
 			break;
 		case PHASE_BLINK:
 			// sub_0203A070 step 1: only the chosen one blinks,
@@ -354,15 +421,15 @@ void LP_ChoiceDraw(unsigned selection)
 			if (i == chosen &&
 			    counter % BLINK_PERIOD < BLINK_HIDDEN)
 				break;
-			PlateBlit(art[i], y, i == chosen);
+			PlateBlit(art[i], y, i == chosen, 1);
 			break;
 		case PHASE_HIDE:
 			if (i == chosen)
-				PlateBlit(art[i], y, 1);
+				PlateBlit(art[i], y, 1, 1);
 			break;
 		case PHASE_SLIDE:
 			if (i == chosen)
-				PlateBlit(art[i], slide_y, 1);
+				PlateBlit(art[i], slide_y, 1, 1);
 			break;
 		default:
 			break;

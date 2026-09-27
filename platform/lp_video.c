@@ -573,6 +573,11 @@ void LP_FbTouchAll(void)
 // again, whether or not a frame draws there.
 void LP_FbBackdropMark(int x, int y, int w, int h)
 {
+	LP_FbBackdropMarkSkip(0, x, y, w, h);
+}
+
+void LP_FbBackdropMarkSkip(unsigned skip, int x, int y, int w, int h)
+{
 	int y1 = y + h, b, b1;
 	uint32_t m;
 
@@ -591,7 +596,7 @@ void LP_FbBackdropMark(int x, int y, int w, int h)
 	page_pending[1] |= m;
 	// The image under a cache in those rows is not what it was.
 	if (m & guard_bands)
-		GuardTouch(0, 0, y, LP_FB_W, y1);
+		GuardTouch(skip, 0, y, LP_FB_W, y1);
 }
 
 // A second, finer accumulator over the same calls, opened and closed
@@ -1211,6 +1216,15 @@ LP_RAMFUNC void LP_FbClear(void)
 		++stat_bands;
 		band_lo[i] = LP_FB_W;
 		band_hi[i] = 0;
+		// **The guards hear of the restore itself**, not only of the
+		// touches that asked for it: a touch made earlier in a frame
+		// than a held layer's arming is forgotten by the arming, and a
+		// band's span is the hull of all its touches -- either way the
+		// restore can land on held pixels that no touch since the
+		// arming covered, and the layer would keep the hole.
+		if (guard_bands & (1u << i))
+			GuardTouch(0, (int) lo, (int) (i * FB_BAND), (int) hi,
+			           (int) (i * FB_BAND + FB_BAND));
 		off = i * (FB_BAND * LP_FB_W) + lo;
 		w = hi - lo;
 		if (!fb_backdrop) {

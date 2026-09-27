@@ -143,6 +143,10 @@ void LP_VideoFlip(void);
 // both VRAM pages have to carry those rows again (lp_video.c,
 // page_pending). The playfield cache's patch calls it.
 void LP_FbBackdropMark(int x, int y, int w, int h);
+// As LP_FbBackdropMark, leaving the guards in `skip` (a bit per id)
+// alone: for a layer held over a cache, whose rewrite changes nothing
+// the cache under it holds -- the answers over the kept character.
+void LP_FbBackdropMarkSkip(unsigned skip, int x, int y, int w, int h);
 
 // Staging calls -- safe at any time, take effect at the next present.
 void LP_PalSet(unsigned idx, uint16_t rgb555);
@@ -373,6 +377,13 @@ int LP_FbClearSkip(int x, int y, int w, int h);
 // held rather than copied, so an enclosing cache still learns its
 // extent.
 #define LP_FB_GUARDS 8
+// Who holds which: the character's save-under (platform/lp_anim.c) and
+// the layers held over it, each drawn once and kept while nothing under
+// or over it moves.
+#define LP_GUARD_UNDER   0u             // the character (lp_anim.c)
+#define LP_GUARD_CHOICE  1u             // the choice's answers at rest (lp_choice.c)
+#define LP_GUARD_MID     2u             // the objects at OBJ priority 2 (lp_anim.c)
+#define LP_GUARD_TAG     3u             // the name tag over the box (lp_window.c)
 uint32_t LP_FbGen(void);
 void LP_FbGuardArm(unsigned id, int x, int y, int w, int h);
 void LP_FbGuardDrop(unsigned id);

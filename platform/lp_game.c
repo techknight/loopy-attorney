@@ -886,6 +886,28 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		             | (uint32_t) ctx.window_shown << 24);
 	}
 #endif
+	// The backdrop this frame shows is settled before the clear below:
+	// the room given back when the record has gone, the record's art
+	// composed when it comes (LP_RecordPrepare) -- each lays its own
+	// colours, and after the clear they went out over the other one's
+	// picture for a frame (the user, perf9: the room in the record's
+	// palette before the record opened).
+	LP_PopupBanks(&g);              // before the objects are given theirs
+	LP_AnimExtraBanks(LP_RecordUp(&g) || LP_PopupUp(&g) ? 0u : 2u);
+	record_view = LP_RecordView(&g);
+	LP_FadeDimHold(record_view);
+	// The record has gone (and no Check is up): its art was the backdrop,
+	// so the room's picture comes back, with its pasted details, placed.
+	if (LP_SceneLent() && !record_view && !AaRecord_CheckUp(&g)) {
+		LP_SceneGiveBack(g.scene->picture);
+		AaInvest_RoomDetail(&g, g.scene->picture & 0x7FFFu);
+		LP_SceneScroll(g.scene->scroll_x, g.scene->scroll_y);
+		// The objects' banks were the record's art: what lays its
+		// colours once lays them again (the objects do every frame).
+		LP_ChoiceRepalette();
+		LP_Layer2Repalette();
+	}
+	LP_RecordPrepare(&g);
 	// The frame's clear came before the logic. If the logic changed the
 	// backdrop -- a picture loaded, the slide strip moved, the view
 	// scrolled -- the surface still holds the old one, now read through
@@ -908,26 +930,25 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// dialogue box, the Examine cursor.
 	// Under a question (the save's, the erase's) the top is blank to the
 	// box (AaPort_MenuScreen): nothing of the scene is drawn.
-	LP_PopupBanks(&g);              // before the objects are given theirs
-	LP_AnimExtraBanks(LP_RecordUp(&g) || LP_PopupUp(&g) ? 0u : 2u);
-	record_view = LP_RecordView(&g);
-	LP_FadeDimHold(record_view);
-	// The record has gone (and no Check is up): its art was the backdrop,
-	// so the room's picture comes back, with its pasted details, placed.
-	if (LP_SceneLent() && !record_view && !AaRecord_CheckUp(&g)) {
-		LP_SceneGiveBack(g.scene->picture);
-		AaInvest_RoomDetail(&g, g.scene->picture & 0x7FFFu);
-		LP_SceneScroll(g.scene->scroll_x, g.scene->scroll_y);
-		// The objects' banks were the record's art: what lays its
-		// colours once lays them again (the objects do every frame).
-		LP_ChoiceRepalette();
-		LP_Layer2Repalette();
-	}
 	// Nothing of the scene is drawn under the record: it has the whole
 	// view, and the objects' banks are its art's while it does.
 	if (!LP_MenuBlank() && !record_view) {
+#ifdef LP_LOADTRACE
+		uint32_t t0 = LP_ClockMS(), t1;
+#endif
 		LP_AnimDraw(&g);
-		LP_SpriteDrawUnder();   // OBJ priority 3: under BG2 and the box
+#ifdef LP_LOADTRACE
+		t1 = LP_ClockMS();
+#endif
+		LP_SpriteDrawUnder(&display);   // OBJ priority 3: under BG2 and the box
+#ifdef LP_LOADTRACE
+		// 'O': the objects' draw and the interface sprites' under the
+		// box, when either is long -- which of the two a slow scene is
+		// -- and in the top half of the second, the character's partial
+		// redraws so far (LP_AnimPartial).
+		if (LP_ClockMS() - t0 >= 8u)
+			LP_TraceMark('O', t1 - t0, (LP_ClockMS() - t1) | LP_AnimPartial() << 16);
+#endif
 		LP_AnimDrawMid(&g);     // objects at 2: over those, still under the box
 		LP_Layer2Draw(&display);
 	}

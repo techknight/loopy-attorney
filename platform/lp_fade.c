@@ -77,12 +77,30 @@ unsigned LP_FadeLevel(void) { return applied; }
 unsigned LP_FadeDimLevel(void) { return dim_level; }
 unsigned LP_FadeDimWhat(void) { return dim_what; }
 
+// **Changes, not writes.** How many times an entry's colour has become a
+// different colour: what platform/lp_sprite.c's nearest-colour maps are
+// made against. The objects lay their banks every frame and the idle
+// frame resyncs every frame, so counting writes or resyncs remade every
+// map every frame -- 15 searches of the whole palette per sprite palette
+// -- which is what slowed every scene with a bench in it on the console
+// (the user, 2026-09-27: Phoenix, Payne, Larry and Sahwit, not the judge
+// or Mia).
+static unsigned changes;
+
+unsigned LP_FadeChanges(void) { return changes; }
+
 void LP_FadeResync(void)
 {
 	unsigned i;
 
-	for (i = 0; i < 256; ++i)
-		base[i] = LP_PalGet(i);
+	for (i = 0; i < 256; ++i) {
+		uint16_t c = LP_PalGet(i);
+
+		if (base[i] != c) {
+			base[i] = c;
+			changes++;
+		}
+	}
 	resyncs++;
 }
 
@@ -200,6 +218,8 @@ void LP_PalSetFaded(unsigned idx, uint16_t rgb)
 {
 	if (idx >= 256u)
 		return;
+	if (base[idx] != rgb)
+		changes++;
 	base[idx] = rgb;
 	writes++;
 	LP_PalSet(idx, Compose(idx, applied, white_applied));

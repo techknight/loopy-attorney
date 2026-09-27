@@ -109,6 +109,9 @@ void AaState_Boot(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 
 #define TITLE_PROGRESS_FRESH 0x10u      // case 1, one episode (sub_02018A84)
 #define TITLE_REQUEST        0x02u      // touch 00 -> 01
+// 0x0201A508-0x0201A510: the display's DISPCNT shadow ([0x020CE23C +
+// 0x50]) for the title -- the text layer (0x200) off among the rest.
+#define TITLE_DISPLAY_FLAGS  0x00211910u
 
 void AaState_Title(AaCtx *ctx, AaGlobals *g)
 {
@@ -152,6 +155,10 @@ void AaState_Title(AaCtx *ctx, AaGlobals *g)
 		g->sub_state = 3;
 		return;
 	case 3:         /* 0x0201A434: the logo, both screens in */
+		// The title's own display word, the text layer off: a suspend
+		// from Start came back here with the question's box still up
+		// over the logo, empty (the user, perf9).
+		g->display->flags = TITLE_DISPLAY_FLAGS;
 		AaPort_TitleArt(AA_TITLE_ART_LOGO);
 		g->card_option = 0;
 		Fade(g, 1, 1, BOOT_FADE_LAYERS);
