@@ -584,6 +584,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 		LP_Layer2Repalette();
 	}
 	if (!LP_RecordView(&g)) {
+		LP_SpriteUnderCheck(&display);  // before the characters: see lp_sprite.c
 		LP_AnimDraw(&g);
 		LP_SpriteDrawUnder(&display);   // OBJ priority 3: under BG2 and the box
 		LP_AnimDrawMid(&g);     // objects at 2: over those, still under the box

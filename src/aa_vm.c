@@ -1163,6 +1163,12 @@ void AaScene_SetPicture(AaScene *scene, unsigned picture)
 		scene->scroll_x = AA_SCROLL_REST_X;
 	if ((dir & 0x40u) && (flags & 4u))
 		scene->scroll_y = AA_SCROLL_REST_Y;
+	// The loader's own branch for an overlay kept up (+0x15 bit 2,
+	// 0x0201D4E4) and a picture with table bit 24 -- 0x42 alone, the
+	// speed lines: the picture repeated across a map twice its width,
+	// and +0x16 set (0x0201D674), which AaFrame_Scroll steps.
+	if ((scene->flags15 & 4u) && (flags & 0x01000000u))
+		scene->scrolling = 1;
 }
 
 // sub_0202899C: the record of this ID, or 0 when there is none. (The original
@@ -1470,6 +1476,13 @@ static int Op46(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	if (a & 0x20)
 		d->flags &= ~AA_DF_LAYER_1;
 	AaPort_Overlay((a & 0xF) == 1 ? 1 : 0);
+	// 0x0202BC30-0x0202BC38: +0x15 bit 2, which the picture loader reads
+	// (0x0201D4E4): the overlay stays up through the picture the script
+	// asks for next, and picture 0x42 -- the speed lines behind every
+	// close-up of Phoenix and Edgeworth -- scrolls under it. Without
+	// it the load took the overlay down, and a close-up showed the face
+	// alone in the overlay's hole (the user, perf9).
+	scene->flags15 |= 4;
 	ctx->pc += 2;
 	return 0;
 }

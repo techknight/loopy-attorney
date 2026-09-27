@@ -326,6 +326,40 @@ LP_RAMLEAF static void PlateBlit(const uint8_t *block, int y0, int gold, int tou
 		LP_FbTouch(0, y0, (int) W, (int) H);
 }
 
+// One answer's pixels inside [cx0, cx1) x [cy0, cy1) only: a held answer
+// put back where something landed on it.
+LP_RAMLEAF static void PlateClip(const uint8_t *block, int y0, int gold,
+                                 int cx0, int cy0, int cx1, int cy1)
+{
+	uint8_t *fb = LP_Fb();
+	unsigned base = LP_AnimReservedBase() +
+	                (gold ? LP_PAL_BANK_SIZE : 0u);
+	int y, x;
+
+	if (cy0 < y0)
+		cy0 = y0;
+	if (cy1 > y0 + (int) H)
+		cy1 = y0 + (int) H;
+	if (cy1 > AA_VIEW_H)
+		cy1 = AA_VIEW_H;
+	if (cx0 < 0)
+		cx0 = 0;
+	if (cx1 > (int) W)
+		cx1 = (int) W;
+	for (y = cy0 < 0 ? 0 : cy0; y < cy1; ++y) {
+		const uint8_t *src = &block[(y - y0) * (int) (W / 2u)];
+		uint8_t *dst = fb + (unsigned) y * LP_FB_W;
+
+		for (x = cx0; x < cx1; ++x) {
+			unsigned b = src[x >> 1];
+			unsigned v = (x & 1) ? b >> 4 : b & 15u;
+
+			if (v)
+				dst[x] = (uint8_t) (base + v);
+		}
+	}
+}
+
 // **The answers at rest are held**, not drawn again every frame: drawn
 // once without a touch (so no clear takes them away), their rows marked
 // for both pages, a guard over them -- and drawn again only when the
@@ -357,16 +391,52 @@ static int DrawHeld(unsigned selection)
 
 	if (!LP_FbBackdropPlain())
 		return 0;
-	if (held && held_sel == selection && held_gen == LP_FbGen()
-	    && LP_FbGuardDirty(LP_GUARD_CHOICE, &gx, &gy, &gw, &gh) == 0)
-		return 1;                       // on the screen as they were
+	if (held && held_sel != selection && held_gen == LP_FbGen()
+	    && LP_FbGuardDirty(LP_GUARD_CHOICE, &gx, &gy, &gw, &gh) == 0) {
+		// The selection moved: only the two answers whose bank
+		// changes, each over itself (the same pixels, plain or gold).
+		for (i = 0; i < answers; ++i) {
+			int y = AaPack_ChoiceY(answers, i);
+
+			if (y < 0 || (i != selection && i != held_sel))
+				continue;
+			PlateBlit(art[i], y, i == selection, 0);
+			LP_FbBackdropMarkSkip(LP_GUARDS_BELOW_BOX, 0, y, (int) W,
+			                      (int) H);
+		}
+		LP_FbGuardArm(LP_GUARD_CHOICE, 0, held_y0, (int) W,
+		              held_y1 - held_y0);
+		held_sel = selection;
+		return 1;
+	}
+	if (held && held_sel == selection && held_gen == LP_FbGen()) {
+		int dirty = LP_FbGuardDirty(LP_GUARD_CHOICE, &gx, &gy, &gw, &gh);
+
+		if (dirty == 0)
+			return 1;               // on the screen as they were
+		if (dirty == 1) {
+			// Only where something landed (the character under
+			// them drawn again): the ground there is laid first.
+			for (i = 0; i < answers; ++i) {
+				int y = AaPack_ChoiceY(answers, i);
+
+				if (y >= 0 && y < gy + gh && y + (int) H > gy)
+					PlateClip(art[i], y, i == selection,
+					          gx, gy, gx + gw, gy + gh);
+			}
+			LP_FbBackdropMarkSkip(LP_GUARDS_BELOW_BOX, gx, gy, gw, gh);
+			LP_FbGuardArm(LP_GUARD_CHOICE, 0, held_y0, (int) W,
+			              held_y1 - held_y0);
+			return 1;
+		}
+	}
 	for (i = 0; i < answers; ++i) {
 		int y = AaPack_ChoiceY(answers, i);
 
 		if (y < 0)
 			continue;
 		PlateBlit(art[i], y, i == selection, 0);
-		LP_FbBackdropMarkSkip(1u << LP_GUARD_UNDER, 0, y, (int) W, (int) H);
+		LP_FbBackdropMarkSkip(LP_GUARDS_BELOW_BOX, 0, y, (int) W, (int) H);
 		if (y < y0)
 			y0 = y;
 		if (y + (int) H > y1)

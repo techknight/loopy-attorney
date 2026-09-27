@@ -364,10 +364,15 @@ void AaFrame_Window(AaCtx *ctx, AaGlobals *g)
 // (+0x18, +0x1A, +0x26, +0x27) is the renderer's and has no port: the
 // platform draws the whole picture at (+0x1C, +0x1E).
 //
-// Two branches are not here: a picture with scene-table bit 25 (0x4A and
-// 0x4B in cases 1-4) runs a slow, eased vertical drift instead, and
-// picture 0x42 with +0x15 bit 1 wraps a display scroll; both are noted
-// in notes\todo.md and do nothing until read.
+// A picture with scene-table bit 25 (0x4A and 0x4B in cases 1-4) runs a
+// slow, eased vertical drift instead; that is not here (notes\todo.md).
+//
+// **Picture 0x42 with +0x15 bit 1** (0x0201F614-0x0201F63C) is the
+// close-ups' speed lines: BG3's horizontal offset (display +0x14) goes on
+// by +0x24 -- 14 a frame for Phoenix, -14 for Edgeworth, from opcode 46
+// -- masked to nine bits, over a map that holds the picture twice, so
+// the lines run on without an end until opcode 1F stops them. The
+// platform draws the picture at that offset (platform/lp_game.c).
 void AaFrame_Scroll(AaGlobals *g)
 {
 	AaScene *scene = g->scene;
@@ -379,8 +384,10 @@ void AaFrame_Scroll(AaGlobals *g)
 		return;
 	if (flags & 0x02000000u)
 		return;                         // the eased drift: unread
-	if ((scene->flags15 & 2u) && pic == 0x42u)
-		return;                         // the wrapping scroll: unread
+	if ((scene->flags15 & 2u) && pic == 0x42u) {
+		g->display->layer1_x = (uint16_t) ((g->display->layer1_x + dx) & 0x1FFu);
+		return;
+	}
 
 	if (scene->flags22 & 0x10u) {           // the next pan goes left
 		if (dx > 0) {

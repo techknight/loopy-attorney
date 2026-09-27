@@ -81,6 +81,16 @@ from aa_rom import Rom, RomError             # noqa: E402
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_window_gen.h')
 
 TILES = 0x01A807D4              # /data.bin: state3_sub0's second transfer
+# The reveal panel's layout: sub_0201B04C's table for slide kinds 5-8
+# (literal 0x0201B35C), 12 rows of 34 cells, all palette 0. The panel is
+# rows 2-11 and columns 4-29; with the map's cell (r, c) at screen
+# (8c - 8, 8r + 32) (BG2 scrolled 8 across and -32 down, 0x02048ED8),
+# that is 208 x 80 at (24, 48).
+PANEL_TABLE = 0x020A7068
+PANEL_ROW0, PANEL_COL0 = 2, 4
+PANEL_ROWS, PANEL_COLS = 10, 26
+PANEL_X, PANEL_Y = 8 * PANEL_COL0 - 8, 8 * PANEL_ROW0 + 32
+PANEL_ENTRIES = (31, 30, 29)    # the characters' first bank's top entries
 # The text sprites' palette: sub_020251E8 (the scene's font set-up,
 # docs\frame.md) transfers these 0x20 bytes to OBJ palette 0, and the
 # glyphs' ink is colour 3 + 3c for text colour c (docs\text.md): white,
@@ -196,6 +206,50 @@ def main(argv):
     for c, to in MERGE.items():
         ink[c] = ink[to]
 
+    # **The case-end reveal's panel** (touch 01 mode 5, 0x02048ED8): a
+    # nine-patch from the same tile block and palette, laid out by the
+    # table sub_0201B04C reads (PANEL_TABLE, 12 rows of 34 cells; the
+    # panel is rows 2-11, columns 4-29). Its roles are read from the
+    # table and checked to be a plain nine-patch. Its colours not already
+    # in the box's cannot go in the text bank -- its last spare entry, 11,
+    # is the strip's dark blue (platform/lp_main.c) -- so they take
+    # entries of the characters' first bank, PANEL_ENTRIES, which nothing
+    # uses at the title, and a list of their own that only the panel lays
+    # (the box's showing mid-game must not touch a character's bank).
+    ptab = arm9[PANEL_TABLE - base:PANEL_TABLE - base + 2 * 34 * 12]
+    cell = lambda r, c: struct.unpack_from('<H', ptab, 2 * (r * 34 + c))[0]
+    panel = [[cell(PANEL_ROW0 + r, PANEL_COL0 + c) for c in range(PANEL_COLS)]
+             for r in range(PANEL_ROWS)]
+    for row in panel:
+        for v in row:
+            if v & 0xFC00:
+                print(f'aa_window_gen: the panel\'s cell {v:#06x} flips or has '
+                      f'a palette', file=sys.stderr)
+                return 1
+    roles = [panel[0][0], panel[0][1], panel[0][-1],
+             panel[1][0], panel[1][1], panel[1][-1],
+             panel[-1][0], panel[-1][1], panel[-1][-1]]
+    for r, row in enumerate(panel):
+        want_row = ([roles[0]] + [roles[1]] * (PANEL_COLS - 2) + [roles[2]] if r == 0
+                    else [roles[6]] + [roles[7]] * (PANEL_COLS - 2) + [roles[8]]
+                    if r == PANEL_ROWS - 1
+                    else [roles[3]] + [roles[4]] * (PANEL_COLS - 2) + [roles[5]])
+        if row != want_row:
+            print(f'aa_window_gen: the panel\'s row {r} is not a nine-patch',
+                  file=sys.stderr)
+            return 1
+    panel_tiles = [data[TILES + t * 0x20:TILES + (t + 1) * 0x20] for t in roles]
+    extra = set()
+    for raw in panel_tiles:
+        extra |= colours_of(raw)
+    extra -= want | set(MERGE) | {0}
+    if len(extra) > len(PANEL_ENTRIES):
+        print(f'aa_window_gen: the panel wants {len(extra)} colours of its '
+              f'own and has {len(PANEL_ENTRIES)}', file=sys.stderr)
+        return 1
+    for i, c in enumerate(sorted(extra)):
+        ink[c] = PANEL_ENTRIES[i]
+
     tiles = [expand(data[TILES + t * 0x20:TILES + (t + 1) * 0x20], ink)
              for t in range(NTILES)]
     iconbox = [data[TILES + t * 0x20:TILES + (t + 1) * 0x20]
@@ -273,6 +327,30 @@ def main(argv):
               f'static const uint8_t aa_iconbox_tile[{ICONBOX_TILES}][32] = {{']
     for raw in iconbox:
         lines.append('\t{ ' + ' '.join(f'0x{v:02X},' for v in raw) + ' },')
+    lines += ['};', '',
+              '// The case-end reveal\'s panel (touch 01 mode 5): 26 x 10',
+              f'// cells at ({PANEL_X}, {PANEL_Y}) at rest, from the table at',
+              f'// {PANEL_TABLE:#010x} -- nine tiles, TL T TR L fill R BL B BR,',
+              '// kept 4bpp and drawn through aa_window_ink.',
+              f'#define AA_PANEL_X    {PANEL_X}',
+              f'#define AA_PANEL_Y    {PANEL_Y}',
+              f'#define AA_PANEL_COLS {PANEL_COLS}',
+              f'#define AA_PANEL_ROWS {PANEL_ROWS}',
+              'static const uint8_t aa_panel_tile[9][32] = {']
+    for raw in panel_tiles:
+        lines.append('\t{ ' + ' '.join(f'0x{v:02X},' for v in raw) + ' },')
+    lines += ['};', '',
+              '// The panel\'s colours the box has not got, in entries of the',
+              '// characters\' first bank: laid by the panel alone, at the title.',
+              f'#define AA_PANEL_COLOURS {len(extra)}',
+              'static const struct { uint8_t at; uint16_t rgb; }',
+              f'\taa_panel_colour[{max(len(extra), 1)}] = {{']
+    for c in sorted(extra):
+        w = struct.unpack_from('<H', pal, 2 * c)[0]
+        r, g, b = w & 31, (w >> 5) & 31, (w >> 10) & 31
+        lines.append(f'\t{{ {ink[c]}u, 0x{(r << 10) | (g << 5) | b:04X}u }},')
+    if not extra:
+        lines.append('\t{ 0u, 0u },')
     lines += ['};', '',
               '// (palette entry, the Loopy\'s RGB555) for each colour used.',
               'static const struct { uint8_t at; uint16_t rgb; }',

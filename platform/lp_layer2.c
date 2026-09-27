@@ -59,6 +59,7 @@
 #include "lp_anim.h"
 #include "lp_fade.h"
 #include "lp_layer2.h"
+#include "lp_platform.h"
 #include "lp_port.h"
 #include "lp_video.h"
 #include "aa_screen.h"
@@ -153,14 +154,90 @@ void AaPort_Overlay(unsigned which)
 
 // Over the backdrop, under the dialogue box, once a frame while the core
 // says the layer is on.
-void LP_Layer2Draw(const AaDisplay *d)
+// The layer's pixels over [x0, x1) x [y0, y1): colour 0 is the layer
+// below when there is one, and black when bit 5 of opcode 46 took it
+// away. From work RAM: the whole view is 49,152 pixels.
+LP_RAMLEAF static void Blit(unsigned base, int below, int x0, int y0, int x1,
+                            int y1)
 {
 	uint8_t *fb = LP_Fb();
+	int y;
+
+	for (y = y0; y < y1; ++y) {
+		const uint8_t *src = &picture[y * (W / 2)];
+		uint8_t *dst = &fb[y * LP_FB_W];
+		int x;
+
+		if (!((x0 | x1) & 1)) {
+			// Whole pairs: a pixel pair at a time, and a pair with
+			// nothing in it passed over in one test when the layer
+			// below shows through (the close-ups' speed lines, where
+			// this runs over the whole view every frame).
+			const uint8_t *s = src + (x0 >> 1), *e = src + (x1 >> 1);
+			uint8_t *d = dst + x0;
+
+			for (; s < e; ++s, d += 2) {
+				unsigned b = *s;
+
+				if (!b) {
+					if (!below)
+						d[0] = d[1] = 0;
+					continue;
+				}
+				if (b & 15u)
+					d[0] = (uint8_t) (base + (b & 15u));
+				else if (!below)
+					d[0] = 0;
+				if (b >> 4)
+					d[1] = (uint8_t) (base + (b >> 4));
+				else if (!below)
+					d[1] = 0;
+			}
+			continue;
+		}
+		for (x = x0; x < x1; ++x) {
+			unsigned b = src[x >> 1];
+			unsigned v = (x & 1) ? b >> 4 : b & 15u;
+
+			if (v)
+				dst[x] = (uint8_t) (base + v);
+			else if (!below)
+				dst[x] = 0;
+		}
+	}
+}
+
+// **Held**, as the character's other layers are (platform/lp_anim.c): the
+// burst is one still picture, and drawn and declared every frame it cost
+// the whole view's restore, draw and blit every frame of the gavel --
+// 144 ms a frame on LoopyMSE. Drawn once without a touch, marked for
+// both pages and guarded; where something under it is drawn again, it
+// is put back there alone. Its marks leave the layers under it alone
+// (their pixels under it do not show), or each would draw itself again
+// over it and it over them, every frame. A different picture, or the
+// layer below turned on or off, is drawn the old way for a frame: the
+// old one declared whole, so the next clear takes it away.
+static int held, held_below;
+static unsigned held_loads, held_base;
+static uint32_t held_gen;
+#define UNDER_LAYERS LP_GUARDS_BELOW_LAYER2
+
+static void LetGo(void)
+{
+	if (!held)
+		return;
+	held = 0;
+	LP_FbGuardDrop(LP_GUARD_LAYER2);
+}
+
+void LP_Layer2Draw(const AaDisplay *d)
+{
 	unsigned base = LP_AnimLayer2Base();
 	int below = d && (d->flags & AA_DF_LAYER_1);
-	unsigned y;
+	int gx, gy, gw, gh;
 
 	if (!d || !(d->flags & AA_DF_LAYER_2) || !loaded) {
+		LetGo();
 		if (shown) {
 			// It was up last frame and is not now, so the whole
 			// view has to come back from the backdrop.
@@ -169,24 +246,34 @@ void LP_Layer2Draw(const AaDisplay *d)
 		}
 		return;
 	}
-	for (y = 0; y < H; ++y) {
-		const uint8_t *src = &picture[y * (W / 2)];
-		uint8_t *dst = &fb[y * LP_FB_W];
-		unsigned x;
+	if (held && held_gen == LP_FbGen() && held_loads == loads
+	    && held_below == below && held_base == base) {
+		int dirty = LP_FbGuardDirty(LP_GUARD_LAYER2, &gx, &gy, &gw, &gh);
 
-		for (x = 0; x < W; x += 2) {
-			uint8_t b = *src++;
-
-			if (b & 15u)
-				dst[x] = (uint8_t) (base + (b & 15u));
-			else if (!below)
-				dst[x] = 0;
-			if (b >> 4)
-				dst[x + 1] = (uint8_t) (base + (b >> 4));
-			else if (!below)
-				dst[x + 1] = 0;
+		if (dirty == 0)
+			return;                 // on the screen as it was
+		if (dirty == 1) {
+			Blit(base, below, gx, gy, gx + gw, gy + gh);
+			LP_FbBackdropMarkSkip(UNDER_LAYERS, gx, gy, gw, gh);
+			LP_FbGuardArm(LP_GUARD_LAYER2, 0, 0, W, H);
+			return;
 		}
 	}
-	LP_FbTouch(0, 0, W, H);
+	if ((held && held_gen == LP_FbGen()) || !LP_FbBackdropPlain()) {
+		// Changed in place, or no backdrop to hold it against.
+		LetGo();
+		Blit(base, below, 0, 0, W, H);
+		LP_FbTouch(0, 0, W, H);
+		shown = 1;
+		return;
+	}
+	Blit(base, below, 0, 0, W, H);
+	LP_FbBackdropMarkSkip(UNDER_LAYERS, 0, 0, W, H);
+	LP_FbGuardArm(LP_GUARD_LAYER2, 0, 0, W, H);
+	held = 1;
+	held_gen = LP_FbGen();
+	held_loads = loads;
+	held_below = below;
+	held_base = base;
 	shown = 1;
 }

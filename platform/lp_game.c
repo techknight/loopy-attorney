@@ -130,6 +130,21 @@
 #ifndef LP_GAME_CHOICE_AWAY
 #define LP_GAME_CHOICE_AWAY 0
 #endif
+// For a capture of one message the pad cannot reach unattended (a
+// close-up after a presentation): once the talk state has run for
+// LP_GAME_GOTO_AFTER frames in section LP_GAME_GOTO_SECTION, the script is
+// sent to message LP_GAME_GOTO of that section, once, and A is pressed
+// every half second after (0xFFFF runs case 1's close-up itself instead).
+// 0, the default, never.
+#ifndef LP_GAME_GOTO
+#define LP_GAME_GOTO 0
+#endif
+#ifndef LP_GAME_GOTO_SECTION
+#define LP_GAME_GOTO_SECTION 0u
+#endif
+#ifndef LP_GAME_GOTO_AFTER
+#define LP_GAME_GOTO_AFTER 120
+#endif
 #define CHOICE_AWAY_TRIES 240u
 #define CHOICE_AWAY_HOLD  300u
 #define CHOICE_AWAY_DONE  7u
@@ -657,6 +672,31 @@ static void Logic(unsigned held, unsigned pressed)
 	pad.pressed = (uint16_t) pressed;
 	if (LP_GAME_ERASE && frames_run < 4u)
 		pad.held |= AA_KEY_B | AA_KEY_R;
+	if (LP_GAME_GOTO) {
+		static unsigned talk_frames;
+
+		// 0xFFFF: not a message but case 1's close-up itself, as every
+		// use of opcode 46 in cases 1-4 has it (Phoenix's face, overlay
+		// 0, the speed lines), held on screen.
+		static const uint16_t closeup[] = {
+			0x1E, 0x001D, 0x0135, 0x0134, 0x46, 0x0000, 0x1B, 0x0042,
+			0x0C, 0x7FFF, 0x0C, 0x7FFF
+		};
+
+		if (g.state == 3 && g.section == LP_GAME_GOTO_SECTION
+		    && ++talk_frames == (unsigned) LP_GAME_GOTO_AFTER) {
+			if (LP_GAME_GOTO == 0xFFFF)
+				ctx.pc = closeup;
+			else
+				AaVm_GoTo(&ctx, &g, LP_GAME_GOTO);
+		}
+		// The touch machine is not where the message expects it, so
+		// the idle test of LP_GAME_AUTO never passes: A every half
+		// second from the jump on.
+		if (talk_frames >= (unsigned) LP_GAME_GOTO_AFTER
+		    && frames_run % 30u == 0u)
+			pad.pressed |= AA_KEY_A;
+	}
 	if (LP_GAME_START_AT) {
 		static int asked;
 
@@ -744,6 +784,7 @@ no_auto:
 		// sub_0201EE94 spreads the picture's transfers over several
 		// frames with +0x14 counting them; the port's loader takes the
 		// whole picture in one, and the frame is as long as it is.
+		LP_SceneKeepLayer2(scene.flags15 & 4u);
 		AaPort_Background(scene.picture);
 		// And the view placed in the same frame: the DS's loop calls
 		// sub_0201D3D4 at 0x02000E9C as the loader ends, whose tall and
@@ -790,6 +831,7 @@ no_auto:
 		// A frame later, as the port had it, the new character stood
 		// on the old picture for a frame at every cut (the user).
 		if (scene.picture_changed) {
+			LP_SceneKeepLayer2(scene.flags15 & 4u);
 			AaPort_Background(scene.picture);
 			LP_SceneScroll(scene.scroll_x, scene.scroll_y);
 			AaAnim_Benches(&ctx, &g, scene.picture);
@@ -886,6 +928,30 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		             | (uint32_t) ctx.window_shown << 24);
 	}
 #endif
+	// **The close-ups' speed lines**: picture 0x42 is on BG3 over a map
+	// that repeats it, so screen column x shows its column (x + BG3's
+	// offset) & 0xFF (0x0201D5A4-0x0201D5FC); AaFrame_Scroll moves the
+	// offset 14 a frame while opcode 46's scroll runs, and opcode 1F puts
+	// it at 8, where it stays until the next picture. The restore reads
+	// the backdrop shifted, the whole view each frame it moves.
+	{
+		static unsigned lines_x = 0xFFFFu, lines_loads;
+
+		if (LP_SceneLoads() != lines_loads) {
+			lines_loads = LP_SceneLoads();  // a load put the view back at 0
+			lines_x = 0xFFFFu;
+		}
+		if (scene.picture == 0x42u && !LP_SceneLent()) {
+			unsigned ox = display.layer1_x & 0xFFu;
+
+			if (ox != lines_x) {
+				LP_FbBackdropScroll(ox, 0);
+				lines_x = ox;
+			}
+		} else {
+			lines_x = 0xFFFFu;
+		}
+	}
 	// The backdrop this frame shows is settled before the clear below:
 	// the room given back when the record has gone, the record's art
 	// composed when it comes (LP_RecordPrepare) -- each lays its own
@@ -936,6 +1002,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 #ifdef LP_LOADTRACE
 		uint32_t t0 = LP_ClockMS(), t1;
 #endif
+		LP_SpriteUnderCheck(&display);  // before the characters: see lp_sprite.c
 		LP_AnimDraw(&g);
 #ifdef LP_LOADTRACE
 		t1 = LP_ClockMS();
@@ -984,6 +1051,13 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// (state6_sub1, 0x0202E4FC) leaves the box and the line alone.
 	if (!record_view)
 		LP_WindowDraw(&display);
+	{
+		int px;
+
+		// The case-end reveal's panel, under its line (src/aa_title.c).
+		if (AaTitle_Panel(&g, &px))
+			LP_WindowPanel(px);
+	}
 	// The item icon window, on the same layer -- and not under the save
 	// question, whose sub-state 1 (0x02027958) hides every OAM entry and
 	// clears the maps the box and the icon are on.

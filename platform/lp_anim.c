@@ -1468,10 +1468,32 @@ void LP_AnimDrawMid(AaGlobals *g)
 
 	if (!(layers_pending & LAYER_MID))
 		return;
-	if (mid_held && mid_same && mid_gen == LP_FbGen()
-	    && LP_FbGuardDirty(LP_GUARD_MID, &gx, &gy, &gw, &gh) == 0) {
-		layers_pending &= ~LAYER_MID;
-		return;                         // on the screen as they were
+	if (mid_held && mid_same && mid_gen == LP_FbGen()) {
+		int dirty = LP_FbGuardDirty(LP_GUARD_MID, &gx, &gy, &gw, &gh);
+
+		if (dirty == 0) {
+			layers_pending &= ~LAYER_MID;
+			return;                 // on the screen as they were
+		}
+		if (dirty == 1) {
+			// Only where something landed: the ground there has been
+			// laid again first, so drawing them again there is exact.
+			clip_x0 = gx;
+			clip_y0 = gy;
+			clip_x1 = gx + gw;
+			clip_y1 = gy + gh;
+			blit_touch = 0;
+			DrawLayer(g, LAYER_MID, 0);
+			blit_touch = 1;
+			clip_x0 = 0;
+			clip_y0 = 0;
+			clip_x1 = LP_FB_W;
+			clip_y1 = LP_FB_H;
+			LP_FbBackdropMarkSkip(LP_GUARDS_BELOW_MID, gx, gy, gw, gh);
+			LP_FbGuardArm(LP_GUARD_MID, mid_box[0], mid_box[1],
+			              mid_box[2] - mid_box[0], mid_box[3] - mid_box[1]);
+			return;
+		}
 	}
 	if (!LP_FbBackdropPlain() || !mid_now_ok) {
 		MidLetGo(0);
@@ -1485,7 +1507,7 @@ void LP_AnimDrawMid(AaGlobals *g)
 		MidLetGo(0);
 		return;
 	}
-	LP_FbBackdropMarkSkip(1u << UNDER_GUARD, box[0], box[1],
+	LP_FbBackdropMarkSkip(LP_GUARDS_BELOW_MID, box[0], box[1],
 	                      box[2] - box[0], box[3] - box[1]);
 	LP_FbGuardArm(LP_GUARD_MID, box[0], box[1], box[2] - box[0],
 	              box[3] - box[1]);

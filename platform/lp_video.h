@@ -384,6 +384,16 @@ int LP_FbClearSkip(int x, int y, int w, int h);
 #define LP_GUARD_CHOICE  1u             // the choice's answers at rest (lp_choice.c)
 #define LP_GUARD_MID     2u             // the objects at OBJ priority 2 (lp_anim.c)
 #define LP_GUARD_TAG     3u             // the name tag over the box (lp_window.c)
+#define LP_GUARD_SPRITES 4u             // the stands and benches (lp_sprite.c)
+#define LP_GUARD_LAYER2  5u             // the gavel's burst, the overlays (lp_layer2.c)
+// What a held layer's marks leave alone: every layer drawn before it in
+// the frame (the character, the stands, the objects at priority 2, layer
+// 2, in that order). Their pixels under it do not show; dirtied, each
+// would draw itself again over it and it again over them, every frame.
+#define LP_GUARDS_BELOW_SPRITES (1u << LP_GUARD_UNDER)
+#define LP_GUARDS_BELOW_MID     (LP_GUARDS_BELOW_SPRITES | (1u << LP_GUARD_SPRITES))
+#define LP_GUARDS_BELOW_LAYER2  (LP_GUARDS_BELOW_MID | (1u << LP_GUARD_MID))
+#define LP_GUARDS_BELOW_BOX     (LP_GUARDS_BELOW_LAYER2 | (1u << LP_GUARD_LAYER2))
 uint32_t LP_FbGen(void);
 void LP_FbGuardArm(unsigned id, int x, int y, int w, int h);
 void LP_FbGuardDrop(unsigned id);

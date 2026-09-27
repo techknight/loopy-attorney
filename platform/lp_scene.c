@@ -329,8 +329,22 @@ void LP_SceneCard(void)
 // show (below): the backdrop goes black. Case 1's captions ask for it
 // (message 0x82's {1B 0FFF}), and it used to be looked up in the pack
 // and counted as a missing picture, leaving the last scene up.
+// **An overlay kept through the load** (opcode 46's +0x15 bit 2): the DS's
+// loader queues the overlay's tiles and palette again and leaves its map
+// alone (0x0201D4F8-0x0201D530), where every other load gives BG2 to the
+// picture. Asked for by the caller, once.
+static int keep_next;
+
+void LP_SceneKeepLayer2(int keep)
+{
+	keep_next = keep != 0;
+}
+
 void AaPort_Background(unsigned picture)
 {
+	int keep = keep_next;
+
+	keep_next = 0;
 	if ((picture & 0x7FFFu) == 0xFFFu) {
 		LP_FbBackdrop(0);
 		LP_AnimBackdropChanged();
@@ -338,7 +352,7 @@ void AaPort_Background(unsigned picture)
 		last_picture = 0xFFFFu;
 		return;
 	}
-	LoadBackdrop(picture, 0);
+	LoadBackdrop(picture, keep);
 }
 
 // sub_0201EC30(picture): the room's picture, loaded. The mirror bit the

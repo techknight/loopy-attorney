@@ -73,6 +73,7 @@ static unsigned regions;
 static uint16_t obj_pal[PALETTES][16];
 static uint8_t obj_pal_have[PALETTES];
 static unsigned pal_writes;             // transfers into the OBJ palette
+static unsigned vram_writes;            // and into OBJ VRAM
 
 static struct {
 	uint16_t a0, a1, a2;
@@ -136,6 +137,7 @@ int LP_SpriteTransfer(uint32_t source, unsigned dest, unsigned len, unsigned slo
 		return 1;
 	}
 	// OBJ VRAM: a region, replacing any the new one overlaps.
+	vram_writes++;
 	for (i = 0; i < regions;) {
 		if (region[i].dest < dest + len && dest < region[i].dest + region[i].len)
 			region[i] = region[--regions];
@@ -281,6 +283,12 @@ static void MapMake(unsigned p, unsigned gen)
 	map_made[p] = gen + 1u;
 }
 
+// The rectangle a draw is confined to: the view, except while a held
+// pass is put back where something landed on it.
+static int clip_x0 = 0, clip_y0 = 0, clip_x1 = LP_FB_W, clip_y1 = AA_VIEW_H;
+// Whether a draw declares itself (LP_FbTouch): not while the pass is held.
+static int sprite_touch = 1;
+
 // One 8x8 cell at (cx, cy), flipped as asked, through the map `m`. From
 // work RAM and with constant shifts only: `b >> ((col & 1) * 4)` was a
 // libgcc call a pixel, and the benches are some of the largest sprites
@@ -288,14 +296,15 @@ static void MapMake(unsigned p, unsigned gen)
 LP_RAMLEAF static void SpriteCell(uint8_t *fb, const uint8_t *t, int cx, int cy,
                                   int hflip, int vflip, const uint8_t *m)
 {
-	int inside = cx >= 0 && cx + 8 <= LP_FB_W && cy >= 0 && cy + 8 <= AA_VIEW_H;
+	int inside = cx >= clip_x0 && cx + 8 <= clip_x1 && cy >= clip_y0
+	             && cy + 8 <= clip_y1;
 	unsigned r, k;
 
 	for (r = 0; r < 8u; ++r, t += 4) {
 		int py = cy + (int) (vflip ? 7u - r : r);
 		uint8_t *d;
 
-		if (py < 0 || py >= AA_VIEW_H)
+		if (py < clip_y0 || py >= clip_y1)
 			continue;
 		d = fb + py * LP_FB_W;
 		for (k = 0; k < 4u; ++k) {
@@ -314,9 +323,9 @@ LP_RAMLEAF static void SpriteCell(uint8_t *fb, const uint8_t *t, int cx, int cy,
 				if (hi)
 					d[c1] = m[hi];
 			} else {
-				if (lo && c0 >= 0 && c0 < LP_FB_W)
+				if (lo && c0 >= clip_x0 && c0 < clip_x1)
 					d[c0] = m[lo];
-				if (hi && c1 >= 0 && c1 < LP_FB_W)
+				if (hi && c1 >= clip_x0 && c1 < clip_x1)
 					d[c1] = m[hi];
 			}
 		}
@@ -359,12 +368,12 @@ static int Draw(unsigned slot, unsigned gen)
 	for (ty = 0; ty < h / 8u; ++ty) {
 		int cy = y + (int) (vflip ? h - 8u - ty * 8u : ty * 8u);
 
-		if (cy + 8 <= 0 || cy >= AA_VIEW_H)
+		if (cy + 8 <= clip_y0 || cy >= clip_y1)
 			continue;
 		for (tx = 0; tx < tiles_x; ++tx) {
 			int cx = x + (int) (hflip ? w - 8u - tx * 8u : tx * 8u);
 
-			if (cx + 8 <= 0 || cx >= LP_FB_W)
+			if (cx + 8 <= clip_x0 || cx >= clip_x1)
 				continue;
 			SpriteCell(fb, bytes + (ty * tiles_x + tx) * 32u, cx, cy,
 			           hflip, vflip, map[p]);
@@ -373,7 +382,39 @@ static int Draw(unsigned slot, unsigned gen)
 	// The DS's screen is 192 lines, and what hangs below it is not
 	// seen there: the benches' 64-line entries at y 144 reach 208. Below
 	// the view is the port's own strip.
-	LP_FbTouch(x, y, (int) w, y + (int) h > AA_VIEW_H ? AA_VIEW_H - y : (int) h);
+	if (sprite_touch)
+		LP_FbTouch(x, y, (int) w,
+		           y + (int) h > AA_VIEW_H ? AA_VIEW_H - y : (int) h);
+	return 1;
+}
+
+// An entry's rectangle on the view, as Draw puts it; 0 when none.
+static int EntryBox(unsigned slot, int *bx, int *by, int *bw, int *bh)
+{
+	unsigned a0 = oam[slot].a0, a1 = oam[slot].a1, w, h;
+	int x = (int) (a1 & 0x1FFu), y = (int) (a0 & 0xFFu);
+
+	if ((a0 & 0x300u) == 0x200u)
+		return 0;
+	if (x >= 256)
+		x -= 512;
+	if (y >= 192)
+		y -= 256;
+	Shape(a0, a1, &w, &h);
+	if ((a0 & 0x100u) && (a0 & 0x200u)) {
+		x += (int) w / 2;
+		y += (int) h / 2;
+	}
+	if (x < 0) { w = x + (int) w > 0 ? (unsigned) (x + (int) w) : 0u; x = 0; }
+	if (y < 0) { h = y + (int) h > 0 ? (unsigned) (y + (int) h) : 0u; y = 0; }
+	if (x + (int) w > LP_FB_W) w = (unsigned) (LP_FB_W - x);
+	if (y + (int) h > AA_VIEW_H) h = y < AA_VIEW_H ? (unsigned) (AA_VIEW_H - y) : 0u;
+	if (!w || !h)
+		return 0;
+	*bx = x;
+	*by = y;
+	*bw = (int) w;
+	*bh = (int) h;
 	return 1;
 }
 
@@ -411,7 +452,7 @@ static int Hidden(unsigned slot)
 	       && x >= solid_left && x + (int) w <= solid_right;
 }
 
-static void DrawPass(int under)
+static void DrawPass(int under, int *box)
 {
 	unsigned slot, gen = Generation();
 
@@ -427,6 +468,16 @@ static void DrawPass(int under)
 		if (under && Hidden(slot))
 			continue;
 		r = Draw(slot, gen);
+		if (r > 0 && box) {
+			int bx, by, bw, bh;
+
+			if (EntryBox(slot, &bx, &by, &bw, &bh)) {
+				if (bx < box[0]) box[0] = bx;
+				if (by < box[1]) box[1] = by;
+				if (bx + bw > box[2]) box[2] = bx + bw;
+				if (by + bh > box[3]) box[3] = by + bh;
+			}
+		}
 		if (r > 0)
 			drawn++;
 		else if (r < 0) {
@@ -436,17 +487,147 @@ static void DrawPass(int under)
 	}
 }
 
+// **The pass under the box is held** while it stands still, as the
+// objects at priority 2 are (platform/lp_anim.c): the witness stand and
+// the benches, drawn once without a touch, marked for both pages and
+// guarded. Drawn every frame they were restored and drawn again, and
+// their touch landed on the witness behind them every frame, so he was
+// never kept either -- Sahwit's sweat drew him, the stand and the
+// answers over them whole every frame of a choice (72 ms on LoopyMSE).
+// Something landing on them puts back only that much: the ground under
+// it has been laid again first, so the drawing again there is exact.
+// When the entries change, what they covered comes back before the
+// character's pass (LP_SpriteUnderCheck), and the character, finding
+// its rectangle dirtied, draws itself again over the ground.
+#define UNDER_MAX 16u
+typedef struct {
+	uint16_t slot, a0, a1, a2;
+} UnderSig;
+static UnderSig under_sig[UNDER_MAX], under_now[UNDER_MAX];
+static unsigned under_n, under_now_n;
+static unsigned under_gen, under_now_gen;
+static int under_held, under_same, under_now_ok;
+static int under_box[4];
+static uint32_t under_fb_gen;
+
+static void UnderLetGo(int restore)
+{
+	const uint8_t *bg = LP_FbBackdropPlain();
+	uint8_t *fb = LP_Fb();
+	int x = under_box[0], y = under_box[1];
+	int w = under_box[2] - x, h = under_box[3] - y, r;
+
+	if (!under_held)
+		return;
+	under_held = 0;
+	LP_FbGuardDrop(LP_GUARD_SPRITES);
+	if (!restore || w <= 0 || h <= 0 || under_fb_gen != LP_FbGen())
+		return;
+	if (!bg) {
+		LP_FbTouch(x, y, w, h);
+		return;
+	}
+	for (r = 0; r < h; ++r) {
+		unsigned at = (unsigned) (y + r) * LP_FB_W + (unsigned) x;
+
+		LP_CopyEq(fb + at, bg + at, (unsigned) w);
+	}
+	LP_FbBackdropMark(x, y, w, h);
+}
+
+void LP_SpriteUnderCheck(const struct AaDisplay *d)
+{
+	unsigned slot;
+
+	solid_on = LP_WindowSolid(d, &solid_top, &solid_bottom, &solid_left,
+	                          &solid_right);
+	memset(under_now, 0, sizeof under_now);
+	under_now_n = 0;
+	under_now_ok = 1;
+	under_now_gen = Generation() + vram_writes;
+	for (slot = OAM_SLOTS; slot-- > 0;) {
+		UnderSig *s;
+
+		if (!oam[slot].live || ((oam[slot].a2 >> 10) & 3u) != 3u
+		    || Hidden(slot) || (oam[slot].a0 & 0x300u) == 0x200u)
+			continue;
+		if (under_now_n >= UNDER_MAX) {
+			under_now_ok = 0;
+			break;
+		}
+		s = &under_now[under_now_n++];
+		s->slot = (uint16_t) slot;
+		s->a0 = oam[slot].a0;
+		s->a1 = oam[slot].a1;
+		s->a2 = oam[slot].a2;
+	}
+	under_same = under_held && under_now_ok && under_now_n == under_n
+	             && under_now_gen == under_gen
+	             && !memcmp(under_now, under_sig, sizeof under_sig);
+	if (under_held && !under_same)
+		UnderLetGo(1);
+}
+
 void LP_SpriteDrawUnder(const struct AaDisplay *d)
 {
+	int box[4] = { LP_FB_W, AA_VIEW_H, 0, 0 };
+	int gx, gy, gw, gh, dirty;
+
 	drawn = 0;
 	solid_on = LP_WindowSolid(d, &solid_top, &solid_bottom, &solid_left,
 	                          &solid_right);
-	DrawPass(1);
+	if (under_held && under_same && under_fb_gen == LP_FbGen()) {
+		dirty = LP_FbGuardDirty(LP_GUARD_SPRITES, &gx, &gy, &gw, &gh);
+		if (dirty == 0)
+			return;                 // on the screen as they were
+		if (dirty == 1) {
+			// Only where something landed.
+			clip_x0 = gx;
+			clip_y0 = gy;
+			clip_x1 = gx + gw;
+			clip_y1 = gy + gh;
+			sprite_touch = 0;
+			DrawPass(1, 0);
+			sprite_touch = 1;
+			clip_x0 = 0;
+			clip_y0 = 0;
+			clip_x1 = LP_FB_W;
+			clip_y1 = AA_VIEW_H;
+			LP_FbBackdropMarkSkip(LP_GUARDS_BELOW_SPRITES, gx, gy, gw, gh);
+			LP_FbGuardArm(LP_GUARD_SPRITES, under_box[0], under_box[1],
+			              under_box[2] - under_box[0],
+			              under_box[3] - under_box[1]);
+			return;
+		}
+	}
+	if (!LP_FbBackdropPlain() || !under_now_ok) {
+		UnderLetGo(0);
+		DrawPass(1, 0);
+		return;
+	}
+	sprite_touch = 0;
+	DrawPass(1, box);
+	sprite_touch = 1;
+	if (box[2] <= box[0] || box[3] <= box[1]) {
+		UnderLetGo(0);
+		return;
+	}
+	LP_FbBackdropMarkSkip(LP_GUARDS_BELOW_SPRITES, box[0], box[1],
+	                      box[2] - box[0], box[3] - box[1]);
+	LP_FbGuardArm(LP_GUARD_SPRITES, box[0], box[1], box[2] - box[0],
+	              box[3] - box[1]);
+	memcpy(under_box, box, sizeof under_box);
+	memcpy(under_sig, under_now, sizeof under_sig);
+	under_n = under_now_n;
+	under_gen = under_now_gen;
+	under_held = 1;
+	under_same = 1;
+	under_fb_gen = LP_FbGen();
 }
 
 void LP_SpriteDraw(void)
 {
-	DrawPass(0);
+	DrawPass(0, 0);
 }
 
 // -- the verdict's letters (game state 9, src/aa_state.c) ---------------

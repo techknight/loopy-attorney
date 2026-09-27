@@ -44,6 +44,9 @@ void LP_SpritePut(const LP_SpriteState *s);
 // drawn.
 struct AaDisplay;
 void LP_SpriteDrawUnder(const struct AaDisplay *d);
+// Before the characters' pass: whether the held entries under the box are
+// about to change, and if so, what they covered put back first.
+void LP_SpriteUnderCheck(const struct AaDisplay *d);
 void LP_SpriteDraw(void);
 // The verdict's letters this frame (game state 9), after the sprites.
 void LP_VerdictDraw(void);

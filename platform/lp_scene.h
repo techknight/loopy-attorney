@@ -42,6 +42,8 @@ void LP_SceneShake(int dx, int dy);
 // scroll (AaScene.scroll_x / scroll_y, stepped by AaFrame_Scroll). Once
 // a frame; a change moves the window the clear restores from.
 void LP_SceneScroll(int x, int y);
+// The next AaPort_Background keeps layer 2 (opcode 46's overlay).
+void LP_SceneKeepLayer2(int keep);
 // The loaded picture's own colours sent to the palette again, for a
 // screen that borrowed the background's range (the court record).
 void LP_SceneRepalette(void);

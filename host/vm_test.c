@@ -2168,6 +2168,26 @@ static void test_overlay(void)
 	// BG2 on, BG3 left alone, and the layer's scroll zeroed.
 	CHECK((display.flags & AA_DF_LAYER_2) && (display.flags & AA_DF_LAYER_1));
 	CHECK(display.layer2_x == 0 && display.layer2_y == 0);
+	// 0x0202BC30: the overlay kept through the next load, and picture
+	// 0x42 (table bit 24, the speed lines) starts BG3's scroll there
+	// (0x0201D674); any other picture does not.
+	CHECK(scene.flags15 & 4);
+	AaScene_SetPicture(&scene, 6);
+	CHECK(!scene.scrolling);
+	AaScene_SetPicture(&scene, 0x42);
+	CHECK(scene.scrolling);
+	// 0x0201F62C: BG3's offset goes on by +0x24 a frame, nine bits.
+	{
+		unsigned k;
+
+		display.layer1_x = 8;
+		AaFrame_Scroll(&g);
+		CHECK(display.layer1_x == 22);
+		for (k = 1; k < 40u; ++k)
+			AaFrame_Scroll(&g);
+		CHECK(display.layer1_x == ((8u + 14u * 40u) & 0x1FFu));
+		CHECK(scene.scrolling);
+	}
 
 	// Low nibble == 1: the other overlay, scrolling the other way.
 	Start(&ctx, &g, left);

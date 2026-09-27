@@ -608,6 +608,9 @@ static void SelectMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 #define REVEAL_EFFECT_TURNED 0x0Eu
 #define REVEAL_TRACK_LAST 0x0Cu         // sub_020254E4(0, 0xC)
 #define REVEAL_FADE_LAYERS 0x08u        // BG3, the logo's layer
+#define REVEAL_TEXT_X     9             // 0x02049698: English's origin
+#define REVEAL_TEXT_Y     0x3A
+#define REVEAL_PANEL_X    24            // the panel's x at rest
 
 static struct {
 	int16_t now_x, next_x, angle;
@@ -703,6 +706,39 @@ static void RevealTail(AaCtx *ctx, AaGlobals *g)
 	rv.said = 1;
 	ctx->message = (uint16_t) AA_TITLE_NO_MESSAGE;  /* +0x4A = 0xFFFF */
 	AaTitle_Message(ctx, g, REVEAL_MESSAGE);
+	// 0x02049698-0x02049718: the line's origin on the panel, (9, 0x3A)
+	// in English, placed by sub_020243F0. At the default (9, 0x86) it
+	// sat below the panel.
+	ctx->margin = REVEAL_TEXT_X;
+	ctx->text_y = REVEAL_TEXT_Y;
+	AaPort_TextPlace(REVEAL_TEXT_X, REVEAL_TEXT_Y);
+}
+
+// **Where the panel is**, for the platform to draw it: the window of
+// sub_0201B378(5, 8) sliding in from the right a cell a frame until it
+// rests at x 24, and (7, 8) taking it out to the left the same way
+// (0x0201B04C, 0x0201AE50) -- the ring index the slide steps is the
+// number of cells moved. 0 while it is not up.
+int AaTitle_Panel(const AaGlobals *g, int *x)
+{
+	const AaTouch *t = g->touch;
+	const AaScreen *rec = g->screen;
+	unsigned d;
+
+	if (!t || !rec || !g->reveal)
+		return 0;
+	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
+	if (t->state[d] != AA_TS_TITLE || t->mode[d] != T_MODE_REVEAL || !rec->twin)
+		return 0;
+	if (rec->slide == 1) {                  /* in: rests at the ring's end */
+		*x = REVEAL_PANEL_X + 8 * (0x20 - rec->ring);
+		return 1;
+	}
+	if (rec->slide == 3 && rec->step != 0) {        /* out */
+		*x = REVEAL_PANEL_X - 8 * (rec->ring == 0x20 ? 0 : rec->ring + 1);
+		return 1;
+	}
+	return 0;
 }
 
 static void RevealStart(AaGlobals *g)

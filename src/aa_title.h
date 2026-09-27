@@ -29,6 +29,8 @@ unsigned AaTitle_Episodes(const AaGlobals *g);
 // The touch screen's context message the title shows (a resident
 // message number), or AA_TITLE_NO_MESSAGE to take it down.
 void AaTitle_Message(AaCtx *ctx, AaGlobals *g, unsigned message);
+// The case-end reveal's panel: its x, and whether it is up.
+int AaTitle_Panel(const AaGlobals *g, int *x);
 
 // -- the platform's side -------------------------------------------------
 

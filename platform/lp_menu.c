@@ -40,6 +40,7 @@
 #include "aa_talk.h"
 #include "aa_touch.h"
 #include "aa_vm.h"
+#include "aa_gen/aa_menu_ends_gen.h"
 
 #include "lp_anim.h"
 #include "lp_cursor.h"
@@ -268,8 +269,32 @@ void LP_MenuDraw(unsigned selected)
 		if (!AaSlots_Rect(is_talk ? AA_SLOT_TALK_X : AA_SLOT_MOVE_X,
 		                  loaded, i, &x, &y, &w, &h))
 			continue;
-		BlitAt(art[i], LABEL_W, LABEL_H, x, y,
-		       LP_AnimReservedBase() + BANK_LABELS * LP_PAL_BANK_SIZE);
+		// **The plate is three pieces** on the DS: the label between
+		// two ends cut from sai_15 (tools/aa_menu_ends_gen.py), each
+		// at the piece table's dx from the plate's x -- Move's plate
+		// at 0, its pieces at 102, 116 and 243 (0x020BC804); Talk's
+		// at 1, its pieces at +1, +16 and +143 (0x020BC774) -- where
+		// the ends' quads are 16 wide with pixels in one half only:
+		// the left end's right half, the right end's left. The port
+		// had the label alone, 6 (Move) and 8 (Talk) pixels left of
+		// the DS's, and no ends: plates without their rounded edges,
+		// off centre in the frame (the user, perf9). The DS's own
+		// capture of Move sits a pixel left of these numbers, which
+		// its 3D path (a rest angle of 0xFFFF) accounts for; the
+		// numbers are the table's.
+		{
+			unsigned base = LP_AnimReservedBase() + BANK_LABELS * LP_PAL_BANK_SIZE;
+			int px = is_talk ? 1 : 0;
+			int left = px + (is_talk ? 1 : 102) + 8;
+			int label = px + (is_talk ? 16 : 116);
+			int right = px + (is_talk ? 143 : 243);
+
+			BlitAt(art[i], LABEL_W, LABEL_H, label, y, base);
+			BlitAt(aa_menu_end_left, AA_MENU_END_W, AA_MENU_END_H,
+			       left, y, base);
+			BlitAt(aa_menu_end_right, AA_MENU_END_W, AA_MENU_END_H,
+			       right, y, base);
+		}
 	}
 	LP_FbTouch(0, 0, AA_VIEW_W, AA_VIEW_H);
 	drew = 1;

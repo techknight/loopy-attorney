@@ -207,6 +207,37 @@ LP_RAMLEAF static void Cell4(const uint8_t *raw, int x, int y)
 	}
 }
 
+// **The case-end reveal's panel**, the dark window "A brand new Episode
+// has been added." is typed on (touch 01 mode 5): the nine-patch of
+// tools/aa_window_gen.py at `x`, AA_PANEL_Y, over the title's logo. The
+// port had the line bare over the logo (the user, perf9).
+void LP_WindowPanel(int x)
+{
+	int r, c;
+	unsigned i;
+
+	// Its colours are the box's (the same palette block), which only
+	// the box's own showing lays -- and the title never shows the box --
+	// and one of its own, in a character bank nothing has at the title.
+	for (i = 0; i < AA_WINDOW_COLOURS; ++i)
+		LP_PalSetFaded(aa_window_colour[i].at, aa_window_colour[i].rgb);
+	for (i = 0; i < AA_PANEL_COLOURS; ++i)
+		LP_PalSetFaded(aa_panel_colour[i].at, aa_panel_colour[i].rgb);
+	for (r = 0; r < AA_PANEL_ROWS; ++r) {
+		unsigned row = r == 0 ? 0u : r == AA_PANEL_ROWS - 1 ? 6u : 3u;
+
+		for (c = 0; c < AA_PANEL_COLS; ++c) {
+			unsigned t = row + (c == 0 ? 0u : c == AA_PANEL_COLS - 1 ? 2u : 1u);
+			int cx = x + c * 8;
+
+			if (cx < 0 || cx + 8 > LP_FB_W)
+				continue;
+			Cell4(aa_panel_tile[t], cx, AA_PANEL_Y + r * 8);
+		}
+	}
+	LP_FbTouch(x, AA_PANEL_Y, AA_PANEL_COLS * 8, AA_PANEL_ROWS * 8);
+}
+
 // A run of `n` cells of one flat colour. The box's body is most of the
 // box and is filled every frame, so this runs from work RAM and fills a
 // longword at a time where the row allows (cells are eight pixels, so a
@@ -426,7 +457,7 @@ void LP_WindowDraw(const AaDisplay *d)
 		} else if (!tag_held || tag_held_gen != LP_FbGen()
 		           || LP_FbGuardDirty(LP_GUARD_TAG, &gx, &gy, &gw, &gh) != 0) {
 			TagArt(tx, ty);
-			LP_FbBackdropMarkSkip(1u << LP_GUARD_UNDER, tx, ty,
+			LP_FbBackdropMarkSkip(LP_GUARDS_BELOW_BOX, tx, ty,
 			                      AA_TAG_COLS * 8, 2 * 8);
 			LP_FbGuardArm(LP_GUARD_TAG, tx, ty, AA_TAG_COLS * 8, 2 * 8);
 			tag_held = 1;
