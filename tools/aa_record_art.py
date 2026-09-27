@@ -64,7 +64,6 @@ platform/lp_record.c's RecordPaint reads), rows of ceil(w / 2) bytes.
 import os
 import struct
 import sys
-import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -602,8 +601,9 @@ def check(art):
 
 
 def deflate(b):
-    c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
-    return c.compress(b) + c.flush()
+    """The build's packer (tools/aa_deflate.py)."""
+    import aa_deflate
+    return aa_deflate.deflate(b)
 
 
 def main(argv):

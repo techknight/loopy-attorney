@@ -74,6 +74,7 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 import aa_anim                               # noqa: E402
+import aa_deflate                            # noqa: E402
 import aa_census                             # noqa: E402
 import aa_codec                              # noqa: E402
 import aa_gfx                                # noqa: E402
@@ -110,8 +111,8 @@ VIEW_W, VIEW_H = 256, 192
 
 
 def deflate(data):
-    c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
-    return c.compress(data) + c.flush()
+    """The build's packer (tools/aa_deflate.py: zopfli when it is there)."""
+    return aa_deflate.deflate(data)
 
 
 def picture_ids(rom):
@@ -726,6 +727,9 @@ def main(argv):
     except RomError as e:
         print(f'aa_pack_gen: {e}', file=sys.stderr)
         return 1
+    # zopfli packs one blob at a time; the new ones first, on every core.
+    if aa_deflate.ZOPFLI:
+        aa_deflate.prefill(p for _n, p in payloads(rom))
 
     entries = [None] * len(records)
     blob = bytearray()

@@ -37,6 +37,7 @@ import sys
 import zlib
 
 import aa_census
+import aa_deflate
 from aa_rom import Rom, RomError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -355,8 +356,8 @@ RESERVES = (
 
 
 def deflate(data):
-    c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
-    return len(c.compress(data) + c.flush())
+    """What the build's packer makes of it (tools/aa_deflate.py)."""
+    return len(aa_deflate.deflate(data))
 
 
 def main(argv):
@@ -368,8 +369,10 @@ def main(argv):
     except RomError as e:
         print(f'aa_budget: {e}', file=sys.stderr)
         return 1
+    classes = aa_census.classes(rom)
+    aa_deflate.prefill(b for _name, blobs, _ds in classes for b in blobs)
     rows = [(name, sum(deflate(b) for b in blobs))
-            for name, blobs, _ds in aa_census.classes(rom)]
+            for name, blobs, _ds in classes]
     # **The script as the cartridge really stores it.**  The census
     # deflates whole sections, which is what the port used to carry; it
     # carries chunks now, with the tables unpacked, and that costs about
@@ -416,8 +419,7 @@ def main(argv):
         print(f'  {name:30s}{v:10d}')
     print(f'  {"total":30s}{total:10d}  ({100.0 * total / CARTRIDGE:.1f}% of '
           f'{CARTRIDGE}; {CARTRIDGE - total:+d} to spare)')
-    print(f'  {"":30s}{"":10s}  packed by zlib '
-          f'{zlib.ZLIB_RUNTIME_VERSION}')
+    print(f'  {"":30s}{"":10s}  packed by {aa_deflate.packer()}')
     over = total > CARTRIDGE
 
     margin = CARTRIDGE - total

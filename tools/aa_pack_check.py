@@ -19,9 +19,9 @@ import os
 import struct
 import subprocess
 import sys
-import zlib
 
 import aa_census
+import aa_deflate
 import aa_pack_gen
 from aa_rom import Rom, RomError
 
@@ -37,8 +37,9 @@ def fnv1a(data):
 
 
 def deflate(data):
-    c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
-    return c.compress(data) + c.flush()
+    """The build's packer (tools/aa_deflate.py), so the decoder is checked
+    against the streams the cartridge really carries."""
+    return aa_deflate.deflate(data)
 
 
 def assets(rom):
@@ -63,6 +64,7 @@ def main():
     except RomError as e:
         print(f'aa_pack_check: {e}', file=sys.stderr)
         return 1
+    aa_deflate.prefill(blobs)
     packed = [deflate(b) for b in blobs]
     os.makedirs(os.path.join(REPO, 'build'), exist_ok=True)
     path = os.path.join(REPO, 'build', 'pack_check.bin')

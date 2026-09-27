@@ -66,13 +66,13 @@ committed, and carries the stamp the commit guard refuses.
 import os
 import struct
 import sys
-import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 import aa_census                             # noqa: E402
+import aa_deflate                            # noqa: E402
 import aa_script                             # noqa: E402
 from aa_facts import facts                   # noqa: E402
 from aa_mes import Script                    # noqa: E402
@@ -310,8 +310,7 @@ def main(argv):
     blob, at = b'', []
     for _s, art in tags:
         at.append(len(blob))
-        c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
-        blob += c.compress(bytes(art)) + c.flush()
+        blob += aa_deflate.deflate(bytes(art))
     at.append(len(blob))
     lines += [f'static const uint16_t aa_tag_at[{len(tags) + 1}] = {{',
               '\t' + ' '.join(f'{a},' for a in at), '};',

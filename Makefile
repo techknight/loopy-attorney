@@ -226,10 +226,10 @@ src/aa_gen/aa_xexam_gen.h: tools/aa_xexam_gen.py tools/aa_facts.py tools/aa_rom.
 src/aa_gen/aa_iface_gen.h: tools/aa_iface_gen.py tools/aa_facts.py tools/aa_rom.py
 	python3 tools/aa_iface_gen.py
 
-src/aa_gen/aa_record_art_gen.h: tools/aa_record_art_gen.py tools/aa_record_art.py tools/aa_census.py tools/aa_codec.py tools/aa_rom.py
+src/aa_gen/aa_record_art_gen.h: tools/aa_deflate.py tools/aa_record_art_gen.py tools/aa_record_art.py tools/aa_census.py tools/aa_codec.py tools/aa_rom.py
 	python3 tools/aa_record_art_gen.py
 
-src/aa_gen/aa_desc_gen.h: tools/aa_desc_gen.py tools/aa_font_gen.py tools/aa_census.py tools/aa_record_gen.py tools/aa_script.py tools/aa_mes.py tools/aa_facts.py tools/aa_rom.py
+src/aa_gen/aa_desc_gen.h: tools/aa_deflate.py tools/aa_desc_gen.py tools/aa_font_gen.py tools/aa_census.py tools/aa_record_gen.py tools/aa_script.py tools/aa_mes.py tools/aa_facts.py tools/aa_rom.py
 	python3 tools/aa_desc_gen.py
 
 src/aa_gen/aa_arrow_gen.h: tools/aa_arrow_gen.py tools/aa_rom.py
@@ -241,10 +241,10 @@ src/aa_gen/aa_cursor_gen.h: tools/aa_cursor_gen.py tools/aa_rom.py
 src/aa_gen/aa_font_gen.h: tools/aa_font_gen.py tools/aa_facts.py tools/aa_rom.py
 	python3 tools/aa_font_gen.py
 
-src/aa_gen/aa_script_gen.h: tools/aa_script_gen.py tools/aa_script.py tools/aa_rom.py
+src/aa_gen/aa_script_gen.h: tools/aa_deflate.py tools/aa_script_gen.py tools/aa_script.py tools/aa_rom.py
 	python3 tools/aa_script_gen.py
 
-src/aa_gen/aa_window_gen.h: tools/aa_window_gen.py tools/aa_facts.py tools/aa_rom.py
+src/aa_gen/aa_window_gen.h: tools/aa_deflate.py tools/aa_window_gen.py tools/aa_facts.py tools/aa_rom.py
 	python3 tools/aa_window_gen.py
 
 src/aa_gen/aa_title_gen.h: tools/aa_title_gen.py tools/aa_script.py tools/aa_mes.py tools/aa_rom.py
@@ -262,7 +262,7 @@ src/aa_gen/aa_audio.h: tools/aa_audio.py tools/aa_seq.py tools/aa_sbnk.py tools/
 # The .bin is included by the .s with .incbin, so the object depends on it
 # as well as on its source.
 src/aa_gen/aa_pack_gen.h src/aa_gen/aa_pack.s src/aa_gen/aa_pack.bin &: \
-		tools/aa_pack_gen.py tools/aa_pack_menus.py tools/aa_pack_util.py \
+		tools/aa_deflate.py tools/aa_pack_gen.py tools/aa_pack_menus.py tools/aa_pack_util.py \
 		tools/aa_pack_paste.py tools/aa_pack_screens.py \
 		tools/aa_gfx.py tools/aa_census.py tools/aa_room_gen.py \
 		tools/aa_codec.py tools/aa_arc.py tools/aa_facts.py \

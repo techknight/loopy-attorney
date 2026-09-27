@@ -58,6 +58,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+import aa_deflate                           # noqa: E402
 from aa_rom import Rom, RomError            # noqa: E402
 from aa_script import Script                # noqa: E402
 
@@ -86,8 +87,8 @@ LARGEST_MESSAGE = 18176
 
 
 def deflate(data):
-    c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
-    return c.compress(data) + c.flush()
+    """The build's packer (tools/aa_deflate.py: zopfli when it is there)."""
+    return aa_deflate.deflate(data)
 
 
 def to_sh1(raw):
@@ -168,6 +169,8 @@ def main(argv):
               file=sys.stderr)
         return 1
 
+    aa_deflate.prefill(body[at:at + CHUNK] for body in bodies
+                       for at in range(0, len(body), CHUNK))
     chunks = []                 # per section: [(packed bytes, raw length)]
     for body in bodies:
         rows = []

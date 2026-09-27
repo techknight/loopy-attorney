@@ -36,6 +36,11 @@ tables. Everything is extracted at build time from a ROM image you supply.
 - The [Wonderful Toolchain](https://wonderful.asie.pl/)'s `sh-elf-gcc`;
   `scripts/setup-toolchain.sh` installs it. The build finds it in
   `/opt/wonderful` or `~/wonderful`.
+- [zopfli](https://github.com/google/zopfli), which packs the game's data
+  about 6 % tighter than zlib -- some 200 KB, which the 4 MB cartridge
+  needs. `scripts/setup-toolchain.sh` builds it into `~/tools/zopfli`
+  (`ATTORNEY_ZOPFLI` names another copy). Its results are cached in
+  `~/.cache/loopy-attorney-deflate`, so only a first build is slow.
 
 ## Building
 
