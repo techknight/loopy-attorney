@@ -701,8 +701,13 @@ void AaSave_KeptGlobals(const AaGlobals *g, AaGlobals *out)
 
 // State 13's sub-state 8 (0x02026384) after its copies, where the port's
 // screen is rebuilt from the records as Restore rebuilds it after No:
-// the touch stack popped once (the slot holds it with the question on
-// top, as the DS's does), the box's text, the name tag, the top screen
+// the touch stack popped once **directly** (the slot holds it with the
+// question on top, as the DS's does: 0x0202641C clears the request,
+// 0x02026420-0x02026428 lower the depth; no request is posted -- the
+// question's screen, parked at mode 4 phase 6, answers none, and a
+// posted 0x23 stood until the watchdog dropped it: four seconds with A
+// refused, and Start's question never typed, the user's hang), the
+// box's text, the name tag, the top screen
 // shown, the backdrop, the music from +0x32 rising over 0x14 frames, a
 // fade in, the scene's byte 0 |= 4. The game state is the one the slot's
 // globals hold -- Start's (AaSave_KeptGlobals).
@@ -713,9 +718,13 @@ void AaSave_KeptGlobals(const AaGlobals *g, AaGlobals *out)
 void AaSave_Resume(AaCtx *ctx, AaGlobals *g)
 {
 	unsigned track = g->sound->track;
+	AaTouch *t = g->touch;
 
-	g->touch->request = 0;
-	AaTouch_Request(g->touch, REQ_POP, g->lives);
+	t->request = 0;                         /* 0x0202641C: [+0xE30] = 0 */
+	if (t->depth)                           /* 0x02026420: [+0xE31] -= 1 */
+		t->depth--;
+	/* sub_020437CC(+0xEA6), sub_020444E0(t, depth) at 0x020267DC and
+	   0x020267E8: unread, as on No */
 	AaPort_RestoreState();
 	AaPort_NameTag(ctx->speaker, g->tag_side);
 	AaPort_MenuScreen(0);

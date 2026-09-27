@@ -3932,6 +3932,57 @@ static void test_save(void)
 	CHECK(port_trace.title_art == AA_TITLE_ART_LOGO);
 }
 
+// **The suspend's resume, then Start again.** The slot keeps the touch
+// machine as it is at the write -- the question's screen on top, parked
+// at mode 4 phase 6 -- and 13 [8] pops it directly (0x0202641C). Posted
+// as request 0x23 instead, nothing answered it: the game refused A until
+// the platform's watchdog dropped it, and Start's question never typed
+// (the user, on the console: a black screen and a hang).
+static void test_save_resume(void)
+{
+	static const AaPad a_key = { 0, AA_KEY_A };
+	static const AaPad left_key = { 0, AA_KEY_LEFT };
+	AaCtx ctx, ck;
+	AaGlobals g, gk;
+	AaDisplay dk;
+	AaTouch tk;
+	unsigned touch_last = 0, i, busy = 0;
+
+	SaveStart(&ctx, &g, 3, 0x00000103u);
+	g.script_on = 1;
+	ctx.message = 0x85;
+	AaState_Suspend(&ctx, &g);
+	SAVE_UNTIL(TOP_MODE(2), 400, &idle);
+	SaveFrame(&ctx, &g, &left_key);
+	SaveFrame(&ctx, &g, &a_key);
+	SAVE_UNTIL(port_save.slot_writes != 0, 400, &idle);
+	CHECK(port_save.slot_writes != 0);
+	// What the platform's suspend keeps (LP_GameSuspendWrite).
+	AaSave_KeptGlobals(&g, &gk);
+	ck = *AaSave_KeptContext();
+	dk = *AaSave_KeptDisplay();
+	tk = touch;
+	SAVE_UNTIL(g.state != 10, 200, &idle);
+
+	// Its read, and 13 [8].
+	g = gk;
+	ctx = ck;
+	*g.display = dk;
+	touch = tk;
+	AaSave_Resume(&ctx, &g);
+	CHECK(touch.request == 0 && touch.depth == 0);
+	for (i = 0; i < 60; ++i) {
+		if (AaTouch_Busy(&touch))
+			busy++;
+		SaveFrame(&ctx, &g, &idle);
+	}
+	CHECK(busy == 0);
+	// Start: the question comes up and types its first message.
+	AaState_Suspend(&ctx, &g);
+	SAVE_UNTIL(TOP_MODE(2), 600, &idle);
+	CHECK(TOP_MODE(2) && ctx.message == 1);
+}
+
 // **The choice screen** (touch state 03, src/aa_touch_choice.c): its
 // set-up slides the plates in and frees the machine, and then Start's
 // save question and R's court record, asked for while it waits, each
@@ -5331,6 +5382,7 @@ void test_vm(void)
 	test_part_start();
 	test_title();
 	test_save();
+	test_save_resume();
 	test_choice_screen();
 	test_testimony();
 	test_xe_screen();

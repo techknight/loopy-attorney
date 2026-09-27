@@ -102,6 +102,14 @@ entries are added as each part of the game is ported, and the ones marked
   (`state6_sub1`, 0x0202E4FC) leaves the box and the statement up on the
   top screen; here they would have covered the grid's second row.
 
+  **The cursor frame does not travel.** On the DS it eases from the
+  chosen slot to the detail as an item opens, back again when the
+  detail closes, and to the middle as the record leaves to present. On
+  the touch screen that reads as part of the record's motion; drawn
+  over the whole view it read as the cursor dancing across the screen.
+  So it goes the moment an item is chosen and comes back once the list
+  waits again, on its slot. (No switch. The user's request, 2026-09-26.)
+
   The 32-line strip is the screens' controls, as everywhere else: the
   DS's plates are its words, on the keys the plates' own rows name.
   `Back` is B; the plate at (176, 0) that names the *other* list --

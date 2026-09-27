@@ -862,7 +862,17 @@ void LP_RecordSync(const AaGlobals *g)
 	// sub_020928E0 draws the frame's four corners only while +0x3B is 0:
 	// it is 1 through the entry, the page turns, the tab flip and the
 	// leaving, and blinks for the forced show.
+	//
+	// **And not while it travels** (the user, 2026-09-26): on the DS the
+	// frame eases from the slot to the detail as an item opens (mode 7),
+	// back to the slot from there (mode 8) and to the middle as the
+	// record leaves to present (mode 9) -- on the touch screen, where it
+	// reads as the record's own motion. Over the whole view it read as
+	// the cursor dancing across the screen, so here it goes the moment an
+	// item is chosen and comes back only once the list waits again with
+	// the frame on its slot (DIFFERENCES.md).
 	if (Kind(g) == AA_TS_RECORD && s->byte3b == 0
+	    && t->mode[d] != 7 && t->mode[d] != 8 && t->mode[d] != 9
 	    && grid_count != 0 && !LP_PopupUp(g))
 		LP_FrameShow(s->word3e, s->word40, (int) GRID_SIDE, (int) GRID_SIDE,
 		             FRAME_BANK);
