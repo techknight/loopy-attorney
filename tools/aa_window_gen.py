@@ -66,6 +66,7 @@ committed, and carries the stamp the commit guard refuses.
 import os
 import struct
 import sys
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -302,15 +303,21 @@ def main(argv):
     lines += ['};', '',
               '// Each tag: twelve 4bpp tiles, six across and two down --',
               '// the top row then the bottom, as the two transfers send',
-              '// them. Kept 4bpp and widened through aa_window_ink when',
-              '// drawn: 48 x 16 pixels is nothing to expand, and this way',
-              '// the cartridge carries 6 KB rather than 28.',
-              f'static const uint8_t aa_tag_art[{len(tags)}][{2 * TAG_BYTES}] = {{']
-    for s, art in tags:
-        lines.append(f'\t{{      // speaker {s}')
-        for i in range(0, len(art), 24):
-            lines.append('\t\t' + ''.join('0x%02X,' % b for b in art[i:i + 24]))
-        lines.append('\t},')
+              '// them -- widened through aa_window_ink when drawn. Each is',
+              '// its own DEFLATE stream, unpacked into a 384-byte buffer when',
+              '// the speaker changes (platform/lp_window.c): 14 KB raw, 3.9',
+              '// KB this way, and one tag is ever on the screen.']
+    blob, at = b'', []
+    for _s, art in tags:
+        at.append(len(blob))
+        c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
+        blob += c.compress(bytes(art)) + c.flush()
+    at.append(len(blob))
+    lines += [f'static const uint16_t aa_tag_at[{len(tags) + 1}] = {{',
+              '\t' + ' '.join(f'{a},' for a in at), '};',
+              f'static const uint8_t aa_tag_z[{len(blob)}] = {{']
+    for i in range(0, len(blob), 24):
+        lines.append('\t' + ''.join('0x%02X,' % b for b in blob[i:i + 24]))
     lines += ['};', '', '#endif', '']
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

@@ -34,6 +34,7 @@
 #include <string.h>
 
 #include "aa_vm.h"
+#include "aa_inflate.h"
 
 #include "lp_fade.h"
 #include "lp_platform.h"
@@ -62,11 +63,26 @@ int LP_WindowTag(void) { return tag_index; }
 
 // sub_0201ABB0(ctx, speaker, side). Speaker 0 is "no tag", and so is a
 // speaker cases 1-4 never name -- the generator emits only theirs.
+// The tag on show, unpacked from its stream (tools/aa_window_gen.py): one
+// is ever up, so 384 bytes of RAM stand for the 14 KB the cartridge would
+// otherwise carry.
+static uint8_t tag_art[AA_TAG_BYTES];
+static int tag_unpacked = -1;
+
 void AaPort_NameTag(unsigned speaker, int right)
 {
 	tag_right = right != 0;
 	tag_index = (speaker < AA_TAG_SPEAKERS && aa_tag_of[speaker] != 0xFFu)
 	            ? (int) aa_tag_of[speaker] : -1;
+	if (tag_index >= 0 && tag_index != tag_unpacked) {
+		unsigned at = aa_tag_at[tag_index];
+
+		if (aa_inflate(aa_tag_z + at, aa_tag_at[tag_index + 1] - at, tag_art,
+		               sizeof tag_art) == (int) AA_TAG_BYTES)
+			tag_unpacked = tag_index;
+		else
+			tag_index = -1;         // a bad stream: no tag rather than noise
+	}
 }
 
 void AaPort_WindowShow(void)
@@ -344,7 +360,7 @@ void LP_WindowDraw(const AaDisplay *d)
 	// order the original writes them into the map in. Two rows of six
 	// tiles of art above, and the joining row inside the box's top edge.
 	if (tag_index >= 0) {
-		const uint8_t *art = aa_tag_art[tag_index];
+		const uint8_t *art = tag_art;
 		int col = tag_right ? AA_TAG_RIGHT_COL : 0;
 		int ty = AA_TAG_ROW * 8 + dy;
 		unsigned t;
