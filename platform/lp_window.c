@@ -388,6 +388,42 @@ static void TagLetGo(void)
 	LP_FbTouch(tag_held_x, tag_held_y, AA_TAG_COLS * 8, 2 * 8);
 }
 
+// Before the characters draw: a held tag whose box will not be drawn
+// this frame goes now -- the backdrop put back over it and the layers
+// under it told -- rather than at the next clear. Let go from
+// LP_WindowDraw, at the frame's end, the tag stayed on the page one
+// frame with no box under it, and the character, redrawn that frame
+// for the touch, was painted over it (case 2's bellboy, "Phoe" cut by
+// his tray: screenshots\route\c2_260.png).
+void LP_WindowPrepare(const AaDisplay *d)
+{
+	const uint8_t *bg = LP_FbBackdropPlain();
+	uint8_t *fb = LP_Fb();
+	int r;
+
+	if (!tag_held)
+		return;
+	if (shown && d && (d->flags & AA_DF_TEXT_LAYER)
+	    && AA_WINDOW_ROW0 * 8 + ScrollDy(d) < LP_FB_H)
+		return;                         // the box is drawn this frame
+	tag_held = 0;
+	LP_FbGuardDrop(LP_GUARD_TAG);
+	if (!bg) {
+		LP_FbTouch(tag_held_x, tag_held_y, AA_TAG_COLS * 8, 2 * 8);
+		return;
+	}
+	for (r = 0; r < 2 * 8; ++r) {
+		int y = tag_held_y + r;
+		unsigned at;
+
+		if (y < 0 || y >= LP_FB_H)
+			continue;
+		at = (unsigned) y * LP_FB_W + (unsigned) tag_held_x;
+		LP_CopyEq(fb + at, bg + at, AA_TAG_COLS * 8);
+	}
+	LP_FbBackdropMark(tag_held_x, tag_held_y, AA_TAG_COLS * 8, 2 * 8);
+}
+
 // The two rows of the tag's own art at (x, y).
 static void TagArt(int x, int y)
 {

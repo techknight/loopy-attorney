@@ -202,6 +202,7 @@
 //     7  R at the menu: the court record
 //     8  A   9  Right   A  B   B  R   C  X   on an idle record screen
 //     D  Examine's cursor put at LP_MESSAGE_CURSOR and A
+//     E  Down on the Move or Talk list once it is idle
 //     0  the end
 //
 // So 0x562 is "open Move, take the place, then pan". Every press is the
@@ -508,6 +509,10 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 			pad.pressed |= AA_KEY_A;
 			seq_pos++;
 			seq_wait = 30;
+		} else if (step == 14u && list_idle) {
+			pad.pressed |= AA_KEY_DOWN;
+			seq_pos++;
+			seq_wait = 30;
 		} else if (step == 7u && menu_idle) {
 			pad.pressed |= AA_KEY_R;        /* the court record */
 			seq_pos++;
@@ -627,8 +632,10 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 		LP_RecordAway();
 	// The investigation's menus, over the scene and under the box, where
 	// the DS puts its own touch screen's: the Talk and Move rows the
-	// machine asked for (LP_MenuSync, below), or the LP_MESSAGE_MENU
-	// stand-in for a capture with no investigation behind it.
+	// machine asked for (LP_MenuSync, first, so the palette it lays
+	// goes out with this draw), or the LP_MESSAGE_MENU stand-in for a
+	// capture with no investigation behind it.
+	LP_MenuSync(&g);
 	if (!LP_MESSAGE_MENU) {
 		if (LP_MenuUp())
 			LP_MenuDraw(LP_MenuSelected());
@@ -713,7 +720,6 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// cursor on the sprite and BG layers, the Talk and Move rows from
 	// the game's own lists (drawn with the scene, above).
 	LP_CursorDraw(&g);
-	LP_MenuSync(&g);
 	LP_RecordSync(&g);
 
 	// Stand-ins for the states and screens the port has none of yet --

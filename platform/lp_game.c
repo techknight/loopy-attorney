@@ -1031,6 +1031,12 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// The mouse's targets are the ones drawn from here (the strip's
 	// follow, platform/lp_main.c).
 	LP_MouseBegin();
+	// The investigation's menus follow the machine first: what the
+	// sync lays on the palette (a place's colours, the static's greys)
+	// must go out with the pixels drawn for the same highlight. Synced
+	// after the draw, the frame the highlight moved showed the last
+	// place's picture in the new one's colours (route/c2_1212).
+	LP_MenuSync(&g);
 	// The backdrop is in the framebuffer already (LP_FbClear put it
 	// back); the objects go over it, then layer 2 (the gavel's burst,
 	// an overlay), the choice's answers, the court record or the
@@ -1045,6 +1051,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		uint32_t t0 = LP_ClockMS(), t1;
 #endif
 		LP_SpriteUnderCheck(&display);  // before the characters: see lp_sprite.c
+		LP_WindowPrepare(&display);     // a held tag with no box goes first
 		// 0x0201D414: picture 0x1E's counter over the visitor, unless
 		// opcode 4D turned it off (scene +0x15 bit 0).
 		LP_AnimBand(scene.picture == 0x1Eu && !(scene.flags15 & 1u)
@@ -1131,7 +1138,6 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		LP_VerdictDraw();
 		LP_CursorDraw(&g);
 	}
-	LP_MenuSync(&g);
 	LP_RecordSync(&g);
 	// The fade the core stepped, on the palette: last, after every other
 	// palette writer this frame (the Loopy has no brightness register).
