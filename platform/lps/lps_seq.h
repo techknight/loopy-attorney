@@ -95,6 +95,14 @@ void LPS_MusicPause(int paused);
  * quieter. Do not expect a smooth ramp; the hardware cannot do one.
  */
 void LPS_MusicFadeOut(uint16_t ms);
+/* A fade that ends muted, not stopped: the song keeps its place, its
+ * note-ons are skipped, and LPS_MusicMute(0) brings it back where it has
+ * got to -- a player's volume at nothing, which a stop is not. */
+void LPS_MusicFadeToMute(uint16_t ms);
+/* Muted (1) or sounding (0) at once; either ends a fade in progress. A
+ * new song starts sounding. */
+void LPS_MusicMute(int on);
+int LPS_MusicMuted(void);
 
 int LPS_MusicPlaying(void);
 uint32_t LPS_MusicPosMs(void);

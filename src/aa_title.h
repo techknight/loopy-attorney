@@ -31,6 +31,8 @@ unsigned AaTitle_Episodes(const AaGlobals *g);
 void AaTitle_Message(AaCtx *ctx, AaGlobals *g, unsigned message);
 // The case-end reveal's panel: its x, and whether it is up.
 int AaTitle_Panel(const AaGlobals *g, int *x);
+// The Continue screen's LOAD panel: whether it is up.
+int AaTitle_ContinuePanel(const AaGlobals *g);
 
 // -- the platform's side -------------------------------------------------
 

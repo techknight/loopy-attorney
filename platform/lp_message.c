@@ -462,8 +462,10 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	g.frames = frames_run;
 	pad.held = held;
 	pad.pressed = pressed;
+	// (Not on a Move or Talk list, so a capture can look at one.)
 	if (LP_MESSAGE_AUTOA && (frames_run % (unsigned) (LP_MESSAGE_AUTOA + 0)) == 0u
-	    && !AaTouch_Busy(&touch))
+	    && !AaTouch_Busy(&touch) && touch.state[touch.depth] != AA_TS_MOVE
+	    && touch.state[touch.depth] != AA_TS_TALK)
 		pad.pressed |= AA_KEY_A;
 	if (LP_MESSAGE_SKIP && frames_run < LP_MESSAGE_SKIP) {
 		pad.held |= AA_KEY_B;

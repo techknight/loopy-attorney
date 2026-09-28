@@ -806,6 +806,22 @@ static void NameColours(void)
 #define LP_RECORD_FILL FILL_INDEX
 #endif
 
+// Whether the list's cursor frame is up: sub_020928E0 draws it only
+// while +0x3B is 0 (1 through the entry, the page turns, the tab flip
+// and the leaving), and the port not while it travels (DIFFERENCES.md).
+#define LIST_FRAME_S 10         // 0x02094068: the quarters' spacing on the list
+
+static int FrameWanted(const AaGlobals *g)
+{
+	const AaTouch *t = g->touch;
+	unsigned d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0;
+	const AaTouchScreen *s = &t->scr[d];
+
+	return Kind(g) == AA_TS_RECORD && s->byte3b == 0
+	       && t->mode[d] != 7 && t->mode[d] != 8 && t->mode[d] != 9
+	       && grid_count != 0 && !LP_PopupUp(g);
+}
+
 static void ListDraw(const AaGlobals *g)
 {
 	const AaTouch *t = g->touch;
@@ -827,6 +843,24 @@ static void ListDraw(const AaGlobals *g)
 	}
 	if (c->slide != TRAY_EDGE)      // edge-on: sub_020928E0 draws no tray
 		GridDraw();
+	if (FrameWanted(g) && art_pix) {
+		// **The cursor frame is the record's own art**: sub_020928E0
+		// (0x020932D8-0x0209348C) draws sai_13's four 34-square
+		// quarters (records 0x23-0x26) at (X, Y), (X + S, Y),
+		// (X, Y + S) and (X + S, Y + S), with S = 10 for the list
+		// (0x02094068): a light grey bevel two pixels wide flush round
+		// the slot's 44 square. The port drew the menus' orange corners
+		// there, ten pixels narrower (the user, perf11: "doesn't quite
+		// fill the grey squares").
+		const AaTouch *t = g->touch;
+		const AaTouchScreen *s = &t->scr[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
+		int x = s->word3e, y = s->word40;
+
+		ArtPiece(AA_RECART_P_CORNER_TL, x, y);
+		ArtPiece(AA_RECART_P_CORNER_TR, x + LIST_FRAME_S, y);
+		ArtPiece(AA_RECART_P_CORNER_BL, x, y + LIST_FRAME_S);
+		ArtPiece(AA_RECART_P_CORNER_BR, x + LIST_FRAME_S, y + LIST_FRAME_S);
+	}
 	// The page arrows, when there is a page to turn to (sub_02084A1C
 	// takes their elements only then), wobbling out and back.
 	if (last != 0 && art_pix) {
@@ -1138,41 +1172,21 @@ void LP_RecordDraw(const AaGlobals *g)
 		DetailDraw(g);
 }
 
-// The cursor frame: sprites, so it is decided after the menus have had
-// their say (LP_MenuSync hides the frame when no menu is up). The list
-// keeps the frame's rectangle in its record (+0x3E, +0x40): the slot's
-// while it waits, easing away as the detail opens (mode 7) and to the
-// middle as the record leaves to present (mode 9).
+// The menus' cursor frame (sprites, platform/lp_cursor.c) after the menus
+// have had their say: the record has its own (ListDraw), so the sprites'
+// is kept down while it is up and as it goes.
+static int framed;                     // the record was up last frame
+
 void LP_RecordSync(const AaGlobals *g)
 {
-	const AaTouch *t;
-	const AaTouchScreen *s;
-	unsigned d;
-
-	if (!LP_RecordUp(g))
-		return;
-	t = g->touch;
-	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0;
-	s = &t->scr[d];
-	// sub_020928E0 draws the frame's four corners only while +0x3B is 0:
-	// it is 1 through the entry, the page turns, the tab flip and the
-	// leaving, and blinks for the forced show.
-	//
-	// **And not while it travels** (the user, 2026-09-26): on the DS the
-	// frame eases from the slot to the detail as an item opens (mode 7),
-	// back to the slot from there (mode 8) and to the middle as the
-	// record leaves to present (mode 9) -- on the touch screen, where it
-	// reads as the record's own motion. Over the whole view it read as
-	// the cursor dancing across the screen, so here it goes the moment an
-	// item is chosen and comes back only once the list waits again with
-	// the frame on its slot (DIFFERENCES.md).
-	if (Kind(g) == AA_TS_RECORD && s->byte3b == 0
-	    && t->mode[d] != 7 && t->mode[d] != 8 && t->mode[d] != 9
-	    && grid_count != 0 && !LP_PopupUp(g))
-		LP_FrameShow(s->word3e, s->word40, (int) GRID_SIDE, (int) GRID_SIDE,
-		             FRAME_BANK);
-	else
+	// The frame is the list's art now (ListDraw), not the menus' sprite
+	// corners: those stay down while the record is up, and are put down
+	// once as it goes -- presenting takes the record away with the frame
+	// still wanted, and no menu was up to hide it, so it stayed over the
+	// court (the user, perf11: the blackout record, the Thinker).
+	if (LP_RecordUp(g) || framed)
 		LP_FrameHide();
+	framed = LP_RecordUp(g);
 }
 
 // The screen has gone: the next time it comes up its palettes are laid

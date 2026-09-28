@@ -41,11 +41,13 @@
 #include "aa_touch.h"
 #include "aa_vm.h"
 #include "aa_gen/aa_menu_ends_gen.h"
+#include "aa_gen/aa_static_gen.h"
 
 #include "lp_anim.h"
 #include "lp_cursor.h"
 #include "lp_fade.h"
 #include "lp_menu.h"
+#include "lp_platform.h"
 #include "lp_video.h"
 #include "lp_mouse.h"
 
@@ -63,24 +65,29 @@
 // so it cannot share the labels'.
 //
 // **How much of it shows, and where.** sub_020569FC draws it as one
-// textured quad: `sub_02040A74(x, y, 0x80, 0x60, ...)` with texture
-// record 0x76 + slot, whose (u, v, w, h) is (0, 0, 126, 94) -- the top
-// left 126 x 94 of the texture stretched to 128 x 96, the rest (a green
-// key) never seen. x and y are the record's +0x8C and +0x8E, which the
-// machine slides from 0x100 to its rest at 4 with y 0x30
-// (src\aa_touch_inv.c, AaTouchScreen.word8c/word8e). The stretch is by
-// nearest texel, which is what the DS's engine does without filtering.
+// textured quad, `sub_02040A74(x, y, 0x80, 0x60, ...)` with texture
+// record 0x76 + slot and the texture window passed explicitly --
+// (0, 0, 0x80, 0x5E) at 0x02058128..0x02058184, the record's own 126
+// used only for a -1 -- so the top 128 x 94 of the texture on a 128 x 96
+// quad: one texel a pixel across, two rows shown twice, nearest texel.
+// Every pixel is opaque (the green key is in rows the quad never shows).
+// x and y are the record's +0x8C and +0x8E, which the machine slides from
+// 0x100 to its rest at 4 with y 0x30 (src\aa_touch_inv.c,
+// AaTouchScreen.word8c/word8e).
 //
-// **A place never visited shows no thumbnail of its own**: the DS cycles
-// three fixed pictures (thumb1d/e/f, records 0xC6..0xC8) there, and
-// those are not baked yet (tools/aa_pack_menus.py says why), so the port
-// draws nothing in their place for now (notes\todo.md).
+// **A place never visited shows TV static**, as on the DS: records
+// 0xC6..0xC8 (thumb1d/e/f, tools/aa_static_gen.py) in turn, each for five
+// frames (0x020BA884 on, `0xC6 + counter / 5`, the counter at 0x02314738
+// going round 15), each frame shifted sideways by a random 0..127 texels,
+// wrapping (u = -sub_0201A20C(0x80); the repeat flag sub_02040A74 gives
+// these three records alone). The port drew nothing there, and the
+// pictures that did show had up to 60% of their pixels left out -- index
+// 0 taken as transparent (the user, perf11).
 #define THUMB_W 128u
 #define THUMB_H 128u
 #define THUMB_BYTES (THUMB_W * THUMB_H / 2u)    // 0x2000
 #define THUMB_SHOW_W 128
 #define THUMB_SHOW_H 96
-#define THUMB_TEX_W  126
 #define THUMB_TEX_H  94
 
 // The banks a menu keeps back: the labels' palette, the frame's, and
@@ -93,6 +100,10 @@ static uint8_t art[AA_SLOTS_MAX][BYTES];
 static uint8_t thumb[THUMB_BYTES];
 static int thumb_place = -1;
 static int thumb_x, thumb_y, thumb_shown;
+static int thumb_static;                // the static, not a picture
+static int static_laid;                 // the thumb bank holds the static's greys
+static unsigned static_counter;         // 0x02314738: round 15, a frame each
+static uint32_t static_rng = 1;         // sub_0201A20C's state (its seed: Open)
 static int frame_x, frame_y, frame_w, frame_h, frame_wanted;
 static unsigned loaded;
 static int is_talk;
@@ -150,6 +161,7 @@ void LP_MenuClose(void)
 	loaded = 0;
 	thumb_place = -1;
 	thumb_shown = 0;
+	static_laid = 0;
 	LP_FrameHide();
 	LP_AnimReserveBanks(0);
 	if (drew) {
@@ -215,31 +227,44 @@ static void BlitAt(const uint8_t *block, unsigned bw, unsigned bh,
 	}
 }
 
-// The thumbnail's quad: the texture's top-left THUMB_TEX_W x
-// THUMB_TEX_H stretched to THUMB_SHOW_W x THUMB_SHOW_H, nearest texel.
-static void BlitThumb(int x0, int y0, unsigned base)
+// The thumbnail's quad: the texture's top 128 x 94 on 128 x 96, a texel
+// a pixel across from column `u` round (0 for a picture, the static's
+// shift for the static), nearest texel down. Opaque. From work RAM, with
+// the row's texel worked out once a row: the old loop made three libgcc
+// calls a pixel (two variable shifts and a divide) from the cartridge.
+LP_RAMLEAF static void BlitThumb(uint8_t *fb, const uint8_t *tex, int x0, int y0,
+                                 unsigned u, unsigned base)
 {
-	uint8_t *fb = LP_Fb();
 	int y;
 
 	for (y = 0; y < THUMB_SHOW_H; ++y) {
 		int yy = y0 + y;
-		int ty = y * THUMB_TEX_H / THUMB_SHOW_H;
-		const uint8_t *src = &thumb[(unsigned) ty * (THUMB_W / 2u)];
+		// floor(y * 94 / 96) without the divide: two of the 96 rows
+		// show a texel row twice.
+		unsigned ty = (unsigned) y - (unsigned) (y > 0) - (unsigned) (y > 48);
+		const uint8_t *src = tex + ty * (THUMB_W / 2u);
 		int x;
 
 		if (yy < 0 || yy >= AA_VIEW_H)
 			continue;
 		for (x = 0; x < THUMB_SHOW_W; ++x) {
 			int xx = x0 + x;
-			int tx = x * THUMB_TEX_W / THUMB_SHOW_W;
-			uint8_t v = (uint8_t) ((src[tx >> 1] >> ((tx & 1) * 4)) & 15u);
+			unsigned tx = ((unsigned) x + u) & 127u;
+			unsigned b = src[tx >> 1];
 
-			if (xx < 0 || xx >= AA_VIEW_W || !v)
+			if (xx < 0 || xx >= AA_VIEW_W)
 				continue;
-			fb[yy * LP_FB_W + xx] = (uint8_t) (base + v);
+			fb[yy * LP_FB_W + xx] = (uint8_t) (base + ((tx & 1u) ? b >> 4 : b & 15u));
 		}
 	}
+}
+
+// sub_0201A20C(range): the DS's random numbers, ((state >> 16) * range)
+// >> 16 after state = state * 0x5D588B65 + 0x269EC3 (0x0201A284).
+static unsigned StaticRandom128(void)
+{
+	static_rng = static_rng * 0x5D588B65u + 0x269EC3u;
+	return (unsigned) (static_rng >> 25);   // ((s >> 16) * 0x80) >> 16
 }
 
 void LP_MenuDraw(unsigned selected)
@@ -256,9 +281,17 @@ void LP_MenuDraw(unsigned selected)
 	// The thumbnail first, so a label overlapping it wins -- which is
 	// the order the DS's layers have it in, the labels being sprites
 	// over the picture. Where it goes is the machine's +0x8C/+0x8E.
-	if (thumb_place >= 0 && thumb_shown)
-		BlitThumb(thumb_x, thumb_y,
+	if (thumb_shown && thumb_static) {
+		unsigned frame = static_counter < 5u ? 0u : static_counter < 10u ? 1u : 2u;
+		unsigned u = (0u - StaticRandom128()) & 127u;
+
+		BlitThumb(LP_Fb(), aa_static_pixels[frame], thumb_x, thumb_y, u,
 		          LP_AnimReservedBase() + BANK_THUMB * LP_PAL_BANK_SIZE);
+		static_counter = static_counter == 14u ? 0u : static_counter + 1u;
+	} else if (thumb_place >= 0 && thumb_shown) {
+		BlitThumb(LP_Fb(), thumb, thumb_x, thumb_y, 0,
+		          LP_AnimReservedBase() + BANK_THUMB * LP_PAL_BANK_SIZE);
+	}
 	for (i = 0; i < loaded; ++i) {
 		int16_t x, y, w, h;
 
@@ -394,11 +427,29 @@ void LP_MenuSync(const AaGlobals *g)
 		const AaTouchScreen *s = &g->touch->scr[g->touch->depth];
 		unsigned place = numbers[selected];
 
-		if (thumb_place != (int) place)
-			LP_MenuThumb(place);
+		int seen = place < AA_PLACES && g->place[place] == 1u;
+
+		if (seen) {
+			if (thumb_place != (int) place || static_laid)
+				LP_MenuThumb(place);
+			static_laid = 0;
+		} else if (!static_laid && loaded) {
+			// The static's greys into the thumbnail's bank; the
+			// place's own picture is unpacked again when one comes.
+			unsigned base = LP_AnimReservedBase() + BANK_THUMB * LP_PAL_BANK_SIZE, i;
+
+			LP_AnimReserveBanks(3);
+			Palette();              // the label bank again, moved
+			LP_FrameHide();         // and the frame's, re-shown below
+			base = LP_AnimReservedBase() + BANK_THUMB * LP_PAL_BANK_SIZE;
+			for (i = 0; i < 16u; ++i)
+				LP_PalSetFaded(base + i, aa_static_palette[i]);
+			static_laid = 1;
+		}
+		thumb_static = !seen;
 		thumb_x = s->word8c;
 		thumb_y = s->word8e;
-		thumb_shown = place < AA_PLACES && g->place[place] == 1u;
+		thumb_shown = 1;
 	} else {
 		thumb_shown = 0;
 	}

@@ -4,6 +4,7 @@
 //
 // AaPort_ for the host harness: see port.h.
 
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -164,8 +165,18 @@ void AaPort_Arrow(unsigned x, unsigned y)
 	port_trace.arrow_y = y;
 }
 
+unsigned port_message, port_frame;
+
+static void MusicLog(const char *what, unsigned a, unsigned b)
+{
+	if (getenv("AAHOST_MUSIC"))
+		printf("music: frame %u message 0x%X: %s %u %u\n", port_frame,
+		       port_message, what, a, b);
+}
+
 void AaPort_MusicStart(unsigned number)
 {
+	MusicLog("start", number, 0);
 	Census("music", number, 0);
 	port_trace.music_starts++;
 	port_trace.music_number = number;
@@ -173,6 +184,7 @@ void AaPort_MusicStart(unsigned number)
 
 void AaPort_MusicVolume(unsigned target, unsigned frames)
 {
+	MusicLog("volume", target, frames);
 	port_trace.volume_calls++;
 	port_trace.volume_target = target;
 	port_trace.volume_frames = frames;
@@ -180,12 +192,14 @@ void AaPort_MusicVolume(unsigned target, unsigned frames)
 
 void AaPort_MusicPause(int on)
 {
+	MusicLog("pause", (unsigned) on, 0);
 	port_trace.pause_calls++;
 	port_trace.paused = on;
 }
 
 void AaPort_MusicStop(void)
 {
+	MusicLog("stop", 0, 0);
 	port_trace.music_stops++;
 }
 

@@ -44,6 +44,7 @@
 
 #include "aa_window_gen.h"
 #include "aa_arrow_gen.h"
+#include "aa_conti_gen.h"
 
 static int shown;
 static unsigned draws;
@@ -71,6 +72,15 @@ static int tag_unpacked = -1;
 
 void AaPort_NameTag(unsigned speaker, int right)
 {
+	// **No tag writes the box.** sub_0201ABB0 with speaker 0 calls
+	// sub_0201AB50 (0x0201ABD0), which clears the map and lays the box's
+	// nine-patch again (sub_0201AA98) -- so the window's slide-in
+	// (sub_0201C4B0, kinds 3 and 5) brings the box back even after
+	// opcode 1C's mode 1 or 4 cleared it. Without this, Examine's
+	// descriptions slid in as bare text over the room (the user, perf11;
+	// the phone's line has its own 1C mode 0).
+	if (speaker == 0)
+		shown = 1;
 	tag_right = right != 0;
 	tag_index = (speaker < AA_TAG_SPEAKERS && aa_tag_of[speaker] != 0xFFu)
 	            ? (int) aa_tag_of[speaker] : -1;
@@ -236,6 +246,38 @@ void LP_WindowPanel(int x)
 		}
 	}
 	LP_FbTouch(x, AA_PANEL_Y, AA_PANEL_COLS * 8, AA_PANEL_ROWS * 8);
+}
+
+// **The Continue screen's "LOAD" panel** (conti2, tools/aa_conti_gen.py),
+// the dark red box the save's details are typed on, at its place in the
+// DS's texture. Its colours go in the characters' third bank, which
+// nothing has at the title. The port had the details bare over the logo
+// (the user, perf11).
+#define CONTI_BASE (16u + 32u)
+
+void LP_WindowContinue(void)
+{
+	uint8_t *fb = LP_Fb();
+	unsigned i;
+	int y;
+
+	for (i = 1; i < 16u; ++i)
+		LP_PalSetFaded(CONTI_BASE + i, aa_conti_palette[i]);
+	for (y = 0; y < AA_CONTI_H; ++y) {
+		const uint8_t *src = aa_conti_pixels + y * (AA_CONTI_W / 2);
+		uint8_t *dst = fb + (AA_CONTI_Y + y) * LP_FB_W + AA_CONTI_X;
+		int x;
+
+		for (x = 0; x < AA_CONTI_W; x += 2) {
+			unsigned b = *src++;
+
+			if (b & 15u)
+				dst[x] = (uint8_t) (CONTI_BASE + (b & 15u));
+			if (b >> 4)
+				dst[x + 1] = (uint8_t) (CONTI_BASE + (b >> 4));
+		}
+	}
+	LP_FbTouch(AA_CONTI_X, AA_CONTI_Y, AA_CONTI_W, AA_CONTI_H);
 }
 
 // A run of `n` cells of one flat colour. The box's body is most of the

@@ -70,6 +70,9 @@ unsigned LP_AnimKept(void);
 unsigned LP_AnimSaved(void);
 unsigned LP_AnimTooBig(void);
 unsigned LP_AnimPartial(void);
+// Picture 0x1E's front band: the characters' back pass stops at line y
+// (LP_FB_H, or 0, for none). platform/lp_anim.c says why.
+void LP_AnimBand(int y);
 // Times the arena was compacted to the live objects' pairs.
 unsigned LP_AnimEvictions(void);
 

@@ -1291,7 +1291,7 @@ def main(argv):
     # sixteen colours chosen for one are wrong for the next.
     lines += [
         '// **The Move screen\'s thumbnails**, 128 x 128, taken from the',
-        '// DS\'s 8 bits to 4 by median cut -- decision D10, signed off',
+        '// DS\'s 8 bits to 4 (weighted k-means, aa_census) -- decision D10, signed off',
         '// 2026-09-21, and the one asset reduction in the menus.',
         '// A palette each, because each is quantised on its own pixels.',
         '// Numbers 0x100 and up are the three the screen always wants',

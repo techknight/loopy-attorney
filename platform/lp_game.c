@@ -134,7 +134,8 @@
 // close-up after a presentation): once the talk state has run for
 // LP_GAME_GOTO_AFTER frames in section LP_GAME_GOTO_SECTION, the script is
 // sent to message LP_GAME_GOTO of that section, once, and A is pressed
-// every half second after (0xFFFF runs case 1's close-up itself instead).
+// every half second after (0xFFFF runs case 1's close-up itself instead,
+// 0xFFFE its verdict, 0xFFFD case 2's visitor room with Maya).
 // 0, the default, never.
 #ifndef LP_GAME_GOTO
 #define LP_GAME_GOTO 0
@@ -661,6 +662,7 @@ void LP_GameCatchUp(unsigned frames)
 // One frame of the game's logic, in the loop's own order.
 static void Logic(unsigned held, unsigned pressed)
 {
+	LP_VerdictFrame();              // this frame's letters replace the last's
 	// The title's New Game and Continue: the DS stacks them and toggles
 	// on Up or Down; the strip sets them side by side, so Left and
 	// Right toggle too (DIFFERENCES.md, the title).
@@ -682,11 +684,27 @@ static void Logic(unsigned held, unsigned pressed)
 			0x1E, 0x001D, 0x0135, 0x0134, 0x46, 0x0000, 0x1B, 0x0042,
 			0x0C, 0x7FFF, 0x0C, 0x7FFF
 		};
+		// 0xFFFE: case 1's verdict as its last message has it -- the
+		// judge at his bench, then opcode 44 with 0, "Not Guilty".
+		// 0xFFFD: case 2's visitor room with Maya in it, as section 1
+		// shows her (picture 0x1E, the counter in front).
+		static const uint16_t visitor[] = {
+			0x1E, 0x0004, 0x0018, 0x0018, 0x1B, 0x001E,
+			0x0C, 0x7FFF, 0x0C, 0x7FFF
+		};
+		static const uint16_t verdict[] = {
+			0x1B, 0x0008, 0x1E, 0x0008, 0x0060, 0x0060, 0x44, 0x0000,
+			0x0C, 0x7FFF, 0x0C, 0x7FFF
+		};
 
 		if (g.state == 3 && g.section == LP_GAME_GOTO_SECTION
 		    && ++talk_frames == (unsigned) LP_GAME_GOTO_AFTER) {
 			if (LP_GAME_GOTO == 0xFFFF)
 				ctx.pc = closeup;
+			else if (LP_GAME_GOTO == 0xFFFE)
+				ctx.pc = verdict;
+			else if (LP_GAME_GOTO == 0xFFFD)
+				ctx.pc = visitor;
 			else
 				AaVm_GoTo(&ctx, &g, LP_GAME_GOTO);
 		}
@@ -1003,6 +1021,10 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		uint32_t t0 = LP_ClockMS(), t1;
 #endif
 		LP_SpriteUnderCheck(&display);  // before the characters: see lp_sprite.c
+		// 0x0201D414: picture 0x1E's counter over the visitor, unless
+		// opcode 4D turned it off (scene +0x15 bit 0).
+		LP_AnimBand(scene.picture == 0x1Eu && !(scene.flags15 & 1u)
+		            ? 152 : 0);
 		LP_AnimDraw(&g);
 #ifdef LP_LOADTRACE
 		t1 = LP_ClockMS();
@@ -1054,9 +1076,12 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	{
 		int px;
 
-		// The case-end reveal's panel, under its line (src/aa_title.c).
+		// The case-end reveal's panel, under its line (src/aa_title.c),
+		// and the Continue screen's.
 		if (AaTitle_Panel(&g, &px))
 			LP_WindowPanel(px);
+		if (AaTitle_ContinuePanel(&g))
+			LP_WindowContinue();
 	}
 	// The item icon window, on the same layer -- and not under the save
 	// question, whose sub-state 1 (0x02027958) hides every OAM entry and

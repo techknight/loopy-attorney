@@ -386,6 +386,7 @@ int LP_FbClearSkip(int x, int y, int w, int h);
 #define LP_GUARD_TAG     3u             // the name tag over the box (lp_window.c)
 #define LP_GUARD_SPRITES 4u             // the stands and benches (lp_sprite.c)
 #define LP_GUARD_LAYER2  5u             // the gavel's burst, the overlays (lp_layer2.c)
+#define LP_GUARD_VERDICT 6u             // the verdict's letters at rest (lp_sprite.c)
 // What a held layer's marks leave alone: every layer drawn before it in
 // the frame (the character, the stands, the objects at priority 2, layer
 // 2, in that order). Their pixels under it do not show; dirtied, each

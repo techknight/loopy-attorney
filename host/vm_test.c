@@ -3193,7 +3193,8 @@ static void test_touch_flow(void)
 	// panel's exit is a stand-in here, so this is what the model gives.)
 	CHECK(menu_frames > 10 && menu_frames < 40);
 
-	// -- the pad walks the 2 x 2 grid: Right, Down, Left, Up.
+	// -- the pad: Up and Down to the other row as the DS's 2 x 2 grid;
+	// Left and Right along the strip's one row, round at its ends.
 	TouchFrame(&ctx, &g, &right_key);
 	CHECK(g.ui_bytea == 1 && port_trace.effect[port_trace.effects - 1] == 0x2A);
 	TouchFrame(&ctx, &g, &down_key);
@@ -3202,6 +3203,10 @@ static void test_touch_flow(void)
 	CHECK(g.ui_bytea == 2);
 	TouchFrame(&ctx, &g, &up_key);
 	CHECK(g.ui_bytea == 0);
+	TouchFrame(&ctx, &g, &left_key);
+	CHECK(g.ui_bytea == 3);                 /* round the row's start */
+	TouchFrame(&ctx, &g, &right_key);
+	CHECK(g.ui_bytea == 0);                 /* and its end */
 	// With no character only two plates, and any key toggles.
 	g.character_shown = 0;
 	TouchFrame(&ctx, &g, &down_key);
@@ -5302,10 +5307,14 @@ static void test_game_state(void)
 				seen = port_trace.verdict_letters;
 		}
 		CHECK(seen == 6 && g.sub_state == 2);
-		// The hold is 0x3C frames, and then "Guilty" puts back the
-		// state it interrupted.
+		// The hold is 0x3C frames, **the whole word up at rest through
+		// it** (the DS's OAM entries stay), and then "Guilty" puts
+		// back the state it interrupted.
 		g.return_state = 0x0103;
-		for (frames = 0; g.sub_state == 2 && frames < 100; ++frames)
+		port_trace.verdict_letters = 0;
+		AaState_Run(&ctx, &g, &idle);
+		CHECK(port_trace.verdict_letters == 6 && port_trace.verdict_scale[5] == 0x100);
+		for (frames = 1; g.sub_state == 2 && frames < 100; ++frames)
 			AaState_Run(&ctx, &g, &idle);
 		CHECK(frames == 0x3C + 1);
 		CHECK(g.state == 3 && g.sub_state == 1);

@@ -21,11 +21,20 @@
 // stood in for the way DIFFERENCES.md's Sound section says.
 //
 
+#include "lp_trace.h"
 #include "lp_platform.h"
 #include "lp_clock.h"
 #include "lp_input.h"
 #include "lp_port.h"
 #include "aa_sound.h"
+
+// The music calls in a LOADTRACE capture ('u' marks: the call in the top
+// byte, its arguments below; the second number, whether a song plays).
+#ifdef LP_LOADTRACE
+#define MUSIC_MARK(a, b) LP_TraceMark('u', (a), (b))
+#else
+#define MUSIC_MARK(a, b) ((void) 0)
+#endif
 
 #include "lps.h"
 #if __has_include("aa_audio.h")
@@ -78,6 +87,7 @@ int LP_SoundUp(void)
 // bake carries no song for (none of cases 1-4's 28 are missing) counts.
 void AaPort_MusicStart(unsigned number)
 {
+	MUSIC_MARK(1u << 24 | number, (uint32_t) LPS_MusicPlaying());
 #ifdef AA_HAVE_AUDIO
 	if (sound_up && number < AA_TRACK_SLOTS && aa_song_of[number] != 0xFFu) {
 		music_now = &aa_song[aa_song_of[number]];
@@ -90,28 +100,36 @@ void AaPort_MusicStart(unsigned number)
 }
 
 // sub_0205EBF8: the player's volume to `target` (0..0x7F) over `frames`.
-// The synth has no channel volume. A ramp to 0 **over frames** is the
-// library's fade (the notes thinned over the same time, then a stop). A
-// ramp to 0 **over no frames** is not a stop: sub_020254E4 starts every
-// track that way -- silence at once, then 0x7F over the script's fade --
-// and the synth cannot fade in, so the song plays from its first note
-// at full strength and the ramp up that follows finds it playing. A
-// ramp up over a song still playing is nothing; a ramp up from silence
-// (music faded out, then brought back) starts the song again from its
-// beginning, since a stopped sequence keeps no place (DIFFERENCES.md,
-// Sound).
+// The synth has no channel volume, so the port has two levels, sounding
+// and muted, and **the song keeps its place under both**, as the DS's
+// sequence plays on at any volume:
+//
+//   * to 0 over frames: the library's fade (the notes thinned over the
+//     same time), ending muted; to 0 over none: muted at once;
+//   * up to half or more: sounding again, from where the song has got
+//     to; up to less than half: sounding if it was, muted if it was
+//     (the synth cannot play a third as loud, and a muted song brought
+//     up to 0x2A for the frames before the next track is barely heard
+//     on the DS).
+//
+// A fade used to stop the song and a ramp up to start it again from its
+// first note: every dip ("0 over 4, then 0x7F over 30") replayed the
+// song's opening, and a duck to 0x2A after a fade replayed it at full
+// strength for the moment before the next track started -- the stray
+// notes under the cross-examinations' new music (the user, perf11;
+// DIFFERENCES.md, Sound).
 void AaPort_MusicVolume(unsigned target, unsigned frames)
 {
+	MUSIC_MARK(2u << 24 | target << 12 | frames, (uint32_t) LPS_MusicPlaying());
 #ifdef AA_HAVE_AUDIO
 	if (!sound_up)
 		return;
 	if (target == 0) {
-		if (frames)
-			LPS_MusicFadeOut((uint16_t) (frames * 1000u / 60u));
+		LPS_MusicFadeToMute((uint16_t) (frames * 1000u / 60u));
 		return;
 	}
-	if (music_now && !LPS_MusicPlaying())
-		LPS_MusicPlay(music_now);
+	if (target >= 0x40u || !LPS_MusicMuted())
+		LPS_MusicMute(0);
 #else
 	(void) target;
 	(void) frames;
@@ -122,6 +140,7 @@ void AaPort_MusicVolume(unsigned target, unsigned frames)
 // the same event.
 void AaPort_MusicPause(int on)
 {
+	MUSIC_MARK(3u << 24 | (unsigned) on, (uint32_t) LPS_MusicPlaying());
 	if (sound_up)
 		LPS_MusicPause(on);
 }
@@ -130,6 +149,7 @@ void AaPort_MusicPause(int on)
 // so there is nothing to bring back afterwards.
 void AaPort_MusicStop(void)
 {
+	MUSIC_MARK(4u << 24, (uint32_t) LPS_MusicPlaying());
 	if (sound_up)
 		LPS_MusicStop();
 #ifdef AA_HAVE_AUDIO

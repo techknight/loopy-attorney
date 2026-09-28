@@ -445,25 +445,99 @@ def move_places_of_rooms(rom, sections):
     return out
 
 
-def _median_cut(colours, want):
-    """-> `want` representative colours, by repeated median cut."""
-    boxes = [list(colours)]
-    while len(boxes) < want:
-        box = max(boxes, key=lambda b: len(b) > 1 and max(
-            max(c[i] for c in b) - min(c[i] for c in b) for i in range(3)) or 0)
-        if len(box) < 2:
-            break
-        axis = max(range(3),
-                   key=lambda i: max(c[i] for c in box) - min(c[i] for c in box))
-        box.sort(key=lambda c: c[axis])
-        boxes.remove(box)
-        half = len(box) // 2
-        boxes += [box[:half], box[half:]]
-    out = []
-    for box in boxes:
-        n = len(box)
-        out.append(tuple(sum(c[i] for c in box) // n for i in range(3)))
-    return out
+# **The thumbnails' sixteen colours, chosen well** (the user, perf11: "a
+# pretty awful thumbnail for Fey & Co."). The first converter took the
+# median cut of the *distinct* palette entries -- unweighted by how many
+# pixels use each, and counting the green key the DS fills the texture's
+# unseen rows with, which took one of the sixteen in 17 of the 29 -- and
+# the draw skipped index 0 as transparent though nothing on the DS is, so
+# up to 60% of a picture was never drawn. Now: k-means over the colours
+# of the **visible rows only**, each weighted by its pixel count, in
+# OKLab (a perceptual space), snapped to the Loopy's five bits a
+# channel; seeded, so a build is reproducible. The mean error against
+# the DS's 8 bits roughly halves (measured 2026-09-27, 4.6 -> 2.5 dE x
+# 100 over the 29).
+_VISIBLE_ROWS = 94              # records 0x76.. are 126 x 94 of the 128
+
+
+def _lin(c):
+    c /= 31.0
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _unlin(c):
+    c = 12.92 * c if c <= 0.0031308 else 1.055 * (c ** (1 / 2.4)) - 0.055
+    return max(0.0, min(31.0, c * 31.0))
+
+
+def _oklab(rgb):
+    r, g, b = (_lin(x) for x in rgb)
+    lv = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
+    mv = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
+    sv = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b
+    lv, mv, sv = (x ** (1 / 3) for x in (lv, mv, sv))
+    return (0.2104542553 * lv + 0.7936177850 * mv - 0.0040720468 * sv,
+            1.9779984951 * lv - 2.4285922050 * mv + 0.4505937099 * sv,
+            0.0259040371 * lv + 0.7827717662 * mv - 0.8086757660 * sv)
+
+
+def _from_oklab(lab):
+    L, a, b = lab
+    lv = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    mv = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    sv = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    r = 4.0767416621 * lv - 3.3077115913 * mv + 0.2309699292 * sv
+    g = -1.2684380046 * lv + 2.6097574011 * mv - 0.3413193965 * sv
+    bb = -0.0041960863 * lv - 0.7034186147 * mv + 1.7076147010 * sv
+    return tuple(int(round(_unlin(max(0.0, x)))) for x in (r, g, bb))
+
+
+def _d2(p, q):
+    return (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2
+
+
+def _kmeans(hist, k, iters=30, restarts=4):
+    """hist {5-bit rgb: count} -> up to k 5-bit colours."""
+    import random
+    cols = sorted(hist)
+    if len(cols) <= k:
+        return cols
+    labs = [_oklab(c) for c in cols]
+    w = [hist[c] for c in cols]
+    best = None
+    for rs in range(restarts):
+        rnd = random.Random(1000 + rs)
+        cent = [labs[rnd.choices(range(len(cols)), weights=w)[0]]]
+        dist = [_d2(p, cent[0]) for p in labs]
+        while len(cent) < k:
+            ws = [dist[i] * w[i] for i in range(len(cols))]
+            if sum(ws) == 0:
+                break
+            j = rnd.choices(range(len(cols)), weights=ws)[0]
+            cent.append(labs[j])
+            dist = [min(dist[i], _d2(labs[i], labs[j])) for i in range(len(cols))]
+        for _ in range(iters):
+            acc = [[0.0, 0.0, 0.0, 0.0] for _ in cent]
+            for p, ww in zip(labs, w):
+                j = min(range(len(cent)), key=lambda j: _d2(p, cent[j]))
+                acc[j][0] += p[0] * ww
+                acc[j][1] += p[1] * ww
+                acc[j][2] += p[2] * ww
+                acc[j][3] += ww
+            new = [(a[0] / a[3], a[1] / a[3], a[2] / a[3]) if a[3] else cent[i]
+                   for i, a in enumerate(acc)]
+            if new == cent:
+                break
+            cent = new
+        pal = []
+        for c in cent:
+            q = _from_oklab(c)
+            if q not in pal:
+                pal.append(q)
+        err = sum(ww * min(_d2(p, _oklab(q)) for q in pal) for p, ww in zip(labs, w))
+        if best is None or err < best[0]:
+            best = (err, pal)
+    return best[1]
 
 
 def _to_four_bits(width, height, texels, palette):
@@ -495,18 +569,20 @@ def _to_four_bits(width, height, texels, palette):
     # agree.
     count = min(len(texels), width * height)
     used = sorted(set(texels[:count]))
-    if len(used) <= 16:
-        chosen = [rgb[i] if i < len(rgb) else (0, 0, 0) for i in used]
-    else:
-        chosen = _median_cut([rgb[i] for i in used if i < len(rgb)], 16)
+    seen = min(count, width * min(height, _VISIBLE_ROWS))
+    hist = {}
+    for i in texels[:seen]:
+        c = rgb[i] if i < len(rgb) else (0, 0, 0)
+        hist[c] = hist.get(c, 0) + 1
+    chosen = _kmeans(hist, 16)
+    chosen_lab = [_oklab(c) for c in chosen]
 
-    # Nearest chosen colour for every original index, then two pixels a byte.
+    # Nearest chosen colour (in OKLab) for every original index, then two
+    # pixels a byte. Every index is a colour: the draw has no transparent.
     nearest = {}
     for i in used:
-        c = rgb[i] if i < len(rgb) else (0, 0, 0)
-        nearest[i] = min(range(len(chosen)),
-                         key=lambda k: sum((c[j] - chosen[k][j]) ** 2
-                                           for j in range(3)))
+        lab = _oklab(rgb[i] if i < len(rgb) else (0, 0, 0))
+        nearest[i] = min(range(len(chosen)), key=lambda k: _d2(lab, chosen_lab[k]))
     packed = bytearray((count + 1) // 2)
     for p in range(count):
         v = nearest.get(texels[p], 0) & 0xF

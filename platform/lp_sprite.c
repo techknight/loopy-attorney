@@ -663,10 +663,25 @@ static uint16_t verdict_at[VERDICT_PIECES];     // each piece's offset in the ar
 static uint8_t verdict_map[16];
 static unsigned verdict_map_made;
 
+static void VerdictLetGo(void);
+
+// **Each game frame hands the letters over afresh**, as each rewrites its
+// OAM entries on the DS; the drawing shows the last. The catch-up runs up
+// to four game frames a drawn one, and their letters piled up in the one
+// list until it was full: the rest were dropped, so the drawing showed
+// the first frame's -- "Guilty" held at its first half-size step, "Not"
+// three times over -- and the count changing every frame kept the
+// letters from being held (the user, perf11: "Guilty" late and brief).
+void LP_VerdictFrame(void)
+{
+	verdict_n = 0;
+}
+
 void AaPort_VerdictClear(void)
 {
 	unsigned i;
 
+	VerdictLetGo();
 	verdict_n = 0;
 	verdict_arena = LP_RecordBorrow(&verdict_arena_size);
 	for (i = 0; i < VERDICT_PIECES; ++i)
@@ -743,9 +758,71 @@ static void VerdictMap(unsigned gen)
 	verdict_map_made = gen + 1u;
 }
 
-static void VerdictDrawOne(unsigned k, unsigned gen)
+// One letter scaled into the framebuffer: destination (dx, dy) reads
+// texel (dx * w / dw, dy * h / dh), stepped in 16.16 fixed point. The
+// division and the nibble's shift were a libgcc call each **a pixel**
+// (the SH-1 has neither a divider nor a barrel shifter): nine letters of
+// about 64 x 64, and the judge's "Not Guilty" ran at a crawl, "Guilty"
+// arriving late (the user, perf11). From work RAM; a letter at its rest
+// scale steps by exactly one texel.
+// The rectangle the letters are confined to: the surface, except while
+// held letters are put back where something landed on them.
+static int vclip_x0 = 0, vclip_y0 = 0, vclip_x1 = LP_FB_W, vclip_y1 = LP_FB_H;
+
+LP_RAMLEAF static void VerdictBlit(uint8_t *fb, const uint8_t *px, unsigned w,
+                                   unsigned dw, unsigned dh, uint32_t step_x,
+                                   uint32_t step_y, int x0, int y0,
+                                   const uint8_t *map)
 {
-	unsigned w, h, dw, dh, dx, dy;
+	unsigned dy, dx;
+	uint32_t ay = 0;
+
+	for (dy = 0; dy < dh; ++dy, ay += step_y) {
+		int py = y0 + (int) dy;
+		const uint8_t *row = px + (ay >> 16) * (w >> 1);
+		uint8_t *dst;
+		uint32_t ax = 0;
+
+		if (py < vclip_y0 || py >= vclip_y1)
+			continue;
+		dst = fb + py * LP_FB_W;
+		// At rest (a texel a pixel) and wholly inside the clip: a byte
+		// two pixels, and no stepping -- every letter but the one
+		// arriving is drawn this way. (Byte stores: any column will do.)
+		if (step_x == 0x10000u && x0 >= vclip_x0
+		    && x0 + (int) dw <= vclip_x1) {
+			const uint8_t *s = row, *e = row + (dw >> 1);
+			uint8_t *d = dst + x0;
+
+			for (; s < e; ++s, d += 2) {
+				unsigned b = *s;
+
+				if (!b)
+					continue;
+				if (b & 15u)
+					d[0] = map[b & 15u];
+				if (b >> 4)
+					d[1] = map[b >> 4];
+			}
+			continue;
+		}
+		for (dx = 0; dx < dw; ++dx, ax += step_x) {
+			int pxx = x0 + (int) dx;
+			unsigned sx = ax >> 16;
+			unsigned b = row[sx >> 1];
+			unsigned v = (sx & 1u) ? b >> 4 : b & 15u;
+
+			if (v && pxx >= vclip_x0 && pxx < vclip_x1)
+				dst[pxx] = map[v];
+		}
+	}
+}
+
+static int verdict_touch = 1;
+
+static void VerdictDrawOne(unsigned k, unsigned gen, int *box)
+{
+	unsigned w, h, dw, dh;
 	const uint8_t *px = VerdictPiece(verdict[k].piece, &w, &h);
 	uint8_t *fb = LP_Fb();
 	int cx, cy, x0, y0;
@@ -763,32 +840,127 @@ static void VerdictDrawOne(unsigned k, unsigned gen)
 	cy = verdict[k].y + (int) h;
 	x0 = cx - (int) dw / 2;
 	y0 = cy - (int) dh / 2;
-	for (dy = 0; dy < dh; ++dy) {
-		int py = y0 + (int) dy;
-		unsigned sy = dy * h / dh;
-		const uint8_t *row = px + sy * (w / 2u);
-		uint8_t *dst;
-
-		if (py < 0 || py >= LP_FB_H)
-			continue;
-		dst = fb + py * LP_FB_W;
-		for (dx = 0; dx < dw; ++dx) {
-			int pxx = x0 + (int) dx;
-			unsigned sx = dx * w / dw;
-			unsigned v = (row[sx >> 1] >> ((sx & 1u) * 4u)) & 15u;
-
-			if (v && pxx >= 0 && pxx < LP_FB_W)
-				dst[pxx] = verdict_map[v];
-		}
+	VerdictBlit(fb, px, w, dw, dh, (uint32_t) (w << 16) / dw,
+	            (uint32_t) (h << 16) / dh, x0, y0, verdict_map);
+	if (verdict_touch)
+		LP_FbTouch(x0, y0, (int) dw, (int) dh);
+	if (box) {
+		if (x0 < box[0]) box[0] = x0;
+		if (y0 < box[1]) box[1] = y0;
+		if (x0 + (int) dw > box[2]) box[2] = x0 + (int) dw;
+		if (y0 + (int) dh > box[3]) box[3] = y0 + (int) dh;
 	}
-	LP_FbTouch(x0, y0, (int) dw, (int) dh);
+}
+
+// **The letters at rest are held**, as the other layers are: a letter at
+// rest is the same pixels every frame, and drawn and declared every frame
+// the nine cost a third of a frame and their touches landed on the judge
+// under them, who was drawn again every frame too (the user, perf11: his
+// blinking slow, "Guilty" late after "Not"). They are drawn once without
+// a touch, marked for both pages and guarded, and put back only where
+// something under them changed; the one letter zooming in at a time is
+// drawn the old way over them. Their marks leave everything under them
+// alone.
+#define VERDICT_UNDER (LP_GUARDS_BELOW_BOX | (1u << LP_GUARD_CHOICE) \
+                       | (1u << LP_GUARD_TAG))
+
+static struct {
+	uint8_t piece;
+	int16_t x, y;
+	uint16_t scale;
+} verdict_last[VERDICT_MAX];
+static unsigned verdict_last_n, verdict_held_gen;
+static int verdict_held, verdict_box[4];
+static uint32_t verdict_held_fb;
+
+static void VerdictLetGo(void)
+{
+	if (!verdict_held)
+		return;
+	verdict_held = 0;
+	LP_FbGuardDrop(LP_GUARD_VERDICT);
+	LP_FbTouch(verdict_box[0], verdict_box[1], verdict_box[2] - verdict_box[0],
+	           verdict_box[3] - verdict_box[1]);
 }
 
 void LP_VerdictDraw(void)
 {
 	unsigned k, gen = Generation();
+	unsigned rest[VERDICT_MAX], moving[VERDICT_MAX], nr = 0, nm = 0;
+	int box[4] = { LP_FB_W, LP_FB_H, 0, 0 };
+	int gx, gy, gw, gh, same;
 
-	for (k = 0; k < verdict_n; ++k)
-		VerdictDrawOne(k, gen);
+	if (verdict_n == 0) {
+		VerdictLetGo();
+		verdict_last_n = 0;
+		return;
+	}
+	// The letters at rest are the held layer; the one arriving is drawn
+	// the old way over them, and its touches -- put back by the next
+	// clear -- are what makes the held ones draw themselves again there.
+	for (k = 0; k < verdict_n; ++k) {
+		if (verdict[k].scale == 0x100u)
+			rest[nr++] = k;
+		else
+			moving[nm++] = k;
+	}
+	same = nr == verdict_last_n;
+	for (k = 0; same && k < nr; ++k)
+		same = verdict_last[k].piece == verdict[rest[k]].piece
+		       && verdict_last[k].x == verdict[rest[k]].x
+		       && verdict_last[k].y == verdict[rest[k]].y;
+	if (verdict_held && same && verdict_held_gen == gen
+	    && verdict_held_fb == LP_FbGen()) {
+		int dirty = LP_FbGuardDirty(LP_GUARD_VERDICT, &gx, &gy, &gw, &gh);
+
+		if (dirty == 1) {
+			vclip_x0 = gx;
+			vclip_y0 = gy;
+			vclip_x1 = gx + gw;
+			vclip_y1 = gy + gh;
+			verdict_touch = 0;
+			for (k = 0; k < nr; ++k)
+				VerdictDrawOne(rest[k], gen, 0);
+			verdict_touch = 1;
+			vclip_x0 = 0;
+			vclip_y0 = 0;
+			vclip_x1 = LP_FB_W;
+			vclip_y1 = LP_FB_H;
+			LP_FbBackdropMarkSkip(VERDICT_UNDER, gx, gy, gw, gh);
+			LP_FbGuardArm(LP_GUARD_VERDICT, verdict_box[0], verdict_box[1],
+			              verdict_box[2] - verdict_box[0],
+			              verdict_box[3] - verdict_box[1]);
+		}
+	} else {
+		VerdictLetGo();
+		if (nr && LP_FbBackdropPlain()) {
+			verdict_touch = 0;
+			for (k = 0; k < nr; ++k)
+				VerdictDrawOne(rest[k], gen, box);
+			verdict_touch = 1;
+			if (box[2] > box[0] && box[3] > box[1]) {
+				LP_FbBackdropMarkSkip(VERDICT_UNDER, box[0], box[1],
+				                      box[2] - box[0], box[3] - box[1]);
+				LP_FbGuardArm(LP_GUARD_VERDICT, box[0], box[1],
+				              box[2] - box[0], box[3] - box[1]);
+				memcpy(verdict_box, box, sizeof verdict_box);
+				verdict_held = 1;
+				verdict_held_gen = gen;
+				verdict_held_fb = LP_FbGen();
+			}
+		} else {
+			for (k = 0; k < nr; ++k)
+				VerdictDrawOne(rest[k], gen, 0);
+		}
+		for (k = 0; k < nr; ++k) {
+			verdict_last[k].piece = verdict[rest[k]].piece;
+			verdict_last[k].x = verdict[rest[k]].x;
+			verdict_last[k].y = verdict[rest[k]].y;
+			verdict_last[k].scale = verdict[rest[k]].scale;
+		}
+		verdict_last_n = nr;
+	}
+	for (k = 0; k < nm; ++k)
+		VerdictDrawOne(moving[k], gen, 0);
 	verdict_n = 0;                  // the state hands them over again next frame
 }

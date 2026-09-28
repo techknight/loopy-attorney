@@ -84,8 +84,9 @@ def label_blocks(data, where, numbers):
 
 # The Move screen's thumbnails: 128 x 128 at **8** bits, the only
 # 8-bit art in the investigation's menus, and the reason decision D10
-# exists. The user signed off taking them to sixteen colours by median
-# cut on 2026-09-21 (DIFFERENCES.md, Cartridge), and
+# exists. The user signed off taking them to sixteen colours on
+# 2026-09-21 (DIFFERENCES.md, Cartridge) -- chosen by weighted k-means
+# over the visible rows since 2026-09-27 -- and
 # aa_census._to_four_bits is the code that does it -- reused here rather
 # than written again, so the budget's number and the cartridge's bytes
 # come from one converter.
@@ -133,21 +134,12 @@ def thumb_blocks(data, numbers):
 
     for n in sorted(numbers):
         add(n, base + n * stride)
-    # **The three fixed ones (thumb1d/e/f) are still NOT baked**, and the
-    # second attempt at them is worth recording because it looked right.
-    #
-    # Their containers are **format 3, four bits**: 8,192 texel bytes for
-    # 128 x 128 and a 32-byte palette, against the table's format 4,
-    # 16,384 and 512. The byte count is exactly a 4bpp 128 x 128, so the
-    # *size* is settled -- and the census counts it correctly now.
-    #
-    # The **order** is not. Baked as linear 4bpp rows they render as
-    # noise (screenshots\m6-thumbnails.png, blocks 19-21 against
-    # eighteen good rooms); de-tiled at 16 tiles across, the way every
-    # other 4bpp picture in this ROM is stored, they render as noise
-    # again (m6-fixed-tiled.png). Two formats tried, two failures, so
-    # the guessing stops here: the port would rather have no picture
-    # than a wrong one, and nothing in the port asks for these yet.
+    # **The three fixed ones (thumb1d/e/f) are not in the pack**: they are
+    # tools/aa_static_gen.py's, carried unpacked and drawn from the
+    # cartridge. They are format 3, four bits, plain rows -- the reading
+    # an earlier bake pulled because it "rendered as noise": the noise is
+    # the picture, the TV static the DS shows for a place not yet visited
+    # (sub_020569FC, 0x02058190; 2026-09-27).
     return blocks, rows, [loopy_palette(p) for p in pals]
 
 

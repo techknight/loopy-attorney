@@ -354,9 +354,13 @@ entries are added as each part of the game is ported, and the ones marked
   (touch state `05` mode 4), moved by the pad's directions and opened
   by A there too. The port puts the four words on the status strip,
   the highlighted one bright, a plate the room has no use for left
-  out -- the same cursor, the same keys, the same two-or-four rule
-  (`character_shown`). The plates' own art is not drawn. (Decided with
-  the user 2026-09-22, D18. No switch.)
+  out -- the same cursor, the same two-or-four rule
+  (`character_shown`). The plates' own art is not drawn. **Left and
+  Right step along the row**, round at its ends, where the DS's flip
+  the column of its two-by-two square (Move to Examine, Talk to
+  Present); Up and Down keep the DS's move to the other row, two places
+  on. (Decided with the user 2026-09-22, D18; the keys 2026-09-27. No
+  switch.)
 - **The Examine cursor is drawn on the Loopy's layers.** The DS draws
   it as twenty-seven sprites; the Loopy's per-scanline sprite budget
   cannot carry the horizontal line, so that line is a BG0 row and the
@@ -383,15 +387,17 @@ entries are added as each part of the game is ported, and the ones marked
   its timbre borrowed, and the rest is dropped -- mostly a fourth drum
   part -- and reported by `tools/aa_audio.py --report`. Over a channel's
   polyphony the oldest note is released early. (No switch.)
-- **Fades thin, fade-ins do not exist, pauses keep their place, a
-  bring-back restarts.** The DS ramps the player's volume (opcode 47,
-  the fade-outs of opcode 22, and every track starts from silence and
-  ramps up over the script's fade); the synth has no channel volume, so
-  a fade-out thins the notes out over the same time and then stops, and
-  a track starts at full strength from its first note. A pause (opcode
-  23) releases every note and resumes from the same event. Bringing
-  faded-out music back (opcode 05 with track 0xFF) starts the song from
-  its beginning, since a stopped sequence keeps no place. (No switch.)
+- **Two volumes, sounding and muted; fades thin; fade-ins do not
+  exist.** The DS ramps the player's volume (opcode 47, the fade-outs
+  of opcode 22, the ducks under a cross-examination's statements, and
+  every track starts from silence and ramps up over the script's fade);
+  the synth has no channel volume. So a fade-out thins the notes over
+  the same time and ends **muted**: the song plays on silently and keeps
+  its place, as the DS's does at volume 0, and a ramp back up to half or
+  more brings it in where it has got to. A duck to less than half (0x2A)
+  leaves the music as it was, sounding or muted. A track starts at full
+  strength from its first note. A pause (opcode 23) releases every note
+  and resumes from the same event. (No switch.)
 - **The songs' own dynamics decide which notes play.** The DS's
   sequences shape their music with each part's volume and expression and
   each note's velocity -- a held note dying away, a part fading out at a
@@ -427,15 +433,18 @@ entries are added as each part of the game is ported, and the ones marked
   investigation's Move screen shows a 128x128 photograph of each place you
   can travel to. In the original these are the **only** 8-bit pictures in
   the game; everything else is already 4-bit, and the Loopy is a 4-bit
-  machine throughout. They are re-quantised to sixteen colours by median
-  cut and stored at 4 bits a pixel, which takes the twenty-two of them
-  (nineteen places and three fixed) from 174,675 bytes to 49,675 -- a
-  saving of **125,000**, or 71%, because the flatter images compress
-  better and a sixteen-colour palette is 32 bytes where a 256-colour one
-  is 512. What you see: the same rooms, recognisably, with
-  visible banding, flattened wood tones and lost sky gradients. Nothing
-  else in the game is re-quantised for size. (No switch: the 8-bit
-  originals do not fit.)
+  machine throughout. They are re-quantised to sixteen colours and
+  stored at 4 bits a pixel -- about 71% smaller than the originals
+  (the budget in `scripts/check.sh` has the bytes), because the flatter
+  images compress better and a sixteen-colour palette is 32 bytes where
+  a 256-colour one is 512. The sixteen are chosen by weighted k-means in
+  a perceptual colour space over the part of each picture the screen
+  shows (since 2026-09-27; a median cut before, which also let the DS's
+  unseen green key take a colour). What you see: the same rooms, with
+  some banding in gradients. The TV static shown for a place not yet
+  visited is the DS's own three frames, unchanged. Nothing else in the
+  game is re-quantised for size. (No switch: the 8-bit originals do not
+  fit.)
 - **The Game Boy Advance cartridge screens are not included.** The DS game
   looks for a *Gyakuten Saiban* Game Boy Advance cartridge in the console's
   second slot and, finding one, offers to unlock every episode from the
@@ -588,6 +597,11 @@ entries are added as each part of the game is ported, and the ones marked
   "? ? ?" until the turn gives its name. After case 4 the DS plays a
   fanfare whose routines are not read; the port plays the effect and
   the music the reading names and nothing else. (No switch.)
+- **Continue's LOAD panel is there at once.** The DS slides its dark red
+  "LOAD" panel in from the right, twelve pixels a frame, and types the
+  save's details on it once it rests; the port types them from the first
+  frame, so the panel is drawn at rest from the first frame too, at the
+  DS's place and with the details at the DS's origin. (No switch.)
 
 ## Still being measured
 

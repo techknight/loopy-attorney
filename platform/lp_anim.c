@@ -115,6 +115,33 @@ static int last_error;
 // run-length unpacking as well as its blit.
 static int solid_on, solid_top, solid_bottom, solid_left, solid_right;
 
+// **The detention centre's counter is in front of the visitor.** For
+// picture 0x1E alone, sub_0201D3D4 (0x0201D414) calls sub_0201EAEC with
+// !(scene +0x15 bit 0), which puts the picture's own tile rows 19-23 --
+// screen lines 152-191, the window's lip and the grey counter, with no
+// transparent pixel in them -- on BG0 at priority 2, over the characters
+// at OBJ priority 3 and under the box. Opcode 4D's second argument turns
+// it off for the scenes where the one on Phoenix's side of the glass is
+// shown. The port draws nothing extra: the back pass simply stops at the
+// band's top, which leaves the picture's own pixels there -- the same
+// image, since the band is opaque. Maya was drawn over the counter (the
+// user, perf11).
+static int band_y = LP_FB_H;
+
+void LP_AnimBand(int y)
+{
+	band_y = y > 0 && y < LP_FB_H ? y : LP_FB_H;
+}
+
+// This frame's band as one number, 0 when there is none.
+static int SolidKey(void)
+{
+	if (!solid_on)
+		return 0;
+	return 1 | (solid_top + 512) << 1 | (solid_bottom + 512) << 11
+	       | (solid_left + 512) << 21;
+}
+
 // -- the save-under, which is what stops the blit happening every frame --
 //
 // The framebuffer keeps what is written into it; what takes a drawing
@@ -146,6 +173,14 @@ static int under_valid;
 // What was drawn there, so an unchanged frame can be left alone.
 static const uint8_t *drawn_layout;
 static int drawn_x, drawn_y, drawn_mirror, drawn_clip, drawn_wide;
+// The box's band the drawing skipped pieces behind (SolidKey): a piece
+// wholly behind the box is not drawn, so a character kept while the box
+// was up has nothing under it -- and when the lowest piece drawn ends
+// above the box, its rectangle and clip do not change as the box goes,
+// so it was kept without its lower body (the user, perf11: Larry and
+// Gumshoe as each box went; Mia and Maya, whose pieces straddle the
+// box's edge, never).
+static int drawn_solid;
 static unsigned drawn_bank;
 static uint8_t drawn_map[8];
 // The drawn layout's entries, copied: the layout itself lives in the
@@ -1209,6 +1244,7 @@ void LP_AnimDraw(AaGlobals *g)
 	solid_on = LP_WindowSolid(g->display, &solid_top, &solid_bottom,
 	                          &solid_left, &solid_right);
 	n = Collect(g, list, &layers_pending);
+	clip_y1 = band_y;
 	{
 		unsigned mine[AA_OBJECTS];
 		uint8_t map[AA_OBJECTS][OBJ_PALS];
@@ -1267,6 +1303,8 @@ void LP_AnimDraw(AaGlobals *g)
 				         && solid_bottom >= by + bh)
 					hi = solid_top;
 			}
+			if (hi > band_y)
+				hi = band_y;            // the front band's top
 			clip = lo << 16 | hi;
 
 			// Kept only while nothing else has drawn inside the
@@ -1280,17 +1318,20 @@ void LP_AnimDraw(AaGlobals *g)
 			if (under_valid && drawn_layout == obj->layout
 			    && drawn_x == obj->x && drawn_y == obj->y
 			    && drawn_mirror == mirror && drawn_clip == clip
+			    && drawn_solid == SolidKey()
 			    && LP_FbGen() == under_gen) {
 				int gx, gy, gw, gh;
 
 				if (LP_FbGuardDirty(UNDER_GUARD, &gx, &gy, &gw, &gh) == 0) {
 					kept_frames++;  // nothing to do at all
+					clip_y1 = LP_FB_H;
 					return;
 				}
 			}
 			if (under_valid && drawn_layout && drawn_layout != obj->layout
 			    && drawn_x == obj->x && drawn_y == obj->y
 			    && drawn_mirror == mirror && drawn_clip == clip
+			    && drawn_solid == SolidKey()
 			    && drawn_wide == (obj->record && (obj->record->flags & 1u))
 			    && drawn_bank == mine[only]
 			    && !memcmp(drawn_map, map[only], sizeof drawn_map)
@@ -1301,6 +1342,7 @@ void LP_AnimDraw(AaGlobals *g)
 				    && PartialRedraw(obj, mine[only], map[only])) {
 					drawn_layout = obj->layout;
 					DrawnCopy(obj->layout);
+					clip_y1 = LP_FB_H;
 					return;
 				}
 			}
@@ -1326,6 +1368,7 @@ void LP_AnimDraw(AaGlobals *g)
 				drawn_y = obj->y;
 				drawn_mirror = mirror;
 				drawn_clip = clip;
+				drawn_solid = SolidKey();
 				drawn_wide = obj->record && (obj->record->flags & 1u);
 				drawn_bank = mine[only];
 				memcpy(drawn_map, map[only], sizeof drawn_map);
@@ -1336,6 +1379,7 @@ void LP_AnimDraw(AaGlobals *g)
 				DrawObject(obj, mine[only], map[only]);
 				UnderForget();
 			}
+			clip_y1 = LP_FB_H;
 			return;
 		}
 
@@ -1345,6 +1389,7 @@ void LP_AnimDraw(AaGlobals *g)
 			if (mine[i] != 0xFFFFu && Layer(list[i]) == LAYER_BACK)
 				DrawObject(list[i], mine[i], map[i]);
 	}
+	clip_y1 = LP_FB_H;
 }
 
 // A later pass: the list and the banks are LP_AnimDraw's, worked out
@@ -1394,6 +1439,7 @@ typedef struct {
 	int x, y, mirror;
 	unsigned bank;
 	uint8_t map[OBJ_PALS];
+	int solid;                      // SolidKey(): their pieces behind the box
 } MidSig;
 static MidSig mid_sig[MID_MAX], mid_now[MID_MAX];
 static unsigned mid_n, mid_now_n;
@@ -1451,6 +1497,7 @@ static void MidCheck(AaObject **list, unsigned n, const unsigned *mine,
 		s->mirror = (list[i]->flags & AA_OF_MIRRORED) != 0;
 		s->bank = mine[i];
 		memcpy(s->map, map[i], sizeof s->map);
+		s->solid = SolidKey();
 	}
 	mid_same = mid_held && mid_now_ok && mid_now_n == mid_n
 	           && !memcmp(mid_now, mid_sig, sizeof mid_sig);

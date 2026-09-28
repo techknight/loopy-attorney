@@ -330,7 +330,16 @@ ZLIB_SPREAD = 1062
 # **And again (2026-09-24, later)**: the courtroom slide strip's code and
 # the generated slide tables took 256 KB to 99 %%. 288 KB, with the
 # cartridge at 3,848 KB of 4,096 after the strip's 62 KB went in raw.
-CODE_RESERVE = 294912           # 288 KB
+#
+# **And again (2026-09-27)**: three pictures drawn straight from the
+# cartridge went into .rodata raw -- the Continue screen's LOAD panel
+# (8.5 KB, tools/aa_conti_gen.py) and the Move screen's three frames of
+# static (18 KB, tools/aa_static_gen.py), unpacked because the RAM has no
+# room to unpack them into -- and took 288 KB to 103 %. 320 KB, with the
+# cartridge at 3,912 KB of 4,096 after them. (The census's "move screen"
+# class still counts the static's three frames packed, so they are
+# counted twice here, by about 10 KB, on the safe side.)
+CODE_RESERVE = 327680           # 320 KB
 
 # **The audio, baked (2026-09-24).** The two estimates that stood here --
 # 99,833 of note data at 4 bytes a note and 1,634 of maps -- are replaced

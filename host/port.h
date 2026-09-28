@@ -98,6 +98,9 @@ typedef struct PortTrace {
 } PortTrace;
 
 extern PortTrace port_trace;
+// Where the walker is, for the music log (AAHOST_MUSIC set: every music
+// call printed with the message and frame it came in).
+extern unsigned port_message, port_frame;
 
 // The host's backup, for the title's and the save's tests: `valid` is
 // "a save exists" (the slot), `header` a written header (its progress);

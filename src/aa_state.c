@@ -780,6 +780,19 @@ static void Verdict1(AaGlobals *g)
 static void Verdict2(AaGlobals *g)
 {
 	if (g->state_b2 != 0) {
+		// **The word stays up through the hold.** The DS's letters are
+		// OAM entries, written by [1] and left as they are until the
+		// clear below; the port draws what it is handed each frame, and
+		// [2] handed nothing, so the whole word went at the moment the
+		// last letter landed -- "Guilty" seen only as it zoomed in (the
+		// user, perf11).
+		const AaVerdictLetter *letters;
+		unsigned n, i;
+
+		letters = VerdictWord(g, &n);
+		for (i = 0; i < n && i < AA_VERDICT_LETTERS; ++i)
+			AaPort_VerdictLetter(letters[i].piece, letters[i].x,
+			                     letters[i].y, letters[i].scale1);
 		g->state_b2--;
 		return;
 	}

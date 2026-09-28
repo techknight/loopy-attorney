@@ -43,6 +43,8 @@ static uint32_t next_ms; /* absolute time of event `idx` */
 
 static uint16_t fade_total;
 static uint16_t fade_left;
+static uint8_t fade_mutes;       /* the fade ends muted, not stopped */
+static uint8_t muted;            /* note-ons skipped; time runs on */
 
 static uint8_t marker;
 
@@ -82,6 +84,8 @@ void LPS_MusicPlay(const lps_song_t *s)
 	idx = 0;
 	fade_total = 0;
 	fade_left = 0;
+	fade_mutes = 0;
+	muted = 0;
 	marker = 0;
 
 	for (ch = 0; ch < LPS_CHANNELS; ch++)
@@ -124,6 +128,35 @@ void LPS_MusicFadeOut(uint16_t ms)
 	}
 	fade_total = ms;
 	fade_left = ms;
+	fade_mutes = 0;
+}
+
+void LPS_MusicFadeToMute(uint16_t ms)
+{
+	if (!song || !playing || muted)
+		return;
+	if (!ms) {
+		LPS_MusicMute(1);
+		return;
+	}
+	fade_total = ms;
+	fade_left = ms;
+	fade_mutes = 1;
+}
+
+void LPS_MusicMute(int on)
+{
+	fade_total = 0;
+	fade_left = 0;
+	fade_mutes = 0;
+	if (on && !muted)
+		silence_song_channels();
+	muted = (uint8_t) (on != 0);
+}
+
+int LPS_MusicMuted(void)
+{
+	return muted;
 }
 
 int LPS_MusicPlaying(void)
@@ -182,7 +215,7 @@ static void do_event(const lps_ev_t *e)
 	switch (op) {
 	case LPS_OP_NOTE:
 		if (low & 1) {
-			if (!fade_drops_note(ch))
+			if (!muted && !fade_drops_note(ch))
 				LPS_NoteOn(ch, e->arg);
 		} else {
 			/* Note-offs always pass. A dropped release is a note
@@ -251,13 +284,19 @@ void LPS_SeqTick(uint16_t elapsed_ms)
 
 	if (fade_left) {
 		if (fade_left <= elapsed_ms) {
-			/* The fade has run out. Stop for real -- and note that
+			/* The fade has run out. Muted, the song runs on
+			 * silently; otherwise stop for real -- and note that
 			 * LPS_MusicStop clears `song`, so nothing below may
 			 * touch it afterwards. */
-			LPS_MusicStop();
-			return;
+			if (fade_mutes) {
+				LPS_MusicMute(1);
+			} else {
+				LPS_MusicStop();
+				return;
+			}
+		} else {
+			fade_left = (uint16_t) (fade_left - elapsed_ms);
 		}
-		fade_left = (uint16_t) (fade_left - elapsed_ms);
 	}
 
 	while (playing && idx < song->n_events && pos_ms >= next_ms) {

@@ -595,11 +595,18 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			else
 				g->ui_bytea = (uint8_t) ((g->ui_bytea + 2) & 3);
 		} else if (pad->pressed & (AA_KEY_LEFT | AA_KEY_RIGHT)) {
+			// **Along the row, not across the square**: the DS's
+			// plates are two by two and Left/Right flip the column
+			// (ui_bytea ^ 1); the port shows the four words in one row
+			// in the strip (D18), where that jumped Move -> Examine and
+			// Talk -> Present under a Right (the user, perf11). Left
+			// and Right step through the row, round at the ends; Up
+			// and Down keep the DS's +2 (DIFFERENCES.md).
 			AaSound_Effect(EFFECT_MOVE);
-			if (count == 2)
-				g->ui_bytea = (uint8_t) (1 - g->ui_bytea);
+			if (pad->pressed & AA_KEY_RIGHT)
+				g->ui_bytea = (uint8_t) ((g->ui_bytea + 1u) % count);
 			else
-				g->ui_bytea = (uint8_t) (g->ui_bytea ^ 1);
+				g->ui_bytea = (uint8_t) ((g->ui_bytea + count - 1u) % count);
 		} else {
 			for (i = 0; i < count; ++i) {
 				if (!AaElement_Hit(g->elements, AA_HIT_TAP, plate_rect[i][0],

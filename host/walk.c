@@ -217,6 +217,8 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		AaVm_GoTo(&ctx, &g, first_message);
 
 	for (frame = 0; frame < MAX_FRAMES; ++frame) {
+		port_message = ctx.message;
+		port_frame = frame;
 		g.frames = frame;
 		pad.held = 0;
 		// Stand-in: the walk never runs out of lives. It tries every

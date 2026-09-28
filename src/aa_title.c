@@ -394,6 +394,28 @@ static void ChooseStep(AaCtx *ctx, AaGlobals *g, AaTouch *t)
 #define CONTINUE_FAILED     7u          // "Load failed."
 #define CONTINUE_BLINK      20u
 
+#define CONTINUE_TEXT_X 9
+#define CONTINUE_TEXT_Y 0x36
+
+// **Whether the LOAD panel is up** (mode 4's frame routine draws conti2,
+// 0x0204A86C), for the platform to draw it: from the save's read until
+// the choice has blinked and the screen faded, and not while mode 4 goes
+// back (phase 3, where b3 0 hides the text and the panel slides away).
+// The DS slides it in from the right (x 0x100 less 12 a frame,
+// 0x0204A5BC) and starts the details once it rests; the port starts them
+// at once, so the panel is at rest from the first frame (DIFFERENCES.md).
+int AaTitle_ContinuePanel(const AaGlobals *g)
+{
+	const AaTouch *t = g->touch;
+	unsigned d;
+
+	if (!t)
+		return 0;
+	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
+	return t->state[d] == AA_TS_TITLE && t->mode[d] == T_MODE_CONTINUE
+	       && t->phase[d] <= 2u && (t->phase[d] != 0 || t->state_b3[d] != 0);
+}
+
 static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	AaTouch *t = g->touch;
@@ -413,6 +435,11 @@ static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				AaTitle_Message(ctx, g, CONTINUE_FAILED);
 				t->state_b3[d] = 4;
 			}
+			// 0x0204A638-0x0204A664: the details' origin on the LOAD
+			// panel, (9, 0x36) in English, placed by sub_020243F0.
+			ctx->margin = CONTINUE_TEXT_X;
+			ctx->text_y = CONTINUE_TEXT_Y;
+			AaPort_TextPlace(CONTINUE_TEXT_X, CONTINUE_TEXT_Y);
 			return;
 		}
 		if (t->state_b3[d] == 3) {                  /* the plates turn in */

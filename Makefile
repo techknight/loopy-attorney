@@ -189,6 +189,8 @@ GEN_HEADERS = src/aa_gen/aa_text_gen.h src/aa_gen/aa_anim_gen.h \
               src/aa_gen/aa_desc_gen.h \
               src/aa_gen/aa_arrow_gen.h \
               src/aa_gen/aa_menu_ends_gen.h \
+              src/aa_gen/aa_conti_gen.h \
+              src/aa_gen/aa_static_gen.h \
               src/aa_gen/aa_cursor_gen.h \
               src/aa_gen/aa_font_gen.h \
               src/aa_gen/aa_script_gen.h \
@@ -238,6 +240,12 @@ src/aa_gen/aa_arrow_gen.h: tools/aa_arrow_gen.py tools/aa_rom.py
 
 src/aa_gen/aa_menu_ends_gen.h: tools/aa_menu_ends_gen.py tools/aa_census.py tools/aa_rom.py
 	python3 tools/aa_menu_ends_gen.py
+
+src/aa_gen/aa_conti_gen.h: tools/aa_conti_gen.py tools/aa_census.py tools/aa_rom.py
+	python3 tools/aa_conti_gen.py
+
+src/aa_gen/aa_static_gen.h: tools/aa_static_gen.py tools/aa_census.py tools/aa_rom.py
+	python3 tools/aa_static_gen.py
 
 src/aa_gen/aa_cursor_gen.h: tools/aa_cursor_gen.py tools/aa_rom.py
 	python3 tools/aa_cursor_gen.py

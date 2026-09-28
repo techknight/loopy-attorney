@@ -50,6 +50,8 @@ void LP_SpriteUnderCheck(const struct AaDisplay *d);
 void LP_SpriteDraw(void);
 // The verdict's letters this frame (game state 9), after the sprites.
 void LP_VerdictDraw(void);
+// A game frame begins: the letters it hands over replace the last one's.
+void LP_VerdictFrame(void);
 
 unsigned LP_SpriteDrawn(void);          // entries drawn last frame
 unsigned LP_SpriteMissing(void);        // entries whose tiles no transfer covered
