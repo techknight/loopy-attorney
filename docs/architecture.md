@@ -159,3 +159,15 @@ ROM under LoopyMSE; the harness ROM (`SCENE=message`) and the game ROM's
 `LP_GAME_*` switches (`platform/lp_game.c`) reach the save question, the
 erase prompt, a case's end or a choice left for the record. What a frame
 costs, and how to measure it on the console, is in [perf.md](perf.md).
+
+For a look at every screen of a case, `make ROUTE=<case>` builds the
+**route player**: the host walker's decisions for that case, logged by
+`WALK_ROUTE`, pruned to the actions that moved the story and validated
+on the host by `tools/aa_route_gen.py` (`make route`, which needs
+`aahost`), are baked into `src/aa_gen/aa_route_gen.h` and replayed on
+the pad by `src/aa_route.c` -- each screen at rest answered with the
+next step's key, the text fast-forwarded with B, every new screen held
+still for a timed screenshot -- from the case's first card to its
+closing card. `platform/lp_route.c` prints each step to the serial
+port and the strip. It is a test driver, with one stand-in (the
+penalty count kept at five); nothing of it is in a shipping build.

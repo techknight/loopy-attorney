@@ -135,6 +135,8 @@ def prune(lines):
 
     last = None
     answers = {}
+    answered = {}
+    free_visits = {}
     for i, ln in enumerate(lines):
         if ln.kind in ACTIONS:
             last = i
@@ -148,7 +150,36 @@ def prune(lines):
             answers.setdefault((ln.sec, ln.key), []).append(i)
             if branch_penalised(i):
                 continue
+            # A free choice's visits after the last one that grew the
+            # messages seen, moved the story or took a new answer add
+            # nothing: the sweep goes round a testimony's press-and-
+            # answer as long as a branch is untried, and section 4's
+            # 0x8F was answered fourteen times over (case 2's run spent
+            # forty minutes on it, 2026-09-28). The visits before that
+            # last one are kept whole, useful or not: the answers are
+            # taken visit by visit, and section 16's parrot opens on
+            # 0x9F's third visit only if the two before it were made.
+            # The presses that asked the dropped visits go with them.
+            if not bound:
+                j = i + 1
+                while j < n and lines[j].kind in 'QY':
+                    j += 1
+                grew = j < n and lines[j].seen - ln.seen >= 2
+                moved = j < n and lines[j].digest != ln.digest
+                # ...or its branch goes on to another decision (a
+                # prompt, a nested choice) before the next action:
+                # section 16's 0x98 leads through a prompt to 0x9F.
+                leads = (j < n and lines[j].kind == 'C') \
+                    or any(lines[k].kind == 'Q' for k in range(i + 1, j))
+                taken = answered.setdefault((ln.sec, ln.key), set())
+                useful = grew or moved or leads or ln.a not in taken
+                taken.add(ln.a)
+                free_visits.setdefault((ln.sec, ln.key), []).append((i, useful))
             keep.add(i)
+    for visits in free_visits.values():
+        last = max((k for k, (i, useful) in enumerate(visits) if useful), default=-1)
+        for i, useful in visits[last + 1:]:
+            keep.discard(i)
     # A message every answer of which was penalised: the sweep's own
     # path is the first, kept so the player's answer is the sweep's
     # rather than a guess (section 8's 0xA0).
