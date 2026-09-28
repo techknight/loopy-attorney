@@ -535,7 +535,14 @@ void AaPort_ControlArt(unsigned which)
 // its spin (the affine words from a sine): the strip draws the mark from
 // the core's own fields (globals + 0x64, + 0x66; platform/lp_strip.c), so
 // there is nothing here to keep.
-void AaPort_PenaltyFrame(unsigned frame) { (void) frame; }
+// One frame of the mark being taken away into the breaking mark's tile
+// (sub_0202CF70, 0x0202D080-0x0202D094): 0x80 bytes from 0x01A8D174 +
+// frame * 0x80 to OBJ VRAM 0xE380, which the strip draws it from.
+void AaPort_PenaltyFrame(unsigned frame)
+{
+	if (frame < 10u)
+		LP_SpriteTransfer(0x01A8D174u + frame * 0x80u, 0xE380u, 0x80u, 0x0Fu);
+}
 void AaPort_PenaltySpin(void) { }
 
 // sub_02025C24's put-by, at Start: what the question will overwrite

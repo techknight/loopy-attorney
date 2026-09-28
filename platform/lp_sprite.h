@@ -52,6 +52,11 @@ void LP_SpriteDraw(void);
 void LP_VerdictDraw(void);
 // A game frame begins: the letters it hands over replace the last one's.
 void LP_VerdictFrame(void);
+// For a sprite drawn somewhere of the port's own (the strip's penalty
+// marks): the art at an OBJ VRAM offset, and an OBJ palette's map into the
+// live palette (made now if it is stale); 0 when either is not there.
+const uint8_t *LP_SpriteArtAt(uint32_t vram, unsigned len);
+const uint8_t *LP_SpriteMapOf(unsigned palette);
 
 unsigned LP_SpriteDrawn(void);          // entries drawn last frame
 unsigned LP_SpriteMissing(void);        // entries whose tiles no transfer covered

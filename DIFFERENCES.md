@@ -56,6 +56,14 @@ entries are added as each part of the game is ported, and the ones marked
   Why labels at all: the DS teaches its controls by showing them on the
   touch screen, and a port without one has to teach them somehow. (No
   switch.)
+
+  **The penalty marks are in the strip**, not over the picture: the DS
+  draws its five at the top right of the top screen (x 176-255, y 16-31);
+  the port draws the same 16x16 marks, in the same colours as near as the
+  shared palette has them, sixteen pixels apart at the strip's right end.
+  Spent marks go, as on the DS. The one being taken away plays its ten
+  frames but does not turn, which the DS does through an affine sprite.
+  (The user's choice, 2026-09-27. No switch.)
 - **The screen shake is vertical.** Opcode 27 shudders the screen by up to
   1, 3 or 7 pixels in both axes, a fresh offset every frame. The Loopy's
   bitmap layer has a display shift register for rows, so the vertical half

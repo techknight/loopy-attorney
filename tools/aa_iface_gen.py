@@ -44,9 +44,11 @@ BLOCKS = [
     # src/aa_trial.c: the cross-examination's arrows, six 16x16 frames
     # (XE_ARROW_ART_1 on, the frame tables' 0x20-byte steps)
     ('XE_ARROWS', 0x01A8CE74, 0x300),
-    # src/aa_state.c: SCENE_ART_3 / POPUP_PENALTY_AT, the penalty marks'
-    # two 16x16 frames, and SCENE_ART_4 / POPUP_ART_3, palette 3
-    ('SCENE_ART_3', 0x01A8D174, 0x80),
+    # src/aa_state.c: SCENE_ART_3 / POPUP_PENALTY_AT, the penalty mark,
+    # 16x16 -- and the ten frames of one breaking after it, which
+    # sub_0202CF70 uploads one at a time from here (0x0202D080) --
+    # and SCENE_ART_4 / POPUP_ART_3, palette 3
+    ('SCENE_ART_3', 0x01A8D174, 0x500),
     ('SCENE_ART_4', 0x01A807B4, 0x20),
     # src/aa_state.c: the verdict's confetti, one tile and four palettes
     ('CONFETTI_TILE', 0x01A9A5D4, 0x20),

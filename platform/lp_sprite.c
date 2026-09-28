@@ -163,6 +163,25 @@ static const uint8_t *RegionAt(uint32_t at, unsigned len)
 	return 0;
 }
 
+const uint8_t *LP_SpriteArtAt(uint32_t vram, unsigned len)
+{
+	return RegionAt(vram, len);
+}
+
+static void MapMake(unsigned p, unsigned gen);
+static unsigned Generation(void);
+
+const uint8_t *LP_SpriteMapOf(unsigned p)
+{
+	unsigned gen = Generation();
+
+	if (p >= PALETTES || !obj_pal_have[p])
+		return 0;
+	if (map_made[p] != gen + 1u)
+		MapMake(p, gen);
+	return map[p];
+}
+
 void LP_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2)
 {
 	if (slot >= OAM_SLOTS)

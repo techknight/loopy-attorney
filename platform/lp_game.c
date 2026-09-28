@@ -135,7 +135,8 @@
 // LP_GAME_GOTO_AFTER frames in section LP_GAME_GOTO_SECTION, the script is
 // sent to message LP_GAME_GOTO of that section, once, and A is pressed
 // every half second after (0xFFFF runs case 1's close-up itself instead,
-// 0xFFFE its verdict, 0xFFFD case 2's visitor room with Maya).
+// 0xFFFE its verdict, 0xFFFD case 2's visitor room with Maya, 0xFFFC the
+// penalty bar).
 // 0, the default, never.
 #ifndef LP_GAME_GOTO
 #define LP_GAME_GOTO 0
@@ -692,6 +693,11 @@ static void Logic(unsigned held, unsigned pressed)
 			0x1E, 0x0004, 0x0018, 0x0018, 0x1B, 0x001E,
 			0x0C, 0x7FFF, 0x0C, 0x7FFF
 		};
+		// 0xFFFC: the judge's bench with the penalty bar up (opcode 43).
+		static const uint16_t marks[] = {
+			0x1B, 0x0008, 0x1E, 0x0008, 0x0060, 0x0060, 0x43, 0x0001,
+			0x0C, 0x7FFF, 0x0C, 0x7FFF
+		};
 		static const uint16_t verdict[] = {
 			0x1B, 0x0008, 0x1E, 0x0008, 0x0060, 0x0060, 0x44, 0x0000,
 			0x0C, 0x7FFF, 0x0C, 0x7FFF
@@ -705,6 +711,8 @@ static void Logic(unsigned held, unsigned pressed)
 				ctx.pc = verdict;
 			else if (LP_GAME_GOTO == 0xFFFD)
 				ctx.pc = visitor;
+			else if (LP_GAME_GOTO == 0xFFFC)
+				ctx.pc = marks;
 			else
 				AaVm_GoTo(&ctx, &g, LP_GAME_GOTO);
 		}

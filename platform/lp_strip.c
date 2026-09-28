@@ -58,6 +58,7 @@
 #include <string.h>
 
 #include "lp_platform.h"
+#include "lp_sprite.h"
 #include "aa_vm.h"
 #include "aa_screen.h"
 #include "aa_touch.h"
@@ -82,7 +83,6 @@
 // bottom.
 #define LABEL_Y   (AA_STRIP_Y + 1)
 #define LABEL2_Y  (AA_STRIP_Y + 16)
-#define MARK_Y    (AA_STRIP_Y + 20)
 #define LABEL_X   4
 
 // ## The investigation's command menu (decision D18)
@@ -112,12 +112,23 @@ void AaPort_CommandMenu(unsigned cursor, unsigned count, int on)
 	cmd_on = on;
 }
 
-// The penalty marks, at the right-hand end as D12 has them.
-#define MARK_W    8
-#define MARK_H    8
-#define MARK_GAP  4
+// **The penalty marks**, at the right-hand end as D12 has them, drawn
+// with the DS's own art (the user, 2026-09-27: option B, the strip with
+// the real marks): the 16x16 mark at OBJ VRAM 0xE300 (tile 0x1C6) and
+// the one being taken away at 0xE380 (tile 0x1C7, its ten frames
+// uploaded one at a time), in OBJ palette 3, sixteen pixels apart as
+// sub_0202CF70 spaces them (MARK_SPACING 0x10). Spent marks are not
+// drawn, as the DS hides them; the breaking one plays its frames but does
+// not turn (the DS spins it through an affine matrix; DIFFERENCES.md).
+#define MARK_W    16
+#define MARK_H    16
+#define MARK_STEP 16
 #define MARKS     5
-#define MARK_X    (AA_STRIP_W - (MARKS * (MARK_W + MARK_GAP)) - 4)
+#define MARK_X    (AA_STRIP_W - MARKS * MARK_STEP - 4)
+#define MARK_TOP  (AA_STRIP_Y + 8)
+#define MARK_ART        0xE300u         // tile 0x1C6
+#define MARK_ART_BREAK  0xE380u         // tile 0x1C7
+#define MARK_PALETTE    3u
 
 // The strip's own ink: the font's four fixed entries (white 3, yellow 6,
 // green 9, red 12; docs\text.md), so the strip costs the palette
@@ -127,8 +138,6 @@ void AaPort_CommandMenu(unsigned cursor, unsigned count, int on)
 // and the band's dark blue, 11, is the one left.
 #define C_LABEL   3             // a label's letters, white
 #define C_KEY     6             // the key's own name, orange
-#define C_MARK    3             // a penalty mark still held
-#define C_SPENT   6             // and one spent: hollow, orange
 
 static unsigned draws;
 unsigned LP_StripDraws(void) { return draws; }
@@ -635,45 +644,49 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		Word(n, AA_VIEW_W - 110, LABEL_Y, C_KEY);
 	}
 #endif
-	// The penalty bar, while opcode 43 has it on: five marks, the spent
-	// ones dimmed. `lives` counts the ones left.
+	// The penalty bar, while opcode 43 has it on: sub_0202CF70's five
+	// slots left to right, the first 5 - lives hidden, the one being taken
+	// away (globals + 0x66, counted from the right) drawn from its own
+	// tile until its last frame.
 	if (!(g->flags1 & AA_GF1_BIT10))
 		return;
-	for (i = 0; i < MARKS; ++i) {
+	{
+		const uint8_t *map = LP_SpriteMapOf(MARK_PALETTE);
+		const uint8_t *mark = LP_SpriteArtAt(MARK_ART, 0x80u);
+		const uint8_t *breaking = LP_SpriteArtAt(MARK_ART_BREAK, 0x80u);
 		uint8_t *fb = LP_Fb();
-		int mx = MARK_X + (int) i * (MARK_W + MARK_GAP);
-		uint8_t ink = (i < g->lives) ? C_MARK : C_SPENT;
-		int row;
-		// The mark being taken away (globals + 0x66, counted from the
-		// right; state 9's PenaltyBar runs its ten frames three ticks
-		// each and the DS spins it through the affine words): here it
-		// blinks, solid and hollow by turns, for those thirty frames,
-		// and is spent when they are over.
-		int breaking = g->penalty_from != 0xFFu
-		               && i == (unsigned) (MARKS - 1u - g->penalty_from);
-		int solid = breaking ? ((g->penalty_frame & 1u) == 0) : (i < g->lives);
 
-		if (breaking)
-			ink = (g->penalty_frame & 1u) ? C_SPENT : C_MARK;
+		if (!map || !mark)
+			return;
+		for (i = 0; i < MARKS; ++i) {
+			const uint8_t *art = mark;
+			int mx = MARK_X + (int) i * MARK_STEP, t;
 
-		for (row = 0; row < MARK_H; ++row) {
-			int yy = MARK_Y + row;
-			int col;
-
-			if (yy < 0 || yy >= LP_FB_H)
-				continue;
-			for (col = 0; col < MARK_W; ++col) {
-				int xx = mx + col;
-				// Held marks are solid, spent ones hollow, so
-				// the two are told apart without colour --
-				// which matters on a CRT and in a photograph.
-				int edge = (row == 0 || row == MARK_H - 1 ||
-				            col == 0 || col == MARK_W - 1);
-
-				if (xx < 0 || xx >= LP_FB_W)
+			if (g->penalty_from != 0xFFu
+			    && i == (unsigned) (MARKS - g->penalty_from)) {
+				if (g->penalty_frame >= 9u || !breaking)
 					continue;
-				if (solid || edge)
-					fb[yy * LP_FB_W + xx] = ink;
+				art = breaking;
+			} else if (i < (unsigned) (MARKS - g->lives)) {
+				continue;
+			}
+			// 1D tiles, four 8x8 cells in a 16x16, 4 bits a pixel.
+			for (t = 0; t < 4; ++t) {
+				const uint8_t *cell = art + t * 32;
+				int cx = mx + (t & 1) * 8, cy = MARK_TOP + (t >> 1) * 8, row, b;
+
+				for (row = 0; row < 8; ++row) {
+					uint8_t *d = fb + (cy + row) * LP_FB_W + cx;
+
+					for (b = 0; b < 4; ++b) {
+						unsigned v = cell[row * 4 + b];
+
+						if (v & 15u)
+							d[b * 2] = map[v & 15u];
+						if (v >> 4)
+							d[b * 2 + 1] = map[v >> 4];
+					}
+				}
 			}
 		}
 	}
