@@ -610,8 +610,8 @@ typedef struct AaTouchSlot {
 	uint8_t sub;                    // +1
 	uint8_t live;                   // +2    Move/Talk: a real entry (0 past the count)
 	uint8_t delay;                  // +3    frames before it starts moving
-	uint8_t pressed;                // +4    chosen
-	uint8_t arrived;                // +5
+	uint8_t pressed;                // +4    chosen: the label's second (gold) palette
+	uint8_t hidden;                 // +5    the draw skips the plate (sub_0205548C, 0x02057F98)
 	uint8_t bits;                   // +6    bit 1: this slot's animation is done
 	int16_t x, y;                   // +8, +0xA
 	uint16_t angle;                 // +0x10  0..0x8000, the flip or the rise

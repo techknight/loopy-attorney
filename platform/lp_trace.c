@@ -127,6 +127,12 @@ void LP_TraceMark(char kind, uint32_t a, uint32_t b)
 		hist[0] = hist[1] = hist[2] = hist[3] = hist[4] = hist[5] = 0;
 	}
 	Add('M', (uint32_t) (unsigned char) kind, a, b, 0, 0);
+	// A DIRTYTEST fault ('D' a writer, 'W' a widened pixel) is the
+	// last thing a run is kept for: out at once, not with the batch.
+	if (kind == 'D' || kind == 'W') {
+		Flush();
+		after_flush = 1;
+	}
 }
 
 static uint32_t split[5];

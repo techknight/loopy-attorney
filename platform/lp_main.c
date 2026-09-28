@@ -582,6 +582,16 @@ int main(void)
 			db[17] = 0;
 			LP_StripDebug(db);
 		}
+#elif defined(LP_GAME_ROUTE) && LP_GAME_ROUTE
+		{
+			// The route player's step, situation, steps taken and
+			// skipped, penalties, and H while a screen is held
+			// (platform/lp_route.c), so a screenshot says where it is.
+			char db[24];
+
+			LP_RouteReadout(db);
+			LP_StripDebug(db);
+		}
 #endif
 #if LP_INSTRUMENTS
 		// Four lamps in the **strip**, not in the view: an instrument

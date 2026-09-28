@@ -1,0 +1,122 @@
+// Loopy Attorney
+// Copyright (C) 2026 Derek Quenneville
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// **The route player on the Loopy** (make ROUTE=<case 1-4>): the host
+// walker's decisions for one case, baked by tools/aa_route_gen.py into
+// src/aa_gen/aa_route_gen.h and replayed by src/aa_route.c on the pad,
+// so the game plays itself from the case's first card to its closing
+// card with nobody at the keyboard -- for a capture run that looks at
+// every screen of the game (the user, 2026-09-28: draw order, missing
+// art, performance, through the whole game with the walkthrough).
+//
+// What this file adds to the driver: B held wherever the driver allows
+// it (the text fast-forwards, AA_SKIP_ALL), released for the frames a
+// new screen is held still so a timed screenshot sees it; every event
+// (a step taken or skipped, a hold, a penalty) printed to the serial
+// port, which LoopyMSE logs under --verbose (tools/aa_serial.py --route
+// reads it back); and the strip's readout. Nothing here is in a
+// shipping build: LP_GAME_ROUTE is 0 unless ROUTE= is given.
+#include <stdint.h>
+#include <stdio.h>
+
+#include "lp_route.h"
+
+#if LP_GAME_ROUTE
+
+#include "aa_route.h"
+#include "aa_gen/aa_route_gen.h"
+#include "aa_vm.h"
+
+#ifndef LP_ROUTE_CASE
+#define LP_ROUTE_CASE 1
+#endif
+// How long a new screen of the hold set is left alone (frames).
+#ifndef LP_ROUTE_HOLD
+#define LP_ROUTE_HOLD 180
+#endif
+
+#define CASE_INDEX ((unsigned) (LP_ROUTE_CASE - 1))
+
+static unsigned printed;                // events already on the wire
+static unsigned done_said;
+
+unsigned LP_RouteFirstPart(void)
+{
+	return aa_route_cases[CASE_INDEX].first_part;
+}
+
+void LP_RouteInit(void)
+{
+	AaRoute_Begin(&aa_route_cases[CASE_INDEX], CASE_INDEX, AA_ROUTE_LIVES,
+	              LP_ROUTE_HOLD);
+	printf("R begin case %u part %u steps %u %s\n", (unsigned) LP_ROUTE_CASE,
+	       LP_RouteFirstPart(), aa_route_cases[CASE_INDEX].count,
+	       aa_route_cases[CASE_INDEX].pruned ? "pruned" : "full");
+}
+
+// One line an event, short: the serial port is a millisecond a
+// character and the line is printed inside the frame.
+static void Say(const AaRouteEvent *e)
+{
+	static const char kinds[] = "?ASHPN";  // act, skip, hold, penalty, note
+	char k = e->kind < sizeof kinds - 1 ? kinds[e->kind] : '?';
+
+	printf("R %c %u %u %u %lu\n", k, (unsigned) e->step, (unsigned) e->situation,
+	       (unsigned) e->code, (unsigned long) e->frame);
+}
+
+void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
+{
+	unsigned sit, n;
+
+	AaRoute_Pad(ctx, g, pad, &sit);
+	if (!AaRoute_Holding() && AaRoute_SkipOk(g))
+		pad->held |= AA_KEY_B;
+	for (n = printed; n < AaRoute_Events(); ++n) {
+		AaRouteEvent e;
+
+		if (AaRoute_Event(n, &e))
+			Say(&e);
+	}
+	printed = n;
+	if (!done_said && AaRoute_Done(g)) {
+		done_said = 1;
+		printf("R done frames %lu taken %u skipped %u penalties %u\n",
+		       (unsigned long) g->frames, AaRoute_Taken(), AaRoute_Skipped(),
+		       AaRoute_Penalties());
+	}
+}
+
+// "R" step(3) sit(1) taken(3) skipped(2) penalties(1), hex.
+void LP_RouteReadout(char *db)
+{
+	static const char hex[] = "0123456789ABCDEF";
+	unsigned step = AaRoute_Step(), taken = AaRoute_Taken();
+	unsigned skipped = AaRoute_Skipped(), pen = AaRoute_Penalties();
+
+	db[0] = 'R';
+	db[1] = hex[(step >> 8) & 15]; db[2] = hex[(step >> 4) & 15]; db[3] = hex[step & 15];
+	db[4] = ' ';
+	db[5] = hex[AaRoute_Situation() & 15];
+	db[6] = ' ';
+	db[7] = hex[(taken >> 8) & 15]; db[8] = hex[(taken >> 4) & 15]; db[9] = hex[taken & 15];
+	db[10] = ' ';
+	db[11] = hex[(skipped >> 4) & 15]; db[12] = hex[skipped & 15];
+	db[13] = ' ';
+	db[14] = hex[pen & 15];
+	db[15] = AaRoute_Holding() ? 'H' : ' ';
+	db[16] = 0;
+}
+
+#else
+
+unsigned LP_RouteFirstPart(void) { return 0; }
+void LP_RouteInit(void) {}
+void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
+{
+	(void) ctx; (void) g; (void) pad;
+}
+void LP_RouteReadout(char *db) { db[0] = 0; }
+
+#endif

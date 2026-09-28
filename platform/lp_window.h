@@ -27,8 +27,8 @@ int LP_WindowTag(void);
 // The rectangle the box covers solidly, so a caller need not draw what is
 // behind it (the flat body, inside the corner and edge tiles). 0 when the
 // box is down or mid-slide.
-// The case-end reveal's panel at x (platform/lp_window.c).
-void LP_WindowPanel(int x);
+// The reveal's and the part card's panel at (x, y) (platform/lp_window.c).
+void LP_WindowPanel(int x, int y);
 // The title's Continue panel (platform/lp_window.c).
 void LP_WindowContinue(void);
 int LP_WindowSolid(const struct AaDisplay *d, int *top, int *bottom,

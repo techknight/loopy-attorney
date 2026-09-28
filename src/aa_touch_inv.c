@@ -125,6 +125,7 @@ int AaInv_SlideIn(AaTouchSlot *s)
 		s->delay--;
 		return 0;
 	}
+	s->hidden = 0;                  /* +5 = 0 once the delay is out */
 	if (s->frame >= SLIDE_FRAMES)
 		return 1;
 	s->frame++;
@@ -271,7 +272,7 @@ static void PlatesInit(AaGlobals *g, AaTouchScreen *s)
 		s->slot[i].phase = 0;
 		s->slot[i].delay = 0;
 		s->slot[i].frame = 0;
-		s->slot[i].arrived = 0;
+		s->slot[i].hidden = 0;
 		s->slot[i].pressed = 0;
 		s->slot[i].live = (uint8_t) (i < 2 || g->character_shown);
 	}

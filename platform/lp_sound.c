@@ -47,6 +47,36 @@ static const lps_song_t *music_now;     // the song playing, for a bring-back
 #endif
 static unsigned effect_last = 0xFFFFu;  // the effect id last started
 
+// The library runs its sequencer and effect engine from the 500 Hz
+// clock interrupt (LP_SoundTick), and every call below runs on the main
+// line; both write the MIDI queue, the sounding maps and the effect
+// list, and the library has no critical section of its own (its
+// LPS_CRIT_* hooks are unused). So each call is made with interrupts
+// off: a few microseconds, less than one tick. (Found by the sound audit
+// of 2026-09-28: a byte lost from the queue leaves a note droning or
+// the effect channel on a wrong timbre until the next program change.)
+#define SOUND_CALL(call) do { \
+		uint32_t sr_ = LP_IrqBlock(); \
+		call; \
+		LP_IrqRestore(sr_); \
+	} while (0)
+
+// sub_020258F4's English branch (AaSound_Effect) hands the port the six
+// voice clips as the DS's own sequence numbers, 400-405, where the
+// effect table is by effect id: back to the id the design is keyed on.
+static unsigned EffectId(unsigned number)
+{
+	switch (number) {
+	case 400: return 0x51u;         // Phoenix's "Objection!"
+	case 401: return 0x47u;         // "Hold it!"
+	case 402: return 0x39u;         // Payne's "Objection!"
+	case 403: return 0x38u;         // Edgeworth's
+	case 404: return 0x41u;         // von Karma's
+	case 405: return 0x37u;         // "Take that!"
+	default: return number;
+	}
+}
+
 void LP_SoundInit(void)
 {
 	lps_config_t cfg = LPS_CONFIG_DEFAULT;
@@ -91,7 +121,7 @@ void AaPort_MusicStart(unsigned number)
 #ifdef AA_HAVE_AUDIO
 	if (sound_up && number < AA_TRACK_SLOTS && aa_song_of[number] != 0xFFu) {
 		music_now = &aa_song[aa_song_of[number]];
-		LPS_MusicPlay(music_now);
+		SOUND_CALL(LPS_MusicPlay(music_now));
 		return;
 	}
 #endif
@@ -125,11 +155,11 @@ void AaPort_MusicVolume(unsigned target, unsigned frames)
 	if (!sound_up)
 		return;
 	if (target == 0) {
-		LPS_MusicFadeToMute((uint16_t) (frames * 1000u / 60u));
+		SOUND_CALL(LPS_MusicFadeToMute((uint16_t) (frames * 1000u / 60u)));
 		return;
 	}
 	if (target >= 0x40u || !LPS_MusicMuted())
-		LPS_MusicMute(0);
+		SOUND_CALL(LPS_MusicMute(0));
 #else
 	(void) target;
 	(void) frames;
@@ -142,7 +172,7 @@ void AaPort_MusicPause(int on)
 {
 	MUSIC_MARK(3u << 24 | (unsigned) on, (uint32_t) LPS_MusicPlaying());
 	if (sound_up)
-		LPS_MusicPause(on);
+		SOUND_CALL(LPS_MusicPause(on));
 }
 
 // sub_0205ED40: the music stopped; the track field goes to 0xFF with it,
@@ -151,7 +181,7 @@ void AaPort_MusicStop(void)
 {
 	MUSIC_MARK(4u << 24, (uint32_t) LPS_MusicPlaying());
 	if (sound_up)
-		LPS_MusicStop();
+		SOUND_CALL(LPS_MusicStop());
 #ifdef AA_HAVE_AUDIO
 	music_now = 0;
 #endif
@@ -162,11 +192,12 @@ void AaPort_MusicStop(void)
 // counts and stays silent.
 void AaPort_EffectStart(unsigned number)
 {
+	number = EffectId(number);
 #ifdef AA_HAVE_AUDIO
 	if (sound_up && number < (unsigned) (sizeof aa_sfx_index / sizeof aa_sfx_index[0])
 	    && aa_sfx_index[number] != 0xFFu) {
 		effect_last = number;
-		(void) LPS_SfxPlay(aa_sfx_index[number]);
+		SOUND_CALL((void) LPS_SfxPlay(aa_sfx_index[number]));
 		return;
 	}
 #endif
@@ -180,8 +211,9 @@ void AaPort_EffectStart(unsigned number)
 // id is not sounding and nothing is done, as on the DS.
 void AaPort_EffectStop(unsigned number)
 {
+	number = EffectId(number);
 	if (sound_up && number == effect_last) {
-		LPS_SfxSilence();
+		SOUND_CALL(LPS_SfxSilence());
 		effect_last = 0xFFFFu;
 	}
 }
@@ -200,6 +232,7 @@ int LP_SoundHasTrack(unsigned number)
 
 int LP_SoundHasEffect(unsigned number)
 {
+	number = EffectId(number);
 #ifdef AA_HAVE_AUDIO
 	return number < (unsigned) (sizeof aa_sfx_index / sizeof aa_sfx_index[0])
 	       && aa_sfx_index[number] != 0xFFu;

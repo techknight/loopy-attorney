@@ -57,6 +57,7 @@
 #include "lp_save.h"
 #include "aa_title.h"
 #include "aa_gen/aa_script_gen.h"
+#include "aa_gen/aa_window_gen.h"
 #include "aa_ops_gen.h"
 
 #include "lp_anim.h"
@@ -77,6 +78,7 @@
 #include "lp_text.h"
 #include "lp_window.h"
 #include "lp_port.h"
+#include "lp_route.h"
 #include "lp_video.h"
 
 // For a capture: a part to boot straight into, past the title -- game
@@ -94,6 +96,11 @@
 // capture of one wants to land anyway.
 #ifndef LP_GAME_AUTO
 #define LP_GAME_AUTO 0
+#endif
+// The route player (make ROUTE=<case>; platform/lp_route.c): the case
+// plays itself from its first card to its closing card.
+#ifndef LP_GAME_ROUTE
+#define LP_GAME_ROUTE 0
 #endif
 #ifndef LP_GAME_AUTO_SKIP
 #define LP_GAME_AUTO_SKIP 0
@@ -592,6 +599,9 @@ void LP_GameInit(void)
 		g.progress = (uint8_t) ((LP_GAME_REVEAL == 1 ? 2u : LP_GAME_REVEAL == 5 ? 3u : 4u) << 4);
 		g.state = 11;
 		g.state_b3 = (uint8_t) (LP_GAME_REVEAL == 1 ? 1u : LP_GAME_REVEAL == 5 ? 2u : 3u);
+	} else if (LP_GAME_ROUTE) {
+		g.section = (uint8_t) LP_RouteFirstPart();
+		g.state = 13;
 	} else if (LP_GAME_PART >= 0) {
 		g.section = (uint8_t) LP_GAME_PART;
 		g.state = 13;
@@ -607,6 +617,8 @@ void LP_GameInit(void)
 		touch.mode[0] = 5;
 		touch.busy_byte = 2;
 	}
+	if (LP_GAME_ROUTE)
+		LP_RouteInit();
 
 	ctx.message = 0xFFFF;
 	// The typing speed is the script's own: every message starts at 3
@@ -749,6 +761,10 @@ static void Logic(unsigned held, unsigned pressed)
 		if (hold)
 			goto no_auto;
 	}
+	// The route player: the pad from the case's baked decisions, B held
+	// where the driver allows the fast-forward (platform/lp_route.c).
+	if (LP_GAME_ROUTE)
+		LP_RoutePad(&ctx, &g, &pad);
 	// With LP_GAME_AUTO_SKIP (frames), LP_GAME_AUTO also holds B, which
 	// fast-forwards every message (AA_SKIP_ALL), and each choice is left
 	// on the screen that many frames before it is answered: a timed
@@ -1082,12 +1098,14 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	if (!record_view)
 		LP_WindowDraw(&display);
 	{
-		int px;
+		int px, py;
 
 		// The case-end reveal's panel, under its line (src/aa_title.c),
-		// and the Continue screen's.
+		// the part card's (src/aa_part.c) and the Continue screen's.
 		if (AaTitle_Panel(&g, &px))
-			LP_WindowPanel(px);
+			LP_WindowPanel(px, AA_PANEL_Y);
+		else if (AaState_CardPanel(&g, &px, &py))
+			LP_WindowPanel(px, py);
 		if (AaTitle_ContinuePanel(&g))
 			LP_WindowContinue();
 	}

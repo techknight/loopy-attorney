@@ -160,6 +160,32 @@ int LPS_SfxPlay(uint16_t id)
 	if (!LPS_VoiceClaim(chans, g->priority, hold_ms))
 		return 0; /* lps_voice counts this refusal itself */
 
+	/* The gesture this one displaces goes whole: the steps it had still
+	 * to take on these channels would otherwise fire over the new one
+	 * (its later notes struck, its bends applied to the new note), and
+	 * its notes are about to be killed by the program change anyway. */
+	i = 0;
+	while (i < n_pending) {
+		if (pending[i].ch != 0xFF && (chans & (1u << pending[i].ch))) {
+			pending_t *src = &pending[--n_pending];
+
+			pending[i].at_tick = src->at_tick;
+			pending[i].ch = src->ch;
+			pending[i].op = src->op;
+			pending[i].arg = src->arg;
+			pending[i].gate8 = src->gate8;
+			continue;
+		}
+		i++;
+	}
+	{
+		uint8_t ch;
+
+		for (ch = 0; ch < LPS_CHANNELS; ch++)
+			if (chans & (1u << ch))
+				voice[ch].release_tick = 0;
+	}
+
 	/* Clear each channel before use, and select its timbre in the same two
 	 * bytes.
 	 *

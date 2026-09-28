@@ -110,8 +110,8 @@ static void ClearSlots(AaTouchScreen *s)
 	for (i = 0; i < 5u; ++i)
 		if (i < sizeof s->slot / sizeof s->slot[0])
 			memset(&s->slot[i], 0, sizeof s->slot[i]);
-	s->slot[0].arrived = 1;         /* +0x21 */
-	s->slot[1].arrived = 1;         /* +0x3B */
+	s->slot[0].hidden = 1;         /* +0x21 */
+	s->slot[1].hidden = 1;         /* +0x3B */
 	s->word3e = TRIAL_FRAME_X0;
 	s->word40 = TRIAL_FRAME_Y0;
 }

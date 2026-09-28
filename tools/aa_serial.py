@@ -50,6 +50,9 @@ def trace(lines):
             pictures.append((ms, frame, b, c))
         elif kind == 'M' and a == ord('D'):
             print(f'DIRTYTEST failed at {ms} ms, frame {frame}: pixel ({b}, {c})')
+        elif kind == 'M' and a == ord('W'):
+            print(f'DIRTYTEST failed at {ms} ms, frame {frame}: a widened pixel '
+                  f'(the picture or slide-strip check in lp_scene.c)')
     print(f'unpacks: {len(unpack)}, {sum(u[2] for u in unpack)} ms, '
           f'{sum(max(u[3], 0) for u in unpack)} bytes out')
     for u in sorted(unpack, key=lambda u: -u[2])[:15]:

@@ -247,6 +247,7 @@ void LP_FadeApply(const AaDisplay *d)
 		if (applied || dim_applied) {
 			for (i = 0; i < 256; ++i)
 				LP_PalSet(i, base[i]);
+			LP_BackdropSet(base[0]);
 			applied = 0;
 			dim_applied = 0;
 			dim_what_applied = 0;
@@ -260,6 +261,11 @@ void LP_FadeApply(const AaDisplay *d)
 		return;                         // already on the screen
 	for (i = 0; i < 256; ++i)
 		LP_PalSet(i, Compose(i, level, white));
+	// A pixel of 0 shows the VDP's backdrop colour, not entry 0: a black
+	// screen (picture 0xFFF) under a fade to white or a flash goes white
+	// on the DS, whose master brightness covers its backdrop, so the
+	// backdrop follows entry 0 here.
+	LP_BackdropSet(Compose(0, level, white));
 	applied = level;
 	white_applied = white;
 	dim_applied = dim_level;

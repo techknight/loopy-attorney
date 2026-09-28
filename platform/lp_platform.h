@@ -19,6 +19,25 @@
 // compiler folds it into them and the loop is back in the cartridge.
 #define LP_RAMLEAF __attribute__((section(".ramfunc"), noinline))
 
+// Block interrupts round a read-modify-write of something an interrupt
+// handler also writes: the pad's edge set (the 100 Hz sampler), the
+// sound library's MIDI queue and effect list (the 500 Hz tick). Returns
+// the status register to give LP_IrqRestore. A few microseconds at most.
+static inline uint32_t LP_IrqBlock(void)
+{
+	uint32_t sr, masked;
+
+	__asm__ __volatile__ ("stc sr,%0" : "=r" (sr));
+	masked = sr | 0x000000F0u;
+	__asm__ __volatile__ ("ldc %0,sr" : : "r" (masked));
+	return sr;
+}
+
+static inline void LP_IrqRestore(uint32_t sr)
+{
+	__asm__ __volatile__ ("ldc %0,sr" : : "r" (sr));
+}
+
 
 
 // Called by whichever backend code actually waited on vblank, so that the

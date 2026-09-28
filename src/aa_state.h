@@ -44,6 +44,8 @@ void AaState_PenaltyPanel(AaCtx *ctx, AaGlobals *g, int force);
 // src/aa_part.c: state_13, the part's start card, and state_11, a case's
 // closing card.
 void AaState_PartStart(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+// The part card's panel at (x, y) while one is up (src/aa_part.c).
+int AaState_CardPanel(const AaGlobals *g, int *x, int *y);
 void AaState_CaseClosing(AaCtx *ctx, AaGlobals *g);
 // sub_02026EA0's picture: the closing card, a full-screen 8-bit picture
 // (/data.bin 0x01A7C1CC, 0x3DE7 bytes packed, English; 0x01A77D1C

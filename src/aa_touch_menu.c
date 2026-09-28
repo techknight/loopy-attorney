@@ -50,7 +50,7 @@ static void TalkSlots(AaGlobals *g, AaTouchScreen *s, int record)
 		sl->phase = 0;
 		sl->frame = 0;
 		sl->pressed = 0;
-		sl->arrived = 1;
+		sl->hidden = 1;
 		sl->angle = 0x5555;     /* DAT_02056488: the resting angle */
 		sl->size = 100;
 		sl->delay = (uint8_t) (i * 5);
@@ -245,7 +245,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				if (i == *cursor) {
 					if (sl->delay < TALK_CHOSEN_STEP) {
 						sl->delay++;
-						sl->arrived = (uint8_t) (sl->delay % 10 < 6);
+						sl->hidden = (uint8_t) (sl->delay % 10 < 6);
 					} else if (s->count == 1) {
 						t->phase[d]++;
 					}
@@ -256,7 +256,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 						sl->angle = (uint16_t) a;
 					} else {
 						sl->angle = WORD_ANGLE_UP;
-						sl->arrived = 1;
+						sl->hidden = 1;
 						if (s->slot[*cursor].delay == TALK_CHOSEN_STEP) {
 							if (last == *cursor) {
 								if (i == s->count - 2u)
@@ -326,7 +326,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 					sl->angle = (uint16_t) (sl->angle - TALK_FALL);
 				} else {
 					sl->angle = TALK_LEAVE_END;
-					sl->arrived = 1;
+					sl->hidden = 1;
 				}
 			}
 			if (s->slot[3].angle == TALK_LEAVE_END)
@@ -353,7 +353,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		case 0:
 			for (i = 0; i < TALK_ROWS; ++i) {
 				s->slot[i].angle = 0x5555;
-				s->slot[i].arrived = 0;
+				s->slot[i].hidden = 0;
 				s->slot[i].delay = (uint8_t) ((3 - i) * 3);
 			}
 			s->byte89 = 0;
@@ -412,7 +412,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				TalkSlots(g, s, record);
 				for (i = 0; i < TALK_ROWS; ++i) {
 					s->slot[i].angle = 0x5555;
-					s->slot[i].arrived = 0;
+					s->slot[i].hidden = 0;
 					s->slot[i].delay = (uint8_t) ((3 - i) * 3);
 					s->slot[i].pressed = 0;
 				}
@@ -478,7 +478,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 					sl->angle = (uint16_t) (sl->angle + TALK_RISE);
 				} else {
 					sl->angle = 0x5555;
-					sl->arrived = 1;
+					sl->hidden = 1;
 				}
 			}
 			if (s->slot[3].angle == 0x5555)
@@ -541,7 +541,7 @@ static void MoveSlots(AaGlobals *g, AaTouchScreen *s, AaMove *m)
 
 		sl->angle = WORD_ANGLE_UP;
 		sl->delay = (uint8_t) (6 + i * 3);
-		sl->arrived = 1;
+		sl->hidden = 1;
 		sl->x = 0x32;
 		// 0x02056E10: the y from the Move table at 0x020BC674, row
 		// count - 1 (the x is the 0x32 above, not the table's); the
@@ -736,7 +736,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				if (i == m->cursor) {
 					if (sl->delay < MOVE_FLIP_FRAMES) {
 						sl->delay++;
-						sl->arrived = (uint8_t) (sl->delay % 10 < 6);
+						sl->hidden = (uint8_t) (sl->delay % 10 < 6);
 					} else {
 						t->leaving = 1;
 						sl->delay = MOVE_FLIP_FRAMES;
@@ -744,7 +744,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				} else if (sl->delay == 0) {
 					if ((int) sl->angle - MOVE_FALL < 0x8001) {
 						sl->angle = WORD_ANGLE_UP;
-						sl->arrived = 1;
+						sl->hidden = 1;
 						if (s->slot[m->cursor].delay == MOVE_FLIP_FRAMES) {
 							if ((m->cursor == 3 && i == 2)
 							    || (m->cursor != 3 && i == 3))
@@ -792,7 +792,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		case 0:
 			for (i = 0; i < 4; ++i) {
 				s->slot[i].angle = WORD_ANGLE_HALF;
-				s->slot[i].arrived = 0;
+				s->slot[i].hidden = 0;
 				s->slot[i].delay = (uint8_t) ((3 - i) * 3);
 			}
 			s->byte89 = 0;
@@ -870,7 +870,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 					sl->angle = (uint16_t) (sl->angle + MOVE_RISE);
 				} else {
 					sl->angle = MOVE_RISE_END;
-					sl->arrived = 1;
+					sl->hidden = 1;
 				}
 				if (sl->angle > 0x471Cu)
 					sl->x = (int16_t) (sl->x + 8 < 0x32 ? sl->x + 8 : 0x32);
@@ -916,7 +916,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				}
 				if ((int) sl->angle - MOVE_RETURN < (int) MOVE_LEAVE_END + 1) {
 					sl->angle = MOVE_LEAVE_END;
-					sl->arrived = 1;
+					sl->hidden = 1;
 				} else {
 					sl->angle = (uint16_t) (sl->angle - MOVE_RETURN);
 				}

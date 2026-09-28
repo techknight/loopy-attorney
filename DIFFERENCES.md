@@ -429,6 +429,12 @@ entries are added as each part of the game is ported, and the ones marked
   the original wave's measured length, attack, pitch and brightness,
   with the reasoning beside each. Effect 0x6F has no sequence in the
   original either and stays silent. None has been listened to yet.
+- **One effect at a time, blips included.** The DS plays its effects on
+  several players at once; the synth's effects share one channel, and a
+  gesture in flight keeps it for its length: the text's typing blips
+  are not played under a scene's opening effect (about the first
+  second of a line after 0x0E or 0x11), and an effect started over
+  another silences the first. (No switch.)
 
 ## Cartridge
 

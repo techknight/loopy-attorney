@@ -221,14 +221,15 @@ LP_RAMLEAF static void Cell4(const uint8_t *raw, int x, int y)
 // has been added." is typed on (touch 01 mode 5): the nine-patch of
 // tools/aa_window_gen.py at `x`, AA_PANEL_Y, over the title's logo. The
 // port had the line bare over the logo (the user, perf9).
-void LP_WindowPanel(int x)
+void LP_WindowPanel(int x, int y)
 {
 	int r, c;
 	unsigned i;
 
 	// Its colours are the box's (the same palette block), which only
 	// the box's own showing lays -- and the title never shows the box --
-	// and one of its own, in a character bank nothing has at the title.
+	// and one of its own, in a character bank nothing has at the title
+	// or at the part card (picture 0x43, no character).
 	for (i = 0; i < AA_WINDOW_COLOURS; ++i)
 		LP_PalSetFaded(aa_window_colour[i].at, aa_window_colour[i].rgb);
 	for (i = 0; i < AA_PANEL_COLOURS; ++i)
@@ -242,10 +243,10 @@ void LP_WindowPanel(int x)
 
 			if (cx < 0 || cx + 8 > LP_FB_W)
 				continue;
-			Cell4(aa_panel_tile[t], cx, AA_PANEL_Y + r * 8);
+			Cell4(aa_panel_tile[t], cx, y + r * 8);
 		}
 	}
-	LP_FbTouch(x, AA_PANEL_Y, AA_PANEL_COLS * 8, AA_PANEL_ROWS * 8);
+	LP_FbTouch(x, y, AA_PANEL_COLS * 8, AA_PANEL_ROWS * 8);
 }
 
 // **The Continue screen's "LOAD" panel** (conti2, tools/aa_conti_gen.py),
@@ -499,8 +500,11 @@ void LP_WindowDraw(const AaDisplay *d)
 		} else if (!tag_held || tag_held_gen != LP_FbGen()
 		           || LP_FbGuardDirty(LP_GUARD_TAG, &gx, &gy, &gw, &gh) != 0) {
 			TagArt(tx, ty);
-			LP_FbBackdropMarkSkip(LP_GUARDS_BELOW_BOX, tx, ty,
-			                      AA_TAG_COLS * 8, 2 * 8);
+			// The answers are drawn before the tag and it lands on
+			// answer 0 whenever the box is up under a choice: marked
+			// as below it, or each would dirty the other every frame.
+			LP_FbBackdropMarkSkip(LP_GUARDS_BELOW_BOX | (1u << LP_GUARD_CHOICE),
+			                      tx, ty, AA_TAG_COLS * 8, 2 * 8);
 			LP_FbGuardArm(LP_GUARD_TAG, tx, ty, AA_TAG_COLS * 8, 2 * 8);
 			tag_held = 1;
 			tag_held_index = tag_index;

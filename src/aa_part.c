@@ -60,8 +60,11 @@ const uint8_t aa_part_last[4] = { 1, 5, 0x0B, 0x11 };
 #define END_PAL_SLOT_A   0x1A
 #define END_PAL_SLOT_B   0x11
 
+static uint8_t card_panel;              // the card's panel slide has been started (below)
+
 static void EndWord(AaGlobals *g, uint32_t word)
 {
+	card_panel = 0;
 	g->state = (uint8_t) word;
 	g->sub_state = (uint8_t) (word >> 8);
 	g->state_b2 = (uint8_t) (word >> 16);
@@ -217,7 +220,8 @@ void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g)
 //      then the script on, the window shown, the message 0xFFFF, and
 //      the go-to: resident 7 ("Load failed.") with sub-state 0x1D
 //      when the backup did not load (sub_020287E0), else 8 + part.
-//      The text at (9, 0x34) (0x26 when not English; sub_020243F0);
+//      The text at (9, 0x26) (0x34 when not English: globals+4 == 1
+//      is English, 0x020260F8; sub_020243F0);
 //      the fade fields reused as a blend counter (counter 0, period 1,
 //      level 0x10), BLDCNT 0x840, BLDALPHA (16 - level) | level << 8;
 //      sub-state + 1: 3, or 0x1E.
@@ -273,7 +277,18 @@ void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g)
 #define CARD_SCENE_FLAGS    0x0Cu
 #define CARD_PRESET         0x0Du
 #define CARD_TEXT_X         9
-#define CARD_TEXT_Y         0x34u   /* English; 0x26 otherwise */
+#define CARD_TEXT_Y         0x26u   /* English (globals+4 == 1); 0x34 otherwise */
+// The panel the line is typed on: the reveal's dark red nine-patch
+// (0x020A7068 through sub_0201B04C, the "second table" of kind 5),
+// sliding in from the right a cell a frame to rest at x 24, and never
+// slid out -- it leaves with the fade. State 13 writes no BG2 offset,
+// and every way into it has just run sub_02020878 (0x02020910: VOFS 0,
+// HOFS 8), so its map rows 2-11 are the screen's y 16..95, 32 above the
+// reveal's (which scrolls -32). No DS capture can show it: the DS's own
+// play never enters sub-states 1-3 (Continue goes 4 -> 9 -> 8), only the
+// port's and the probe's boot do.
+#define CARD_PANEL_X        24
+#define CARD_PANEL_Y        16
 #define CARD_BLEND_CONTROL  0x0840u
 #define CARD_BLEND_LEVELS   0x10u
 #define CARD_MESSAGE_FAILED 7u
@@ -306,6 +321,21 @@ static void CardBlend(AaGlobals *g)
 	g->display->blend_alpha = (uint16_t) ((CARD_BLEND_LEVELS - level) | level << 8);
 }
 
+// **Where the card's panel is**, for the platform to draw it, as
+// AaTitle_Panel gives the reveal's: the slide's ring is the number of
+// cells moved, so the panel rests once the ring is at its end. 0 while
+// no card is up.
+int AaState_CardPanel(const AaGlobals *g, int *x, int *y)
+{
+	const AaScreen *rec = g->screen;
+
+	if (!card_panel || g->state != 13u || !rec || rec->slide != 1)
+		return 0;
+	*x = CARD_PANEL_X + 8 * (0x20 - rec->ring);
+	*y = CARD_PANEL_Y;
+	return 1;
+}
+
 void AaState_PartStart(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	AaDisplay *d = g->display;
@@ -315,6 +345,7 @@ void AaState_PartStart(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case 0:                         /* 0x02026FFC */
 		g->script_on = 0;
 		ctx->window_shown = 0;
+		card_panel = 0;
 		g->sub_state++;
 		return;
 	case 1:                         /* 0x02025FB0 */
@@ -329,6 +360,7 @@ void AaState_PartStart(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		AaPort_ClearOam();      /* the 128 entries' attr0 = 0x200 */
 		AaPort_TextClear();     /* the 0x400 halfwords at 0x020D5580 */
 		AaScreen_SlideStart(g->screen, CARD_SLIDE_KIND, CARD_SLIDE_STEP);
+		card_panel = 1;
 		AaSound_Effect(CARD_EFFECT_OPEN);
 		d->flags = CARD_DISPLAY_FLAGS;
 		g->scene->flags = CARD_SCENE_FLAGS;
@@ -400,6 +432,7 @@ void AaState_PartStart(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		CardBlend(g);
 		return;
 	case 4:                         /* 0x02026338: the backup's read */
+		card_panel = 0;             /* Continue's way in draws no card */
 		g->sub_state = 9;
 		return;
 	case 9:                         /* 0x02026368: sub_02042610 answers */

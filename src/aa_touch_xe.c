@@ -180,12 +180,12 @@ static void Plates(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s)
 		right->x = PLATE_X_OFF_RIGHT;
 		right->y = PLATE_Y;
 		right->size = PLATE_SIZE;
-		left->arrived = 1;              /* +5: hidden */
+		left->hidden = 1;              /* +5: hidden */
 		s->panel_phase = 1;
 		s->panel_sub = 0;
 		break;
 	case 1:                                 /* 0x0204DDC4 */
-		left->arrived = 0;
+		left->hidden = 0;
 		if (left->x < PLATE_X_LEFT)
 			left->x = (int16_t) (left->x + PLATE_STEP_IN);
 		else
@@ -314,12 +314,12 @@ static void Mode0(AaTouch *t, AaTouchScreen *s, unsigned d)
 		AaTouch_Layout(t, XE_LAYOUT_ENTRY);
 		t->busy_byte = XE_BUSY_ENTRY;
 		ClearRecord(s);
-		s->slot[0].arrived = 1;
+		s->slot[0].hidden = 1;
 		s->slot[0].x = -0x100;
 		s->slot[0].y = 0x36;
 		s->slot[1].x = 0;
 		s->slot[1].y = 0x36;
-		s->slot[2].arrived = 1;
+		s->slot[2].hidden = 1;
 		s->slot[2].x = 0x100;
 		s->slot[2].y = 0x84;
 		s->slot[3].x = 0;
@@ -373,10 +373,10 @@ static void Mode1(AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsigned d)
 		t->state_b3[d]++;
 		break;
 	case 1:
-		sl[1].arrived = 1;
-		sl[3].arrived = 1;
-		s->plate[0].arrived = 1;        /* +0x89 */
-		s->plate[1].arrived = 1;        /* +0xA3 */
+		sl[1].hidden = 1;
+		sl[3].hidden = 1;
+		s->plate[0].hidden = 1;        /* +0x89 */
+		s->plate[1].hidden = 1;        /* +0xA3 */
 		sl[0].delay = 0;
 		sl[1].size = 0;
 		sl[0].byte18 = XE_TITLE_SPEED;
@@ -434,7 +434,7 @@ static void Mode2(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 		AaTouch_Layout(t, XE_LAYOUT_ENTRY);
 		t->busy_byte = XE_BUSY_BACK;
 		ClearRecord(s);
-		s->slot[0].arrived = 1;
+		s->slot[0].hidden = 1;
 		s->slot[0].x = -0xA0;
 		s->slot[0].y = 0x18;
 		s->slot[1].x = 0x120;

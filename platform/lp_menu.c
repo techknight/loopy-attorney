@@ -11,10 +11,15 @@
 // frame**, not by its palette: the highlight block (+0xE10) follows the
 // label's rectangle and sub_0203721C draws four orange corners round it
 // (platform/lp_cursor.c, LP_FrameShow) -- ref-ds-inv-move.png has
-// "Office" on a white plate inside that frame. The labels' second, gold
-// palette is not the highlight (a first version of this file drew it
-// as one, by analogy with the choice answers' D15); what it is for is
-// still to be read (notes\todo.md).
+// "Office" on a white plate inside that frame. **The labels' second,
+// gold palette is the pressed plate's**: a tap on a plate or A on the
+// highlighted one sets the plate record's +4 (0x0205751C and 0x02057324
+// in Move, 0x02055C8C and 0x02055B28 in Talk), and the draw hands that
+// byte to the 3D path as the texture's palette index (0x02057FCC, all
+// three pieces), so the chosen plate turns gold from that frame -- and
+// blinks, +5 hiding it six frames in ten (0x020576BC), until the room
+// fades. (A first version of this file drew the gold as the highlight,
+// by analogy with the choice answers' D15.)
 //
 // So this file takes which menu it is and does the rest identically:
 //
@@ -90,11 +95,13 @@
 #define THUMB_SHOW_H 96
 #define THUMB_TEX_H  94
 
-// The banks a menu keeps back: the labels' palette, the frame's, and
-// -- Move only -- the thumbnail's.
+// The banks a menu keeps back: the labels' palette, the frame's, --
+// Move only -- the thumbnail's, and the labels' gold palette last.
 #define BANK_LABELS 0u
 #define BANK_FRAME  1u
 #define BANK_THUMB  2u
+static unsigned GoldBank(void);
+static unsigned BanksWanted(void);
 
 static uint8_t art[AA_SLOTS_MAX][BYTES];
 static uint8_t thumb[THUMB_BYTES];
@@ -109,23 +116,31 @@ static unsigned loaded;
 static int is_talk;
 static int last_result;
 static int drew;
+// Each plate's +4 and +5, copied from the touch machine by the sync.
+static uint8_t plate_pressed[AA_SLOTS_MAX], plate_hidden[AA_SLOTS_MAX];
+
+static unsigned GoldBank(void) { return is_talk ? 2u : 3u; }
+static unsigned BanksWanted(void) { return is_talk ? 3u : 4u; }
 
 unsigned LP_MenuLoaded(void) { return loaded; }
 int LP_MenuLastResult(void) { return last_result; }
 int LP_MenuUp(void) { return loaded != 0; }
 
-// The labels' palette, into the first reserved bank. (The frame's
-// colours go into the second when the frame is shown, by
-// platform/lp_cursor.c.)
+// The labels' palette, into the first reserved bank, and the gold one
+// into the last. (The frame's colours go into the second when the frame
+// is shown, by platform/lp_cursor.c.)
 static void Palette(void)
 {
 	const uint16_t *(*pal)(unsigned) = is_talk ? AaPack_TalkPalette
 	                                           : AaPack_MovePalette;
 	unsigned base = LP_AnimReservedBase() + BANK_LABELS * LP_PAL_BANK_SIZE;
+	unsigned gold = LP_AnimReservedBase() + GoldBank() * LP_PAL_BANK_SIZE;
 	unsigned i;
 
-	for (i = 0; i < 16u; ++i)
+	for (i = 0; i < 16u; ++i) {
 		LP_PalSetFaded(base + i, pal(AA_LABEL_PAL_PLAIN)[i]);
+		LP_PalSetFaded(gold + i, pal(AA_LABEL_PAL_ON)[i]);
+	}
 }
 
 int LP_MenuOpen(int talk, const uint8_t *numbers, unsigned count)
@@ -149,7 +164,9 @@ int LP_MenuOpen(int talk, const uint8_t *numbers, unsigned count)
 			return 0;       // a number the pack does not carry
 	}
 	loaded = count;
-	LP_AnimReserveBanks(2);         // the labels and the frame
+	memset(plate_pressed, 0, sizeof plate_pressed);
+	memset(plate_hidden, 0, sizeof plate_hidden);
+	LP_AnimReserveBanks(BanksWanted());
 	Palette();
 	return 1;
 }
@@ -173,9 +190,9 @@ void LP_MenuClose(void)
 // **The Move screen's thumbnail**, and it takes the third reserved bank
 // because its sixteen colours are its own.
 //
-// D11 gave the cast four banks; a Move screen spends three of them --
-// the labels, the frame, and this -- which leaves one, and the
-// investigation's menus have no character up.
+// D11 gave the cast four banks; a Move screen spends all four -- the
+// labels, the frame, this, and the labels' gold -- and a Talk screen
+// three; the investigation's menus have no character up.
 int LP_MenuThumb(unsigned place)
 {
 	const uint16_t *pal = 0;
@@ -186,8 +203,8 @@ int LP_MenuThumb(unsigned place)
 	last_result = AaPack_Thumb(place, thumb, sizeof thumb, &pal);
 	if (last_result < 0 || !pal)
 		return 0;
-	LP_AnimReserveBanks(3);
-	Palette();                      // the label bank again, moved
+	LP_AnimReserveBanks(BanksWanted());
+	Palette();                      // the label banks again, moved
 	LP_FrameHide();                 // and the frame's, re-shown by the sync
 	base = LP_AnimReservedBase() + BANK_THUMB * LP_PAL_BANK_SIZE;
 	for (i = 0; i < 16u; ++i)
@@ -271,7 +288,7 @@ void LP_MenuDraw(unsigned selected)
 {
 	unsigned i;
 
-	(void) selected;                // the frame marks it, not a palette
+	(void) selected;                // the frame marks it; the pressed one is gold
 	if (!loaded)
 		return;
 	// Whatever the labels covered last frame comes back first, the rule
@@ -302,6 +319,10 @@ void LP_MenuDraw(unsigned selected)
 		if (!AaSlots_Rect(is_talk ? AA_SLOT_TALK_X : AA_SLOT_MOVE_X,
 		                  loaded, i, &x, &y, &w, &h))
 			continue;
+		// +5: the plate is not drawn (before its entrance, the
+		// chosen one's blink, the others once they have fallen).
+		if (plate_hidden[i])
+			continue;
 		// **The plate is three pieces** on the DS: the label between
 		// two ends cut from sai_15 (tools/aa_menu_ends_gen.py), each
 		// at the piece table's dx from the plate's x -- Move's plate
@@ -316,7 +337,9 @@ void LP_MenuDraw(unsigned selected)
 		// its 3D path (a rest angle of 0xFFFF) accounts for; the
 		// numbers are the table's.
 		{
-			unsigned base = LP_AnimReservedBase() + BANK_LABELS * LP_PAL_BANK_SIZE;
+			unsigned base = LP_AnimReservedBase()
+			              + (plate_pressed[i] ? GoldBank() : BANK_LABELS)
+			                * LP_PAL_BANK_SIZE;
 			int px = is_talk ? 1 : 0;
 			int left = px + (is_talk ? 1 : 102) + 8;
 			int label = px + (is_talk ? 16 : 116);
@@ -419,6 +442,17 @@ void LP_MenuSync(const AaGlobals *g)
 	selected = talk ? g->menu_cursor : (g->move ? g->move->cursor : 0u);
 	if (selected >= loaded)
 		selected = 0;
+	// The plates' +4 (pressed: gold) and +5 (hidden), as the machine
+	// keeps them (src/aa_touch_menu.c).
+	{
+		const AaTouchScreen *s = &g->touch->scr[g->touch->depth];
+		unsigned i;
+
+		for (i = 0; i < loaded && i < AA_SLOTS_MAX; ++i) {
+			plate_pressed[i] = s->slot[i].pressed;
+			plate_hidden[i] = s->slot[i].hidden;
+		}
+	}
 	// The thumbnail follows the highlighted place, at the machine's
 	// slide position, and only for a place already visited (globals +
 	// 0x28C is 1 there: sub_020569FC draws record 0x76 + slot for those
@@ -438,8 +472,8 @@ void LP_MenuSync(const AaGlobals *g)
 			// place's own picture is unpacked again when one comes.
 			unsigned base = LP_AnimReservedBase() + BANK_THUMB * LP_PAL_BANK_SIZE, i;
 
-			LP_AnimReserveBanks(3);
-			Palette();              // the label bank again, moved
+			LP_AnimReserveBanks(BanksWanted());
+			Palette();              // the label banks again, moved
 			LP_FrameHide();         // and the frame's, re-shown below
 			base = LP_AnimReservedBase() + BANK_THUMB * LP_PAL_BANK_SIZE;
 			for (i = 0; i < 16u; ++i)

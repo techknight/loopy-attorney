@@ -149,8 +149,13 @@ void LPS_MusicMute(int on)
 	fade_total = 0;
 	fade_left = 0;
 	fade_mutes = 0;
-	if (on && !muted)
+	if (on && !muted) {
+		/* muted first, as LPS_MusicPause sets paused first: a tick
+		 * landing between would otherwise strike a note into the
+		 * silence. */
+		muted = 1;
 		silence_song_channels();
+	}
 	muted = (uint8_t) (on != 0);
 }
 

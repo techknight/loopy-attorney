@@ -281,6 +281,15 @@ void LP_AnimBackdropChanged(void)
 	MidLetGo(0);                    // the whole surface is put back anyway
 }
 
+// A bank came or went (the choice, the cursor, the icon, layer 2's
+// picture): what is on screen was drawn under the old arrangement, and
+// no whole-surface restore follows, so the held layers are put back.
+static void BanksChanged(void)
+{
+	UnderForget();
+	MidLetGo(1);
+}
+
 // **What a frame costs, measured on LoopyMSE** (the strip's ruler in
 // SCENE=message): 24 ms, of which the blit below is 16 -- taking it out
 // altogether leaves 8. So this loop is two thirds of the port's frame.
@@ -325,7 +334,7 @@ void LP_AnimReserveBanks(unsigned banks)
 	// The save-under holds a rectangle of a frame drawn under the old
 	// arrangement; with a bank gone or back, what is on screen is not
 	// what it recorded.
-	LP_AnimBackdropChanged();
+	BanksChanged();
 }
 
 // **The layer-2 picture's bank is the bottom one.** The gavel's burst and
@@ -345,7 +354,7 @@ void LP_AnimLayer2Bank(int on)
 	if (on == layer2_bank)
 		return;
 	layer2_bank = on;
-	LP_AnimBackdropChanged();
+	BanksChanged();
 }
 
 unsigned LP_AnimLayer2Base(void) { return PAL_BANK_FIRST; }
@@ -917,15 +926,33 @@ static void DrawObject(AaObject *obj, unsigned bank, const uint8_t *map)
 	}
 }
 
+// One piece's rectangle on the screen, half-open; empty for a shape the
+// table does not have.
+static void PieceRect(const AaObject *obj, const uint8_t *p,
+                      int *x0, int *y0, int *x1, int *y1)
+{
+	unsigned w, h, bytes;
+
+	AaPack_Shape(Be16(p + 2) >> 12, &w, &h, &bytes);
+	*x0 = PieceLeft(obj, (int8_t) p[0], w);
+	*y0 = obj->y + (int8_t) p[1];
+	*x1 = *x0 + (int) w;
+	*y1 = *y0 + (int) h;
+}
+
 // **A kept character whose frame changed in a few pieces** -- a mouth, an
 // eye -- is put back only there: the union of the pieces that differ,
 // old and new, restored from the backdrop and drawn again, every piece
 // that crosses it clipped to it. A piece is the same when its entry is
 // (offset, tile, palette, shape); the ones in only one of the two frames
-// are what changed, and the ones in both must still come in the same
-// order -- then everything outside the union is drawn by the same pieces
-// in the same order, and is the same. A frame that fails that, or
-// changed over half the rectangle, is drawn whole instead. The
+// are what changed. The ones in both may have changed places: a pair
+// whose order flipped draws differently only where the two overlap, so
+// such a pair joins the union, and the rest keep their order -- then
+// everything outside the union is drawn by the same pieces in the same
+// order, and is the same. (April May's talk, slot 384, swaps two pieces
+// of her mouth's palette at every frame; she was drawn whole for it,
+// as were some thirty other slots.) A frame that changed over half
+// the rectangle is drawn whole instead. The
 // talking characters at the desks and the stand were drawn whole at
 // every movement of the mouth, a 128-pixel-square figure for a few 8x8
 // cells of lips (the user, perf9: "Phoenix, Payne, Larry and Sahwit's
@@ -937,7 +964,8 @@ static int PartialRedraw(AaObject *obj, unsigned bank, const uint8_t *map)
 	uint8_t *fb = LP_Fb();
 	int x0 = LP_FB_W, y0 = LP_FB_H, x1 = 0, y1 = 0, r;
 	unsigned n_old, n_new, i, j, pass;
-	// Which entries of each frame have a twin in the other.
+	// Which entries of each frame have a twin in the other: for an old
+	// entry, its twin's index in the new frame plus one, 0 for none.
 	static uint8_t twin_old[DRAWN_PIECES], twin_new[DRAWN_PIECES];
 
 	if (!old || !now || !bg)
@@ -956,24 +984,37 @@ static int PartialRedraw(AaObject *obj, unsigned bank, const uint8_t *map)
 
 			if (!twin_new[j] && a[0] == b[0] && a[1] == b[1]
 			    && a[2] == b[2] && a[3] == b[3]) {
-				twin_old[i] = twin_new[j] = 1;
+				twin_old[i] = (uint8_t) (j + 1u);
+				twin_new[j] = 1;
 				break;
 			}
 		}
 	}
-	// The twins in the same order in both.
-	for (i = 0, j = 0;; ++i, ++j) {
-		while (i < n_old && !twin_old[i])
-			++i;
-		while (j < n_new && !twin_new[j])
-			++j;
-		if (i >= n_old || j >= n_new) {
-			if (i < n_old || j < n_new)
-				return 0;
-			break;
+	// A pair of twins in the other order in the new frame, overlapping:
+	// the later one now covers the earlier, so both are redrawn.
+	for (i = 0; i < n_old; ++i) {
+		int ax0, ay0, ax1, ay1;
+
+		if (!twin_old[i])
+			continue;
+		PieceRect(obj, old + 4 + 4 * i, &ax0, &ay0, &ax1, &ay1);
+		for (j = i + 1; j < n_old; ++j) {
+			int bx0, by0, bx1, by1;
+
+			if (!twin_old[j] || twin_old[j] > twin_old[i])
+				continue;
+			PieceRect(obj, old + 4 + 4 * j, &bx0, &by0, &bx1, &by1);
+			if (ax0 >= bx1 || bx0 >= ax1 || ay0 >= by1 || by0 >= ay1)
+				continue;
+			if (ax0 < x0) x0 = ax0;
+			if (bx0 < x0) x0 = bx0;
+			if (ay0 < y0) y0 = ay0;
+			if (by0 < y0) y0 = by0;
+			if (ax1 > x1) x1 = ax1;
+			if (bx1 > x1) x1 = bx1;
+			if (ay1 > y1) y1 = ay1;
+			if (by1 > y1) y1 = by1;
 		}
-		if (memcmp(old + 4 + 4 * i, now + 4 + 4 * j, 4) != 0)
-			return 0;
 	}
 	for (pass = 0; pass < 2u; ++pass) {
 		const uint8_t *list = pass ? now : old;
@@ -1315,10 +1356,17 @@ void LP_AnimDraw(AaGlobals *g)
 			// would keep the hole until its frame changed. And only
 			// while the box is where it was: gone, the character under
 			// it has to be drawn.
+			// The bank and the map are part of the key here too: a
+			// two-palette frame's second palette moves up a bank when
+			// another object appears (Assign hands out first banks
+			// first), and a kept character would keep indexing the
+			// bank the newcomer now writes its colours into.
 			if (under_valid && drawn_layout == obj->layout
 			    && drawn_x == obj->x && drawn_y == obj->y
 			    && drawn_mirror == mirror && drawn_clip == clip
 			    && drawn_solid == SolidKey()
+			    && drawn_bank == mine[only]
+			    && !memcmp(drawn_map, map[only], sizeof drawn_map)
 			    && LP_FbGen() == under_gen) {
 				int gx, gy, gw, gh;
 

@@ -146,24 +146,12 @@ void LP_InputDebug(lp_input_debug_t *d)
 }
 #endif
 
-// Block interrupts around a read-modify-write of the shared edge set. The
-// sampler runs at 100Hz and would otherwise be free to fire between the read
-// and the clear, dropping a press.
-static inline uint32_t IrqBlock(void)
-{
-	uint32_t sr, masked;
-
-	__asm__ __volatile__ ("stc sr,%0" : "=r" (sr));
-	masked = sr | 0x000000F0;
-	__asm__ __volatile__ ("ldc %0,sr" : : "r" (masked));
-
-	return sr;
-}
-
-static inline void IrqRestore(uint32_t sr)
-{
-	__asm__ __volatile__ ("ldc %0,sr" : : "r" (sr));
-}
+// Interrupts are blocked around a read-modify-write of the shared edge
+// set (LP_IrqBlock, lp_platform.h). The sampler runs at 100Hz and would
+// otherwise be free to fire between the read and the clear, dropping a
+// press.
+#define IrqBlock LP_IrqBlock
+#define IrqRestore LP_IrqRestore
 
 uint16_t LP_PadHeld(void)
 {

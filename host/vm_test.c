@@ -4442,7 +4442,7 @@ static void test_xe_screen(void)
 	CHECK(touch.mode[1] == 1 && touch.phase[1] == 0 && touch.state_b3[1] == 0);
 	AaTouch_Frame(&ctx, &g, &idle);
 	AaTouch_Frame(&ctx, &g, &idle);
-	CHECK(touch.state_b3[1] == 2 && s->slot[0].byte18 == 0x19 && s->plate[0].arrived == 1);
+	CHECK(touch.state_b3[1] == 2 && s->slot[0].byte18 == 0x19 && s->plate[0].hidden == 1);
 	// No flash yet: the level races to 0xDD and holds.
 	for (n = 0; n < 20; ++n)
 		AaTouch_Frame(&ctx, &g, &idle);

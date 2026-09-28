@@ -1023,6 +1023,28 @@ static unsigned dirty_fault_x, dirty_fault_y;
 // LP_FbHold's rectangle: pixels kept on purpose, not the backdrop.
 static int hold_x0, hold_y0, hold_x1, hold_y1;
 
+// Every held layer arms a guard over its rectangle while its pixels are
+// kept across the clear (the character, the answers, the priority-2
+// objects, the tag, the stands, layer 2, the verdict): inside one, a
+// pixel that is not the backdrop is that layer's. The single LP_FbHold
+// rectangle is the character's alone, and the check fired on every
+// courtroom line once the benches were held.
+static int Held(int x, int y)
+{
+	unsigned k;
+
+	if (x >= hold_x0 && x < hold_x1 && y >= hold_y0 && y < hold_y1)
+		return 1;
+	for (k = 0; k < guard_n; ++k) {
+		unsigned g = guard_list[k];
+
+		if (x >= guard_x0[g] && x < guard_x1[g]
+		    && y >= guard_y0[g] && y < guard_y1[g])
+			return 1;
+	}
+	return 0;
+}
+
 LP_RAMFUNC static void DirtyCheck(void)
 {
 	unsigned y;
@@ -1060,8 +1082,7 @@ LP_RAMFUNC static void DirtyCheck(void)
 			uint8_t w = want ? want[x] : 0;
 
 			if (row[x] != w && !(nskip && Promised((int) x, (int) y))
-			    && !((int) x >= hold_x0 && (int) x < hold_x1
-			         && (int) y >= hold_y0 && (int) y < hold_y1)) {
+			    && !Held((int) x, (int) y)) {
 				dirty_fault = 1;
 				dirty_fault_x = x;
 				dirty_fault_y = y;
@@ -1079,6 +1100,9 @@ void LP_FbDirtyFail(void)
 {
 #ifdef LP_DIRTYTEST
 	dirty_fault = 1;
+#ifdef LP_LOADTRACE
+	LP_TraceMark('W', 0, 0);
+#endif
 #endif
 }
 
