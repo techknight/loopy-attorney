@@ -90,6 +90,19 @@ static int VPrintToSerial(const char *fmt, va_list args)
 	return n;
 }
 
+// A CPU exception's report (boot/vectors.c hands over the vector and
+// the frame the CPU pushed, PC then SR), then the halt the vectors
+// used to make in silence.
+void LP_ExceptionReport(unsigned kind, const unsigned long *frame)
+	__attribute__((noreturn));
+void LP_ExceptionReport(unsigned kind, const unsigned long *frame)
+{
+	printf("X exception %u pc %lx sr %lx where %x\n", kind, frame[0],
+	       frame[1], (unsigned) lp_where);
+	for (;;)
+		;
+}
+
 int printf(const char *fmt, ...)
 {
 	va_list args;

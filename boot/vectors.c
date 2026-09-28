@@ -19,6 +19,46 @@ __attribute__((section(".smallfunc")))
 void halt(void) { while(1); }
 #define RESERVED halt
 
+// A CPU exception -- an illegal instruction, an illegal slot, a CPU or
+// DMA address error -- halted in silence, which on the screen is a
+// frozen frame with the emulator alive and nothing on the serial port
+// (case 3's route run, 2026-09-28: ten minutes on one line of text).
+// Each stub hands the reporter the vector and the frame the CPU
+// pushed, PC then SR (the SH-1 saves SR first, so at entry [r15] is
+// the PC and [r15 + 4] the SR), and the reporter (platform/lp_sys.c)
+// prints them and the main line's last breadcrumb before halting.
+void LP_ExceptionReport(unsigned kind, const unsigned long *frame)
+	__attribute__((noreturn));
+void exc_illegal(void);
+void exc_slot(void);
+void exc_cpu_address(void);
+void exc_dma_address(void);
+__asm__(
+"	.text\n"
+"	.align 2\n"
+"	.global _exc_illegal\n"
+"_exc_illegal:\n"
+"	bra 1f\n"
+"	mov #4, r4\n"
+"	.global _exc_slot\n"
+"_exc_slot:\n"
+"	bra 1f\n"
+"	mov #6, r4\n"
+"	.global _exc_cpu_address\n"
+"_exc_cpu_address:\n"
+"	bra 1f\n"
+"	mov #9, r4\n"
+"	.global _exc_dma_address\n"
+"_exc_dma_address:\n"
+"	mov #10, r4\n"
+"1:	mov r15, r5\n"
+"	mov.l 2f, r0\n"
+"	jmp @r0\n"
+"	nop\n"
+"	.align 2\n"
+"2:	.long _LP_ExceptionReport\n"
+);
+
 // Vector table laid out according to SH7021 datasheet tables 4.2, 5.3.
 __attribute__((section (".vectors"), used))
 void (* const vector_table[])(void) = {
@@ -31,17 +71,17 @@ void (* const vector_table[])(void) = {
 /* CPU interrupts */
 /* Always active, except User Break masked at level 15 */
 	// General illegal instruction
-	halt,
+	exc_illegal,
 	// (Reserved for system use)
 	RESERVED,
 	// Illegal slot instruction
-	halt,
+	exc_slot,
 	// (Reserved for system use)
 	RESERVED, RESERVED,
 	// CPU address error
-	halt,
+	exc_cpu_address,
 	// DMA address error
-	halt,
+	exc_dma_address,
 	// NMI
 	doNothing,
 	// User Break

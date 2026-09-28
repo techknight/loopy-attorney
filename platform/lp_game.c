@@ -62,6 +62,7 @@
 
 #include "lp_anim.h"
 #include "lp_clock.h"
+#include "lp_platform.h"
 #include "lp_trace.h"
 #include "lp_fade.h"
 #include "lp_icon.h"
@@ -821,6 +822,7 @@ no_auto:
 		}
 	}
 
+	LP_WHERE(0x10);
 	if (scene.picture_changed) {
 		// 0x02000EA8-0x02000F0C: the loader's frame. The original's
 		// sub_0201EE94 spreads the picture's transfers over several
@@ -838,7 +840,9 @@ no_auto:
 		scene.picture_changed = 0;
 		AaTouch_Frame(&ctx, &g, &pad);          // sub_0203C250, always
 	} else {
+		LP_WHERE(0x11);
 		AaVm_Frame(&ctx, &g, &pad);             // sub_0202513C
+		LP_WHERE(0x12);
 
 		// **stand-in**: an opcode, or a sub-command of mode 0x62,
 		// this port has no handler for is stepped over and counted,
@@ -881,6 +885,7 @@ no_auto:
 			AaTouch_Frame(&ctx, &g, &pad);  // sub_0203C250, always
 			goto loaded;
 		}
+		LP_WHERE(0x13);
 		AaFrame_Window(&ctx, &g);               // sub_0201C5EC
 		AaFrame_IconWindow(&ctx, &g);           // sub_02030290
 		AaFrame_Shake(&g);                      // sub_02019490's head
@@ -1050,8 +1055,11 @@ void LP_GameStep(unsigned held, unsigned pressed)
 #ifdef LP_LOADTRACE
 		uint32_t t0 = LP_ClockMS(), t1;
 #endif
+		LP_WHERE(0x20);
 		LP_SpriteUnderCheck(&display);  // before the characters: see lp_sprite.c
+		LP_WHERE(0x21);
 		LP_WindowPrepare(&display);     // a held tag with no box goes first
+		LP_WHERE(0x22);
 		// 0x0201D414: picture 0x1E's counter over the visitor, unless
 		// opcode 4D turned it off (scene +0x15 bit 0).
 		LP_AnimBand(scene.picture == 0x1Eu && !(scene.flags15 & 1u)
@@ -1102,8 +1110,10 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// and the interface sprites wait under it, as they do on the DS's
 	// top screen: nothing hides them there, and the R of a testimony
 	// (state6_sub1, 0x0202E4FC) leaves the box and the line alone.
+	LP_WHERE(0x23);
 	if (!record_view)
 		LP_WindowDraw(&display);
+	LP_WHERE(0x24);
 	{
 		int px, py;
 
@@ -1141,7 +1151,9 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	LP_RecordSync(&g);
 	// The fade the core stepped, on the palette: last, after every other
 	// palette writer this frame (the Loopy has no brightness register).
+	LP_WHERE(0x25);
 	LP_FadeApply(&display);
+	LP_WHERE(0x26);
 #ifdef LP_LOADTRACE
 	LP_TraceSplit(4);
 #endif

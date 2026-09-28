@@ -256,6 +256,7 @@ static void Present(void)
 {
 	uint32_t cost;
 
+	LP_WHERE(0x04);
 	LP_VideoBlit();
 	cost = LP_ClockMS() - frame_top;
 	frame_cost = cost;
@@ -265,7 +266,10 @@ static void Present(void)
 	frame_over[frame_over_at] = cost > 16u;
 	frames_over += frame_over[frame_over_at];
 	frame_over_at = (frame_over_at + 1u) & 63u;
+	LP_WHERE(0x05);
 	LP_VideoFlip();
+	LP_ClockFrameMark();
+	LP_WHERE(0x01);
 }
 #endif
 
@@ -466,7 +470,24 @@ int main(void)
 				LP_MouseAutoTick();
 #endif
 			}
+			LP_WHERE(0x02);
+#if defined(LP_CRASH_TEST) && LP_CRASH_TEST > 0
+			// A misaligned longword read after LP_CRASH_TEST ms: the
+			// CPU address error, to prove the exception reporter
+			// (boot/vectors.c) speaks.
+			{
+				static int crashed;
+
+				if (!crashed && LP_ClockMS() > (uint32_t) LP_CRASH_TEST) {
+					volatile uint32_t *bad = (volatile uint32_t *) 0x09000001u;
+
+					crashed = 1;
+					(void) *bad;
+				}
+			}
+#endif
 			SceneStep(aheld, apressed);
+			LP_WHERE(0x03);
 #ifdef LP_LOADTRACE
 			trace_scene = LP_ClockMS();
 #endif

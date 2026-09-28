@@ -21,6 +21,8 @@ uint32_t LP_ClockMS(void);
 // LP_ClockMS() is this scaled; the unscaled count exists for the profiler,
 // which accumulates deltas across many frames and only divides at the end.
 uint32_t LP_ClockTicks(void);
+// The main line finished a frame: the watchdog starts over.
+void LP_ClockFrameMark(void);
 
 // The same clock under the tick: ticks times the counts in a tick plus
 // the live counter, in counts of F_CPU/8 (LP_CLOCK_FINE_HZ). For the

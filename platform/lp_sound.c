@@ -57,8 +57,10 @@ static unsigned effect_last = 0xFFFFu;  // the effect id last started
 // the effect channel on a wrong timbre until the next program change.)
 #define SOUND_CALL(call) do { \
 		uint32_t sr_ = LP_IrqBlock(); \
+		LP_WHERE(0x40 + __LINE__ % 16); \
 		call; \
 		LP_IrqRestore(sr_); \
+		LP_WHERE(0x4F); \
 	} while (0)
 
 // sub_020258F4's English branch (AaSound_Effect) hands the port the six

@@ -33,6 +33,8 @@
 // compare match, and the handler counts those.
 //
 
+#include <stdio.h>
+
 #include "loopy.h"
 
 #include "lp_clock.h"
@@ -78,6 +80,20 @@
 
 static volatile uint32_t clock_ticks; // TICK_MS units since init
 
+// The watchdog: ticks since the main line last finished a frame
+// (LP_ClockFrameMark). A picture load is a few hundred milliseconds;
+// five seconds without a frame is a hang, and the tick says where the
+// main line was (lp_where) -- once, to the serial port.
+volatile unsigned char lp_where;
+static volatile uint32_t frame_ticks;
+static uint8_t hang_said;
+#define HANG_TICKS (5000u / TICK_MS)
+
+void LP_ClockFrameMark(void)
+{
+	frame_ticks = 0;
+}
+
 __attribute__((interrupt_handler))
 void LP_ClockISR(void)
 {
@@ -88,6 +104,10 @@ void LP_ClockISR(void)
 	ITU_TSR1 = (uint8_t) ~TSR_IMFA;
 
 	++clock_ticks;
+	if (++frame_ticks == HANG_TICKS && !hang_said) {
+		hang_said = 1;
+		printf("W hang where %x\n", (unsigned) lp_where);
+	}
 
 	// Feed the MIDI transmitter. Deliberately O(1) with no polling: this
 	// handler runs 500 times a second and must never approach TICK_MS.

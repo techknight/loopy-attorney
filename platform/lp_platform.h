@@ -19,6 +19,15 @@
 // compiler folds it into them and the loop is back in the cartridge.
 #define LP_RAMLEAF __attribute__((section(".ramfunc"), noinline))
 
+// The main line's breadcrumb, for the clock's watchdog (platform/
+// lp_clock.c) and the exception reporter (platform/lp_sys.c): a small
+// number saying what the frame was doing, set at the frame's stages
+// and round every sound call, so a hang or a crash names its place.
+// 0x01-0x0F the frame (lp_main.c), 0x10-0x1F the game's step
+// (lp_game.c), 0x20-0x2F its drawing, 0x40-0x4F a sound call.
+extern volatile unsigned char lp_where;
+#define LP_WHERE(n) (lp_where = (unsigned char) (n))
+
 // Block interrupts round a read-modify-write of something an interrupt
 // handler also writes: the pad's edge set (the 100 Hz sampler), the
 // sound library's MIDI queue and effect list (the 500 Hz tick). Returns
