@@ -41,9 +41,16 @@
 static unsigned printed;                // events already on the wire
 static unsigned done_said;
 
+// LP_ROUTE_PART starts the case at a later part: the route's steps
+// before it are skipped as late (AA_RK_LATE), so a stretch near a
+// case's end is reached in minutes rather than hours.
 unsigned LP_RouteFirstPart(void)
 {
+#ifdef LP_ROUTE_PART
+	return LP_ROUTE_PART;
+#else
 	return aa_route_cases[CASE_INDEX].first_part;
+#endif
 }
 
 void LP_RouteInit(void)
@@ -80,6 +87,29 @@ void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 			Say(&e);
 	}
 	printed = n;
+	// A stall: the script on the same message and token for 600
+	// frames. Says what holds the VM -- the run of 2026-09-28 froze
+	// in section 7 with the serial silent and nothing to read.
+	{
+		static const uint16_t *pc_seen;
+		static unsigned msg_seen, stalled;
+		const AaTouch *t = g->touch;
+
+		if (ctx->pc == pc_seen && ctx->message == msg_seen) {
+			if (++stalled % 600u == 0u)
+				printf("R stall m%x pc%lx rs%u mh%x f%u b%u h%u t%u q%x w%x bs%u k%x\n",
+				       (unsigned) ctx->message, (unsigned long) (uintptr_t) ctx->pc,
+				       (unsigned) ctx->run_state, (unsigned) ctx->mode_hi,
+				       (unsigned) g->fade_kind, (unsigned) g->display->brightness,
+				       (unsigned) ctx->halt, (unsigned) ctx->trap_op,
+				       (unsigned) t->request, (unsigned) t->busy_word,
+				       (unsigned) t->busy_byte, (unsigned) ctx->flags);
+		} else {
+			pc_seen = ctx->pc;
+			msg_seen = ctx->message;
+			stalled = 0;
+		}
+	}
 	if (!done_said && AaRoute_Done(g)) {
 		done_said = 1;
 		printf("R done frames %lu taken %u skipped %u penalties %u\n",
