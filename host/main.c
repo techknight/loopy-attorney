@@ -12,6 +12,9 @@
 //   aahost inflate FILE [alt]   unpack a container of DEFLATE streams the
 //                         tools wrote, printing each result's length and
 //                         hash; alt selects the decoder's other variant
+//   aahost route RESIDENT SECTION CASE [FILE]   play the baked route of
+//                         case CASE (host/route.c) and report where it
+//                         got to
 //
 // Commands are added as the core grows (frames, golden, walk).
 //
@@ -272,8 +275,12 @@ int main(int argc, char **argv)
 		            argc >= 5 ? (unsigned) strtoul(argv[4], 0, 0) : 0x80u, 0);
 	if (argc >= 5 && strcmp(argv[1], "invest") == 0)
 		return Walk(argv[2], argv[3], 0x80u, (unsigned) strtoul(argv[4], 0, 0));
+	if (argc >= 5 && strcmp(argv[1], "route") == 0)
+		return Route(argv[2], argv[3], (unsigned) strtoul(argv[4], 0, 0),
+		             argc >= 6 ? argv[5] : 0);
 	fprintf(stderr, "usage: aahost selftest | inflate FILE [alt] | "
 	                "walk RESIDENT SECTION [MESSAGE] | "
-	                "invest RESIDENT SECTION NUMBER\n");
+	                "invest RESIDENT SECTION NUMBER | "
+	                "route RESIDENT SECTION CASE [FILE]\n");
 	return 2;
 }

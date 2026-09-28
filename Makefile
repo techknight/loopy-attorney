@@ -94,6 +94,17 @@ PROFILE ?= 0
 ifeq ($(PROFILE),1)
 CFLAGS += -DLP_INSTRUMENTS=1 -DLP_TRACE_BOOT
 endif
+# ROUTE=<case 1-4>: the route player (platform/lp_route.c): the case
+# plays itself from its first card to its closing card on the walker's
+# baked decisions (src/aa_gen/aa_route_gen.h, `make route`, which needs
+# aahost), with B held through the text and each new screen held still
+# for a timed screenshot; the strip carries the readout. For a capture
+# of the whole game; nothing of it is in a shipping build.
+ROUTE ?= 0
+ifneq ($(ROUTE),0)
+CFLAGS += -DLP_GAME_ROUTE=1 -DLP_ROUTE_CASE=$(ROUTE) -DLP_INSTRUMENTS=1
+GEN_ROUTE = src/aa_gen/aa_route_gen.h
+endif
 # DIRTYTEST=1: after every LP_FbClear() the framebuffer must equal the
 # backdrop; a writer that did not declare its touch reddens the top rows.
 DIRTYTEST ?= 0
@@ -148,7 +159,7 @@ endif
 # a sentinel every object depends on; its mtime bumps only when the set
 # changes. (Pattern from LoopyDOOM.)
 .DEFAULT_GOAL := all
-FLAGSIG := BENCH=$(BENCH) TRACE=$(TRACE) PROFILE=$(PROFILE) DIRTYTEST=$(DIRTYTEST) PAGETEST=$(PAGETEST) BLITALL=$(BLITALL) LOADTRACE=$(LOADTRACE) OPTIMIZE=$(OPTIMIZE) SCENE=$(SCENE) FROM=$(FROM) EXTRA=$(CFLAGS_EXTRA)
+FLAGSIG := BENCH=$(BENCH) TRACE=$(TRACE) PROFILE=$(PROFILE) DIRTYTEST=$(DIRTYTEST) PAGETEST=$(PAGETEST) BLITALL=$(BLITALL) LOADTRACE=$(LOADTRACE) OPTIMIZE=$(OPTIMIZE) SCENE=$(SCENE) FROM=$(FROM) ROUTE=$(ROUTE) EXTRA=$(CFLAGS_EXTRA)
 .PHONY: force
 force:
 $(OBJDIR)/.flags: force
@@ -283,6 +294,14 @@ src/aa_gen/aa_pack_gen.h src/aa_gen/aa_pack.s src/aa_gen/aa_pack.bin &: \
 
 $(OBJDIR)/src/aa_gen/aa_pack.o: src/aa_gen/aa_pack.bin
 
+# The route player's table (src/aa_route.c; the ROM reads it only under
+# LP_GAME_ROUTE): the host walker's decisions, baked by
+# tools/aa_route_gen.py, so it needs aahost (Makefile.host) and is not
+# in GEN_HEADERS. `make route` makes it.
+.PHONY: route
+route src/aa_gen/aa_route_gen.h:
+	$(MAKE) -f Makefile.host route
+
 src/aa_gen/aa_ops_gen.h: tools/aa_ops_gen.py tools/aa_script.py
 	python3 tools/aa_ops_gen.py
 
@@ -319,7 +338,7 @@ src/aa_gen/aa_bench.h: tools/aa_bench_gen.py tools/aa_rom.py tools/aa_arc.py too
 
 all: rom
 
-gen: $(GEN_HEADERS)
+gen: $(GEN_HEADERS) $(GEN_ROUTE)
 
 rom: $(ROM) $(ROMSWP)
 

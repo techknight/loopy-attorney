@@ -28,6 +28,7 @@
 #include "aa_element.h"
 #include "aa_move.h"
 #include "aa_ops_gen.h"
+#include "aa_route.h"
 
 #include "port.h"
 #include "walk.h"
@@ -61,6 +62,79 @@ static uint8_t *Load(const char *path, long *size)
 }
 
 static unsigned messages_seen_total;    // distinct messages this walk has entered
+
+// `aahost route` (host/route.c): the baked route Walk() plays instead of
+// the walker's own decisions, once set. The frame is the walker's --
+// the stand-ins, the section loading, the stops -- and only the pad and
+// the choice's answer are the route player's (src/aa_route.c).
+static const AaRouteStep *route_steps;
+static unsigned route_count, route_case;
+
+void Walk_UseRoute(const AaRouteStep *steps, unsigned count, unsigned case_index)
+{
+	route_steps = steps;
+	route_count = count;
+	route_case = case_index;
+}
+
+static const char *RouteKind(unsigned kind)
+{
+	static const char *const names[] = {
+		"?", "choice", "examine", "talk", "move", "present", "press",
+		"xpresent", "prompt", "xexam"
+	};
+
+	return kind < sizeof names / sizeof names[0] ? names[kind] : "?";
+}
+
+static const char *RouteCode(unsigned code)
+{
+	static const char *const names[] = {
+		"", "late", "orphan", "nochar", "table", "offscreen", "notopic",
+		"noexit", "noitem", "stuck", "looped", "mismatch", "nostep"
+	};
+
+	return code < sizeof names / sizeof names[0] ? names[code] : "?";
+}
+
+// The route player's events since the last call, one line each.
+static void RouteEvents(unsigned *printed, const AaCtx *ctx, const AaGlobals *g)
+{
+	AaRouteEvent e;
+
+	while (AaRoute_Event(*printed, &e)) {
+		const AaRouteStep *s = e.step < route_count ? &route_steps[e.step] : 0;
+
+		(*printed)++;
+		switch (e.kind) {
+		case AA_RE_ACT:
+			printf("route: frame %lu step %u %s: section %u room %u a %u key 0x%X b %u\n",
+			       (unsigned long) e.frame, e.step, RouteKind(e.code),
+			       s ? s->section : 0u, s ? s->room : 0u, s ? s->a : 0u,
+			       s ? s->key : 0u, s ? s->b : 0u);
+			break;
+		case AA_RE_SKIP:
+			printf("route: frame %lu step %u %s SKIPPED (%s): section %u room %u a %u key 0x%X b %u; "
+			       "game %u.%u room %u message 0x%X\n",
+			       (unsigned long) e.frame, e.step, s ? RouteKind(s->kind) : "?",
+			       RouteCode(e.code), s ? s->section : 0u, s ? s->room : 0u,
+			       s ? s->a : 0u, s ? s->key : 0u, s ? s->b : 0u,
+			       g->state, g->sub_state, g->room_index, ctx->message);
+			break;
+		case AA_RE_PENALTY:
+			printf("route: frame %lu penalty taken (message 0x%X), lives put back\n",
+			       (unsigned long) e.frame, ctx->message);
+			break;
+		case AA_RE_NOTE:
+			printf("route: frame %lu note %s at step %u, situation %u, message 0x%X\n",
+			       (unsigned long) e.frame, RouteCode(e.code), e.step, e.situation,
+			       ctx->message);
+			break;
+		default:
+			break;
+		}
+	}
+}
 
 // How many of the element pool's slots are taken: a leak shows here.
 static unsigned ElementsTaken(const AaElements *e)
@@ -118,6 +192,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	unsigned parts_walked = 0;
 	unsigned section_number = 1;
 	unsigned last_xe_actions = 0;
+	unsigned route_printed = 0;
 	uint8_t *retired[8];            // the parts walked through, freed at the end
 	unsigned retired_n = 0;
 	int trace = getenv("WALK_TRACE") ? atoi(getenv("WALK_TRACE")) : 0;   /* 2: every frame */
@@ -211,6 +286,18 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	memset(skipped_subs, 0, sizeof skipped_subs);
 	memset(wanted, 0, sizeof wanted);
 	Port_Reset();
+	// WALK_ROUTE in the environment: the decisions logged (host/walk_route.c).
+	WalkRoute_Open(getenv("WALK_ROUTE"));
+	WalkRoute_Line(&g, 'S', 0, 0, 0, 0, 0, 0);
+	if (route_steps) {
+		AaRouteCase rc;
+
+		rc.steps = route_steps;
+		rc.count = (uint16_t) route_count;
+		rc.pruned = 1;
+		rc.first_part = (uint8_t) loaded_section;
+		AaRoute_Begin(&rc, route_case, AA_ROUTE_LIVES, 0);
+	}
 
 	ctx.message = 0xFFFF;
 	if (!invest)
@@ -227,8 +314,11 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// its animation runs), but the game-over verdict, which tests
 		// for none left, is never reached (it was in section 12, once
 		// the walk went round its choices).
-		if (g.lives < 5)
+		// (The route player puts them back itself, and counts.)
+		if (g.lives < 5 && !route_steps) {
+			WalkRoute_Line(&g, 'Y', 0, frame, 0, 0, 0, 0);
 			g.lives = 5;
+		}
 		// A every other frame; B instead while a record screen is up,
 		// which is the way straight back out of the trial's record and
 		// as good as A to the pop-up's forced show -- but A again on
@@ -237,7 +327,25 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// In a cross-examination the driver in host/walk_inv.c presses
 		// every statement, presents every pair the trial table names,
 		// and moves on with A.
-		if (WalkXe_Wants(&g)) {
+		if (route_steps) {
+			// The baked route's pad. A request nobody answers is
+			// dropped after a while and counted, as the walker's pad
+			// drops it (host/walk_inv.c) and the Loopy does.
+			static unsigned request_age;
+			static uint8_t request_last;
+			unsigned sit;
+
+			if (touch.request != 0 && touch.request == request_last) {
+				if (++request_age > 240u) {
+					touch.request = 0;
+					request_age = 0;
+				}
+			} else {
+				request_age = 0;
+			}
+			request_last = touch.request;
+			AaRoute_Pad(&ctx, &g, &pad, &sit);
+		} else if (WalkXe_Wants(&g)) {
 			pad.pressed = (uint16_t) WalkXe_Pad(&ctx, &g);
 			// The evidence examine reads the direction keys held.
 			if (touch.state[touch.depth] == AA_TS_XEXAM)
@@ -377,7 +485,9 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			touch.request = 0;
 			// Every branch in turn, in both modes (host/walk_inv.c);
 			// the script walk took the first for ever until 2026-09-23.
-			ctx.selection = (uint8_t) WalkInvest_Choose(&ctx, &g);
+			// (The route's answer is where its keys put the cursor.)
+			if (!route_steps)
+				ctx.selection = (uint8_t) WalkInvest_Choose(&ctx, &g);
 			AaVm_ChoiceResolve(&ctx, &g);
 			++choices;
 		}
@@ -391,6 +501,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// touch state (Phase E): the walk has reached the case's end.
 		if (g.state == 11 && g.sub_state == 2) {
 			why = "the case's closing card is up: the case's end";
+			WalkRoute_Line(&g, 'Z', 0, 0, 0, 0, 0, 0);
 			break;
 		}
 		// The section's ending counts the part up (opcode 16) and
@@ -433,7 +544,10 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			printf("walk: part %u: section file %s loaded (game state %u.%u)\n",
 			       g.section, path, g.state, g.sub_state);
 			WalkInvest_Begin(g.section);
+			WalkRoute_Line(&g, 'S', 0, 0, 0, 0, 0, 0);
 		}
+		if (route_steps)
+			RouteEvents(&route_printed, &ctx, &g);
 		AaFrame_Fade(&g);
 		AaFrame_PaletteFx(&g);          // 0x02000F08, right after it
 		// Where the banner first darkens the scene, and over what.
@@ -462,13 +576,15 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// progress too, and keeps the coverage clock: the driver goes
 		// round the statements again for each, seeing no new message
 		// until it has done them all.
-		if (WalkXe_Actions() != last_xe_actions) {
-			last_xe_actions = WalkXe_Actions();
+		// (A route's step taken or given up is progress the same way.)
+		if ((route_steps ? AaRoute_Events() : WalkXe_Actions()) != last_xe_actions) {
+			last_xe_actions = route_steps ? AaRoute_Events() : WalkXe_Actions();
 			last_new = frame;
 		}
-		if (ctx.pc != last_pc || WalkInvest_Actions() != last_actions) {
+		if (ctx.pc != last_pc
+		    || (route_steps ? AaRoute_Events() : WalkInvest_Actions()) != last_actions) {
 			last_pc = ctx.pc;
-			last_actions = WalkInvest_Actions();
+			last_actions = route_steps ? AaRoute_Events() : WalkInvest_Actions();
 			last_progress = frame;
 		} else if (frame - last_progress > QUIET_FRAMES) {
 			why = (ctx.flags & AA_CF_HALTED) ? "the script halted (opcode 15 / 45): "
@@ -482,6 +598,14 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		}
 	}
 
+	if (route_steps) {
+		RouteEvents(&route_printed, &ctx, &g);
+		printf("route: case %u: %u steps, %u taken, %u skipped, %u penalties, "
+		       "first open step %u; %s\n", route_case + 1u, route_count,
+		       AaRoute_Taken(), AaRoute_Skipped(), AaRoute_Penalties(),
+		       AaRoute_Step(), AaRoute_Done(&g) ? "the closing card reached"
+		                                          : "the closing card NOT reached");
+	}
 	WalkInvest_Report();
 	WalkXe_Report();
 	printf("walk: %u frames, %u messages of %u visited, %u choices taken, "
@@ -576,6 +700,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		if (any)
 			printf("\n");
 	}
+	WalkRoute_Close();
 	free(resident);
 	free(current);
 	while (retired_n)

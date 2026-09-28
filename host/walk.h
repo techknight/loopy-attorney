@@ -33,6 +33,23 @@ void WalkInvest_Report(void);
 // host/walk.c: how many distinct messages the walk has entered.
 unsigned Walk_MessagesSeen(void);
 
+// host/walk_route.c: WALK_ROUTE=<file>, the walker's decisions logged
+// for tools/aa_route_gen.py. Line answers nothing when no file is open.
+void WalkRoute_Open(const char *path);
+void WalkRoute_Close(void);
+int WalkRoute_On(void);
+void WalkRoute_Line(const struct AaGlobals *g, char kind, unsigned room, unsigned a,
+                    unsigned key, unsigned b, int x, int y);
+
+// host/route.c: `aahost route`. Walk() plays this baked route (src/aa_route.h)
+// instead of the walker's own decisions when one has been set.
+struct AaRouteStep;
+void Walk_UseRoute(const struct AaRouteStep *steps, unsigned count, unsigned case_index);
+
+// host/route.c: `aahost route RESIDENT SECTION CASE [FILE]`.
+int Route(const char *resident_path, const char *section_path, unsigned case_number,
+          const char *route_path);
+
 // A choice met with a branch not yet taken (the stops wait for it).
 int WalkInvest_OpenChoice(void);
 void WalkXe_Begin(void);

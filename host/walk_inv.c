@@ -32,6 +32,7 @@
 #include "aa_gen/aa_xexam_gen.h"
 #include "aa_move.h"
 #include "aa_anim.h"
+#include "aa_drive.h"
 #include "walk.h"
 
 enum { KIND_EXAMINE = 1, KIND_MOVE, KIND_TALK, KIND_PRESENT, KIND_CHOICE };
@@ -47,11 +48,7 @@ enum { KIND_EXAMINE = 1, KIND_MOVE, KIND_TALK, KIND_PRESENT, KIND_CHOICE };
 #define KEY_HOLD    2           // frames of nothing after a key
 #define MENU_FLIP_HOLD   30          // after A on a plate: the flip
 
-// Examine's cursor limits (src/aa_touch_inv.c).
-#define CUR_MIN_X 8
-#define CUR_MAX_X 0xF9
-#define CUR_MIN_Y 0x18
-#define CUR_MAX_Y 0xA9
+// Examine's cursor limits: src/aa_drive.h has them.
 #define MSG_NOTHING 0x2B        // AaSpot_Message's answer for no hotspot
 #define MSG_FIRST   0x8D        // section 1's before flag 0x41
 // The tried set's keys for a hotspot that could not be examined: off
@@ -226,43 +223,9 @@ const char *WalkInvest_Why(void)
 
 // -- Examine ------------------------------------------------------------
 
-// A point the cursor could sit on for hotspot `i`: the centre, then
-// four points half way out to the corners. Answers 1 with the screen
-// position when the hit test lands on `i` itself at this pan, 0 when it
-// does not at any of the five, and -1 when the hotspot lies off the
-// screen at this pan (it may come into view with the pan).
-static int SpotPoint(const AaGlobals *g, const AaSpot *s, unsigned table,
-                     unsigned i, int *sx_out, int *sy_out)
-{
-	int cx = (s->x[0] + s->x[1] + s->x[2] + s->x[3]) / 4;
-	int cy = (s->y[0] + s->y[1] + s->y[2] + s->y[3]) / 4;
-	int scroll = g->scene->scroll_x;
-	int seen_on_screen = 0;
-	unsigned k;
-
-	(void) table;
-	(void) i;
-	for (k = 0; k < 5u; ++k) {
-		int px = k == 0 ? cx : cx + (s->x[k - 1] - cx) / 2;
-		int py = k == 0 ? cy : cy + (s->y[k - 1] - cy) / 2;
-		int sx = px - scroll, sy = py;
-
-		if (sx < CUR_MIN_X || sx > CUR_MAX_X || sy < CUR_MIN_Y || sy > CUR_MAX_Y)
-			continue;
-		seen_on_screen = 1;
-		// Judged by the message an examine there would play, which
-		// is what the player gets: the conditional records (kind
-		// 0xFD) win over the plain ones whatever the table order,
-		// so a small hotspot inside a large one is reachable when
-		// its condition holds (sub_020353D8's two passes).
-		if (AaSpot_Message(g, scroll, 0, sx, sy) == s->message) {
-			*sx_out = sx;
-			*sy_out = sy;
-			return 1;
-		}
-	}
-	return seen_on_screen ? 0 : -1;
-}
+// A point the cursor could sit on for a hotspot: src/aa_drive.c has
+// the search (the route player uses the same).
+#define SpotPoint(g, s, table, i, sx, sy) AaDrive_SpotPoint((g), (s), (sx), (sy))
 
 // An off-screen hotspot is worth a pan when it was never examined, and
 // once more per sweep (a conditional record's answer may have changed
@@ -646,6 +609,8 @@ unsigned WalkInvest_Pad(AaCtx *ctx, AaGlobals *g, unsigned frame)
 			printf("walk: room %u: examine hotspot %u of table %u at (%d,%d), "
 			       "message 0x%X\n", room, index, g->spot_table,
 			       sx + g->scene->scroll_x, sy, msg);
+			WalkRoute_Line(g, 'X', room, index, msg, g->spot_table,
+			               sx + g->scene->scroll_x, sy);
 			MarkTried(KIND_EXAMINE, room, g->spot_table, index, msg);
 			inv.examines++;
 			inv.hold = KEY_HOLD;
@@ -680,6 +645,9 @@ unsigned WalkInvest_Pad(AaCtx *ctx, AaGlobals *g, unsigned frame)
 		printf("walk: room %u: talk topic %u of record %d, message 0x%X\n",
 		       room, (unsigned) i, record,
 		       AaTalk_Message(g, (unsigned) record, (unsigned) i));
+		WalkRoute_Line(g, 'T', room, (unsigned) i,
+		               AaTalk_Message(g, (unsigned) record, (unsigned) i),
+		               (unsigned) record, 0, 0);
 		MarkTried(KIND_TALK, room, (unsigned) record, (unsigned) i,
 		          AaTalk_Message(g, (unsigned) record, (unsigned) i));
 		inv.talks++;
@@ -704,6 +672,7 @@ unsigned WalkInvest_Pad(AaCtx *ctx, AaGlobals *g, unsigned frame)
 		}
 		printf("walk: room %u: move by exit %d (place %u)%s\n", room, i,
 		       m->place[i], fallback ? ", again" : "");
+		WalkRoute_Line(g, 'M', room, (unsigned) i, 0, m->place[i], 0, 0);
 		inv.moved[room][i]++;
 		inv.moves++;
 		inv.hold = KEY_HOLD;
@@ -753,20 +722,9 @@ unsigned WalkInvest_Pad(AaCtx *ctx, AaGlobals *g, unsigned frame)
 			// landings), then the row, then the column. The cursor is
 			// read again after every key, so a landing elsewhere only
 			// costs a step.
-			unsigned cur = inv.rights, want = (unsigned) i;
-			unsigned cp = cur % 8u, wp = want % 8u, key;
+			unsigned key = AaDrive_RecordKey(inv.rights, (unsigned) i);
 
-			// The column first, then the row: Down from a column the
-			// lower row has not got does nothing (the grid is filled
-			// left to right), and a Right off column 3 turns the page.
-			if (want / 8u > cur / 8u)
-				key = AA_KEY_RIGHT;
-			else if (want / 8u < cur / 8u)
-				key = AA_KEY_LEFT;
-			else if ((wp & 3u) != (cp & 3u))
-				key = (wp & 3u) > (cp & 3u) ? AA_KEY_RIGHT : AA_KEY_LEFT;
-			else
-				key = (wp >> 2) > (cp >> 2) ? AA_KEY_DOWN : AA_KEY_UP;
+			// (The column first, then the row: src/aa_drive.c.)
 			// A key the list ignores would be pressed for ever: after
 			// four that moved nothing, the item is given up.
 			if (AaRecord_CursorItem(g) == inv.last_cursor_item) {
@@ -794,6 +752,7 @@ unsigned WalkInvest_Pad(AaCtx *ctx, AaGlobals *g, unsigned frame)
 		}
 		printf("walk: room %u: present item %u to character %u\n", room,
 		       g->screen->evidence[i], CharacterKey(g));
+		WalkRoute_Line(g, 'P', room, 0, CharacterKey(g), g->screen->evidence[i], 0, 0);
 		MarkTried(KIND_PRESENT, room, CharacterKey(g), g->screen->evidence[i], 0);
 		inv.presents++;
 		inv.hold = KEY_HOLD;
@@ -862,6 +821,7 @@ unsigned WalkInvest_Choose(const AaCtx *ctx, const AaGlobals *g)
 	inv.choice_room[ctx->message & 0x1FFu] = (uint8_t) Room(g);
 	printf("walk: room %u: choice %u of %u in message 0x%X\n", Room(g), k,
 	       options, ctx->message);
+	WalkRoute_Line(g, 'C', Room(g), k, ctx->message, options, 0, 0);
 	inv.choices++;
 	return k;
 }
@@ -929,6 +889,7 @@ static struct {
 	int row;                        // the table row it presents, or -1
 	unsigned hold, stuck, last_cursor_item;
 	uint8_t on_record;              // the record's steering has begun this entry
+	uint8_t prompt;                 // the record was opened by the script (opcode 21)
 	unsigned presses, presents, giveups;
 } xe;
 
@@ -950,53 +911,9 @@ void WalkXe_NewSection(void)
 	memset(xe.checked, 0, sizeof xe.checked);
 }
 
-// The cursor's box against a quadrilateral of the examine table, as the
-// screen's answer tests it (AaSpot_BoxIn on the scrolled box).
-static int XexamHit(const AaGlobals *g, const int16_t *qx, const int16_t *qy, int px, int py)
-{
-	AaSpot quad;
-	int x = g->scene->scroll_x + px - 8, y = g->scene->scroll_y + py - 8;
-	int w = 0x10, h = 0x10, i;
-
-	memset(&quad, 0, sizeof quad);
-	for (i = 0; i < 4; ++i) {
-		quad.x[i] = qx[i];
-		quad.y[i] = qy[i];
-	}
-	if (x < 0) {
-		w = 8 - x;
-		x = 0;
-	}
-	if (y < 0) {
-		h = 8 - y;
-		y = 0;
-	}
-	return AaSpot_BoxIn(&quad, x, y, w, h);
-}
-
-// Where to put the cursor for spot `k` of row `row`: the centre of quad
-// a or b, or, for the miss, the first point of a grid that neither quad
-// takes. -1 when the miss has nowhere to go.
-static int XexamSpot(const AaGlobals *g, unsigned row, unsigned k, int *x, int *y)
-{
-	const AaXexamRow *r = &aa_xexam_rows[row];
-	const int16_t *qx = k == 0 ? r->ax : r->bx, *qy = k == 0 ? r->ay : r->by;
-	int gx, gy;
-
-	if (k < 2) {
-		*x = (qx[0] + qx[1] + qx[2] + qx[3]) / 4 - g->scene->scroll_x;
-		*y = (qy[0] + qy[1] + qy[2] + qy[3]) / 4 - g->scene->scroll_y;
-		return 0;
-	}
-	for (gy = 0x28; gy < 0xA8; gy += 0x20)
-		for (gx = 0x10; gx < 0xF8; gx += 0x20)
-			if (!XexamHit(g, r->ax, r->ay, gx, gy) && !XexamHit(g, r->bx, r->by, gx, gy)) {
-				*x = gx;
-				*y = gy;
-				return 0;
-			}
-	return -1;
-}
+// Where to put the cursor for spot `k` of row `row`: src/aa_drive.c
+// (the route player uses the same).
+#define XexamSpot(g, row, k, x, y) AaDrive_XexamSpot((g), (row), (k), (x), (y))
 
 // The evidence examine (touch state 0E, mode 3 idle): the cursor steered
 // three a frame -- the keys are read held there -- to each of the row's
@@ -1026,14 +943,7 @@ static unsigned XexamPad(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s)
 		xe.xx_stuck = 0;
 		xe.xx_last_x = -1;
 	}
-	if (s->cursor_x < xe.xx_x - 2)
-		key |= AA_KEY_RIGHT;
-	else if (s->cursor_x > xe.xx_x + 2)
-		key |= AA_KEY_LEFT;
-	if (s->cursor_y < xe.xx_y - 2)
-		key |= AA_KEY_DOWN;
-	else if (s->cursor_y > xe.xx_y + 2)
-		key |= AA_KEY_UP;
+	key = AaDrive_Steer(s->cursor_x, s->cursor_y, xe.xx_x, xe.xx_y);
 	if (key != 0) {
 		if (s->cursor_x == xe.xx_last_x && s->cursor_y == xe.xx_last_y) {
 			if (++xe.xx_stuck >= 8u) {
@@ -1053,6 +963,7 @@ static unsigned XexamPad(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s)
 		return 0;               // the eased cursor catching up
 	printf("walk: examine row %u spot %d checked at (%d, %d)\n", row, xe.xx_target,
 	       s->cursor_x, s->cursor_y);
+	WalkRoute_Line(g, 'E', 0, (unsigned) xe.xx_target, 0, row, 0, 0);
 	xe.checked[row][xe.xx_target] = 1;
 	xe.xx_checks++;
 	xe.xx_target = -1;
@@ -1060,16 +971,8 @@ static unsigned XexamPad(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s)
 	return AA_KEY_X;
 }
 
-// The evidence index of `item`, or -1.
-static int EvidenceIndex(const AaGlobals *g, unsigned item)
-{
-	unsigned k;
-
-	for (k = 0; k < g->screen->evidence_count && k < AA_RECORD_SLOTS; ++k)
-		if (g->screen->evidence[k] == item)
-			return (int) k;
-	return -1;
-}
+// The evidence index of `item`, or -1: src/aa_drive.c.
+#define EvidenceIndex(g, item) AaDrive_EvidenceIndex((g), (item))
 
 // A row of the section's trial table for `statement` whose item the
 // record holds and which has not been presented; its evidence index in
@@ -1160,12 +1063,14 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 			xe.presses++;
 			xe.hold = KEY_HOLD;
 			printf("walk: statement 0x%X pressed\n", ctx->message);
+			WalkRoute_Line(g, 'L', 0, 0, ctx->message, 0, 0, 0);
 			return AA_KEY_L;
 		}
 		row = NextXeRow(g, ctx->message, &want);
 		if (row >= 0) {
 			xe.want = want;
 			xe.row = row;
+			xe.prompt = 0;
 			xe.hold = KEY_HOLD;
 			printf("walk: statement 0x%X: to the record for row %d (item %u)\n", ctx->message, row, (unsigned) aa_trial_present_rows[row].item);
 			return AA_KEY_R;
@@ -1193,6 +1098,7 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 			// statement, or the first item to take the put-down.
 			int want;
 
+			xe.prompt = 1;
 			xe.row = NextXeRow(g, ctx->message, &want);
 			xe.want = xe.row >= 0 ? want : 0;
 			if (xe.row < 0) {
@@ -1209,16 +1115,8 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 		if (cur < 0)
 			cur = 0;
 		if (cur != xe.want) {
-			unsigned cp = (unsigned) cur % 8u, wp = (unsigned) xe.want % 8u, key;
+			unsigned key = AaDrive_RecordKey((unsigned) cur, (unsigned) xe.want);
 
-			if ((unsigned) xe.want / 8u > (unsigned) cur / 8u)
-				key = AA_KEY_RIGHT;
-			else if ((unsigned) xe.want / 8u < (unsigned) cur / 8u)
-				key = AA_KEY_LEFT;
-			else if ((wp & 3u) != (cp & 3u))
-				key = (wp & 3u) > (cp & 3u) ? AA_KEY_RIGHT : AA_KEY_LEFT;
-			else
-				key = (wp >> 2) > (cp >> 2) ? AA_KEY_DOWN : AA_KEY_UP;
 			if (AaRecord_CursorItem(g) == xe.last_cursor_item) {
 				if (++xe.stuck >= 4u) {
 					printf("walk: item %u out of the cursor's reach; the cursor's own goes\n",
@@ -1235,6 +1133,8 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 		}
 		printf("walk: statement 0x%X: item %u presented%s\n", ctx->message,
 		       g->screen->evidence[xe.want], xe.row >= 0 ? "" : " (no row)");
+		WalkRoute_Line(g, xe.prompt ? 'Q' : 'R', 0, 0, ctx->message,
+		               g->screen->evidence[xe.want], 0, 0);
 		if (xe.row >= 0)
 			xe.presented_at[xe.row] = (uint16_t) (Walk_MessagesSeen() + 1u);
 		xe.presents++;

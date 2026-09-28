@@ -120,9 +120,16 @@ src/aa_gen/aa_item_gen.h: tools/aa_item_gen.py tools/aa_rom.py tools/aa_facts.py
 src/aa_gen/aa_record_gen.h: tools/aa_record_gen.py tools/aa_facts.py tools/aa_rom.py
 	python3 tools/aa_record_gen.py
 
-.PHONY: all clean check
+.PHONY: all clean check route
 
 all: $(BIN)
+
+# The route player's table (src/aa_route.h): the four case walks logged
+# under WALK_ROUTE, pruned, replayed with `aahost route` and baked into
+# src/aa_gen/aa_route_gen.h by tools/aa_route_gen.py. Not part of `all`:
+# it wants the sections dumped and takes the walks (a minute or so).
+route: $(BIN)
+	python3 tools/aa_route_gen.py
 
 # **The headers are dependencies too**, and there is a second trap
 # behind that one.
