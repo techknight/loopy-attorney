@@ -62,6 +62,7 @@
 #include "lp_scene.h"
 #include "lp_sprite.h"
 #include "lp_window.h"
+#include "lp_route.h"
 #include "aa_vm.h"
 #endif
 #if defined(LP_SCENE_picture) || defined(LP_SCENE_message) || defined(LP_SCENE_game)

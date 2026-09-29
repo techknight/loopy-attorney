@@ -1039,6 +1039,33 @@ static int PartialRedraw(AaObject *obj, unsigned bank, const uint8_t *map)
 			if (py + (int) h > y1) y1 = py + (int) h;
 		}
 	}
+	// The union, less what the box hides, has to lie inside the kept
+	// rectangle, which is the frame first drawn's. A frame reaching past
+	// it was clipped at its edge: Gumshoe's arm raised to his head (slot
+	// 0x9D) reaches 48 pixels further left than his idle frame, and the
+	// arm's outer part -- the elbow -- was never drawn (the user,
+	// 2026-09-28, the lobby before case 4's last session). Drawn whole,
+	// the rectangle is marked afresh around the new frame.
+	// (Off the screen's edges nothing shows either: the kept rectangle
+	// is clamped to the screen, so the union is too, or a character
+	// with a piece past an edge would be drawn whole at every mouth.)
+	// LP_ANIM_CLIP_CHECK=0 builds the old behaviour, for a comparison
+	// capture; it is not a switch for the game.
+#ifndef LP_ANIM_CLIP_CHECK
+#define LP_ANIM_CLIP_CHECK 1
+#endif
+	if (LP_ANIM_CLIP_CHECK) {
+		int lo = drawn_clip >> 16, hi = drawn_clip & 0xFFFF;
+		int cx0 = x0 < 0 ? 0 : x0, cx1 = x1 > LP_FB_W ? LP_FB_W : x1;
+		int cy0 = y0 < lo ? lo : y0, cy1 = y1 > hi ? hi : y1;
+
+		if (cy0 < 0) cy0 = 0;
+		if (cy1 > LP_FB_H) cy1 = LP_FB_H;
+		if (cy1 > cy0 && cx1 > cx0
+		    && (cx0 < under_x || cx1 > under_x + under_w
+		        || cy0 < under_y || cy1 > under_y + under_h))
+			return 0;
+	}
 	// What of it is inside the kept rectangle: the rest is under the box.
 	if (x0 < under_x) x0 = under_x;
 	if (y0 < under_y) y0 = under_y;
