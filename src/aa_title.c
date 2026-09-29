@@ -613,7 +613,9 @@ static void SelectMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 // the save question (game state 10, 0x0102000A) and, after it, the
 // episode select. notes\docs\menu.md reads every step; the plates'
 // spacing and positions below are its numbers, stepped as the DS steps
-// them so the walk takes the DS's frames.
+// them so the walk takes the DS's frames. **Phase 2, the fifth case's
+// announcement, is transcribed (RevealLast) but not run**: the port
+// has no fifth case (RevealSkip, DIFFERENCES.md).
 #define REVEAL_MESSAGE    5u            // resident 36: "A brand new Episode has been added."
 #define REVEAL_NOW_X      0x128         // "now" at b3 1
 #define REVEAL_ARRIVED_X  0x29          // a plate is centred once x < 0x29
@@ -936,6 +938,51 @@ static void RevealLeave(AaCtx *ctx, AaGlobals *g, const AaPad *pad, AaTouch *t)
 	}
 }
 
+// **Phase 2 is not run** (DIFFERENCES.md, "After case 4, no
+// announcement"): the DS's last reveal walks to the fifth case's plate
+// and announces it, and the port has no fifth case to offer.
+// AA_REVEAL_LAST 1 runs the transcription instead, for a comparison
+// against the DS; it is not a player's switch. The port's phase 2 does
+// what phase 2's start does (the music stopped, g[0x34] = 2 for the
+// save question's own stop), holds the closing card's logo the length
+// of one of phase 2's waits, and then leaves the way a key press
+// leaves phase 3 -- with no window to take out and no message said.
+#ifndef AA_REVEAL_LAST
+#define AA_REVEAL_LAST 0
+#endif
+
+static void RevealSkip(AaCtx *ctx, AaGlobals *g, AaTouch *t)
+{
+	unsigned d = t->depth;
+
+	switch (t->state_b3[d]) {
+	case 0:
+		g->reveal = 2;
+		RevealStart(g);
+		AaSound_MusicStop(g->sound);            /* sub_02025788 */
+		// No window slides in, so none is up: the record's slide left
+		// by the part card's panel would have AaTitle_Panel draw it,
+		// empty, over the fading logo (screenshots\route\c4p16b_1292).
+		g->screen->slide = 0;
+		g->screen->step = 0;
+		rv.count = REVEAL_HOLD * 3u;            /* the logo alone, three seconds */
+		t->state_b3[d] = 1;
+		break;
+	case 1:
+		if (rv.count && --rv.count)
+			break;
+		g->script_on = 0;
+		ctx->window_shown = 0;
+		AaPort_TitleMenu(AA_TITLE_MENU_OFF, 0, 0);
+		rv.fade = REVEAL_LOGO_FADE;
+		t->phase[d] = 3;
+		t->state_b3[d] = 1;             /* RevealLeave: the logo's fade, then the question */
+		break;
+	default:
+		break;
+	}
+}
+
 static void RevealMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	AaTouch *t = g->touch;
@@ -946,8 +993,12 @@ static void RevealMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		RevealCase(ctx, g, t);
 		break;
 	case 2:
-		RevealLast(ctx, g, t);
-		break;
+		if (AA_REVEAL_LAST) {
+			RevealLast(ctx, g, t);
+			break;
+		}
+		RevealSkip(ctx, g, t);
+		return;
 	case 1:
 	case 3:
 		RevealLeave(ctx, g, pad, t);

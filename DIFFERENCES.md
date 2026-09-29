@@ -608,9 +608,14 @@ entries are added as each part of the game is ported, and the ones marked
   typed on the touch screen, over the title's logo. The port keeps the
   walk's and the turn's timing and types the message in the box over
   the logo; the plate is the strip's words -- the episode's number, and
-  "? ? ?" until the turn gives its name. After case 4 the DS plays a
-  fanfare whose routines are not read; the port plays the effect and
-  the music the reading names and nothing else. (No switch.)
+  "? ? ?" until the turn gives its name. (No switch.)
+- **After case 4, no announcement.** The DS's last reveal walks its
+  carousel to a fifth plate, turns it, plays a fanfare and types the same
+  "A brand new Episode has been added." -- for "Rise from the Ashes",
+  which the port does not carry, and which its episode select never
+  offers. The port stops the music as that reveal does, holds the closing
+  card's logo for a second, and goes on to the save question and the
+  episode select with no walk, no turn and no message. (No switch.)
 - **Continue's LOAD panel is there at once.** The DS slides its dark red
   "LOAD" panel in from the right, twelve pixels a frame, and types the
   save's details on it once it rests; the port types them from the first
