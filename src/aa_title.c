@@ -518,6 +518,11 @@ void AaTitle_Message(AaCtx *ctx, AaGlobals *g, unsigned message)
 		g->script_on = 0;
 		ctx->window_shown = 0;
 		AaPort_TextClear();
+		// And the box its message put up: the DS's is the touch
+		// screen's and goes with its context; the port's is the top
+		// screen's, and stayed over the title after case 4's last
+		// save question (the route's rc1\c4_4193).
+		AaPort_WindowClear();
 		return;
 	}
 	g->script_on = 1;

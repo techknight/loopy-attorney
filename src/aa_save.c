@@ -822,6 +822,10 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				break;
 		g->second_ctx = 0;              /* sub_020250F0(0) */
 		AaAnim_HideSprites(g);
+		// The question's box, which the port put on the top screen
+		// (the DS's is the touch screen's): left up, it stood empty on
+		// the black before the next part (rc1\c3_325, 2447).
+		AaPort_WindowClear();
 		if (i < 4u) {
 			// g[0x24] = 0 and the context's +0x2D = 0: the touch
 			// context down, and with it its text (the port's is the
