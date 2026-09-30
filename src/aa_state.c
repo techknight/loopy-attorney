@@ -394,17 +394,16 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	g->state_b2 = 0;
 	g->state_b3 = 0;
 
-	// **What is still not here**, each named where it bites rather than
-	// skipped silently:
+	// sub_02018054(0x30, 0x0F) is left out on purpose: it sets the pad
+	// block's key repeat (0x020CDEDC +0xA the keys, +0xC the period;
+	// sub_02018068 then fires +0x8 on the first frame a key is held and
+	// every sixteenth after), and nothing in the ARM9 reads +0x8 -- every
+	// load of the block's address reads +0 to +6 only. It changes nothing.
 	//
-	//   sub_02018054(0x30, 0x0F), two halfwords into the pad block at
-	//                   +0xA and +0xC whose meaning is untraced;
-	//   and the tail of AaState_PartReached above, for a part being
-	//                   replayed.
-	//
-	// Neither stops a scene coming up, so the trap is a counter now
-	// rather than a stop: the scene runs and this says what it went
-	// without.
+	// **What is still not here**: the tail of AaState_PartReached above,
+	// for a part being replayed. It does not stop a scene coming up, so
+	// the trap is a counter rather than a stop: the scene runs and this
+	// says what it went without.
 	g->scene_start_partial = 1;
 }
 

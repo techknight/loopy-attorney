@@ -258,8 +258,9 @@ static void Invest0(AaCtx *ctx, AaGlobals *g)
 		return;
 	}
 	AaState_PartReached(g);         /* sub_02025F18 */
-	/* sub_02018054(0xF0, 0x0F): the pad block's two halfwords, untraced
-	   here as at the scene's start; counted the same way. */
+	/* sub_02018054(0xF0, 0x0F): the pad's key repeat, which nothing
+	   reads (src/aa_state.c, the scene's start). The part's replay tail
+	   is still counted. */
 	g->scene_start_partial = 1;
 	InvFade(g);                     /* sub_02017E54(1, 1, 1, 0x1F) */
 	d->brightness = 0x10;
