@@ -435,14 +435,6 @@ static int MenuChoice(AaGlobals *g)
 {
 	int record, fallback, for_present, exit;
 
-	// WALK_EXAMINE_FIRST: the hotspots before anything that can move
-	// the story, so a room is described as it stands before the talk
-	// or the present changes it (a coverage run; the golden walk keeps
-	// the order below).
-	if (getenv("WALK_EXAMINE_FIRST") && AnySpotUntried(g)) {
-		inv.idle_moves = 0;
-		return CMD_EXAMINE;
-	}
 	if (NextTopic(g, &record) >= 0) {
 		inv.idle_moves = 0;
 		return CMD_TALK;
