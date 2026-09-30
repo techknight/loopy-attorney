@@ -104,7 +104,9 @@ void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 		const AaTouch *t = g->touch;
 
 		if (ctx->pc == pc_seen && ctx->message == msg_seen) {
-			if (++stalled % 600u == 0u)
+			if (++stalled % 600u == 0u) {
+				unsigned d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
+
 				printf("R stall m%x pc%lx rs%u mh%x f%u b%u h%u t%u q%x w%x bs%u k%x\n",
 				       (unsigned) ctx->message, (unsigned long) (uintptr_t) ctx->pc,
 				       (unsigned) ctx->run_state, (unsigned) ctx->mode_hi,
@@ -112,6 +114,14 @@ void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 				       (unsigned) ctx->halt, (unsigned) ctx->trap_op,
 				       (unsigned) t->request, (unsigned) t->busy_word,
 				       (unsigned) t->busy_byte, (unsigned) ctx->flags);
+				// And where the game and the touch machine stand.
+				printf("R where g%u.%u.%u.%u d%u k%x m%u p%u b3%u df%lx so%u\n",
+				       (unsigned) g->state, (unsigned) g->sub_state,
+				       (unsigned) g->state_b2, (unsigned) g->state_b3, d,
+				       (unsigned) t->state[d], (unsigned) t->mode[d],
+				       (unsigned) t->phase[d], (unsigned) t->state_b3[d],
+				       (unsigned long) g->display->flags, (unsigned) g->script_on);
+			}
 		} else {
 			pc_seen = ctx->pc;
 			msg_seen = ctx->message;

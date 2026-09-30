@@ -3872,6 +3872,26 @@ static void test_save(void)
 	SaveFrame(&ctx, &g, &idle);
 	CHECK(touch.depth == 0 && g.script_on == 0 && g.sub_state == 1);
 
+	// From Start with an item's icon window up (run state 4): the icon
+	// window parks the context at 6 while game state 10 is up, and the
+	// port types the question in that context -- the question has to
+	// come all the same (it did not: case 2, Start after presenting the
+	// photograph to Grossberg, the question never typed). The put-by
+	// keeps the icon's run state for No and the save.
+	{
+		unsigned n;
+
+		SaveStart(&ctx, &g, 3, 0x00000104u);
+		ctx.run_state = 4;
+		AaState_Suspend(&ctx, &g);
+		for (n = 0; n < 400 && !TOP_MODE(2); ++n) {
+			AaFrame_IconWindow(&ctx, &g);
+			SaveFrame(&ctx, &g, &idle);
+		}
+		CHECK(TOP_MODE(2));
+		CHECK(AaSave_KeptContext()->run_state == 6);
+	}
+
 	// A write that fails: "Save failed.", A, the question again with the
 	// cursor on Yes, and this time it is written.
 	SaveStart(&ctx, &g, 2, 0x0101000Au);

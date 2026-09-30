@@ -312,6 +312,12 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		rc.pruned = 1;
 		rc.first_part = (uint8_t) loaded_section;
 		AaRoute_Begin(&rc, route_case, AA_ROUTE_LIVES, 0);
+		// ROUTE_SUSPEND=n: Start, Yes and Continue every n steps, as
+		// the Loopy's LP_ROUTE_SUSPEND does. The host keeps no suspended
+		// game (host/port.c), so a resume starts the part over; what
+		// this is for is the way *into* the question.
+		if (getenv("ROUTE_SUSPEND"))
+			AaRoute_SuspendEvery((unsigned) atoi(getenv("ROUTE_SUSPEND")));
 	}
 
 	ctx.message = 0xFFFF;

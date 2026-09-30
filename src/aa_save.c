@@ -780,6 +780,14 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		// again on No.
 		g->display->text_scroll_y = 0;
 		ctx->window_shown = 0;          /* +0x2D of a context = 0 */
+		// And for the same reason the item icon window's hold on this
+		// context goes: while game state 10 is up it parks the run
+		// state at 6 (sub_02030290), and the script runs only at 0 or
+		// 4 (script_run, 0x020249E8) -- the DS's second context is not
+		// held, but this one is, so Start with an item's icon up left
+		// the question untyped and the game stuck. The put-by at the
+		// entry keeps the real run state for No and for the save.
+		ctx->run_state = 0;
 		// The two maps cleared take the name tag with them (it is on
 		// the window's map); the touch context names no speaker.
 		AaPort_NameTag(0, 0);           /* sub_0201AB50 */
