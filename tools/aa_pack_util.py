@@ -52,6 +52,38 @@ PAL_COLOURS = 256 - PAL_BASE            # 176
 # (entries 224-255) and every figure shows.
 PICTURE_COLOURS = {0x06: 144}
 
+# **Pictures baked to sixteen colours at four bits**: the episode select's
+# key art and courthouse (decision D23 option E, the user, 2026-09-30;
+# DIFFERENCES.md). 256 x 384 each; at 176 colours the five would be
+# 245 KB, at sixteen 115 KB. The sixteen are chosen as the Move
+# thumbnails' are -- k-means in OKLab over the picture's colours
+# (tools/aa_census.py) -- here over the whole picture, and the result is
+# an ordinary four-bit picture, which the port widens from PAL_BASE.
+SIXTEEN_COLOUR_PICTURES = (0xCE, 0xCF, 0xD0, 0xD1, 0xE3)
+
+
+def _sixteen(px, pal):
+    """8-bit texels and their DS palette -> (packed nibbles, 16 colours)."""
+    import aa_census                    # it imports this module: at call time
+    entries = struct.unpack(f'<{len(pal) // 2}H', pal)
+    rgb = [(e & 31, (e >> 5) & 31, (e >> 10) & 31) for e in entries]
+    hist = {}
+    for i in px:
+        c = rgb[i] if i < len(rgb) else (0, 0, 0)
+        hist[c] = hist.get(c, 0) + 1
+    chosen = aa_census._kmeans(hist, 16)
+    lab = [aa_census._oklab(c) for c in chosen]
+    near = {}
+    for c in hist:
+        lc = aa_census._oklab(c)
+        near[c] = min(range(len(chosen)), key=lambda k: aa_census._d2(lc, lab[k]))
+    packed = bytearray((len(px) + 1) // 2)
+    for p, i in enumerate(px):
+        v = near[rgb[i] if i < len(rgb) else (0, 0, 0)] & 15
+        packed[p // 2] |= v << (4 * (p & 1))
+    colours = list(chosen) + [(0, 0, 0)] * (16 - len(chosen))
+    return bytes(packed), colours
+
 
 def loopy_words(colours):
     """(r, g, b) in 0..31 -> the Loopy's r<<10|g<<5|b, as big-endian
@@ -198,6 +230,9 @@ def bake(rom, data, record, colours_out=None, picture=None):
         pixels = bytes(packedpx)
         colours = [(w2 & 31, (w2 >> 5) & 31, (w2 >> 10) & 31)
                    for w2 in struct.unpack(f'<{len(pal) // 2}H', pal)]
+    elif picture in SIXTEEN_COLOUR_PICTURES:
+        pixels, colours = _sixteen(px, pal)
+        four = True
     else:
         # D11 and D15: down to PAL_COLOURS and re-indexed from PAL_BASE,
         # so the entries below belong to the text and to the cast.

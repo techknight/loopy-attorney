@@ -79,7 +79,12 @@ ITEM_SMALL = 0x01B14878         # archive of LZ10 blocks unpacking to 0x400
 # 0x2F, the CAPCOM / Licensed by Nintendo logo, is game state 0's
 # (state_00's sub-state 4, 0x0201A784; notes\docs\title.md): the sweep
 # above missed it, and the port shows it at power-on as the DS does.
-GENERAL_PICTURES = (0x01, 0x0C, 0x2F, 0x43, 0x48, 0x6F, 0x70, 0x74, 0xF1)
+# 0xCE-0xD1 and 0xE3 are the episode select's top screen (0x0204ABF0
+# loads 0xCD + n for a finished case n and 0xE3, the courthouse, for the
+# one in play; 0xD2 is the fifth case's): carried at sixteen colours,
+# decision D23 option E (the user, 2026-09-30; tools/aa_pack_util.py).
+TITLE_ART_PICTURES = (0xCE, 0xCF, 0xD0, 0xD1, 0xE3)
+GENERAL_PICTURES = (0x01, 0x0C, 0x2F, 0x43, 0x48, 0x6F, 0x70, 0x74, 0xF1) + TITLE_ART_PICTURES
 GBA_CARTRIDGE_PICTURES = (0xDA, 0xDB)
 # Objects the general code creates by constant animation ID (the call sites
 # of sub_02022328, the tail call into sub_020221AC, below 0x02068000).  Six

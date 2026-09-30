@@ -187,3 +187,7 @@
 020350F0 sec15_a
 02034C44 sec15_b
 02034C40 sec15_c
+
+# The episode select's top screen: mode 3's frame (sub_0204C440) calls it
+# through the one-entry table at 0x020BBB48, so the analysis never finds it.
+0204ABF0 title_top

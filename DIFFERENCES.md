@@ -607,10 +607,16 @@ it stands. What has not been measured on the original yet is under
   Game and Continue side by side -- Left and Right on the select, A and
   B), the same timings and the same sounds. The CAPCOM logo, the title's
   Ace Attorney logo and "Load failed." are the DS's own. (No switch.)
-- **The episode select shows the title's logo, not the case art.** The
-  DS shows each finished case's key art, and a courthouse for the case
-  in progress, on its top screen; those five pictures cost more than the
-  cartridge has left, and this build does not carry them. (No switch.)
+- **The episode select's pictures are 16 colours.** As on the DS, the
+  select shows each finished case's key art, and a sepia courthouse for
+  the case in progress, sliding in as the cursor moves. The five pictures
+  (256 x 384 each) are re-quantised to sixteen colours and stored at 4
+  bits a pixel: at the 176 colours every other background has they would
+  take 245 KB, at sixteen 115 KB. The sixteen are chosen by k-means in a
+  perceptual colour space over the whole picture (`tools/aa_pack_util.py`),
+  as the Move thumbnails' are. What you see: the courthouse as the DS has
+  it; the key art with its drawing intact and some colour lost, most in
+  the saturated greens and yellows. (No switch.)
 - **After a case, the new episode's plate on the strip.** The DS walks
   its carousel of episode plates to the new case and turns its plate
   from "? ? ?" to the name, with "A brand new Episode has been added."

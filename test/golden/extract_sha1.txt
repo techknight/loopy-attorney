@@ -8,7 +8,7 @@ arm9 static AGYE   1  bdf466a99d843738efde9cd3c6ac5f60750b3669
 arm9 autoload AGYE 2  f782e1c4f24464c2c30c830c6fef6f99e046ff06
 arm7 AGYE          1  e3731108f8ef238271c79be744698dbdbb8e88c7
 pictures                 97  b68858039181a7d4287865f16761999d3a9d4087
-pictures from code       12  b2e09c0400ee9040e6418d1e712b1c5897a4ef92
+pictures from code       17  95f87815e5a876dabde97db9e68e0a9953bb34bc
 sprite pairs            128  978f3a88d99ab79996cb4d2c7da1b75436d10b29
 sprite pairs from code    6  c1ccaa9da19cf84ec64f7defe74a4d3efef4afe8
 court-record graphics   243  1f98976418d6114eb5576f1fe071bb26844515a5

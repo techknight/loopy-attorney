@@ -132,7 +132,6 @@ save.
 Cases 1-4 are ported whole: every part is walked to its case's end on
 the host, and the four cases fit the 4 MB cartridge. Not yet there:
 
-- the case art on the episode select (the title's logo stands in);
 - the lengths of the loading pauses on the console, which
   DIFFERENCES.md is to list;
 - the sound effects are designed from measurements of the original's

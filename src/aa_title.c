@@ -18,8 +18,8 @@
 //   * the console check, the backup lock and the header read are the
 //     platform's (AaPort_Save*); the GBA cartridge offer (state 0's
 //     sub-states 6-8) is unreachable in the reading and not here;
-//   * the episode select's top-screen art is decision D23's; until it is
-//     settled the title's logo stays up behind it (AaPort_TitleArt).
+//   * the episode select's top screen (0x0204ABF0, TitleTop below)
+//     shows the case art at sixteen colours (decision D23; DIFFERENCES).
 
 #include "aa_title.h"
 #include "aa_anim.h"
@@ -530,7 +530,124 @@ void AaTitle_Message(AaCtx *ctx, AaGlobals *g, unsigned message)
 	AaVm_GoTo(ctx, g, message);
 }
 
+// -- the episode select's top screen, 0x0204ABF0 (decision D23, E) -------
+//
+// The block at globals + 0x24C: +1 the step, +4 the picture on show, +6 a
+// hold. Phases 0 and 5 zero it (0 = the title's logo); phase 0 holds it
+// for its first four frames.
+#define TOP_SLIDE       (-0x18)         // scene +0x25: the art slides in
+#define TOP_COURTHOUSE  0xE3u           // picture 6, the case in play
+#define TOP_ART_BASE    0xCDu           // pictures 1-5 are 0xCD + n
+#define TOP_FADE_LAYERS 0x08u           // sub_02017E54(k, 1, 2, 8): BG3 alone
+
+static struct {
+	uint8_t step;                   // +1
+	int16_t shown;                  // +4
+	int16_t hold;                   // +6
+} top;
+
+static void TopReset(int hold)
+{
+	top.step = 0;
+	top.shown = 0;
+	top.hold = (int16_t) hold;
+}
+
+// sub_0204AF88: the picture the select wants on top. 0 (the logo) while
+// it is going back to the menu; with every case done, the cursor's own
+// art; otherwise the cursor's art if that case is finished, and the
+// courthouse (6) for the one in play.
+static unsigned TopWanted(const AaGlobals *g)
+{
+	const AaTouch *t = g->touch;
+
+	if (t->phase[t->depth] == 4)
+		return 0;
+	if (g->progress == 0x5F)
+		return g->card_option + 1u;
+	return AaTitle_Episodes(g) >= g->card_option + 2u ? g->card_option + 1u : 6u;
+}
+
+static unsigned TopPicture(unsigned n)
+{
+	return n == 6u ? TOP_COURTHOUSE : TOP_ART_BASE + n;
+}
+
+// 0x0204ABF0, every frame of mode 3 after the phase: a change of picture
+// fades the top out, loads the new one and shows it sliding in; back to 0
+// puts the logo up again. The second screen's half of each fade
+// (sub_02017AA8) and the display's +0xA4 bits are the touch screen's.
+static void TitleTop(AaGlobals *g)
+{
+	AaTouch *t = g->touch;
+	unsigned want;
+
+	if (top.hold != 0)
+		return;
+	switch (top.step) {
+	case 0:
+		want = TopWanted(g);
+		if ((unsigned) top.shown == want)
+			return;
+		top.shown = (int16_t) want;
+		Fade(g, 2, 2, TOP_FADE_LAYERS);
+		// 0 unpacks the logo (the port's is the closing card, already
+		// in the pack); 1-6 load their picture.
+		if (want != 0)
+			AaPort_PictureNow(TopPicture(want));    /* sub_0201EC30 */
+		top.step++;
+		return;
+	case 1:
+		if (g->fade_kind != 0)
+			return;
+		want = TopWanted(g);
+		if ((unsigned) top.shown != want)
+			top.shown = (int16_t) want;
+		if (top.shown == 0) {
+			g->display->layer1_y = 8;       /* display +0x16 */
+			g->scene->scroll_y = 0;         /* scene +0x1E */
+			g->scene->scrolling = 0;        /* scene +0x16 */
+			t->byte_698 = 0;
+			top.step += 2;
+			return;
+		}
+		g->display->flags |= AA_DF_LAYER_1;     /* +0x50 |= 0x800 */
+		AaPort_PictureShow(TopPicture((unsigned) top.shown));   /* sub_0201E164 */
+		AaScene_SetPicture(g->scene, TopPicture((unsigned) top.shown));
+		t->byte_698 = 0;
+		top.step++;
+		return;
+	case 2:
+		g->scene->scrolling = 1;
+		g->scene->scroll_dy = (int8_t) TOP_SLIDE;
+		Fade(g, 1, 2, TOP_FADE_LAYERS);
+		top.step = 0;
+		return;
+	case 3:         /* the logo back (sub_020207D0, its two transfers) */
+		g->scene->flags |= 8u;          /* scene +0x00 |= 8 */
+		AaPort_TitleArt(AA_TITLE_ART_LOGO);
+		t->byte_698 = 1;
+		AaPort_TouchVram(0);
+		AaPort_TouchVram(0xD);
+		Fade(g, 1, 2, TOP_FADE_LAYERS);
+		top.step = t->phase[t->depth] == 4 ? 4 : 0;
+		return;
+	default:        /* 4: stays */
+		return;
+	}
+}
+
+static void SelectPhase(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+
+// Mode 3's frame (0x0204C440): the phase, then the top screen's picture.
 static void SelectMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	SelectPhase(ctx, g, pad);
+	if (g->touch->mode[g->touch->depth] == T_MODE_SELECT)
+		TitleTop(g);
+}
+
+static void SelectPhase(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	AaTouch *t = g->touch;
 	unsigned d = t->depth;
@@ -540,13 +657,16 @@ static void SelectMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case 0:         /* 0x0204C0B8: the plates placed, then in */
 		if (t->state_b3[d] == 0) {
 			g->card_option = 0;
+			TopReset(1);            /* the block zeroed, +6 = 1 */
 			t->state_b3[d] = 1;
 			tm.count = 0;
 			return;
 		}
 		tm.count++;
-		if (tm.count == SELECT_DELAY)
+		if (tm.count == SELECT_DELAY) {
+			top.hold = 0;           /* after 4 frames, +6 = 0 */
 			AaSound_Effect(EFFECT_ARRIVE);
+		}
 		if (tm.count < SELECT_DELAY + SELECT_SLIDE_IN)
 			return;
 		t->phase[d] = 1;
@@ -596,6 +716,7 @@ static void SelectMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		return;
 	case 5:         /* 0x0204AFEC: from the end of a case, at rest */
 		g->card_option = (uint8_t) (count - 1u);
+		TopReset(0);                    /* the block zeroed, no hold */
 		AaPort_TitleArt(AA_TITLE_ART_LOGO);
 		Fade(g, 1, 1, BOOT_FADE_LAYERS);
 		t->phase[d] = 1;

@@ -4227,6 +4227,14 @@ static void test_title(void)
 	TOUCH_UNTIL(touch.mode[0] == 3 && touch.phase[0] == 1, 200, &idle);
 	CHECK(touch.mode[0] == 3 && touch.phase[0] == 1);
 	CHECK(port_trace.title_menu == AA_TITLE_MENU_EPISODE && port_trace.title_count == 1);
+	/* 0x0204ABF0 (D23): case 1 in play, so the courthouse, 0xE3 --
+	   the hold lets go after 4 frames, and the fade out, the load, the
+	   show and the fade in are over within the plates' slide in: at
+	   phase 1 it is up, sliding (the scene's frame is not run here). */
+	CHECK(port_trace.picture_now == 0xE3u && port_trace.picture_show == 0xE3u);
+	CHECK(g.scene->picture == 0xE3u);
+	CHECK(g.scene->scrolling == 1 && g.scene->scroll_dy == -0x18);
+	CHECK(g.fade_kind == 0 && g.display->brightness == 0);
 	TouchFrame(&ctx, &g, &a_key);
 	TOUCH_UNTIL(g.state != 1, 400, &idle);
 	CHECK(g.state == 3 && g.sub_state == 0 && g.section == 0);
