@@ -130,6 +130,22 @@ def referenced(script, sections):
     return pictures, slots, objects, items
 
 
+def icon_items(script, sections):
+    """-> the items opcode 13's icon window shows (arg1's low byte, the
+    item; its high byte is the window's style).  Most are also added to
+    the record, but not all: four in cases 1-4 are shown and never
+    added (0x29, 0x46, 0x66, 0x6B), and the window has nothing to draw
+    unless their art is carried as well."""
+    items = set()
+    for s in sections:
+        msgs, _ = script.section(s)
+        for i in msgs:
+            for _off, op, a in aa_script.decode(msgs[i])[0]:
+                if op == 0x13:
+                    items.add(a[0] & 0xFF)
+    return items
+
+
 # The court record's Check (touch state 0C, mode 4, sub_020905B8): an
 # item whose row at ITEM_TABLE has a +0xA opens a full-screen picture on
 # A, and a paged one turns through the rows that follow the first *other*

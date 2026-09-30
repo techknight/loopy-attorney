@@ -309,7 +309,14 @@ def item_blocks(rom):
             seeded.update(profiles)
         if evidence:
             seeded.update(evidence)
-    wanted = sorted(set(wanted) | seeded)
+    # **And the ones opcode 13 only shows** in its icon window, never
+    # adding them (aa_census.icon_items): their icon is the window's
+    # picture, and without it the window grows around nothing.
+    from aa_mes import Script as _Script
+    shown = aa_census.icon_items(_Script(rom.file('/mes_all.bin')),
+                                 range(aa_census.CASES_1_TO_4[0],
+                                       aa_census.CASES_1_TO_4[1] + 1))
+    wanted = sorted(set(wanted) | seeded | shown)
     def fixed(at):
         pal = data[at:at + 0x20]
         return [(w & 31, (w >> 5) & 31, (w >> 10) & 31)
