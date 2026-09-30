@@ -26,8 +26,11 @@ paste can be quantised **with its picture's colours**: the port stores
 every 8-bit picture re-indexed into its own 176 colours (decision D11,
 tools/aa_pack_util.py), and a paste's DS indices mean nothing on the
 cartridge until they have been through the same map. Records 0, 1, 8
-and 9 paste onto scene 0x0F, which no room of cases 1-4 is, and are 4
-bits besides; they are left out and said so.
+and 9 paste onto scene 0x0F -- no room, but the plan case 2's trial
+shows, which RoomDetail marks on flag 0x2E: the killer's K and the
+victim's V (0 and 1; 8 and 9 are the same in Japanese, left out). They
+are 4 bits, and a 4-bit picture keeps its own sixteen colours, so they
+need no map.
 """
 import struct
 
@@ -39,6 +42,7 @@ from aa_pack_util import PAL_BASE, bake, nearest
 
 # The ten records: PASTE_TABLE in tools/aa_facts.py.
 PASTE_COUNT = 10
+JAPANESE = (8, 9)               # the plan's two marks in Japanese; 0 and 1 are K and V
 # record -> (picture it pastes onto, sub_0205D9BC's mode), from
 # sub_0205D77C's cases.
 TARGETS = {
@@ -73,8 +77,27 @@ def paste_blocks(rom, data, records):
     for n, (src, size, tx, ty, tw, th) in enumerate(paste_records(rom)):
         picture, mode = TARGETS[n]
         if mode & 0x10:
-            left.append((n, f'4-bit, for scene {picture:#04x}, which no '
-                            'room of cases 1-4 shows'))
+            # The plan's K and V (scene 0x0F, 4 bits): pasted on flag
+            # 0x2E when a trial shows the plan (case 2's, section 4). The
+            # port keeps a 4-bit picture's own sixteen colours at
+            # PAL_BASE, so the block's indices go straight on. Records 8
+            # and 9 are the Japanese pair.
+            if n in JAPANESE:
+                left.append((n, f'the Japanese pair, for scene {picture:#04x}'))
+                continue
+            baked = bake(rom, data, records[picture], picture=picture)
+            if baked is None or baked[3] != 4:
+                left.append((n, f'picture {picture:#04x} is not baked at 4 bits'))
+                continue
+            tiles = aa_codec.decode(data[src:src + size])
+            if len(tiles) != tw * th * 32:
+                raise ValueError(f'paste {n}: {len(tiles)} bytes for '
+                                 f'{tw} x {th} tiles at 4 bits')
+            w, h, px = aa_gfx.untile(tiles, True, tw)
+            if (w, h) != (tw * 8, th * 8):
+                raise ValueError(f'paste {n}: untiled to {w} x {h}')
+            out.append((n, picture, tx * 8, ty * 8, w, h,
+                        bytes(PAL_BASE + v for v in px)))
             continue
         if picture not in colours_of:
             rec = records[picture]
