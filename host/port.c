@@ -697,6 +697,13 @@ void AaPort_TilemapRow(unsigned buffer, unsigned row, uint32_t source)
 	port_trace.tilemap_row_source = source;
 }
 
+void AaPort_GameOverDoors(unsigned columns)
+{
+	Census("game-over-doors", columns, 0);
+	port_trace.game_over_doors++;
+	port_trace.game_over_columns = columns;
+}
+
 void AaPort_Background(unsigned picture)
 {
 	Census("background", picture, 0);

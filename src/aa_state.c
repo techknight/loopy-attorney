@@ -1362,8 +1362,19 @@ static void State8(AaCtx *ctx, AaGlobals *g)
 	}
 }
 
-// state_02 (0x02036410), sub-state 0: a full-screen panel goes up. Four
-// sub-states in the original; this is the one that is wholly traced.
+// state_02 (0x02036410): **the game over**. Opcode 24 hands over to it at
+// the end of the guilty verdict that follows the last penalty, and it
+// closes two doors over the screen, holds them, fades out and goes back
+// to the title. Four sub-states:
+//
+//   0  the doors' tiles and palette onto BG2, its map cleared, the
+//      display set for it
+//   1  a tile column more of each door a frame, from the screen's edges
+//      in, sixteen of them (the columns drawn are b2, 0 .. 16); then
+//      effect 0x56
+//   2  120 frames held, then the fade out (sub_02017E54(2, 3, 1, 0x1F))
+//   3  the fade over: the touch screen's palettes cleared, its record at
+//      the current depth zeroed, and game state 1, the title
 //
 // It is the **third** customer of the tilemap buffer game state 8's slide
 // scrolls, after the court record and the pop-up, and it uses the same two
@@ -1379,11 +1390,75 @@ static void State8(AaCtx *ctx, AaGlobals *g)
 #define S2_BLEND_CTRL   0x1Fu
 #define S2_DISPLAY_FLAGS 0x00211D10u
 #define S2_SCENE_FLAGS  0x0Du
+#define S2_SCENE_MAP    0x04u           // [1]: the scene's byte 0 |= 4, the map to upload
+#define S2_DOOR_COLUMNS 16u             // [1]: b2 < 0x10 goes on
+#define S2_DOORS_SHUT   0x56u           // [1]: sub_020258F4(0x56)
+#define S2_HOLD         0x78u           // [2]: b2 < 0x78 counts
+#define S2_FADE_OUT     2u              // [2]: sub_02017E54(2, 3, 1, 0x1F)
+#define S2_FADE_PERIOD  3u
+#define S2_FADE_STEP    1u
+#define S2_FADE_LAYERS  0x1Fu
 
 static void State2(AaGlobals *g)
 {
-	if (g->sub_state != 0) {
-		g->state_trap = 1;      // 1 to 3 are not read yet
+	switch (g->sub_state) {
+	case 0:
+		break;
+	case 1:
+		// Both doors b2 columns in: the left one's last b2 columns
+		// from the screen's left edge, the right one mirrored from
+		// its right. The map writes are the platform's
+		// (AaPort_GameOverDoors); the scene's bit 2 is the DS's
+		// "upload the map" and is kept for it.
+		g->scene->flags |= S2_SCENE_MAP;
+		AaPort_GameOverDoors(g->state_b2);
+		if (g->state_b2 < S2_DOOR_COLUMNS) {
+			g->state_b2++;
+			return;
+		}
+		AaSound_Effect(S2_DOORS_SHUT);          /* sub_020258F4(0x56) */
+		g->sub_state++;
+		g->state_b2 = 0;
+		return;
+	case 2:
+		if (g->state_b2 < S2_HOLD) {
+			g->state_b2++;
+			return;
+		}
+		g->fade_kind = S2_FADE_OUT;
+		g->fade_period = S2_FADE_PERIOD;
+		g->fade_step = S2_FADE_STEP;
+		g->fade_counter = 0;
+		g->fade_layers = S2_FADE_LAYERS;
+		AaPort_Fade(S2_FADE_OUT, S2_FADE_LAYERS);
+		/* sub_02017AA8(2, 3, 1, 0x1F): the second screen's (aa_render.h) */
+		g->sub_state++;
+		return;
+	case 3:
+		if (g->fade_kind != 0)
+			return;
+		// sub_0200744C(0, 0x05000600, 0x200) and (0, 0x05000400,
+		// 0x200): the sub engine's OBJ and BG palettes, which is the
+		// touch screen the port has not got.
+		{
+			AaTouch *t = g->touch;
+			unsigned d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
+
+			// [0x020D36D4 + depth * 0xBC] = 0: the record's first
+			// word, kind, mode, phase and b3.
+			t->state[d] = 0;
+			t->mode[d] = 0;
+			t->phase[d] = 0;
+			t->state_b3[d] = 0;
+			t->byte_698 = 0;                /* +0x698 */
+		}
+		// globals + 8 = 1: the title, from its sub-state 0.
+		g->state = 1;
+		g->sub_state = 0;
+		g->state_b2 = 0;
+		g->state_b3 = 0;
+		return;
+	default:
 		return;
 	}
 	AaPort_Transfer(S2_TILES_AT, 0x1000, S2_TILES_LEN, S2_TILES_SLOT);

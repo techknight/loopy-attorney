@@ -64,6 +64,14 @@ void AaPort_TilemapClear(unsigned buffer);
 void AaPort_TilemapScroll(unsigned buffer, int rows);
 // A fresh row from the ARM9's own tables (0x020A6D38, 0x020A7068).
 void AaPort_TilemapRow(unsigned buffer, unsigned row, uint32_t source);
+// Game state 2's sub-state 1 (state_02, 0x02036410): the game over's two
+// doors, `columns` tile columns of each in from the screen's edges
+// (0 .. 16), written into the cleared map of the first buffer from the
+// ARM9's twelve-by-sixteen door map (tools/aa_game_over_gen.py): the
+// left door's last `columns` columns at the left edge, the right door
+// its mirror at the right, the twelve rows twice down the screen. At 16
+// they meet.
+void AaPort_GameOverDoors(unsigned columns);
 
 // sub_0201EC30 / sub_0201E164 on the scene record: the background a scene
 // is set up with (state3_sub0).

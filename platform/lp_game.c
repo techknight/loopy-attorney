@@ -144,7 +144,7 @@
 // sent to message LP_GAME_GOTO of that section, once, and A is pressed
 // every half second after (0xFFFF runs case 1's close-up itself instead,
 // 0xFFFE its verdict, 0xFFFD case 2's visitor room with Maya, 0xFFFC the
-// penalty bar).
+// penalty bar, 0xFFFB the game over).
 // 0, the default, never.
 #ifndef LP_GAME_GOTO
 #define LP_GAME_GOTO 0
@@ -715,6 +715,15 @@ static void Logic(unsigned held, unsigned pressed)
 			0x1B, 0x0008, 0x1E, 0x0008, 0x0060, 0x0060, 0x44, 0x0000,
 			0x0C, 0x7FFF, 0x0C, 0x7FFF
 		};
+		// 0xFFFB: the game over, as a guilty verdict after the last
+		// penalty ends (section 4's 0xE8 from its last {1C 0001}):
+		// opcode 24 hands over to game state 2, the doors.
+		static const uint16_t game_over[] = {
+			0x1C, 0x0001, 0x1E, 0x0000, 0x0000, 0x0000, 0x2F, 0x0095,
+			0x0001, 0x1B, 0x001B, 0x6B, 0x0000, 0x0000, 0x0000, 0x69,
+			0x0062, 0x0111, 0x0C, 0x0028, 0x1C, 0x0001, 0x24, 0x15,
+			0x0D
+		};
 
 		if (g.state == 3 && g.section == LP_GAME_GOTO_SECTION
 		    && ++talk_frames == (unsigned) LP_GAME_GOTO_AFTER) {
@@ -726,6 +735,8 @@ static void Logic(unsigned held, unsigned pressed)
 				ctx.pc = visitor;
 			else if (LP_GAME_GOTO == 0xFFFC)
 				ctx.pc = marks;
+			else if (LP_GAME_GOTO == 0xFFFB)
+				ctx.pc = game_over;
 			else
 				AaVm_GoTo(&ctx, &g, LP_GAME_GOTO);
 		}

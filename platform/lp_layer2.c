@@ -54,7 +54,9 @@
 
 #include "aa_pack.h"
 #include "aa_inflate.h"
+#include "aa_render.h"
 #include "aa_vm.h"
+#include "aa_gen/aa_game_over_gen.h"
 
 #include "lp_anim.h"
 #include "lp_fade.h"
@@ -148,6 +150,60 @@ void AaPort_Overlay(unsigned which)
 		return;
 	}
 	loads++;
+	LP_AnimLayer2Bank(1);
+	Palette(LP_AnimLayer2Base());
+}
+
+// Game state 2's doors (state_02, 0x02036410; aa_render.h): the third
+// thing on BG2, and a map rather than a picture on the DS -- tiles from
+// slot 0x14 at 0x1000 in palette 1, the right door the left one's cells
+// with bit 10, the flip. The layer is scrolled 8 pixels (the state's
+// +0x10), so map column k is the screen's column k - 1: the left door's
+// cells 1 .. n are its map columns 16 - n .. 15 at x 0 .. 8n, the right
+// door's 33 - n .. 32 its columns 15 down, mirrored, at x 256 - 8n. What
+// the doors leave is the cleared map, drawn as nothing: the backdrop
+// shows there, as through an overlay's hole.
+static void DoorTile(unsigned tile, int sx, int sy, int mirror)
+{
+	const uint8_t *src = &aa_game_over_tiles[tile * 32u];
+	unsigned y, i;
+
+	for (y = 0; y < 8u; ++y) {
+		uint8_t *dst = &picture[(unsigned) (sy + (int) y) * (W / 2) + (unsigned) sx / 2u];
+
+		for (i = 0; i < 4u; ++i) {
+			unsigned b = mirror ? src[y * 4u + 3u - i] : src[y * 4u + i];
+
+			dst[i] = (uint8_t) (mirror ? (b >> 4 | (b & 15u) << 4) : b);
+		}
+	}
+}
+
+void AaPort_GameOverDoors(unsigned columns)
+{
+	unsigned n = columns > AA_GAME_OVER_COLS ? AA_GAME_OVER_COLS : columns;
+	unsigned r, s, i;
+
+	memset(picture, 0, W * H / 2);
+	for (r = 0; r < 2u * AA_GAME_OVER_ROWS; ++r) {
+		const uint8_t *row = &aa_game_over_map[(r % AA_GAME_OVER_ROWS) * AA_GAME_OVER_COLS];
+
+		// Screen column s from each edge: the same map column, the
+		// right one flipped.
+		for (s = 0; s < n; ++s) {
+			unsigned tile = row[AA_GAME_OVER_COLS - n + s];
+
+			DoorTile(tile, (int) (s * 8u), (int) (r * 8u), 0);
+			DoorTile(tile, (int) (W - 8u - s * 8u), (int) (r * 8u), 1);
+		}
+	}
+	for (i = 0; i < 16u; ++i) {
+		picture[W * H / 2 + 2u * i] = (uint8_t) (aa_game_over_pal[i] >> 8);
+		picture[W * H / 2 + 2u * i + 1u] = (uint8_t) aa_game_over_pal[i];
+	}
+	last_result = 0;
+	loaded = 1;
+	loads++;                        // a new picture: drawn whole
 	LP_AnimLayer2Bank(1);
 	Palette(LP_AnimLayer2Base());
 }

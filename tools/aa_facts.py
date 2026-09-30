@@ -62,6 +62,7 @@ ARM9 = {
         'TAG_ROWS': 0x020A6950,                 # tools/aa_window_gen.py
         'PASTE_TABLE': 0x020C05B4,              # tools/aa_pack_paste.py
         'RECORD_PANEL_MAP': 0x020A6D38,         # tools/aa_pack_screens.py
+        'GAME_OVER_DOOR_MAP': 0x020AFEFC,       # tools/aa_game_over_gen.py
         'VERDICT_TABLES': (0x020B45B0, 0x020B4640),
         'PIECE_TABLE': 0x020B5764,              # tools/aa_piece_gen.py
         'ROOM_A_TABLE': 0x020B421C,             # state 4's [0], [5], per frame
@@ -161,6 +162,7 @@ ARM9 = {
         'TAG_ROWS': 0x020A6B84,
         'PASTE_TABLE': 0x020C084C,
         'RECORD_PANEL_MAP': 0x020A6F6C,
+        'GAME_OVER_DOOR_MAP': 0x020B0130,
         'VERDICT_TABLES': (0x020B47D0, 0x020B4860),
         'PIECE_TABLE': 0x020B5984,
         'ROOM_A_TABLE': 0x020B443C,

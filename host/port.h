@@ -48,6 +48,7 @@ typedef struct PortTrace {
 	int tilemap_scroll_rows;
 	unsigned tilemap_rows, tilemap_row_buffer, tilemap_row_row;
 	uint32_t tilemap_row_source;
+	unsigned game_over_doors, game_over_columns;
 	unsigned backgrounds, background;
 	unsigned fades, fade_kind, fade_layers;
 	unsigned display_presets, display_preset;

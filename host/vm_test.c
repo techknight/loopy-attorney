@@ -4957,6 +4957,36 @@ static void test_game_state(void)
 	AaState_Run(&ctx, &g, &idle);
 	CHECK(touch.request == 0x36);           // REQUEST_AFTER
 
+	// Game state 2, the game over (state_02): the doors a column a
+	// frame from 0 to 16, effect 0x56 as they meet, 120 frames held,
+	// the fade out, and the title. Opcode 24 is the way in.
+	Start(&ctx, &g, (const uint16_t *) (const void *) "\x24\x00\x15\x00");
+	AaVm_Run(&ctx, &g, &idle);
+	CHECK(g.state == 2 && g.sub_state == 0 && !g.script_on);
+	port_trace.game_over_doors = 0;
+	port_trace.effects = 0;
+	AaState_Run(&ctx, &g, &idle);           // [0]: the tiles, the map cleared
+	CHECK(g.sub_state == 1 && g.state_b2 == 0 && !g.state_trap);
+	CHECK(port_trace.tilemap_clears > 0 && (display.flags & AA_DF_LAYER_2));
+	for (frames = 0; g.sub_state == 1 && frames < 40; ++frames)
+		AaState_Run(&ctx, &g, &idle);
+	CHECK(frames == 17 && port_trace.game_over_doors == 17);
+	CHECK(port_trace.game_over_columns == 16 && g.state_b2 == 0);
+	CHECK(port_trace.effects == 1 && port_trace.effect[0] == 0x56);
+	for (frames = 0; g.sub_state == 2 && frames < 200; ++frames)
+		AaState_Run(&ctx, &g, &idle);
+	CHECK(frames == 0x79 && g.sub_state == 3);
+	CHECK(g.fade_kind == 2 && g.fade_period == 3 && g.fade_step == 1);
+	touch.state[touch.depth] = AA_TS_PANEL;
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state == 2 && g.sub_state == 3);        // the fade still running
+	for (frames = 0; g.fade_kind != 0 && frames < 400; ++frames)
+		AaFrame_Fade(&g);
+	CHECK(frames > 0 && frames < 400);
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(g.state == 1 && g.sub_state == 0 && !g.state_trap);
+	CHECK(touch.state[touch.depth] == 0 && touch.mode[touch.depth] == 0);
+
 	// Its own flag, and a scrolling background, hold it off.
 	Start(&ctx, &g, (const uint16_t *) (const void *) "\x7F\x00");
 	g.state = 3;
