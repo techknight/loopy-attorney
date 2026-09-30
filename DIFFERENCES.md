@@ -361,6 +361,15 @@ it stands. What has not been measured on the original yet is under
   *under* the box (OBJ priority 3 -- opcode 65's witness stand at
   Sahwit's breakdown) are drawn under it here too, and so are hidden
   where the DS would show them dimly. (No switch.)
+- **Case 3's opening picture stands still.** The two pictures of the
+  Steel Samurai's moonlit duel (0x4A and 0x4B) are built by a set-up of
+  their own (`sub_0201E360`): two full-screen layers, BG2 and BG3.
+  While they are up the DS moves both (`sub_0201F110`): BG2 slides
+  sideways a pixel a frame, one way for 0x4A and the other for 0x4B,
+  round a map twice the screen's width, and BG3 rises a pixel every
+  forty frames. The port shows the two composited as one still picture.
+  Moving them would mean composing the whole view again every frame.
+  (No switch.)
 
 ## Input
 
