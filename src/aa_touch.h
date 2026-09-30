@@ -56,7 +56,9 @@
 #define AA_TS_RECORD    0x0B
 #define AA_TS_DETAIL    0x0C
 #define AA_TS_XEXAM     0x0E    // the trial's evidence examine (opcode 3F)
-#define AA_TS_CHECK     0x0D    // an item's Check, above the detail (not yet transcribed)
+// 0D, above the detail, is the fifth case's model viewer, out of scope;
+// an item's own Check is the detail's mode 4 (src/aa_touch_record.c).
+#define AA_TS_CHECK     0x0D
 #define AA_TS_MENU      0x0F
 #define AA_TS_REST2     0x1B
 #define AA_TS_ERASE     0x1C

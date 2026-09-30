@@ -263,11 +263,10 @@ void AaState_Testimony(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 // -- game state 6, the cross-examination -----------------------------------
 //
 // `state_06` (0x0202E9EC) is a bare dispatch on globals + 9 through the
-// six-entry table at 0x020B4598 (notes\docs\frame.md). Transcribed here:
-// the entry, the testimony, the stub and the statement's end. `[3]`, the
-// "Cross" / "Examination" title card, and `[5]`, the testimony's ending,
-// are not, and **what each of them actually wants was got wrong once**,
-// so it is written out:
+// six-entry table at 0x020B4598, all six transcribed here: the entry, the
+// testimony, the stub, the "Cross" / "Examination" title card, the press
+// and the testimony's ending. **What `[3]` and `[5]` actually want was
+// got wrong once**, so it is written out:
 //
 //   `[3]`  `sub_02017AA8`, the **second screen's** fade, which is
 //          deliberately unported (src\aa_render.h, DIFFERENCES.md);
@@ -276,8 +275,9 @@ void AaState_Testimony(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 //          which is `sub_02022038` with a position -- the creator
 //          AaAnim_Object already is, wanting only the two coordinates.
 //          **Nothing to do with the slides.**
-//   `[5]`  `sub_0202D16C`, the panel slide, which the port has not got,
-//          and `sub_02017F44`, the *other* copy routine.
+//   `[5]`  `sub_0202D16C`, the penalty bar's slide and draw
+//          (AaState_PenaltyPanel, src/aa_state.c), and `sub_02017F44`,
+//          the *other* copy routine.
 //
 // `sub_0202C154` is neither: it is the **slide's setter**, and it writes
 // exactly what Op1A writes into AaSlide (kind = (a << 1) | (b & 1),
@@ -697,8 +697,8 @@ static void Xe3(AaGlobals *g)
 // sequence, counted down on the block's byte 1: a fade, forty-six
 // frames, the character sliding off, the window away, twenty more.
 //
-// Case 3's tail branches on `ctx[0x5F]`, which has **not been read**, so
-// it traps there rather than guessing what comes after.
+// Case 3's tail branches on `ctx[0x5F]`: whether the window stays up or
+// is slid in again.
 #define XE_END_WAIT_1   0x2Eu
 #define XE_END_WAIT_2   0x14u
 #define XE_SLIDE_CHAR   2u              // sub_0202C154(0, 1, 2, 0x0B)

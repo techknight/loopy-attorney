@@ -902,10 +902,11 @@ no_auto:
 		AaFrame_Shake(&g);                      // sub_02019490's head
 		LP_SceneShake(g.shake_dx, g.shake_dy);
 		AaState_Run(&ctx, &g, &pad);            // sub_02019490's dispatch
-		// **stand-in**: a game state this port has no code for is
-		// handed straight back in the talk state and counted, as the
-		// harness and the walker do (game states 0, 1, 2, 10's menu
-		// and 14 are Phase E's; 12 the title's).
+		// **stand-in**: a game state or sub-state this port has no code
+		// for is handed straight back in the talk state and counted, as
+		// the harness and the walker do. Every game state 0-14 has its
+		// code (AaState_Run), so what lands here is a number past a
+		// state's own table.
 		if (g.state_trap) {
 			g.state_trap = 0;
 			states_wanted++;

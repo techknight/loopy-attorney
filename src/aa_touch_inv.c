@@ -16,7 +16,7 @@
 // Frame counts that gate the machine and are not plain counters in the
 // state routine come from the slide tables and the slots' own phase
 // routines, and each is named where it is used with what it was read
-// from. The ones that could only be inferred are marked STAND-IN.
+// from.
 
 #include "aa_touch.h"
 #include "aa_anim.h"

@@ -24,8 +24,9 @@ void LP_MenuClose(void);
 // quantised on its own pixels -- decision D10). Talk has none, and this
 // answers 0 there. 0 too when the pack does not carry that place.
 //
-// Where it is drawn is a **stand-in**: the labels' rectangles are the
-// ROM's own, the thumbnail's have not been read yet.
+// Where it is drawn is the original's too: the touch machine's own x and
+// y for it (+0x8C and +0x8E of its record), which LP_MenuSync takes each
+// frame.
 int LP_MenuThumb(unsigned place);
 
 // Draw them, with `selected` in the menu's **gold** palette. The

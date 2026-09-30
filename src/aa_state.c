@@ -959,14 +959,14 @@ static void State9(AaGlobals *g)
 // down. The panel is still unfound.
 //
 // Cases 1-3 are the flashes and the wait, then the lookup and the
-// return: src/aa_trial.c has the whole of it since 2026-09-23.
+// return: src/aa_trial.c has the whole of it.
 #define PRESENT_EFFECT  0x37u
 #define BANNER_ANSWER   0x45u
 #define BANNER_ARROWS   0x46u
 
 static void Screen7Present(AaCtx *ctx, AaGlobals *g)
 {
-	AaState_RecordPresent(ctx, g);  /* src/aa_trial.c, whole since 2026-09-23 */
+	AaState_RecordPresent(ctx, g);  /* src/aa_trial.c */
 }
 
 // state7_sub1 (0x02031978): the record is up and waiting.
@@ -993,44 +993,28 @@ static void Screen7Present(AaCtx *ctx, AaGlobals *g)
 // the first that reads it as a *state number* rather than restoring it
 // whole.
 //
-// **The A branch has no counterpart here.** `sub_02036BA4(0, 0, 0x100,
-// 0xC0)` asks whether the stylus is on the record's own screen, and the
-// port has neither a stylus nor a second screen: the record is in the
-// view and the pad drives it (DIFFERENCES.md, D6). Sub-state 8 is a
-// `bx lr` in the original, so what A really does is hand over to the
-// touch screen's own code -- the list, the cursor and the tabs -- which
-// is M6's work and not ported. Until it is, A is not offered.
+// **The A branch is the original's.** `sub_02036BA4(0, 0, 0x100, 0xC0)`
+// asks whether the stylus is on the record's own screen, and the port
+// has neither a stylus nor a second screen: the record is in the view
+// and the pad drives it (DIFFERENCES.md, "The court record takes the
+// whole view"). With no stylus on the screen -- there never is one -- A
+// hands over with request 0x1A, which the list (src/aa_touch_record.c)
+// answers by opening the detail. Sub-state 8 is a `bx lr` in the
+// original: the list, the cursor and the tabs are the touch screen's
+// own code from there.
 //
-// What **is** offered is the exit, which D6 settles: **B leaves the
-// screen**, by going to sub-state 2.
-//
-// **That path is the port's own.** state7_sub2 is the routine that puts
-// the interrupted state back, but nothing in the original reaches it:
-// all five packed writes that enter game state 7 enter at sub-state 0,
-// all four `globals[9] = 2` writes in the ARM9 are gated on
-// `globals[8] == 8` -- game state 8, the pop-up -- and the record's own
-// Back plate sets `globals[9] = 1` and pops the **touch screen stack**
-// (sub_02091B18, notes\docs\frame.md).
-//
-// The reason is that **the original never restores the saved word: it
-// writes where it is going.** sub_02031514 leaves with `globals[8] =
-// 0x0707` to present, or `0x104` -- state 4, sub-state 1 -- to go back
-// to the investigation, each chosen by which way the record was
-// entered. state7_sub2 is the general answer to a question the DS
-// always knows the answer to.
-//
-// So the port's B is a *more general* exit than the original has, and
-// from the investigation it lands in the same place: `return_state`
-// holds state 4's own packed word, which is what 0x104 spells.
-// DIFFERENCES.md.
-//
-// **Now that the list is transcribed** (src/aa_touch_record.c,
-// 2026-09-23) the exit is the original's own: the list's mode 2 puts
-// the saved word back whole on B or the Back plate (0x020957E4), and
-// the port's B-to-sub-state-2 door is closed again. A is the
-// original's too: with no stylus on the screen -- there never is one
-// -- it hands over with request 0x1A, which the list answers by opening
-// the detail.
+// **The exit is the list's too:** its mode 2 puts the saved word back
+// whole on B or the Back plate (0x020957E4). state7_sub2, below, is the
+// routine that would put the interrupted state back from here, but
+// nothing in the original reaches it: all five packed writes that enter
+// game state 7 enter at sub-state 0, all four `globals[9] = 2` writes in
+// the ARM9 are gated on `globals[8] == 8` -- game state 8, the pop-up --
+// and the record's own Back plate sets `globals[9] = 1` and pops the
+// **touch screen stack** (sub_02091B18). **The original never restores
+// the saved word here: it writes where it is going.** sub_02031514
+// leaves with `globals[8] = 0x0707` to present, or `0x104` -- state 4,
+// sub-state 1 -- to go back to the investigation, each chosen by which
+// way the record was entered.
 #define SCREEN7_HANDED_OVER 8
 #define SCREEN7_REQUEST_OPEN 0x1Au
 #define SCREEN7_STATE_INVESTIGATION 4
