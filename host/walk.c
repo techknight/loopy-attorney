@@ -152,6 +152,19 @@ unsigned Walk_MessagesSeen(void)
 	return messages_seen_total;
 }
 
+// WALK_SEEN: the messages one part's section had entered, as the walk
+// leaves it (and for the last part at the end).
+static void PrintSeen(unsigned part, const uint8_t *seen)
+{
+	unsigned b;
+
+	printf("walk: seen in part %u:", part);
+	for (b = 0; b < 0x200u; ++b)
+		if (seen[b >> 3] & (1u << (b & 7u)))
+			printf(" %X", b + 0x80u);
+	printf("\n");
+}
+
 int Walk(const char *resident_path, const char *section_path, unsigned first_message,
          unsigned invest)
 {
@@ -189,6 +202,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	static char section_dir[512];
 	size_t section_dir_len;
 	unsigned loaded_section;
+	unsigned seen_part;             // the part whose messages `seen` holds
 	unsigned parts_walked = 0;
 	unsigned section_number = 1;
 	unsigned last_xe_actions = 0;
@@ -263,6 +277,7 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	AaRecord_Start(g.record, section_number);
 	WalkInvest_Begin(section_number);       // the tried set: choices, in script mode
 	loaded_section = invest ? invest : section_number;
+	seen_part = loaded_section;
 	if (invest) {
 		// The investigation for real: game state 4's [0] does the
 		// section's whole set-up (the rooms, the record, message 0x80,
@@ -315,7 +330,9 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// for none left, is never reached (it was in section 12, once
 		// the walk went round its choices).
 		// (The route player puts them back itself, and counts.)
-		if (g.lives < 5 && !route_steps) {
+		// WALK_GAMEOVER leaves them spent, to walk the verdict (a
+		// coverage run).
+		if (g.lives < 5 && !route_steps && !getenv("WALK_GAMEOVER")) {
 			WalkRoute_Line(&g, 'Y', 0, frame, 0, 0, 0, 0);
 			g.lives = 5;
 		}
@@ -538,7 +555,11 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			// Message numbers are the section's own: the next part's
 			// 0x80 is not the last one's, so what counts as new starts
 			// afresh (the running total, which the retries key on,
-			// goes on counting). WALK_SEEN lists the last part's.
+			// goes on counting). WALK_SEEN lists each part's as it
+			// leaves it.
+			if (getenv("WALK_SEEN"))
+				PrintSeen(seen_part, seen);
+			seen_part = g.section;
 			memset(seen, 0, sizeof seen);
 			WalkXe_NewSection();
 			printf("walk: part %u: section file %s loaded (game state %u.%u)\n",
@@ -627,17 +648,10 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 	if (getenv("WALK_CENSUS"))
 		Port_CensusReport();
 	// WALK_SEEN in the environment: the messages the walk reached in the
-	// part it ended in, to set against the script's list (what an
-	// exhausted walk could not reach).
-	if (getenv("WALK_SEEN")) {
-		unsigned b;
-
-		printf("walk: seen:");
-		for (b = 0; b < 0x200u; ++b)
-			if (seen[b >> 3] & (1u << (b & 7u)))
-				printf(" %X", b + 0x80u);
-		printf("\n");
-	}
+	// part it ended in (the earlier parts' as it left them), to set
+	// against the script's list (what an exhausted walk could not reach).
+	if (getenv("WALK_SEEN"))
+		PrintSeen(seen_part, seen);
 	if (port_trace.dims)
 		printf("walk: the first dim was in message 0x%X, over picture "
 		       "0x%X, at frame %u\n", dim_message, dim_picture,

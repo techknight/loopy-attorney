@@ -20,6 +20,7 @@
 // original). It asks for nothing else.
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "aa_vm.h"
@@ -434,6 +435,14 @@ static int MenuChoice(AaGlobals *g)
 {
 	int record, fallback, for_present, exit;
 
+	// WALK_EXAMINE_FIRST: the hotspots before anything that can move
+	// the story, so a room is described as it stands before the talk
+	// or the present changes it (a coverage run; the golden walk keeps
+	// the order below).
+	if (getenv("WALK_EXAMINE_FIRST") && AnySpotUntried(g)) {
+		inv.idle_moves = 0;
+		return CMD_EXAMINE;
+	}
 	if (NextTopic(g, &record) >= 0) {
 		inv.idle_moves = 0;
 		return CMD_TALK;
@@ -890,6 +899,8 @@ static struct {
 	unsigned hold, stuck, last_cursor_item;
 	uint8_t on_record;              // the record's steering has begun this entry
 	uint8_t prompt;                 // the record was opened by the script (opcode 21)
+	uint8_t wrong;                  // WALK_WRONG: this present is one no row names
+	uint8_t wronged[0x200];         // and each statement has had its one
 	unsigned presses, presents, giveups;
 } xe;
 
@@ -909,6 +920,31 @@ void WalkXe_NewSection(void)
 	memset(xe.open_presses, 0, sizeof xe.open_presses);
 	memset(xe.open_presents, 0, sizeof xe.open_presents);
 	memset(xe.checked, 0, sizeof xe.checked);
+	memset(xe.wronged, 0, sizeof xe.wronged);
+}
+
+// WALK_WRONG: an item the record holds that no row of the trial table
+// names for `statement` -- the wrong answer, whose reply is the
+// section's own (a coverage run). -1 when every item has a row.
+static int WrongItem(const AaGlobals *g, unsigned statement)
+{
+	unsigned section = g->section < AA_PRESENT_SECTIONS ? g->section : 0u;
+	const AaPresentRange *r = &aa_trial_present_range[section];
+	unsigned k, i;
+
+	for (k = 0; k < g->screen->evidence_count && k < AA_RECORD_SLOTS; ++k) {
+		unsigned item = g->screen->evidence[k];
+
+		for (i = 0; i < r->count; ++i) {
+			const AaTrialPresentRow *row = &aa_trial_present_rows[r->first + i];
+
+			if (row->statement == statement && row->item == item)
+				break;
+		}
+		if (i >= r->count)
+			return (int) k;
+	}
+	return -1;
 }
 
 // Where to put the cursor for spot `k` of row `row`: src/aa_drive.c
@@ -1075,6 +1111,18 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 			printf("walk: statement 0x%X: to the record for row %d (item %u)\n", ctx->message, row, (unsigned) aa_trial_present_rows[row].item);
 			return AA_KEY_R;
 		}
+		if (getenv("WALK_WRONG") && !xe.wronged[m]
+		    && (want = WrongItem(g, ctx->message)) >= 0) {
+			xe.wronged[m] = 1;
+			xe.want = want;
+			xe.row = -1;
+			xe.wrong = 1;
+			xe.prompt = 0;
+			xe.hold = KEY_HOLD;
+			printf("walk: statement 0x%X: to the record for a wrong item (%u)\n",
+			       ctx->message, g->screen->evidence[want]);
+			return AA_KEY_R;
+		}
 		xe.hold = KEY_HOLD;
 		return AA_KEY_A;
 	}
@@ -1093,7 +1141,7 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 			xe.stuck = 0;
 			xe.last_cursor_item = 0xFFFFu;
 		}
-		if (xe.row < 0) {
+		if (xe.row < 0 && !xe.wrong) {
 			// Opened by the script (opcode 21): the row for the
 			// statement, or the first item to take the put-down.
 			int want;
@@ -1140,6 +1188,7 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 		xe.presents++;
 		xe.row = -1;
 		xe.want = -1;
+		xe.wrong = 0;
 		xe.hold = KEY_HOLD;
 		return AA_KEY_X;
 	}
