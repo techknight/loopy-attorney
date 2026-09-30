@@ -101,6 +101,7 @@ enum {
 	AA_RS_REVEAL,           // the case-end reveal's line, typed
 	AA_RS_SELECT,           // the episode select
 	AA_RS_TITLE_MENU,       // New Game / Continue
+	AA_RS_CONTINUE,         // Continue's LOAD panel, waiting for A
 	AA_RS_COUNT
 };
 
@@ -112,6 +113,14 @@ enum {
 // hold set is left alone before the driver acts (0 on the host).
 void AaRoute_Begin(const AaRouteCase *c, unsigned case_index, unsigned flags,
                    unsigned hold_frames);
+
+// Every `steps` steps taken (0: never), at the next line or command menu
+// at rest, the route suspends the game as a player would -- Start, Yes,
+// and at the title Continue -- and goes on from where it resumed: a test
+// of the suspended game's save and restore, which a wrong restore fails
+// by leaving the route (skips, stalls). Call after AaRoute_Begin.
+void AaRoute_SuspendEvery(unsigned steps);
+unsigned AaRoute_Suspends(void);        // round trips completed
 
 // One frame: the pad filled in (pressed and held), the situation
 // answered. Call before AaVm_Frame, as the walker and the platform
@@ -143,7 +152,10 @@ enum {
 	AA_RK_STUCK,            // a cursor that would not move
 	AA_RK_LOOPED,           // the statement never came round
 	AA_RK_MISMATCH,         // (note) the examine's message is not the recorded one
-	AA_RK_NOSTEP            // (note) a screen with no step for it: the default went
+	AA_RK_NOSTEP,           // (note) a screen with no step for it: the default went
+	AA_RK_SUSPEND,          // (note) Start pressed for a suspend
+	AA_RK_NOSUSPEND,        // (note) no question came: Start refused here
+	AA_RK_RESUMED           // (note) Continue taken: the game resumed
 };
 typedef struct AaRouteEvent {
 	uint8_t kind, code, situation;

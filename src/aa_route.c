@@ -42,6 +42,10 @@
 #define NO_STEP         0xFFFFFFFFu
 #define NO_ROOM         0xFFu
 #define OPTIONS(ctx)    ((ctx)->token == 0x08u ? 2u : 3u)
+#define CONTINUE_MODE   4u      // the title's Continue (src/aa_title.c, T_MODE_CONTINUE)
+#define CONTINUE_ROW    1u      // the title menu's Continue plate (card_option)
+#define SUSPEND_WAIT    300u    // frames from Start for the question to come
+#define SUSPEND_COOL    240u    // and before Start is tried again when it did not
 
 static struct {
 	const AaRouteStep *steps;
@@ -63,6 +67,9 @@ static struct {
 	int xx_target, xx_x, xx_y, xx_last_x, xx_last_y;
 	unsigned xx_stuck;
 	unsigned nostep_sit;            // the situation the last no-step note was for
+	// The suspend round trip (AaRoute_SuspendEvery): 0 none under way,
+	// 1 Start pressed, 2 Yes given, the title to come.
+	unsigned suspend_every, suspend_at, suspend_state, suspend_wait, suspends;
 	unsigned events;
 	AaRouteEvent ring[EVENTS];
 	uint32_t frame;
@@ -235,6 +242,8 @@ static unsigned Situation(const AaCtx *ctx, const AaGlobals *g)
 			return AA_RS_SELECT;
 		if (mode == 1 && phase == 2)
 			return AA_RS_TITLE_MENU;
+		if (mode == CONTINUE_MODE && phase == 1)
+			return AA_RS_CONTINUE;
 		return AA_RS_WAIT;
 	case AA_TS_MENU:
 		return mode == 2 && phase == 0 ? AA_RS_QUESTION : AA_RS_WAIT;
@@ -310,6 +319,37 @@ void AaRoute_Begin(const AaRouteCase *c, unsigned case_index, unsigned flags,
 	rt.last_state = 0xFFu;
 	rt.last_sit = AA_RS_COUNT;
 	rt.nostep_sit = AA_RS_COUNT;
+}
+
+void AaRoute_SuspendEvery(unsigned steps)
+{
+	rt.suspend_every = steps;
+	rt.suspend_at = steps;
+}
+
+unsigned AaRoute_Suspends(void) { return rt.suspends; }
+
+// At a line, the command menu, the examine or a statement at rest: Start,
+// when a round trip is due and the game is in a state whose Start can ask
+// the question (the talk state 3, the investigation's 4, the testimony's
+// 5, the cross-examination's 6). 1 when it pressed; a refusal is timed
+// out and tried again later.
+static int SuspendStart(const AaGlobals *g, AaPad *pad)
+{
+	if (!rt.suspend_every || rt.suspend_state != 0 || rt.taken < rt.suspend_at)
+		return 0;
+	if (rt.suspend_wait) {          // cooling after a refusal
+		rt.suspend_wait--;
+		return 0;
+	}
+	if (g->state < 3 || g->state > 6)
+		return 0;
+	pad->pressed = AA_KEY_START;
+	rt.suspend_state = 1;
+	rt.suspend_wait = SUSPEND_WAIT;
+	rt.gap = GAP;
+	Event(AA_RE_NOTE, AA_RK_SUSPEND, rt.first);
+	return 1;
 }
 
 // A list's cursor that has not moved for STUCK_MAX steps: 1, give up.
@@ -866,6 +906,12 @@ void AaRoute_Pad(AaCtx *ctx, AaGlobals *g, AaPad *pad, unsigned *situation)
 		rt.hold = rt.hold_frames;
 		Event(AA_RE_HOLD, 0, rt.first);
 	}
+	// Start went and no question came: refused here, tried again later.
+	if (rt.suspend_state == 1 && sit != AA_RS_QUESTION && --rt.suspend_wait == 0) {
+		rt.suspend_state = 0;
+		rt.suspend_wait = SUSPEND_COOL;
+		Event(AA_RE_NOTE, AA_RK_NOSUSPEND, rt.first);
+	}
 	if (rt.hold) {
 		rt.hold--;
 		return;
@@ -879,6 +925,8 @@ void AaRoute_Pad(AaCtx *ctx, AaGlobals *g, AaPad *pad, unsigned *situation)
 	case AA_RS_CARD:
 	case AA_RS_REVEAL:
 	case AA_RS_POPUP:
+		if (sit == AA_RS_TEXT && SuspendStart(g, pad))
+			return;
 		if (rt.frame & 1u)
 			pad->pressed = AA_KEY_A;
 		return;
@@ -889,9 +937,13 @@ void AaRoute_Pad(AaCtx *ctx, AaGlobals *g, AaPad *pad, unsigned *situation)
 		Choice(ctx, g, pad);
 		return;
 	case AA_RS_MENU:
+		if (SuspendStart(g, pad))
+			return;
 		Menu(ctx, g, pad);
 		return;
 	case AA_RS_EXAMINE:
+		if (SuspendStart(g, pad))
+			return;
 		Examine(ctx, g, pad);
 		return;
 	case AA_RS_TALK:
@@ -912,6 +964,8 @@ void AaRoute_Pad(AaCtx *ctx, AaGlobals *g, AaPad *pad, unsigned *situation)
 		rt.gap = GAP;
 		return;
 	case AA_RS_STATEMENT:
+		if (SuspendStart(g, pad))
+			return;
 		Statement(ctx, g, pad);
 		return;
 	case AA_RS_XEXAM:
@@ -919,7 +973,9 @@ void AaRoute_Pad(AaCtx *ctx, AaGlobals *g, AaPad *pad, unsigned *situation)
 		return;
 	case AA_RS_QUESTION:
 		// Yes: the section's save (the question starts there), and
-		// the case-end's.
+		// the case-end's, and Start's for a suspend.
+		if (rt.suspend_state == 1)
+			rt.suspend_state = 2;
 		pad->pressed = g->card_option != 0 ? AA_KEY_LEFT : AA_KEY_A;
 		rt.gap = GAP;
 		return;
@@ -932,9 +988,23 @@ void AaRoute_Pad(AaCtx *ctx, AaGlobals *g, AaPad *pad, unsigned *situation)
 			pad->pressed = AA_KEY_A;
 		rt.gap = GAP;
 		return;
-	case AA_RS_TITLE_MENU:
-		pad->pressed = g->card_option != 0 ? AA_KEY_DOWN : AA_KEY_A;   // New Game
+	case AA_RS_TITLE_MENU: {
+		// New Game; Continue after a suspend.
+		unsigned want = rt.suspend_state == 2 ? CONTINUE_ROW : 0u;
+
+		pad->pressed = g->card_option != want ? AA_KEY_DOWN : AA_KEY_A;
 		rt.gap = GAP;
+		return;
+	}
+	case AA_RS_CONTINUE:
+		pad->pressed = AA_KEY_A;
+		rt.gap = GAP;
+		if (rt.suspend_state == 2) {
+			rt.suspend_state = 0;
+			rt.suspend_at = rt.taken + rt.suspend_every;
+			rt.suspends++;
+			Event(AA_RE_NOTE, AA_RK_RESUMED, rt.first);
+		}
 		return;
 	default:
 		return;

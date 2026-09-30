@@ -57,6 +57,11 @@ void LP_RouteInit(void)
 {
 	AaRoute_Begin(&aa_route_cases[CASE_INDEX], CASE_INDEX, AA_ROUTE_LIVES,
 	              LP_ROUTE_HOLD);
+	// LP_ROUTE_SUSPEND=n: suspend and Continue every n steps
+	// (AaRoute_SuspendEvery), the save's round trip under the route.
+#ifdef LP_ROUTE_SUSPEND
+	AaRoute_SuspendEvery(LP_ROUTE_SUSPEND);
+#endif
 	printf("R begin case %u part %u steps %u %s\n", (unsigned) LP_ROUTE_CASE,
 	       LP_RouteFirstPart(), aa_route_cases[CASE_INDEX].count,
 	       aa_route_cases[CASE_INDEX].pruned ? "pruned" : "full");
@@ -112,9 +117,9 @@ void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 	}
 	if (!done_said && AaRoute_Done(g)) {
 		done_said = 1;
-		printf("R done frames %lu taken %u skipped %u penalties %u\n",
+		printf("R done frames %lu taken %u skipped %u penalties %u suspends %u\n",
 		       (unsigned long) g->frames, AaRoute_Taken(), AaRoute_Skipped(),
-		       AaRoute_Penalties());
+		       AaRoute_Penalties(), AaRoute_Suspends());
 	}
 }
 
