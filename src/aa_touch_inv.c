@@ -390,7 +390,10 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		if ((s->panel_bits & 1) && AaPiece_Settled(&t->pieces)
 		    && t->busy_byte == 0) {
 			t->busy_word = 0;
-			t->request = 0;
+			// State 10's REQ_AWAY is kept, the port's own (see
+			// state 0A's mode 1): mode 2 answers it.
+			if (t->request != REQ_AWAY)
+				t->request = 0;
 			AaInv_FreeElements(g, s);
 			t->state[d] = AA_TS_PANEL;
 			t->mode[d] = 2;
@@ -1233,7 +1236,9 @@ void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		case 2:
 			if (AaPiece_Settled(&t->pieces) && t->busy_byte == 0) {
 				t->busy_word = 0;
-				t->request = 0;
+				// REQ_AWAY kept, as in state 0A's mode 1.
+				if (t->request != REQ_AWAY)
+					t->request = 0;
 				s->flag21 = 0;
 				t->mode[d] = 2;
 				t->phase[d] = 0;
@@ -1302,7 +1307,15 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		if (t->busy_byte != 0)
 			return;
 		t->busy_word = 0;
-		if (!(t->request == REQ_RECORD && g->state_b3 == 3) && t->request != REQ_FADE2)
+		// (0x020506F8) -- and **the port keeps state 10's REQ_AWAY
+		// too**, which the DS would drop here: the busy byte can run
+		// out a frame before the plates settle, Start is taken in that
+		// frame (nothing reads as busy), state 10 asks for the menu, and
+		// this clear lost the request -- the question never came and
+		// the game stood still (found by the suspend route, case 2).
+		// Kept, mode 2 below answers it as it answers any Start.
+		if (!(t->request == REQ_RECORD && g->state_b3 == 3) && t->request != REQ_FADE2
+		    && t->request != REQ_AWAY)
 			t->request = 0;
 		AaInv_FreeElements(g, s);
 		t->mode[d]++;

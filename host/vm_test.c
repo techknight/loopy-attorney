@@ -3892,6 +3892,27 @@ static void test_save(void)
 		CHECK(AaSave_KeptContext()->run_state == 6);
 	}
 
+	// From Start taken in the frame a dialogue screen (0A) was still
+	// settling: its mode 1 clears the request as it finishes, and state
+	// 10's REQ_AWAY (0x22) has to survive it, or the question never
+	// comes (case 2, Start after a talk's choice).
+	{
+		SaveStart(&ctx, &g, 3, 0x00000104u);
+		AaTouch_Reset(&touch);
+		touch.depth = 1;
+		touch.state[1] = AA_TS_DIALOGUE;
+		touch.mode[1] = 1;
+		AaTouch_Screen(&touch)->panel_bits = 1;         /* arrived */
+		AaTouch_Screen(&touch)->panel_phase = 2;
+		touch.busy_byte = 0;
+		g.state = 10;
+		touch.request = 0x22;
+		AaTouch_State0A(&ctx, &g, &idle);
+		CHECK(touch.mode[1] == 2 && touch.request == 0x22);
+		AaTouch_State0A(&ctx, &g, &idle);
+		CHECK(touch.depth == 2 && touch.state[2] == AA_TS_MENU);
+	}
+
 	// A write that fails: "Save failed.", A, the question again with the
 	// cursor on Yes, and this time it is written.
 	SaveStart(&ctx, &g, 2, 0x0101000Au);
