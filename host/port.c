@@ -633,6 +633,11 @@ void AaPort_IconCorners(void)
 
 void AaPort_Dim(unsigned level, unsigned what)
 {
+	// AAHOST_DIM: each change of the dim, where it happened.
+	if (getenv("AAHOST_DIM") && (level != port_trace.dim_level
+	                             || what != port_trace.dim_what))
+		printf("dim: frame %u message 0x%X: level %u what %u\n", port_frame,
+		       port_message, level, what);
 	port_trace.dims++;
 	port_trace.dim_level = level;
 	port_trace.dim_what = what;
