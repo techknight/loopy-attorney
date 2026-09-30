@@ -134,6 +134,7 @@ void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 	// count moves ("R T kind count message"), once a message a kind.
 	{
 		static uint32_t told[64];
+		static uint16_t told_frames[64];
 		static unsigned told_n;
 		static unsigned trap_seen[LP_PORT_TRAPS], trap_msg[LP_PORT_TRAPS];
 		uint32_t u = LP_AnimUnbanked();
@@ -145,12 +146,22 @@ void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 			for (k = 0; k < told_n && told[k] != key; ++k)
 				;
 			if (k == told_n) {
-				if (told_n < 64u)
-					told[told_n++] = key;
+				if (told_n < 64u) {
+					told[told_n] = key;
+					told_frames[told_n++] = 0;
+				}
 				printf("R U %lx %x %x\n", (unsigned long) u,
 				       (unsigned) g->scene->picture, (unsigned) ctx->message);
 			}
+			// And for how many frames in all, for the totals at the end
+			// (R UF): one frame at a screen's change is a flicker, a
+			// hundred is a figure missing.
+			if (k < told_n && told_frames[k] != 0xFFFFu)
+				told_frames[k]++;
 		}
+		if (!done_said && AaRoute_Done(g))
+			for (k = 0; k < told_n; ++k)
+				printf("R UF %lx %u\n", (unsigned long) told[k], (unsigned) told_frames[k]);
 		for (k = 0; k < LP_PORT_TRAPS; ++k) {
 			unsigned c = LP_PortTrapCount(k);
 
