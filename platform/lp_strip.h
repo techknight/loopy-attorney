@@ -29,5 +29,9 @@ unsigned LP_StripTitleWhat(void);
 // caller declares what it touched. The court record's descriptions use it
 // (platform/lp_record.c).
 void LP_StripGlyph(unsigned glyph, int x, int y, unsigned ink);
+// LP_LOADING_HINT's word (platform/lp_scene.c): "Loading..." on the
+// strip's second row, over its own background, for the present before a
+// long unpack. The next frame's strip paints over it.
+void LP_StripLoading(void);
 
 #endif

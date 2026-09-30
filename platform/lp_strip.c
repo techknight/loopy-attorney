@@ -236,6 +236,24 @@ static int Word(const char *s, int x, int y, uint8_t ink)
 	return x;
 }
 
+// LP_LOADING_HINT (platform/lp_scene.c): the DS has no such word -- its
+// loads are spread over frames under the scene's fade -- so this is the
+// port's own, for a look on the console before anything is decided. It
+// is presented in the middle of a frame, before that frame has painted
+// its strip, so it paints the whole strip first: entry 11, the strip's
+// own in a scene (platform/lp_main.c, C_STRIP).
+#define LOADING_BG 11
+void LP_StripLoading(void)
+{
+	uint8_t *fb = LP_Fb();
+	int y;
+
+	for (y = AA_STRIP_Y; y < AA_STRIP_Y + AA_STRIP_H && y < LP_FB_H; ++y)
+		memset(fb + y * LP_FB_W + AA_STRIP_X, LOADING_BG, AA_STRIP_W);
+	Word("Loading...", LABEL_X, LABEL2_Y, C_LABEL);
+	LP_FbTouch(AA_STRIP_X, AA_STRIP_Y, AA_STRIP_W, AA_STRIP_H);
+}
+
 // One control: its key, a thin gap, its name, and a wider gap before the
 // next. The font is proportional and its advances are tight -- without
 // the first gap the key runs into the name and "A Next" reads "ANext",

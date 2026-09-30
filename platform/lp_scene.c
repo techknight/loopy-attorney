@@ -53,8 +53,16 @@
 #include "lp_platform.h"
 #include "lp_port.h"
 #include "lp_scene.h"
+#include "lp_strip.h"
 #include "lp_trace.h"
 #include "lp_video.h"
+
+// A "Loading..." word before long unpacks: a mock-up to look at on the
+// console, 0 (off) in every build unless given, e.g. -DLP_LOADING_HINT=
+// 40000 for every full-screen picture.
+#ifndef LP_LOADING_HINT
+#define LP_LOADING_HINT 0
+#endif
 
 // The image LP_FbClear() restores. A picture is 256x192 and the screen
 // 256x224, so the last 32 rows -- the status strip's -- stay 0, which is
@@ -224,6 +232,16 @@ static void LoadBackdrop(unsigned picture, int keep_layer2)
 		return;
 	}
 
+#if LP_LOADING_HINT
+	// A mock-up, off by default: before an unpack of at least
+	// LP_LOADING_HINT bytes, "Loading..." on the strip, presented once,
+	// so the frame that stands still while the picture unpacks says why
+	// (platform/lp_strip.c; not the DS's).
+	if (info.raw >= (unsigned) LP_LOADING_HINT) {
+		LP_StripLoading();
+		LP_VideoPresent();
+	}
+#endif
 	began = LP_ClockMS();
 	pixels = (unsigned) info.width * info.height;
 	if (info.bpp == 8) {
