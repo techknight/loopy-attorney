@@ -1141,7 +1141,21 @@ unsigned WalkXe_Pad(AaCtx *ctx, AaGlobals *g)
 			xe.prompt = 1;
 			xe.row = NextXeRow(g, ctx->message, &want);
 			xe.want = xe.row >= 0 ? want : 0;
-			if (xe.row < 0) {
+			// WALK_WRONG: first a wrong item, once a prompt; the
+			// penalty's message brings the prompt back for the row.
+			// Trials only (the even sections): an investigation's
+			// prompt ends its conversation on a wrong item, and the
+			// talk that asked is not offered again.
+			if (getenv("WALK_WRONG") && !(g->section & 1u)
+			    && !xe.wronged[ctx->message & 0x1FFu]
+			    && (want = WrongItem(g, ctx->message)) >= 0) {
+				xe.wronged[ctx->message & 0x1FFu] = 1;
+				xe.row = -1;
+				xe.want = want;
+				xe.wrong = 1;
+				printf("walk: statement 0x%X: a wrong item (%u) for the record's prompt\n",
+				       ctx->message, g->screen->evidence[want]);
+			} else if (xe.row < 0) {
 				xe.giveups++;
 				printf("walk: statement 0x%X: no row for the record's prompt; "
 				       "the first item goes\n", ctx->message);
