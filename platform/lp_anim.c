@@ -281,12 +281,37 @@ void LP_AnimBackdropChanged(void)
 	MidLetGo(0);                    // the whole surface is put back anyway
 }
 
+// Whether LP_AnimDraw has run this game step (LP_AnimFrameBegin clears
+// it): a bank taken before the draw can still be undone by it.
+static int drawn_this_step = 1;
+
+void LP_AnimFrameBegin(void)
+{
+	drawn_this_step = 0;
+}
+
 // A bank came or went (the choice, the cursor, the icon, layer 2's
 // picture): what is on screen was drawn under the old arrangement, and
 // no whole-surface restore follows, so the held layers are put back.
+//
+// **Before this step's draw** (the Move screen's sync, the pop-up's
+// banks) the kept character is let go but its rectangle is kept, so the
+// draw's own UnderRestore puts the picture back under it this frame --
+// redrawn in its bank or not drawn at all. Let go entirely, the restore
+// waited for the next clear, and the frame went out with the character's
+// old pixels read through a bank that now held another screen's colours
+// (the route's rc1\c4_1547: Gumshoe in the Move labels' palette for the
+// frame the Move screen opened). After the draw only the next clear can.
 static void BanksChanged(void)
 {
-	UnderForget();
+	if (!drawn_this_step && under_valid) {
+		LP_FbTouch(under_x, under_y, under_w, under_h);
+		drawn_layout = 0;
+		LP_FbGuardDrop(UNDER_GUARD);
+		LP_FbHold(0, 0, 0, 0);
+	} else {
+		UnderForget();
+	}
 	MidLetGo(1);
 }
 
@@ -1312,6 +1337,7 @@ void LP_AnimDraw(AaGlobals *g)
 	unsigned n, i;
 
 	anim_g = g;
+	drawn_this_step = 1;
 	// sub_02020D24: an object with 0x40000000 and 0x01000000 (which
 	// sub_0202315C gives every object it makes) has its palette
 	// uploaded from its art and the second flag cleared. For the

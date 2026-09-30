@@ -41,6 +41,8 @@ struct AaGlobals;
 // Empty the pair cache. A scene change wants this: the arena is a bump
 // allocator, which is honest about what it is and costs nothing to reset.
 void LP_AnimReset(void);
+// A game step begins: the objects are not drawn yet this frame.
+void LP_AnimFrameBegin(void);
 
 // Draw every live, shown object into the framebuffer, back to front, over
 // whatever the backdrop put there. Between LP_FbClear() and

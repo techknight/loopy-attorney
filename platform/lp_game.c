@@ -976,6 +976,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	LP_TraceSplit(0);
 #endif
 	LP_TextStepBegin();
+	LP_AnimFrameBegin();
 	for (k = 0; k < catch_up && !unpack_error; ++k)
 		Logic(held, k ? 0u : pressed);
 	catch_up = 1;
