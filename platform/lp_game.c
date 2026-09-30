@@ -129,6 +129,13 @@
 #ifndef LP_GAME_REVEAL
 #define LP_GAME_REVEAL 0
 #endif
+// For a capture of the episode select's top screen (decision D23): boot
+// into the select as a case's end leaves it (touch 01, mode 3, phase 5)
+// with this progress byte, and press Left every four seconds, so a timed
+// capture sees each episode's picture. 0 (the default) is off.
+#ifndef LP_GAME_SELECT
+#define LP_GAME_SELECT 0
+#endif
 // For a capture of leaving a choice (src/aa_touch_choice.c): at the first
 // choice at rest, Start, then B at the question, then R, then B at the
 // record, each screen held a few seconds so a timed capture sees it; then
@@ -600,6 +607,10 @@ void LP_GameInit(void)
 		g.progress = (uint8_t) ((LP_GAME_REVEAL == 1 ? 2u : LP_GAME_REVEAL == 5 ? 3u : 4u) << 4);
 		g.state = 11;
 		g.state_b3 = (uint8_t) (LP_GAME_REVEAL == 1 ? 1u : LP_GAME_REVEAL == 5 ? 2u : 3u);
+	} else if (LP_GAME_SELECT) {
+		g.section = 0;
+		g.progress = (uint8_t) LP_GAME_SELECT;
+		g.state = 1;
 	} else if (LP_GAME_ROUTE) {
 		g.section = (uint8_t) LP_RouteFirstPart();
 		g.state = 13;
@@ -617,6 +628,12 @@ void LP_GameInit(void)
 		touch.state[0] = AA_TS_TITLE;
 		touch.mode[0] = 5;
 		touch.busy_byte = 2;
+	}
+	if (LP_GAME_SELECT) {
+		g.sub_state = 4;                /* state 1's last: touch 01 drives */
+		touch.state[0] = AA_TS_TITLE;
+		touch.mode[0] = 3;
+		touch.phase[0] = 5;
 	}
 	if (LP_GAME_ROUTE)
 		LP_RouteInit();
@@ -761,6 +778,9 @@ static void Logic(unsigned held, unsigned pressed)
 	}
 	if (LP_GAME_CHOICE_AWAY)
 		ChoiceAway(&pad);
+	if (LP_GAME_SELECT && touch.mode[0] == 3 && touch.phase[0] == 1
+	    && frames_run % 240u == 0u)
+		pad.pressed |= AA_KEY_LEFT;
 	// With LP_GAME_START_AT, A holds off for four seconds after a
 	// resume, so a capture sees the line the game came back to.
 	if (LP_GAME_START_AT) {
