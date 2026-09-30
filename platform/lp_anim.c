@@ -763,8 +763,9 @@ static void Palette(unsigned bank, const uint8_t *pal)
 		unsigned w = Le16(pal + 2 * i);
 
 		// Through the fade, not straight at the palette: a character
-		// arriving during a fade or under the banner's dim has to be
-		// lit like the scene it is standing in (platform/lp_fade.c).
+		// arriving during a fade, or while the banner rises, has to be
+		// lit like the scene it is standing in (platform/lp_fade.c;
+		// once the rise stops, its fresh upload ends the dim on it).
 		LP_PalSetFaded(base + i,
 		               (uint16_t) (((w & 31u) << 10)
 		                           | (((w >> 5) & 31u) << 5)
@@ -781,6 +782,7 @@ static uint32_t Be32(const uint8_t *p)
 }
 
 #define PAL_NONE   0xFFu
+#define CHARACTER_PALETTE 0x01000000u   // src/aa_anim.c's OF_PALETTE: a palette to upload
 #define OBJ_PALS   8u                   // a piece's palette is three bits wide
 
 // Which of its palettes an object's current layout uses, in the order
@@ -1310,6 +1312,17 @@ void LP_AnimDraw(AaGlobals *g)
 	unsigned n, i;
 
 	anim_g = g;
+	// sub_02020D24: an object with 0x40000000 and 0x01000000 (which
+	// sub_0202315C gives every object it makes) has its palette
+	// uploaded from its art and the second flag cleared. For the
+	// character that upload is undimmed, and ends the banner's dim on
+	// it (platform/lp_fade.c).
+	if (g->character && (g->character->flags & AA_OF_LIVE)
+	    && (g->character->flags & (AA_OF_NEW_FRAME | CHARACTER_PALETTE))
+	       == (AA_OF_NEW_FRAME | CHARACTER_PALETTE)) {
+		LP_FadeDimDropCharacter();
+		g->character->flags &= ~CHARACTER_PALETTE;
+	}
 	pieces_drawn = 0;
 	palette_clashes = 0;
 	unbanked = NO_UNBANKED;

@@ -180,6 +180,24 @@ void AaPort_Dim(unsigned level, unsigned what)
 	dim_what = what;
 }
 
+// **The character's part of the dim is one write on the DS.** The
+// banner's rise (sub_0205AF68, case 0x65) dims the character's bank from
+// its art every frame it rises and then stops writing it; the colours
+// stay in palette memory until the character's palette is next uploaded
+// fresh -- sub_02020D24, for an object sub_0202315C has just made (opcode
+// 1E's path) -- which is undimmed. Where the banner's tear-down starts no
+// put-back (picture 0xFFF, banner kind 4), that upload is what lights the
+// character again: case 4's 0xE1 left every character dark for 4,800
+// frames while this dim stood (the route's rc1\c4_1146-1181).
+void LP_FadeDimDropCharacter(void)
+{
+	if (!(dim_what & AA_DIM_CHARACTER))
+		return;
+	dim_what &= ~AA_DIM_CHARACTER;
+	if (!(dim_what & (AA_DIM_CHARACTER | AA_DIM_PICTURE)))
+		dim_level = 0;          // what is left (the fixed sixteen) is only counted
+}
+
 static uint16_t Scale(uint16_t rgb, unsigned level, int white)
 {
 	unsigned r = (rgb >> 10) & 31u, g = (rgb >> 5) & 31u, b = rgb & 31u;

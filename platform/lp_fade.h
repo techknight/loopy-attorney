@@ -47,5 +47,7 @@ unsigned LP_FadeDimWhat(void);
 // Hold the banner's dim off while the court record has the view (its
 // banks are the dimmed ranges'); nonzero holds, 0 lets it back.
 void LP_FadeDimHold(int held);
+// The character's palette uploaded fresh: its part of the dim goes.
+void LP_FadeDimDropCharacter(void);
 
 #endif
