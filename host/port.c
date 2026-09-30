@@ -560,6 +560,18 @@ void AaPort_HideSprite(unsigned slot)
 	port_trace.sprite_hidden = slot;
 }
 
+// The script's own sprites: the same trace, the platform's split
+// (aa_vm.h) being nothing to the host.
+void AaPort_ScriptSprite(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2)
+{
+	AaPort_SpriteOam(slot, attr0, attr1, attr2);
+}
+
+void AaPort_ScriptSpriteHide(unsigned slot)
+{
+	AaPort_HideSprite(slot);
+}
+
 void AaPort_TextPlace(unsigned margin, unsigned y)
 {
 	port_trace.text_places++;

@@ -38,6 +38,9 @@ OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_iface_gen.h')
 
 # (name, /data.bin offset, length): the transfer sources the core cites.
 BLOCKS = [
+    # src/aa_vm.c: opcode 39's palette (OBJ palette 6, op_39's
+    # DAT_020293AC); the tiles are sprite_blocks' below
+    ('OP39_PAL', 0x01C043B4, 0x20),
     # src/aa_trial.c: the testimony's marker, its sheet and palette
     ('S5_SHEET', 0x01A961F4, 0x800),
     ('S5_PAL', 0x01AB0D34, 0x20),

@@ -949,8 +949,16 @@ void AaPort_Control(unsigned which, int x, int y, int on);
 // Its art loaded first (sub_0202CEE4 for control 0, sub_0202CD08 for 1).
 void AaPort_ControlArt(unsigned which);
 // Opcode 39: `size` bytes from /data.bin `offset` put at `dest` in sprite
-// VRAM, and the sprites' palette loaded with them.
+// VRAM (slot 0x0F); the palette follows as a transfer of its own.
 void AaPort_SpriteArt(uint32_t offset, unsigned size, uint32_t dest);
+// The script's own sprites (opcodes 39-40 and the sprite pass,
+// src/aa_sprite.c): entry `slot` (0x29 + the record's index) set, or
+// hidden. On the DS they are the main screen's OAM, and the court
+// record's entries 41 to 51 are the touch screen's -- two tables. The
+// port has one, so the script's come through these and the record's
+// through AaPort_SpriteOam / AaPort_HideSprite.
+void AaPort_ScriptSprite(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2);
+void AaPort_ScriptSpriteHide(unsigned slot);
 // The three OAM words of entry `slot` set (opcode 39 and 3C).
 void AaPort_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2);
 // The first two only, the third left as it is (game state 4's [5]: four

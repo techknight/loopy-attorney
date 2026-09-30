@@ -200,7 +200,7 @@ static void CursorSprite(AaGlobals *g)
 		return;
 	sp->attr1 = (uint16_t) ((sp->attr1 & 0xFE00u) | ((unsigned) (g->ex_x - 0x10) & 0x1FFu));
 	sp->attr0 = (uint16_t) ((sp->attr0 & 0xFF00u) | ((unsigned) (g->ex_y - 0x10) & 0xFFu));
-	AaPort_SpriteOam(sp->oam, sp->attr0, sp->attr1, sp->attr2);
+	AaPort_ScriptSprite(sp->oam, sp->attr0, sp->attr1, sp->attr2);
 }
 
 static int Wide(const AaTouch *t)

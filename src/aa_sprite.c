@@ -43,7 +43,7 @@ void AaSprite_Pass(AaCtx *ctx, AaGlobals *g)
 		unsigned attr0, attr1, old0, old1;
 
 		if (sp->id == AA_SPRITE_FREE) {
-			AaPort_HideSprite(oam);
+			AaPort_ScriptSpriteHide(oam);
 			continue;
 		}
 		old0 = sp->attr0;               /* the entry's words before */
@@ -109,9 +109,9 @@ void AaSprite_Pass(AaCtx *ctx, AaGlobals *g)
 		// Bit 9 with bit 8 clear is the hardware's disable, whatever
 		// the offset left in the low byte (0x200 + dy is hidden too).
 		if ((attr0 & 0x0300u) == SPRITE_HIDDEN)
-			AaPort_HideSprite(oam);
+			AaPort_ScriptSpriteHide(oam);
 		else
-			AaPort_SpriteOam(oam, attr0, attr1, sp->attr2);
+			AaPort_ScriptSprite(oam, attr0, attr1, sp->attr2);
 	}
 }
 

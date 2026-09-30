@@ -176,9 +176,13 @@ void AaPort_TransferPacked(uint32_t source, unsigned packed_len,
 // carries the sprite pairs cases 1-4 use, and that file caches them and
 // draws their layouts into BM0.
 
+// Opcode 39's tiles: from the interface blocks the pack carries
+// (tools/aa_iface_gen.py collects every ID's), into the OBJ VRAM regions
+// platform/lp_sprite.c draws from, as AaPort_Transfer's slot 0x0F.
 void AaPort_SpriteArt(uint32_t offset, unsigned size, uint32_t dest)
 {
-	(void) offset; (void) size; (void) dest; Trap(LP_TRAP_TRANSFER);
+	if (!LP_SpriteTransfer(offset, (unsigned) dest, size, 0x0Fu))
+		Trap(LP_TRAP_TRANSFER);
 }
 
 // AaPort_Background is real, and lives in platform/lp_scene.c: the pack
@@ -247,6 +251,17 @@ void AaPort_HideSprite(unsigned slot)
 {
 	if (SlotIsTheRecordScreens(slot) || SlotIsTheStrips(slot))
 		return;
+	LP_SpriteHide(slot);
+}
+// The script's own sprites (aa_vm.h): the main screen's entries 41-48,
+// which the record screens' filter above is not for. The frame draws no
+// interface sprite while the record has the view (platform/lp_game.c).
+void AaPort_ScriptSprite(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2)
+{
+	LP_SpriteOam(slot, attr0, attr1, attr2);
+}
+void AaPort_ScriptSpriteHide(unsigned slot)
+{
 	LP_SpriteHide(slot);
 }
 void AaPort_SpritePlace(unsigned slot, unsigned attr0, unsigned attr1)

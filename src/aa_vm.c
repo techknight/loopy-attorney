@@ -15,6 +15,7 @@
 #include "aa_vm.h"
 #include "aa_sound.h"
 #include "aa_anim.h"
+#include "aa_render.h"
 #include "aa_text_gen.h"
 #include "aa_picture_gen.h"
 #include "aa_over_gen.h"
@@ -1187,6 +1188,11 @@ static AaSprite *Sprite(AaGlobals *g, unsigned id)
 // 39, 0x020290FC: put the sprite of ID arg1 >> 8 on screen, or, with bit 0 of
 // arg1 clear, take it off. A sprite that has been up before keeps its record
 // and only needs its OAM words put back.
+#define OP39_PALETTE_AT   0x01C043B4u   /* /data.bin */
+#define OP39_PALETTE_DEST 0xC0u
+#define OP39_PALETTE_LEN  0x20u
+#define OP39_PALETTE_SLOT 0x0Eu
+
 static int Op39(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	unsigned id = ARG(1) >> 8;
@@ -1211,7 +1217,7 @@ static int Op39(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	}
 	ctx->pc += 2;
 	if (sp) {                               // already there: its words back
-		AaPort_SpriteOam(sp->oam, sp->attr0, sp->attr1, sp->attr2);
+		AaPort_ScriptSprite(sp->oam, sp->attr0, sp->attr1, sp->attr2);
 		sp->flags &= (uint8_t) ~AA_SPF_HIDDEN;
 		return 0;
 	}
@@ -1224,11 +1230,15 @@ static int Op39(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	sp->id = (uint8_t) id;
 	sp->tiles = ctx->vram;
 	AaPort_SpriteArt(aa_sprite_art[id].offset, aa_sprite_art[id].size, ctx->vram);
+	// sub_02019878(DAT_020293AC = 0x01C043B4, 0xC0, 0x20, 0x0E): OBJ
+	// palette 6, the one attr2's 0x6800 names below.
+	AaPort_Transfer(OP39_PALETTE_AT, OP39_PALETTE_DEST, OP39_PALETTE_LEN,
+	                OP39_PALETTE_SLOT);
 	sp->oam = (uint16_t) (i + 0x29);
 	sp->attr0 = aa_sprite_art[id].attr0;
 	sp->attr1 = aa_sprite_art[id].attr1;
 	sp->attr2 = (uint16_t) ((ctx->vram >> 7) + 0x6800);
-	AaPort_SpriteOam(sp->oam, sp->attr0, sp->attr1, sp->attr2);
+	AaPort_ScriptSprite(sp->oam, sp->attr0, sp->attr1, sp->attr2);
 	tiles = aa_sprite_art[id].size >> 7;
 	if (aa_sprite_art[id].size & 0x7F)
 		tiles++;
@@ -1278,7 +1288,7 @@ static int Op3C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	if (sp) {
 		sp->byte1 = (uint8_t) ARG(1);
 		if (!(ARG(1) & 1))
-			AaPort_SpriteOam(sp->oam, sp->attr0, sp->attr1, sp->attr2);
+			AaPort_ScriptSprite(sp->oam, sp->attr0, sp->attr1, sp->attr2);
 		sp->byte2 = 0;
 	}
 	ctx->pc += 2;
@@ -1349,7 +1359,7 @@ static int Op40(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	(void) pad;
 	ctx->flags &= ~AA_CF_BIT10;
 	if (sp)
-		AaPort_HideSprite(sp->oam);
+		AaPort_ScriptSpriteHide(sp->oam);
 	ctx->pc += 1;
 	return 0;
 }
