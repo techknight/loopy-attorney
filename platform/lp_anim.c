@@ -99,6 +99,8 @@ static unsigned cached_n, arena_used;
 static uint8_t tilebuf[2048];
 
 static unsigned pieces_drawn, palette_clashes, hidden_pieces;
+#define NO_UNBANKED 0xFFFFFFFFu
+static uint32_t unbanked = NO_UNBANKED;
 // **How many objects the draw considered and how many it drew**, this
 // frame. The difference is the ones that went without a palette bank.
 // Counts rather than a lamp, because "the panel is not on screen" has
@@ -366,6 +368,10 @@ unsigned LP_AnimReservedBase(void)
 	return PAL_BANK_FIRST + (PAL_BANKS - n) * PAL_BANK_SIZE;
 }
 unsigned LP_AnimPaletteClashes(void) { return palette_clashes; }
+// The last object this frame's draw left out for want of a bank, as
+// id | pair << 8, or NO_UNBANKED: for a whole-game census of the scenes
+// where a figure is missing (platform/lp_route.c prints each once).
+uint32_t LP_AnimUnbanked(void) { return unbanked; }
 int LP_AnimLastError(void) { return last_error; }
 
 void LP_AnimReset(void)
@@ -1284,8 +1290,10 @@ static unsigned Assign(AaObject **list, unsigned n, unsigned *mine,
 			memcpy(map[i], map[twin[i]], sizeof map[i]);
 	for (i = 0; i < n; ++i)
 		if (mine[i] == 0xFFFFu) {
-			if (count)
+			if (count) {
 				palette_clashes++;
+				unbanked = (uint32_t) list[i]->id | (uint32_t) list[i]->pair << 8;
+			}
 		} else {
 			*only = i;
 			drawing++;
@@ -1304,6 +1312,7 @@ void LP_AnimDraw(AaGlobals *g)
 	anim_g = g;
 	pieces_drawn = 0;
 	palette_clashes = 0;
+	unbanked = NO_UNBANKED;
 	hidden_pieces = 0;
 	list_count = 0;
 	drawn_count = 0;

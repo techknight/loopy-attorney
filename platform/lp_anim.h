@@ -108,6 +108,7 @@ unsigned LP_AnimLayer2Base(void);
 // A background has arrived, so nothing kept is what it was.
 void LP_AnimBackdropChanged(void);
 unsigned LP_AnimPaletteClashes(void);
+uint32_t LP_AnimUnbanked(void);         // id | pair << 8, or 0xFFFFFFFF
 int LP_AnimLastError(void);
 
 #endif

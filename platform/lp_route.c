@@ -27,6 +27,9 @@
 #include "aa_route.h"
 #include "aa_gen/aa_route_gen.h"
 #include "aa_vm.h"
+#include "aa_anim.h"
+#include "lp_anim.h"
+#include "lp_port.h"
 
 #ifndef LP_ROUTE_CASE
 #define LP_ROUTE_CASE 1
@@ -113,6 +116,41 @@ void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 			pc_seen = ctx->pc;
 			msg_seen = ctx->message;
 			stalled = 0;
+		}
+	}
+	// The census the route's runs make on the way: an object the frame
+	// left out for want of a palette bank ("R U id|pair picture message"),
+	// once for each object and picture; and each port trap kind as its
+	// count moves ("R T kind count message"), once a message a kind.
+	{
+		static uint32_t told[64];
+		static unsigned told_n;
+		static unsigned trap_seen[LP_PORT_TRAPS], trap_msg[LP_PORT_TRAPS];
+		uint32_t u = LP_AnimUnbanked();
+		unsigned k;
+
+		if (u != 0xFFFFFFFFu) {
+			uint32_t key = u ^ (uint32_t) g->scene->picture << 20;
+
+			for (k = 0; k < told_n && told[k] != key; ++k)
+				;
+			if (k == told_n) {
+				if (told_n < 64u)
+					told[told_n++] = key;
+				printf("R U %lx %x %x\n", (unsigned long) u,
+				       (unsigned) g->scene->picture, (unsigned) ctx->message);
+			}
+		}
+		for (k = 0; k < LP_PORT_TRAPS; ++k) {
+			unsigned c = LP_PortTrapCount(k);
+
+			if (c != trap_seen[k]) {
+				trap_seen[k] = c;
+				if (trap_msg[k] != ctx->message + 1u) {
+					trap_msg[k] = ctx->message + 1u;
+					printf("R T %u %u %x\n", k, c, (unsigned) ctx->message);
+				}
+			}
 		}
 	}
 	if (!done_said && AaRoute_Done(g)) {
