@@ -101,6 +101,7 @@ LAYERED_FALLBACK = {2, 6, 8, 31, 33, 44, 45, 64, 67, 88, 105, 109}
 # The preset families a fourth part may borrow a channel from (make_song):
 # the sustained voices, the struck and plucked, the basses.
 FAMILIES = ((108, 16, 90, 100, 105, 64), (96, 1, 19, 4, 2), (87, 19, 41))
+KIT = 39                        # the drum kit's preset (AA_AUDIO_BASS, make_song)
 
 # The wave classes an instrument entry may be written for. A wave is one
 # of these by its kind and its numbers (classify()).
@@ -497,6 +498,21 @@ def make_song(seq, imap, res, layered, report):
         need.setdefault(preset, []).append((on, off))
     order = sorted(count, key=lambda p: -count[p])
     kept = order[:len(MUSIC_CHANNELS)]
+    # AA_AUDIO_BASS=1: decision D27's option B, for an audition beside the
+    # default. Where the ranking keeps the kit (KIT) and drops every bass
+    # (FAMILIES[2]), the bass goes before the kit: the most played bass
+    # takes the kit's channel and the kit is what is dropped. Nothing
+    # else moves; the melody is never touched.
+    # Only a bass that would be lost outright counts: one that borrows a
+    # kept preset's channel through another family (19 is in two) plays
+    # already.
+    if os.environ.get('AA_AUDIO_BASS') == '1' and KIT in kept \
+            and not any(q in FAMILIES[2] for q in kept):
+        basses = [p for p in order if p in FAMILIES[2] and p not in kept
+                  and not any(q in fam for fam in FAMILIES if p in fam for q in kept)]
+        if basses:
+            kept[kept.index(KIT)] = basses[0]
+    others = [p for p in order if p not in kept]
     poly = {p: max_simultaneous(need[p]) for p in kept}
     first = max(kept, key=lambda p: (poly[p], count[p])) if kept else None
     rest = [p for p in kept if p != first]
@@ -510,14 +526,14 @@ def make_song(seq, imap, res, layered, report):
     # its chances with the channel's polyphony (the steal below). The
     # families: the sustained voices, the struck and plucked, the basses.
     borrow = {}
-    for p in order[len(MUSIC_CHANNELS):]:
+    for p in others:
         for fam in FAMILIES:
             if p in fam:
                 host = next((q for q in kept if q in fam), None)
                 if host is not None:
                     borrow[p] = host
                 break
-    dropped_prog = sum(count[p] for p in order[len(MUSIC_CHANNELS):] if p not in borrow)
+    dropped_prog = sum(count[p] for p in others if p not in borrow)
     borrowed = sum(count[p] for p in borrow)
     notes = [(on, off, borrow.get(preset, preset), note, w) for on, off, preset, note, w in notes]
 
@@ -612,7 +628,7 @@ def make_song(seq, imap, res, layered, report):
         prog_init[ch] = p
     chmask = sum(1 << ch for ch in chan_of.values())
     kept_s = ', '.join(f'{p}:{count[p]}@{chan_of[p]}' for p in kept)
-    lost_s = ', '.join(f'{p}:{count[p]}' for p in order[len(MUSIC_CHANNELS):] if p not in borrow)
+    lost_s = ', '.join(f'{p}:{count[p]}' for p in others if p not in borrow)
     borrow_s = ', '.join(f'{p}:{count[p]}->{q}' for p, q in borrow.items())
     report.append(
         f'song {seq.index:2d} {seq.name}: {len(notes)} notes; kept preset:count@channel {kept_s}'
