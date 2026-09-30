@@ -2063,11 +2063,21 @@ void AaTouch_State0C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 
 // What the platform asks: is either record screen the current one, and
 // which item the cursor is on.
+//
+// Not the list at mode 0, phase 0: its draw, sub_020928E0, returns at
+// once there, so the list is first drawn after ListSetup's phase 0 has
+// loaded the page and the name -- and the frame that pushed it, which
+// the port draws after the push, keeps the screen it had. Drawn there,
+// it was the grid empty under the last item's name for as long as the
+// next frame's unpacking took.
 int AaRecord_ScreenUp(const AaGlobals *g)
 {
 	const AaTouch *t = g->touch;
-	unsigned kind = t->state[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
+	unsigned d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0;
+	unsigned kind = t->state[d];
 
+	if (kind == AA_TS_RECORD && t->mode[d] == 0 && t->phase[d] == 0)
+		return 0;
 	return kind == AA_TS_RECORD || kind == AA_TS_DETAIL;
 }
 
