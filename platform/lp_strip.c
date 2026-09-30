@@ -633,8 +633,15 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 			x = Label("A", "Next", x, LABEL_Y);
 		if (KeyOffered(ctx, g, AA_GF1_BIT4))
 			x = Label("R", "Record", x, LABEL_Y);
-		if (KeyOffered(ctx, g, AA_GF1_BIT11))
-			x = Label("S", "Menu", x, LABEL_Y);
+		// With all three the row reaches past MARK_X, so while the
+		// penalty bar is up Menu takes the second row, where the other
+		// screens put it.
+		if (KeyOffered(ctx, g, AA_GF1_BIT11)) {
+			if (g->flags1 & AA_GF1_BIT10)
+				Label("S", "Menu", LABEL_X, LABEL2_Y);
+			else
+				x = Label("S", "Menu", x, LABEL_Y);
+		}
 	}
 
 #ifdef LP_MOUSE_AUTOPILOT
