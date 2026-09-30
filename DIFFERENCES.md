@@ -49,7 +49,8 @@ it stands. What has not been measured on the original yet is under
   **What it shows:** the pad
   buttons the game is offering *at that moment*, labelled in the game's
   own font -- `A Next`, `R Record`, `S Menu` -- with the penalty bar at
-  the right-hand end. Which labels appear is decided by the original's
+  the right-hand end (while the bar is up, `S Menu` takes the second row,
+  clear of it). Which labels appear is decided by the original's
   own tests, so the strip never offers a control the DS would not: the
   wait opcode's flag for A, and game state 3's own two tests for the
   other two. A control that is not on offer is not drawn at all rather
