@@ -219,7 +219,7 @@ void AaState_Suspend(AaCtx *ctx, AaGlobals *g)
 // Cases 1-4 never reach either, so the port's episode select will offer
 // episode 1 alone until the fifth case's parts exist, which they never
 // will here.
-void AaState_PartReached(AaGlobals *g)
+void AaState_PartReached(AaCtx *ctx, AaGlobals *g)
 {
 	unsigned part = g->section;
 	unsigned which = 1, index = 1;
@@ -259,13 +259,17 @@ void AaState_PartReached(AaGlobals *g)
 		g->progress = (uint8_t) (which * 16u);
 	// The original goes on only when the progress byte is **ahead** of
 	// the part being started -- that is, when an earlier part is being
-	// replayed. What it then does is clear twelve words at globals +
-	// 0xD8 and, when a halfword of the script context is above 0x7F, set
-	// a bit of it. Neither is traced, so neither is done here, and
-	// `scene_start_partial` is what says so.
+	// replayed (sub_02025CE4's tail): every message is marked read, the
+	// twelve words at globals + 0xD8 set to 0xFFFFFFFF, so B may skip
+	// anything in it, and the running context's message (+0x4A), if it
+	// is a section's, may be skipped at once (flag 0x800).
 	if (PROGRESS_CASE(g->progress) <= which &&
 	    PROGRESS_INDEX(g->progress) <= index)
 		return;
+	for (i = 0; i < 12u; ++i)
+		g->read_msgs[i] = 0xFFFFFFFFu;
+	if (ctx->message > 0x7Fu)
+		ctx->flags |= AA_CF_SKIP_OK;
 }
 
 static void SceneStart(AaCtx *ctx, AaGlobals *g)
@@ -376,7 +380,7 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 
 	// sub_02025F18's tail call: how far the player has got, which is what
 	// the episode select and the Move screen read.
-	AaState_PartReached(g);
+	AaState_PartReached(ctx, g);
 
 	// sub_02017E54(1, 1, 1, 0x1F) with the screen starting black: kind 1,
 	// a step of one every frame, over all the layers.
@@ -399,12 +403,8 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	// sub_02018068 then fires +0x8 on the first frame a key is held and
 	// every sixteenth after), and nothing in the ARM9 reads +0x8 -- every
 	// load of the block's address reads +0 to +6 only. It changes nothing.
-	//
-	// **What is still not here**: the tail of AaState_PartReached above,
-	// for a part being replayed. It does not stop a scene coming up, so
-	// the trap is a counter rather than a stop: the scene runs and this
-	// says what it went without.
-	g->scene_start_partial = 1;
+	// With that and the replay's tail (AaState_PartReached) both answered,
+	// the scene's start is whole: `scene_start_partial` stays 0.
 }
 
 // state_03 (0x0202FA4C): through the 3-entry table at 0x020B457C.

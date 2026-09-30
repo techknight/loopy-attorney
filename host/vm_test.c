@@ -2834,7 +2834,7 @@ static void test_investigation(void)
 	CHECK(ctx.message == 0x80);                     // the go-to, after +0x4A = 0xFFFF
 	CHECK(g.fade_kind == 1 && display.brightness == 0x10 && g.lives == 5);
 	CHECK(g.state == 4 && g.sub_state == 1 && g.state_b2 == 0);
-	CHECK(g.scene_start_partial == 1);
+	CHECK(g.scene_start_partial == 0);
 	CHECK(display.flags & AA_DF_TEXT_LAYER);
 	// Section 11 turns the text layer off at the end.
 	StartBig(&ctx, &g);
@@ -5254,8 +5254,8 @@ static void test_game_state(void)
 	CHECK(g.lives == 5 && g.penalty_from == 0xFF && g.script_on == 1);
 	CHECK(ctx.message == 0x80 && ctx.window_shown == 1);
 	CHECK(g.state == 3 && g.sub_state == 1);
-	// And it says plainly that three untraced calls were left out.
-	CHECK(g.scene_start_partial == 1);
+	// And nothing of it is left out now.
+	CHECK(g.scene_start_partial == 0);
 
 	// **Opcode 2B, a penalty** (0x020299B4). It takes a life, starts the
 	// mark's ten-frame break on the one being lost, and plays effect
@@ -5408,7 +5408,7 @@ static void test_game_state(void)
 		for (k = 0; k < sizeof division / sizeof division[0]; ++k) {
 			StartSection(&ctx, &g);
 			g.section = (uint8_t) division[k].part;
-			AaState_PartReached(&g);
+			AaState_PartReached(&ctx, &g);
 			CHECK(g.progress == division[k].progress);
 		}
 		// 1 + 4 + 6 + 6 = 17, which is sections 0..0x10 -- the same
@@ -5416,26 +5416,41 @@ static void test_game_state(void)
 		// end entirely.
 
 		// It never goes backwards: an earlier part leaves it alone.
+		// But an earlier part is a replay (sub_02025CE4's tail): every
+		// message read, so B skips any of them, and the running
+		// message at once.
 		StartSection(&ctx, &g);
 		g.progress = 0x42;
 		g.section = 0;
-		AaState_PartReached(&g);
+		ctx.message = 0x80;
+		ctx.flags &= ~AA_CF_SKIP_OK;
+		AaState_PartReached(&ctx, &g);
 		CHECK(g.progress == 0x42);
+		CHECK(g.read_msgs[0] == 0xFFFFFFFFu && g.read_msgs[11] == 0xFFFFFFFFu);
+		CHECK(ctx.flags & AA_CF_SKIP_OK);
+		// A part reached for the first time marks nothing.
+		StartSection(&ctx, &g);
+		g.progress = 0x10;
+		g.section = 1;
+		ctx.message = 0x80;
+		ctx.flags &= ~AA_CF_SKIP_OK;
+		AaState_PartReached(&ctx, &g);
+		CHECK(g.read_msgs[0] == 0 && !(ctx.flags & AA_CF_SKIP_OK));
 
 		// The two places cases 1-4 unlock, and no others.
 		StartSection(&ctx, &g);
 		g.section = 3;
-		AaState_PartReached(&g);
+		AaState_PartReached(&ctx, &g);
 		CHECK(g.place[2] == 1 && g.place[3] == 0 && g.place[4] == 0);
 		StartSection(&ctx, &g);
 		g.section = 0x0C;
-		AaState_PartReached(&g);
+		AaState_PartReached(&ctx, &g);
 		CHECK(g.place[2] == 1 && g.place[3] == 1 && g.place[4] == 0);
 		// And part 0 unlocks neither, which is why the episode select
 		// offers Episode 1 alone at the start.
 		StartSection(&ctx, &g);
 		g.section = 0;
-		AaState_PartReached(&g);
+		AaState_PartReached(&ctx, &g);
 		CHECK(g.place[2] == 0 && g.place[3] == 0);
 	}
 

@@ -433,9 +433,9 @@ typedef struct AaGlobals {
 	uint16_t obj_order;             // the port's: the next object's place in the draw list
 	uint8_t pass_trap;              // the port's: the pass met a branch that is not ported
 	uint8_t state_trap;             // the port's: a game state it has not got
-	// The port's: state 3 sub-state 0 ran, but three of its calls are
-	// untraced and were left out (src/aa_state.c). The scene is up; this
-	// says it is not the whole of what the original did.
+	// The port's: state 3 sub-state 0 ran without all of what the
+	// original does. Nothing sets it now that every call there is
+	// answered (src/aa_state.c); kept for the suspend record's shape.
 	uint8_t scene_start_partial;
 	uint8_t section;                // +0x69
 	// +0x6A, the furthest the player has got, as case * 16 + the part's

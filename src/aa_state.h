@@ -62,7 +62,7 @@ int AaPort_SaveSuspended(void);
 // got (`progress`, `place`), which the episode select and the Move screen
 // read.
 // Called by the scene's set-up; exposed so a test can reach it.
-void AaState_PartReached(AaGlobals *g);
+void AaState_PartReached(AaCtx *ctx, AaGlobals *g);
 
 // The investigation (src/aa_invest.c): state_04, in a file of its own.
 void AaState_Investigation(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
