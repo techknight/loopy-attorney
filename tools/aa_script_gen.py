@@ -98,9 +98,9 @@ def to_sh1(raw):
     uint32_t **in native order**, and reads tokens through a
     `const uint16_t *`. Both are correct on the little-endian host and
     both come out byte-swapped on the big-endian SH-1 -- so the cartridge
-    needs the data swapped, which `notes\\todo.md` has said all along
-    ("sections in the SH-1's byte order (u32 table, u16 tokens) for the
-    cartridge; the host reads the ROM's little-endian dump directly").
+    needs the data swapped: the sections go in the SH-1's byte order
+    (u32 table, u16 tokens) for the cartridge, and the host reads the
+    ROM's little-endian dump directly.
 
     Skipping it cost a long hunt: the VM read a token of 0xA473, took it
     for glyph 41,971, found no bitmap for it and drew nothing -- while

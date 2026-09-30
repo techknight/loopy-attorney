@@ -795,7 +795,6 @@ int main(void)
 			// bake carries, Up/Down the next or previous effect, each
 			// started as it is reached; A plays the track again, B the
 			// effect, C stops the music, Start pauses or resumes it.
-			// notes\audition-sheet.txt says what each number is.
 			static int track = -1, effect = -1, paused;
 			char buf[48];
 			unsigned n = 0;

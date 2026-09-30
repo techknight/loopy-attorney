@@ -3,8 +3,8 @@
 The Casio Loopy has a Hitachi SH-1 (SH7021) at 16 MHz, about half a
 megabyte of work RAM, and a 4 MB cartridge window. The DS original has a
 67 MHz ARM9, a 33 MHz ARM7, and graphics hardware that does most of what
-this port does in software. This note is what was learnt about closing that gap, and the
-switches for measuring it.
+this port does in software. This note is what closing that gap takes,
+and the switches for measuring it.
 
 ## Measure on the console
 
@@ -27,8 +27,9 @@ and in absolute terms on the console:
 
 An 8-bit background picture decodes in about 283 ms on the console. The
 game hides that behind the fades the original already has between scenes.
-Where a scene changes with no fade, the load is a pause, and
-[DIFFERENCES.md](../DIFFERENCES.md) lists the pauses.
+Where a scene changes with no fade, the load is a pause;
+[DIFFERENCES.md](../DIFFERENCES.md), "Loading pauses", is where their
+lengths on the console are listed.
 
 Timings from the emulator are fine for comparing two versions of the same
 code. They are not a budget: a frame that fits under LoopyMSE may not fit
@@ -93,19 +94,19 @@ is mostly pixels:
   worst frame behind it, and under it how many of the last 64 frames
   took more than a field), the pair cache's fill, the fade's level, the
   objects listed and drawn, and the tally of what the port could not do.
-  The ruler times the whole frame, from the clear to the end of the blit;
-  it once timed the game's step alone and read under a field while a pan
-  ran at half rate.
+  The ruler times the whole frame, from the clear to the end of the blit:
+  the game's step alone can read under a field while a pan runs at half
+  rate.
 - `LOADTRACE=1`: every unpack, and every frame that misses a field split
   into the clear, the game's step (core, characters, box, fade), the
   strip, the text and the present, with the video's own counters, kept in
   RAM and sent to the serial port in batches (`platform/lp_trace.c`).
   Run it under LoopyMSE's `--verbose` (`scripts/capture.ps1
   -EmuArgs:--verbose`) and read it with `python3 tools/aa_serial.py
-  <cap_out.txt> --trace`. Its first run found a text blit costing 25 ms a
-  frame, shifts by a variable amount in three per-pixel loops, the
-  character cells running from the cartridge, and black screens restoring
-  the whole surface every frame.
+  <cap_out.txt> --trace`. It is the tool for the costs that hide: a
+  text blit of 25 ms a frame, shifts by a variable amount in per-pixel
+  loops, code left running from the cartridge, and black screens
+  restoring the whole surface every frame have all shown up in it.
 - `DIRTYTEST=1`: after every clear the framebuffer must equal the
   backdrop (through the window, for a picture bigger than the view); a
   writer that did not declare its touch reddens the top rows. The same

@@ -17,7 +17,7 @@
 
 // A hotspot out of the report, so the numbers are the game's:
 // `(8,146)-(62,176)  and if I'm not mistaken,` -- section 1, room 3,
-// scene 0x27 (notes\spot-report.md). Upright, which nearly all of them
+// scene 0x27 (tools/aa_spot_report.py). Upright, which nearly all of them
 // are, so its four points are the corners in q0 q1 q2 q3 order.
 static void Upright(AaSpot *s, int x0, int y0, int x1, int y1)
 {
@@ -119,7 +119,7 @@ void test_spot(void)
 	//
 	// So the cursor's reach dips to 9 just inside the left edge and
 	// comes back to 16 at the edge itself. Whatever that is, it is the
-	// original's, and `notes\spot-report.md`'s edge list has to be
+	// original's, and `tools/aa_spot_report.py`'s edge list has to be
 	// judged against it rather than against a clip.
 	AaSpot_Box(0, 0, 4, 100, &x, &y, &w, &h);
 	CHECK(x == 0 && w == 12);
@@ -230,7 +230,7 @@ void test_spot(void)
 		//
 		// A panning room, so the pan is exercised too: section 1
 		// room 1 is scene 0x00, 512 wide, 12 hotspots
-		// (notes\spot-report.md).
+		// (tools/aa_spot_report.py).
 		{
 			AaPointerState p;
 			AaElements el;

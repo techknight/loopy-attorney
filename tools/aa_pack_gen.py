@@ -55,11 +55,11 @@ collide with the text, and it fails here rather than on the console.
 
 ## What is left out, and why
 
-Only pictures that are **256x192** go in.  Three of the set are 256x384
-and `notes\\todo.md` still carries the open item "wide-picture geometry
-(512x192 vs 256x384)" -- the port would be guessing at both the shape and
-the scroll.  They also do not fit the backdrop buffer.  Their index entry
-is left empty, so the port traps on one instead of drawing nonsense.
+A picture goes in at its own size when the port has a place for it --
+256, 384 or 512 wide by 192, or 256x384 (`aa_pack_util.bake`, which
+reads the width from the picture's flags).  A picture of any other shape,
+or in the other archive format, is left out: its index entry is left
+empty, so the port traps on one instead of drawing nonsense.
 
 The output is the game's data: it goes under src/aa_gen/, which is never
 committed, and the header carries the stamp the commit guard refuses.

@@ -17,8 +17,8 @@
 //
 //   * the box uses **four colours** -- 0 transparent, and three that fit
 //     in the text layer's own bank at entries 13..15, so the window costs
-//     the port no palette at all (which matters: see D11 in
-//     `notes\decisions-needed.md`);
+//     the port no palette at all (which matters: DIFFERENCES.md,
+//     "Backgrounds have 176 colours");
 //   * its body is one flat tile, so six of the eight rows are a memset.
 //
 // **The slide** (opcode `1C` modes 2 and 3) scrolls the layer rather than

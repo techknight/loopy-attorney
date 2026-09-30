@@ -317,7 +317,7 @@ ZLIB_SPREAD = 1062
 # 69 piece rows, 129 talk records). 224 KB leaves 46 KB for the audio
 # driver's maps, the save, the title and the options screen, which are
 # small code over tables already counted; the cartridge still has 150 KB
-# to spare after it (notes\size-budget.md).
+# to spare after it.
 #
 # **Re-based again (2026-09-24)**: the game loop, the item icon window
 # and the interface sprites' art (18 KB of tiles and palettes in
@@ -325,7 +325,7 @@ ZLIB_SPREAD = 1062
 # the arrows, the confetti and the script's sprites from) took the 224 KB
 # to 98 %. 256 KB leaves room for the audio driver's maps, the save, the
 # title and the options; the cartridge still has 130 KB to spare after
-# it (notes\size-budget.md).
+# it.
 #
 # **And again (2026-09-24, later)**: the courtroom slide strip's code and
 # the generated slide tables took 256 KB to 99 %%. 288 KB, with the
@@ -349,7 +349,7 @@ CODE_RESERVE = 327680           # 320 KB
 # 55 effect gestures. 222,868 at the first bake, 65,401 over the reserve
 # D10 left; the cartridge as built is 4,161,536, 32,768 under the window.
 # Whether that stands, or the music is thinned to make room for Phase
-# E's screens, is decision D22 (notes\decisions-needed.md).
+# E's screens, is decision D22.
 # **The interface reserve gives way to the ROM as built (2026-09-24).**
 # 131,072 stood here for the interface art still to be drawn; the pack
 # now carries the interface sprites' blocks (27,584), the slide strip

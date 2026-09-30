@@ -3,13 +3,13 @@
 A port of the first Ace Attorney game to the Casio Loopy: the English script
 of the Nintendo DS release, cases 1 to 4.
 
-**Status: in progress.** The ROM this builds boots as the DS does -- the
-CAPCOM logo, the title, New Game or Continue, the episode select -- and
-runs the game's own script, states and screens from there
-(`platform/lp_game.c`), with the music and effects baked for the synth
-(`tools/aa_audio.py`, not yet listened to) and the DS's save question
-at each section's end and from Start. On the host, every part of cases 1-4 walks to its case's end. See
-"Milestones" below.
+The ROM this builds boots as the DS does -- the CAPCOM logo, the title,
+New Game or Continue, the episode select -- and runs the game's own
+script, states and screens from there (`platform/lp_game.c`), with the
+music and effects baked for the Loopy's synth (`tools/aa_audio.py`) and
+the DS's save question at each section's end and from Start. On the
+host, every part of cases 1-4 is walked to its case's end by the tests.
+What is not yet there is listed under "State of the port" below.
 
 Nothing from the game is in this repository: no code, art, script, music or
 tables. Everything is extracted at build time from a ROM image you supply.
@@ -32,7 +32,12 @@ tables. Everything is extracted at build time from a ROM image you supply.
   is used; `ATTORNEY_ROM_SHA1` picks the other. Put the image in
   `../resources` (beside this repository), or point `ATTORNEY_ROM_DIR` at
   the directory that holds it.
-- Linux, macOS or WSL2 with GNU make 4.3+, python3, rsync and dd.
+  Any `.nds` file name will do: the build looks at every `.nds` file in
+  that directory and takes the one whose SHA-1 it knows.
+- Linux, macOS or WSL2 with GNU make 4.3+, python3, git, rsync, dd, and a
+  native C compiler (`cc`; it builds zopfli, and `scripts/check.sh`
+  builds the host tests with it under the address and undefined-behaviour
+  sanitisers). On Windows, clone and build from a WSL2 shell.
 - The [Wonderful Toolchain](https://wonderful.asie.pl/)'s `sh-elf-gcc`;
   `scripts/setup-toolchain.sh` installs it. The build finds it in
   `/opt/wonderful` or `~/wonderful`.
@@ -52,9 +57,39 @@ produces
 - `LoopyAttorney-byteswapped.bin`: for flashers that expect swapped words
 - `LoopyAttorney.elf`: the same with DWARF, for debugging
 
+Arguments go on to make (`scripts/build.sh PROFILE=1`; the switches are
+in [docs/perf.md](docs/perf.md)). A tree on a Windows drive (`/mnt/...`)
+is built from a copy in `~/.cache/loopy-attorney-build`, because
+compiling on the Windows drive is slow; the ROMs are copied back.
+
 `scripts/check.sh` runs everything that must pass before a commit.
 `scripts/setup-hooks.sh` installs the pre-commit guard that keeps
 ROM-derived bytes and screenshots out of the repository.
+
+## Playing
+
+Write `LoopyAttorney.bin` to a Floopy Drive, or open it in LoopyMSE
+(`scripts/run-emu.sh LoopyAttorney.bin`; LoopyMSE and the Loopy BIOS
+images it needs are not part of this repository). The game saves to the
+cartridge's battery RAM; the ROM's header declares the Floopy Drive's
+128 KB.
+
+The pad plays the whole game, and so does the XN-110 mouse with its two
+buttons. The DS's touch-screen controls become pad keys, named on the
+status strip under the picture whenever the game offers them:
+
+| Loopy | What it does |
+|---|---|
+| A | read on; choose; examine; the next statement |
+| B | back; the statement before; held, skip the text |
+| C | present from the court record (the DS's X) |
+| L | press a statement; pan a wide room |
+| R | the court record; present during a testimony; Evidence or Profiles |
+| Start | the menu: save and suspend |
+
+[DIFFERENCES.md](DIFFERENCES.md), "Input", has the whole mapping and
+how the mouse works. Holding B and R at power-on offers to erase the
+save.
 
 ## The rules of this port
 
@@ -92,30 +127,21 @@ ROM-derived bytes and screenshots out of the repository.
     test/       goldens: hashes only
     scripts/    build, check, emulator capture, hooks
 
-## Milestones
+## State of the port
 
-- [x] M0: build skeleton, test card, host harness, commit guard
-- [x] M1: extraction tools, archive formats, size census (the 4 MB gate:
-      cases 1-4 fit, about 3.9 MB, with DEFLATE-packed assets and nothing cut)
-- [x] M2: script interpreter and text, running on the host
-- [x] M3: first scene on the Loopy
-- [x] M4: characters, animation, effects
-- [ ] M5: court mechanics (the trial's states and screens are in and
-      case 1 plays from the boot on the emulator; the console's verdict
-      is what closes it)
-- [ ] M6: investigation mechanics (built and walked on the host, the
-      first investigation captured on the emulator; the Loopy playthrough
-      of case 2's first day is what closes it)
-- [ ] M7: audio (the music and the effects are baked and wired to the
-      synth; the listening session is what closes it)
-- [ ] M8: all four cases, final packing
-- [ ] M9: title, episode select, save (the title, the select, the save
-      question at a section's end and from Start, the erase prompt and
-      the case-end reveal are in; the episode art is to come)
-- [ ] M10: hardware performance pass, release
+Cases 1-4 are ported whole: every part is walked to its case's end on
+the host, and the four cases fit the 4 MB cartridge. Not yet there:
+
+- the case art on the episode select (the title's logo stands in);
+- the lengths of the loading pauses on the console, which
+  DIFFERENCES.md is to list;
+- the sound effects are designed from measurements of the original's
+  waves (`assets/audio/sfx.toml`) and have not yet been checked by ear.
 
 ## Licence
 
 GPL-2.0-or-later; see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for the
-third-party parts. Ace Attorney is Capcom's; this project is not affiliated
+third-party parts: the start-up code and hardware headers are Kasami's
+loopy-homebrew-template (zlib), and the music sequencer is adapted from
+LoopyDOOM (GPL). Ace Attorney is Capcom's; this project is not affiliated
 with or endorsed by Capcom, Nintendo or Casio.

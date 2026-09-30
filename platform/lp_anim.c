@@ -36,9 +36,8 @@
 //
 // 16 + 224 + 16 is 256 with nothing left over, so **decision D11** gave
 // the background 192 instead of 224 and bought three banks with the
-// difference (`notes\decisions-needed.md`, signed off 2026-09-21;
-// `screenshots\m4-palette-quantised.png` is what it was judged by, and
-// the pack came out 42 KB *smaller* as well).
+// difference (DIFFERENCES.md, "Backgrounds have 176 colours"; the
+// pack came out 42 KB *smaller* as well).
 //
 // **And then four, for decision D15** (2026-09-22): a choice puts four
 // things on screen that each want sixteen colours -- the character, the
@@ -83,8 +82,7 @@
 //
 // **64 KB is what there is**, not what a scene wants: SCENE=message is at
 // 94% of the Loopy's 504 KB with it, and 272,462 of that is the script's
-// two section buffers. Growing this means shrinking those first
-// (notes\todo.md).
+// two section buffers. Growing this means shrinking those first.
 #define ARENA_BYTES     (64u * 1024u)
 #define PAIRS_CACHED    8u
 
@@ -302,7 +300,7 @@ static void BanksChanged(void)
 //
 // What is left is not a faster loop but a loop run less often: the port
 // redraws every object every frame because LP_FbClear() puts the backdrop
-// back under it. notes\todo.md carries that, and it needs either RAM for
+// back under it. Changing that needs either RAM for
 // a pristine copy of the background or a way to mark rows for the VRAM
 // blit without arming a restore.
 

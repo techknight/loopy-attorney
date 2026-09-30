@@ -131,7 +131,7 @@ static int SlotIsInThePack(unsigned slot)
 // colours (the cross-examination's tap panel, the shout, the evidence
 // examine's cursor -- src/aa_touch_xe.c, aa_touch_trial.c,
 // aa_touch_xexam.c), whose sources are the 0x02F5xxxx literals no DS
-// address map has (notes: todo.md, to re-read). The port draws no
+// address map has (still to be read). The port draws no
 // touch screen (the status strip stands for it, DIFFERENCES.md), so
 // these have nowhere to go and are not a fault.
 static int SlotIsTheTouchScreens(unsigned slot)

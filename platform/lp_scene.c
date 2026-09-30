@@ -32,7 +32,7 @@
 // from (LP_FbBackdropView): the scene's scroll, which the core steps as
 // the DS does (AaFrame_Scroll), is where that window sits. A pan is a
 // whole-surface restore every frame, a row at a time by DMA; what that
-// costs on the console is on the hardware checklist.
+// costs on the console is in docs/perf.md.
 //
 
 #include <stdint.h>

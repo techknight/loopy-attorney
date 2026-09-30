@@ -32,7 +32,7 @@ from aa_facts import facts
 VIEW_W, VIEW_H = 256, 192
 
 # The palette split, **decision D11 signed off 2026-09-21 and widened for
-# D15 on 2026-09-22** (notes\decisions-needed.md, DIFFERENCES.md):
+# D15 on 2026-09-22** (DIFFERENCES.md):
 #
 #     0..15    the text layer, the dialogue box and its name tags
 #     16..79   four 16-colour banks for the characters and objects
@@ -66,7 +66,7 @@ def median_cut(hist, want):
     """{(r, g, b): how many pixels} in the hardware's 0..31 -> at most
     `want` colours, by median cut weighted by how often each appears.
 
-    Stdlib, because every tool here is (workspace CLAUDE.md), and in the
+    Stdlib, because every tool here is, and in the
     five-bit space the hardware has rather than in eight, so what is
     measured is what the console shows.
     """

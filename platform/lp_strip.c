@@ -5,14 +5,13 @@
 // **The status strip**: lines 192-223, which the DS does not have and the
 // Loopy's 256x224 display does (src/aa_screen.h).
 //
-// The rule it is built to, from the workspace CLAUDE.md, is narrow: it
+// The rule it is built to is narrow: it
 // shows **only what the DS touch screen's functions expose in the current
 // mode**, and each element cites the routine that decides it. It is not a
 // place to put whatever seems useful -- if the original would not offer a
 // control here, neither does this.
 //
-// Decision D12 (notes\decisions-needed.md, answered by the user
-// 2026-09-22): **labelled pad buttons on one row with the penalty bar at
+// Decision D12 (DIFFERENCES.md, "The status strip"): **labelled pad buttons on one row with the penalty bar at
 // the right-hand end.** The game teaches its controls through the touch
 // screen, and a port with no touch screen has to teach them somehow.
 //

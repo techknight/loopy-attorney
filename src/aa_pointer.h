@@ -2,8 +2,7 @@
 // Copyright (C) 2026 Derek Quenneville
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// **The pad's stand-in for a pointer** -- decision D16, taken by the user
-// 2026-09-22 (notes\decisions-needed.md).
+// **The pad's stand-in for a pointer** -- decision D16.
 //
 // The DS drives four of its touch screens -- Examine, Move, Talk and the
 // court record -- through **one** pointer record and **one** rectangle
@@ -44,7 +43,7 @@
 // stylus.
 //
 // **Free** is for Examine, and it has to be: its hotspots are 707
-// quadrilaterals in 106 tables (notes\spot-report.md), not a menu, and
+// quadrilaterals in 106 tables (tools/aa_spot_report.py), not a menu, and
 // the DS tests a 16x16 box around the stylus against them. A cursor that
 // snapped would be unable to reach most of a room.
 //

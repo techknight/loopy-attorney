@@ -973,8 +973,7 @@ LP_RAMFUNC static void FbRestoreAll(void)
 	}
 	if (fb_stride != LP_FB_W || fb_height != LP_FB_H || fb_view_x || fb_view_y) {
 		// The window onto a wider or taller image: a row at a time,
-		// the CPU's copy (the console's number for it is on the
-		// hardware checklist).
+		// the CPU's copy (docs/perf.md has the console's rate).
 		RestoreRows(0, 0, LP_FB_W, LP_FB_H);
 		return;
 	}

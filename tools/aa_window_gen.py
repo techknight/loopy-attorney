@@ -54,8 +54,8 @@ the window's sixteen, the joining tiles the same, and the tags 0 and
 2..7. **Seven colours in all**, and the text layer's own bank has eight
 free -- the font's ink lands on 3, 6, 9 and 12 (`docs\\text.md`) -- so the
 window and its tags cost the Loopy's one 256-entry palette **nothing**.
-That is not a small thing: D11 in `notes\\decisions-needed.md` is about
-every other entry being spoken for.
+That is not a small thing: the palette split (DIFFERENCES.md,
+"Backgrounds have 176 colours") has every other entry spoken for.
 
 The assignment is emitted as a table rather than an arithmetic rule,
 because it is no longer one.

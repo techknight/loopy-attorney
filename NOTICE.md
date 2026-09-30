@@ -23,4 +23,6 @@ GPL-2.0-or-later.
 The Casio Loopy BIOS, the uPD937 sample ROM and the Nintendo DS and Game Boy
 Advance BIOSes are proprietary and are never vendored or redistributed. The
 emulators used for verification (LoopyMSE, BizHawk) are separate projects
-with their own licences and are not part of this repository.
+with their own licences and are not part of this repository. LoopyMSE was
+a source of facts about the Loopy's hardware; none of its code is used
+here.

@@ -6,9 +6,10 @@ names the reason and, where one exists, the build switch that changes it.
 The reference is Phoenix Wright: Ace Attorney (USA), Nintendo DS, game code
 `AGYE`.
 
-The port is in progress. Entries below are the decisions already taken;
-entries are added as each part of the game is ported, and the ones marked
-"to be listed" are filled in when their numbers exist.
+One entry still waits for its numbers, the loading pauses under
+**Cartridge**, which are to be measured on the console; it says so where
+it stands. What has not been measured on the original yet is under
+**Still being measured** at the end.
 
 ## Content
 
@@ -41,10 +42,11 @@ entries are added as each part of the game is ported, and the ones marked
 - **The status strip.** Lines 192-223 are a status strip that does not exist
   in the original. It shows only what the DS touch screen's functions
   expose in the current mode (button hints, the court record tab, the
-  penalty state), and nothing else. (Decided 2026-09-20. The alternative,
-  centring the view with blank borders, left the spare lines unused.)
+  penalty state), and nothing else. (No switch. The alternative,
+  centring the view with blank borders, would leave the spare lines
+  unused.)
 
-  **What it shows, settled with the user September 2026:** the pad
+  **What it shows:** the pad
   buttons the game is offering *at that moment*, labelled in the game's
   own font -- `A Next`, `R Record`, `S Menu` -- with the penalty bar at
   the right-hand end. Which labels appear is decided by the original's
@@ -63,7 +65,7 @@ entries are added as each part of the game is ported, and the ones marked
   shared palette has them, sixteen pixels apart at the strip's right end.
   Spent marks go, as on the DS. The one being taken away plays its ten
   frames but does not turn, which the DS does through an affine sprite.
-  (The user's choice, 2026-09-27. No switch.)
+  (No switch.)
 - **The screen shake is vertical.** Opcode 27 shudders the screen by up to
   1, 3 or 7 pixels in both axes, a fresh offset every frame. The Loopy's
   bitmap layer has a display shift register for rows, so the vertical half
@@ -81,8 +83,8 @@ entries are added as each part of the game is ported, and the ones marked
 - **The touch screen's functions** -- advancing text, the court record,
   choices, press and present, the investigation menu, examining a scene --
   are overlaid on the view and driven from the pad, the way the Game Boy
-  Advance original did them on its single screen. Each merged function gets
-  its own entry here as it is ported.
+  Advance original did them on its single screen. Each merged function has
+  its own entry below.
 - **The court record takes the whole view.** On the DS the record is
   the touch screen's, two screens of it, with the scene still on the
   top screen behind them: **the list** -- the tab plates across the
@@ -111,7 +113,7 @@ entries are added as each part of the game is ported, and the ones marked
   whole steps). Its colours are the scene's objects' while the record
   is up, since no object shows; the room's picture is loaded again
   when the record goes, which is a short pause the DS has not got.
-  (No switch. The user's choice, 2026-09-26.)
+  (No switch.)
 
   What the DS keeps on its top screen while the record is up -- the
   text box and its line, the name tag, the item icon window, the
@@ -126,7 +128,7 @@ entries are added as each part of the game is ported, and the ones marked
   the touch screen that reads as part of the record's motion; drawn
   over the whole view it read as the cursor dancing across the screen.
   So it goes the moment an item is chosen and comes back once the list
-  waits again, on its slot. (No switch. The user's request, 2026-09-26.)
+  waits again, on its slot. (No switch.)
 
   The 32-line strip is the screens' controls, as everywhere else: the
   DS's plates are its words, on the keys the plates' own rows name.
@@ -136,19 +138,18 @@ entries are added as each part of the game is ported, and the ones marked
   **C**; `Check` at (176, 160) is A on the detail. A on the list opens
   the item, which the original does with no plate at all
   (`state7_sub1` hands over on A with the stylus off the screen). The
-  strip's second row names the list on show. (D6 and D12, decided with
-  the user 2026-09-22; the C-for-X mapping is the port's, no switch.)
+  strip's second row names the list on show. (No switch; the C-for-X
+  mapping is the port's.)
 
-  **How it leaves is the original's** (2026-09-23): the list's own mode
+  **How it leaves is the original's:** the list's own mode
   2 puts the interrupted game state back whole on Back or B, and pops
   itself off the touch screen's stack over seven frames of its plates
-  dropping. The port's earlier door -- B into `state7_sub2` -- is shut
-  again. In Present mode the DS's pad B is gated off and the Back
+  dropping. In Present mode the DS's pad B is gated off and the Back
   *plate* is the way out; the port's B stands for that plate there.
   The detail's B and Back plate pop to the list, which comes back over
   its own slide.
 
-  **The Check** (the detail's mode 4, `sub_020905B8`; 2026-09-23):
+  **The Check** (the detail's mode 4, `sub_020905B8`):
   twelve items of cases 1-4 open a full-screen picture from the table
   at 0x020B1390 on A -- a report, a photograph, the pages of a phone's
   call log -- and the paged ones turn on A and the directions, wrapping
@@ -162,7 +163,7 @@ entries are added as each part of the game is ported, and the ones marked
   `check_pictures`). The fifth case's models (kinds 1 and 2, touch
   state `0D`) are not ported.
 
-  **The "added to the Court Record" pop-up** (game state 8; 2026-09-23):
+  **The "added to the Court Record" pop-up** (game state 8):
   on the DS the item's panel -- the detail's own panel and blocks --
   slides in from the right across the **top** screen over the scene,
   twelve pixels a frame from x 0x110 to x 8, while the text box says
@@ -178,7 +179,6 @@ entries are added as each part of the game is ported, and the ones marked
   fit would fall back to four banks at the top of the palette (entries
   192-255), borrowing a rich picture's last colours for the pop-up's
   frames. The music duck and the timings are the original's.
-
 - **The trial's touch screen draws no portrait.** Under a courtroom
   message the DS's touch screen shows a copy of the text box and the
   speaker's portrait with four strips of eyes (touch state `02`'s modes
@@ -189,7 +189,6 @@ entries are added as each part of the game is ported, and the ones marked
   portrait's phases pass without a second screen to fade. The shout
   plate of its mode 7 is taken by A, the button every shout has beside
   the microphone.
-
 - **The cross-examination's touch screen draws nothing.** Under a
   testimony the DS's touch screen shows its own "Cross-Examination"
   title, then a tap panel while each statement types, then two plates
@@ -202,7 +201,6 @@ entries are added as each part of the game is ported, and the ones marked
   (OAM 34 and 35). The DS's Y, held under a cross-examination, swaps
   the plates for a second layout (`0x15`); the Loopy's pad has no Y and
   the plates stay as they are.
-
 - **The evidence examine is in the view.** When the court asks for a
   spot on a picture (opcodes 3E and 3F, touch state `0E`,
   src/aa_touch_xexam.c) the DS's top screen shows a desaturated shot of
@@ -214,7 +212,6 @@ entries are added as each part of the game is ported, and the ones marked
   machine's timing -- the slide, the banner, the closing box, the flash
   -- is the original's, drawn where the port has the piece and not
   otherwise. L pans a wide picture, as on the DS.
-
 - **The choice screen is in the view, and its arrows are gone.** The DS
   puts the question text and the 256x24 "Select your answer" bar on the
   top screen -- the bar sliding up out of the bottom edge into lines
@@ -244,7 +241,7 @@ entries are added as each part of the game is ported, and the ones marked
   **The arrows are not drawn** -- object `0x46` is never created. They
   exist on the DS to move the eye between two panels; with the answers in
   the same view they would point at something already in front of the
-  player. (Decided with the user 2026-09-22, D13. No switch.)
+  player. (No switch.)
 
   **Leaving a choice for the court record or the Start question.** A
   player can open either while the answers wait. The DS slides its answer
@@ -259,10 +256,9 @@ entries are added as each part of the game is ported, and the ones marked
 
   **The chosen answer is gold, which is the original's own mark.** Every
   answer block carries five palettes and the selection draws in palette
-  1; there is no cursor sprite and no extra art. The port does the same
-  (D15), which retired the triangle it used to draw in the plate's left
-  margin. What this cost is a fourth palette bank, and so the step from
-  192 background colours to 176 -- see **Colour** below.
+  1; there is no cursor sprite and no extra art. The port does the same.
+  What this costs is a fourth palette bank, and so a background has 176
+  colours rather than 192 -- see **Colour** below.
 
   **The dialogue box rises with the question.** The DS keeps the box up
   through a choice -- opcode 65 clears display flag 0x2000, which is the
@@ -274,20 +270,86 @@ entries are added as each part of the game is ported, and the ones marked
   the DS. What is lost is the answers' original y, above.
 
   Keeping the box keeps the nameplate, which is the difference between
-  the judge asking and Phoenix thinking to himself. (Decided with the
-  user 2026-09-22, D14. No switch.)
+  the judge asking and Phoenix thinking to himself. (No switch.)
 - **Colour.** The Loopy shows 256 colours at once, shared between the
   background, the characters and the interface; a background gets 176 of
-  them. **53 of the eight-bit pictures** cases 1-4 show use more
-  (193 to 224 colours each, in the DS's own five-bit steps) and are
-  re-quantised to 176 by a weighted median cut when the ROM is built
-  (`tools/aa_pack_util.py`): pictures `0x00`-`0x02`, `0x06`-`0x0C`,
-  `0x11`-`0x16`, `0x18`-`0x1A`, `0x1E`-`0x20`, `0x22`-`0x28`, `0x2C`,
-  `0x3A`-`0x3C`, `0x3F`, `0x46`-`0x49`, `0x4D`-`0x50`, `0x55`, `0x59`,
-  `0x5D`, `0x5F`-`0x61`, `0x68`, `0x69`, `0x6C`, `0x6F` and `0x74`. The
-  four-bit backgrounds, the characters and the items keep their colours;
-  the Move screen's thumbnails are sixteen (D10); the interface sprites
+  them (the next entry says why). **53 of the 55 eight-bit pictures**
+  cases 1-4 show use more (193 to 224 colours each, in the DS's own
+  five-bit steps) and are re-quantised by a weighted median cut when the
+  ROM is built (`tools/aa_pack_util.py`, `bake` and `PICTURE_COLOURS`):
+
+  | Colours | Pictures |
+  |---|---|
+  | 176 | `0x00`-`0x02`, `0x07`-`0x0C`, `0x11`-`0x16`, `0x18`-`0x1A`, `0x1E`-`0x20`, `0x22`-`0x28`, `0x2C`, `0x3A`-`0x3C`, `0x3F`, `0x46`-`0x49`, `0x4D`-`0x50`, `0x55`, `0x59`, `0x5D`, `0x5F`-`0x61`, `0x68`, `0x69`, `0x6C`, `0x6F`, `0x74` |
+  | 144 | `0x06`, the courtroom seen from the back (below) |
+
+  The closing card at each case's end, the game's logo over black (208
+  colours), is re-quantised to 176 the same way (`bake_card`). The other
+  two eight-bit pictures already fit and keep their colours, as do the
+  four-bit backgrounds, the characters and the items; the Move screen's
+  thumbnails are sixteen (**Cartridge**, below); the interface sprites
   take the nearest live colours (above). (No switch.)
+- **Backgrounds have 176 colours, not 224.** The DS gives its bitmap, its
+  tile layers and its sprites separate palettes; the Loopy has **one** of
+  256 entries for all of them. The parts do not fit it: a background as the
+  DS stores it uses 224 entries, the text and its window 16, and every
+  character or object on screen 16 more. So each background is re-quantised
+  by median cut -- in the five-bit colour space the hardware itself has --
+  and the entries that frees become palette banks, which is what lets an
+  object stand beside a character instead of vanishing.
+
+      0..15    the text, the dialogue box and its name tags
+      16..79   four banks for the characters and objects
+      80..255  the background
+
+  Four banks, because a choice puts four things on screen that each
+  want sixteen colours: the character, the answers' plain palette, the
+  answers' gold one, and the "Select your answer" bar, whose art resolves
+  to eleven colours of its own. With three banks the bar could not be
+  drawn at all.
+
+  The banks are handed out each frame: the character first, then the
+  other objects, then a **second palette** to any of them whose frame
+  uses two (112 of the game's 5,035 frames do -- Larry's heated face,
+  whose cheek marks are in the second), and a gavel's burst or an
+  overlay takes one while it is up. When there are not enough, an object
+  that gets none is not drawn, and a piece whose second palette gets none
+  is drawn in its object's first -- the wrong colours, but in place.
+  Two objects drawn from the same art share a bank, since their colours
+  are the same.
+
+  **One picture has 144**: the courtroom seen from the back (picture 6),
+  which the trial cuts to with its people on it as objects -- the judge,
+  Phoenix, Mia, Payne, Larry and the two galleries, in six palettes. At
+  144 colours the two banks above it (entries 224-255) are the objects'
+  too, and every figure shows; at 176 one or three would be missing. Any
+  picture that leaves entries free at the top lends its objects up to
+  two banks there, except under the court record and the pop-up, which
+  lay their own palettes in that range.
+
+  What you see: nothing, as far as can be measured. A colour moves by at
+  most 8 steps of 31 in the sum of its three channels, and on average by a
+  small fraction of that; five backgrounds at 224, 208, 192 and 176
+  colours side by side are not tellable apart. It also makes the cartridge
+  smaller -- **42 KB** at 192 and **20 KB** more at 176 -- because a
+  picture with fewer colours compresses better. (No switch.)
+- **The gavel's flash is masked, not added.** When the judge's gavel
+  lands, a full-screen radial burst goes over the scene (203 times in
+  cases 1-4). The DS **alpha-blends** it: its layer at full weight plus
+  the scene at 15/16, clamped -- so the light spokes clip to white and the
+  scene shows through the burst's teal background everywhere else.
+
+  Two indexed pixels cannot be added on this hardware: the sum is not a
+  palette index, and the table that would turn it into one is 256 x 16
+  entries rebuilt at every scene change -- hundreds of thousands of
+  nearest-colour searches on a 16 MHz SH-1. So the port draws the burst as
+  a **masked overlay**: the spokes over the scene, the burst's own
+  background colour left transparent, which is how every other surface in
+  the port composites.
+
+  What you see: the spokes are opaque where the DS's are bright, so the
+  flash hides more of the scene than the original's does. The shape, the
+  timing and the colours are the game's own. (No switch.)
 - **The dialogue box is opaque.** On the DS the box's layer is blended
   with what lies under it: the blend control every fade leaves behind
   (`0x1D42`, alpha `0x071F`; `sub_02016F04`) adds seven sixteenths of
@@ -305,7 +367,7 @@ entries are added as each part of the game is ported, and the ones marked
 - **No touch screen.** Everything is on the pad. The DS's buttons are the
   Loopy's own, but for one; what the touch screen's plates did, a
   button does, and the status strip names it at the moment the game
-  offers it (D12, D18).
+  offers it.
 
   | Loopy | DS | What it does |
   |---|---|---|
@@ -331,7 +393,6 @@ entries are added as each part of the game is ported, and the ones marked
   buttons and loses only the shouting. (The fifth case's other use of the
   microphone, blowing powder off the touch screen, goes with the fifth
   case.)
-
 - **The rooms that pan.** Eight investigation rooms are wider than
   the screen and the DS slides the view across them on **L**, six
   pixels a frame between two rest positions (game state 4's `[1]` and
@@ -339,7 +400,7 @@ entries are added as each part of the game is ported, and the ones marked
   L does the same, and the strip names it ("L Pan") while Examine is up
   in such a room; the mouse clicks that word. The pan itself -- its
   speed and where it rests -- is the original's. (No switch.)
-- **The XN-110 mouse plays the whole game** (decision D1). The DS's
+- **The XN-110 mouse plays the whole game.** The DS's
   stylus has no one counterpart, so the mouse stands for the pad's keys
   and the game cannot tell the two apart. The pointer is an arrow over
   everything. A left click on a word of the strip presses that word's
@@ -367,8 +428,7 @@ entries are added as each part of the game is ported, and the ones marked
   Right step along the row**, round at its ends, where the DS's flip
   the column of its two-by-two square (Move to Examine, Talk to
   Present); Up and Down keep the DS's move to the other row, two places
-  on. (Decided with the user 2026-09-22, D18; the keys 2026-09-27. No
-  switch.)
+  on. (No switch.)
 - **The Examine cursor is drawn on the Loopy's layers.** The DS draws
   it as twenty-seven sprites; the Loopy's per-scanline sprite budget
   cannot carry the horizontal line, so that line is a BG0 row and the
@@ -440,25 +500,25 @@ entries are added as each part of the game is ported, and the ones marked
 
 - **Asset reductions for the 4 MB cartridge.** The game is recompressed to
   fit the Loopy's 4 MB cartridge window. Any reduction beyond lossless
-  compression is listed here, asset by asset. Three were taken together in
-  September 2026, and no content is cut: every scene, line and piece of
-  music the four cases use is present.
+  compression is listed here, asset by asset. There are three, and no
+  content is cut: every scene, line and piece of music the four cases use
+  is present.
 - **The Move screen's thumbnails are 16 colours, not 256.** The
   investigation's Move screen shows a 128x128 photograph of each place you
-  can travel to. In the original these are the **only** 8-bit pictures in
-  the game; everything else is already 4-bit, and the Loopy is a 4-bit
-  machine throughout. They are re-quantised to sixteen colours and
-  stored at 4 bits a pixel -- about 71% smaller than the originals
-  (the budget in `scripts/check.sh` has the bytes), because the flatter
+  can travel to. In the original each is an 8-bit picture with a
+  256-colour palette of its own. They are re-quantised to sixteen colours
+  and stored at 4 bits a pixel -- about 71% smaller than the originals
+  (`tools/aa_budget.py` has the bytes), because the flatter
   images compress better and a sixteen-colour palette is 32 bytes where
   a 256-colour one is 512. The sixteen are chosen by weighted k-means in
   a perceptual colour space over the part of each picture the screen
-  shows (since 2026-09-27; a median cut before, which also let the DS's
-  unseen green key take a colour). What you see: the same rooms, with
+  shows (`tools/aa_census.py`), so the green the DS fills the unseen
+  rows with takes none of them. What you see: the same rooms, with
   some banding in gradients. The TV static shown for a place not yet
   visited is the DS's own three frames, unchanged. Nothing else in the
-  game is re-quantised for size. (No switch: the 8-bit originals do not
-  fit.)
+  game is re-quantised for size; the backgrounds' re-quantisation (under
+  **Screen**, "Colour") is for the shared palette. (No switch: the 8-bit
+  originals do not fit.)
 - **The Game Boy Advance cartridge screens are not included.** The DS game
   looks for a *Gyakuten Saiban* Game Boy Advance cartridge in the console's
   second slot and, finding one, offers to unlock every episode from the
@@ -471,74 +531,13 @@ entries are added as each part of the game is ported, and the ones marked
   bytes** against the 157,286 the port had set aside, freeing **57,453**.
   This is a change of storage, not of content: see **Sound** above for what
   the synth itself cannot reproduce.
-- **Backgrounds have 176 colours, not 224.** The DS gives its bitmap, its
-  tile layers and its sprites separate palettes; the Loopy has **one** of
-  256 entries for all of them. The parts do not fit it: a background as the
-  DS stores it uses 224 entries, the text and its window 16, and every
-  character or object on screen 16 more. So each background is re-quantised
-  by median cut -- in the five-bit colour space the hardware itself has --
-  and the entries that frees become palette banks, which is what lets an
-  object stand beside a character instead of vanishing.
-
-      0..15    the text, the dialogue box and its name tags
-      16..79   four banks for the characters and objects
-      80..255  the background
-
-  It was taken in two steps. **192 first** (D11, 2026-09-21), which bought
-  the second and third bank. **176 second** (D15, 2026-09-22), which
-  bought the fourth, because a choice puts four things on screen that each
-  want sixteen colours: the character, the answers' plain palette, the
-  answers' gold one, and the "Select your answer" bar, whose art resolves
-  to eleven colours of its own. With three banks the bar was not drawn at
-  all.
-
-  The banks are handed out each frame: the character first, then the
-  other objects, then a **second palette** to any of them whose frame
-  uses two (112 of the game's 5,035 frames do -- Larry's heated face,
-  whose cheek marks are in the second), and a gavel's burst or an
-  overlay takes one while it is up. When there are not enough, an object
-  that gets none is not drawn, and a piece whose second palette gets none
-  is drawn in its object's first -- the wrong colours, but in place.
-  Two objects drawn from the same art share a bank, since their colours
-  are the same.
-
-  **One picture has 144**: the courtroom seen from the back (picture 6),
-  which the trial cuts to with its people on it as objects -- the judge,
-  Phoenix, Mia, Payne, Larry and the two galleries, in six palettes. At
-  144 colours the two banks above it (entries 224-255) are the objects'
-  too, and every figure shows; at 176 one or three were missing. Any
-  picture that leaves entries free at the top lends its objects up to
-  two banks there, except under the court record and the pop-up, which
-  lay their own palettes in that range. (No switch. D25, decided with
-  the user 2026-09-26.)
-
-  What you see: nothing, as far as can be measured. A colour moves by at
-  most 8 steps of 31 in the sum of its three channels, and on average by a
-  small fraction of that; five backgrounds at 224, 208, 192 and 176
-  colours side by side are not tellable apart. It also makes the cartridge
-  smaller -- **42 KB** at 192 and **20 KB** more at 176 -- because a
-  picture with fewer colours compresses better.
-  (No switch. Decided with the user, September 2026, from that comparison.)
-- **The gavel's flash is masked, not added.** When the judge's gavel
-  lands, a full-screen radial burst goes over the scene (203 times in
-  cases 1-4). The DS **alpha-blends** it: its layer at full weight plus
-  the scene at 15/16, clamped -- so the light spokes clip to white and the
-  scene shows through the burst's teal background everywhere else.
-
-  Two indexed pixels cannot be added on this hardware: the sum is not a
-  palette index, and the table that would turn it into one is 256 x 16
-  entries rebuilt at every scene change -- hundreds of thousands of
-  nearest-colour searches on a 16 MHz SH-1. So the port draws the burst as
-  a **masked overlay**: the spokes over the scene, the burst's own
-  background colour left transparent, which is how every other surface in
-  the port composites.
-
-  What you see: the spokes are opaque where the DS's are bright, so the
-  flash hides more of the scene than the original's does. The shape, the
-  timing and the colours are the game's own. (No switch.)
 - **Loading pauses.** Where unpacking a scene takes longer than the
   original's own transition, the extra pause is to be listed here with its
   length as measured on the console.
+
+  **Not yet listed:** the lengths have still to be measured on a
+  console. The emulator's timings cannot stand in for them
+  ([docs/perf.md](docs/perf.md)).
 
   The shape of the pause is the original's: when the script asks for a
   picture, the DS's main loop runs neither the script nor the game state
@@ -546,7 +545,7 @@ entries are added as each part of the game is ported, and the ones marked
   `sub_0201EE94` spreads them over several frames; `0x02000EA8`-
   `0x02000F0C`), and the port's loop does the same around its own
   unpacking (`platform/lp_game.c`) -- one long frame instead of several
-  short ones. The lengths are the console's to give (`notes`).
+  short ones.
 
 ## Saving
 
@@ -555,8 +554,8 @@ entries are added as each part of the game is ported, and the ones marked
   slot, written after "Yes" to "Save game and suspend play?" from Start
   (or "Save cleared stage data up to this point?" at a section's end);
   Continue resumes a Start save at the very line and restarts a
-  section-end save's part. The port does the same with its own records
-  (decision D24): the section-end save keeps the part, the progress
+  section-end save's part. The port does the same with its own records:
+  the section-end save keeps the part, the progress
   byte that unlocks the episodes and the places in one record, checked
   as the DS checks its header; a save from Start writes, beside it,
   about 15 KB of the game as Start found it -- the globals, the script's
@@ -594,14 +593,12 @@ entries are added as each part of the game is ported, and the ones marked
   choices as words on the status strip, with the same keys (Up and Down
   on the title -- and Left and Right as well, since the strip sets New
   Game and Continue side by side -- Left and Right on the select, A and
-  B), the same
-  timings and the same sounds (D12, D18). The CAPCOM logo, the title's
+  B), the same timings and the same sounds. The CAPCOM logo, the title's
   Ace Attorney logo and "Load failed." are the DS's own. (No switch.)
-- **The episode select shows the title's logo, not the case art** --
-  for now. The DS shows each finished case's key art, and a courthouse
-  for the case in progress, on its top screen; those five pictures cost
-  more than the cartridge has left, and what gives way for them is
-  decision D23. (No switch.)
+- **The episode select shows the title's logo, not the case art.** The
+  DS shows each finished case's key art, and a courthouse for the case
+  in progress, on its top screen; those five pictures cost more than the
+  cartridge has left, and this build does not carry them. (No switch.)
 - **After a case, the new episode's plate on the strip.** The DS walks
   its carousel of episode plates to the new case and turns its plate
   from "? ? ?" to the name, with "A brand new Episode has been added."

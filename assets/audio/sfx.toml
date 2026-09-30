@@ -7,7 +7,7 @@
 # change clears the channel before each one). On the DS every effect is
 # one SSEQ playing one note on one sampled wave (tools/aa_seq.py,
 # tools/aa_sbnk.py); the design below is drawn from that wave's numbers
-# -- tools/aa_wave.py --effects, kept in notes\audio-effects.txt: audible
+# -- tools/aa_wave.py --effects: audible
 # length (to -20 dB), attack, autocorrelation pitch (MIDI) at the start /
 # middle / end with a confidence, and the spectral centroid over the
 # fundamental (brightness). A pitch of 95 or 83 is the analysis floor
@@ -16,7 +16,7 @@
 # later.
 #
 # What each effect is *for* comes from where the script fires it (the
-# opcodes around every {06 id 1}, notes\todo.md) and from the code that
+# opcodes around every {06 id 1}) and from the code that
 # fires the rest (docs\sound_cmd.md): the text blips, the menus, the
 # penalty, the gavel. Where the role is read off the context rather than
 # the code, the `for` says so.

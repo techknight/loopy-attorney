@@ -21,7 +21,7 @@ left pixel**. So a glyph is 16x16.
 **The font is one bit in practice**, and this generator proves it rather
 than trusting it: every nibble of every glyph it emits is 0 or 3, and it
 fails if one is not. That is what lets 0x80 bytes a glyph become 32, and
-it is the saving notes\\size-budget.md counts.
+it is the saving tools/aa_budget.py counts.
 
 Emitted as 16 rows of two bytes, the **most significant bit leftmost**,
 which is the order a drawing loop shifts out of.

@@ -7,7 +7,7 @@
     python3 tools/aa_spot_report.py [--all] [--margin N]
 
 The user's CRT hides about 5-8 px at the top and left and 1-4 px at the
-right and bottom, more in the corners (workspace CLAUDE.md).  The port's
+right and bottom, more in the corners.  The port's
 layout stays edge to edge -- losing background at the edges is fine --
 but **an examine hotspot that hugs an edge is a thing the player cannot
 point at**, and that is a decision for the user rather than for this

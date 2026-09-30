@@ -208,7 +208,7 @@
 // So 0x562 is "open Move, take the place, then pan". Every press is the
 // one the player would make, made by the ROM, because arrow keys sent
 // by scripts/capture.ps1 reach the emulator only while held for
-// seconds (notes\todo.md). A step at the menu waits for the menu to be
+// seconds. A step at the menu waits for the menu to be
 // idle, and thirty frames pass between steps so one menu is not asked
 // twice.
 // **An item added to the court record** once the scene has seeded it,
@@ -407,7 +407,7 @@ void LP_MessageInit(void)
 	// pointed at a later message ran with **no dialogue box at all** --
 	// which is how D13 came to be built and photographed against a layout
 	// that had no box in it, and how the collision D14 fixes went unseen
-	// (notes\decisions-needed.md).
+	// (DIFFERENCES.md, "The dialogue box rises with the question").
 	if (!SCENE_SETUP) {
 		ctx.window_shown = 1;
 		display.flags |= AA_DF_TEXT_LAYER;

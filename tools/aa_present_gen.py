@@ -30,7 +30,7 @@ which nothing presented can equal, and are there only for that answer.
 
 Several sections share one table (the pointer repeats), so the rows are
 emitted once and the sections index a range.  Cases 1-4 are sections
-0..16; the fifth case's rows are not read (workspace CLAUDE.md).
+0..16; the fifth case's rows are not read (the port is cases 1-4).
 
 **The trial's table** is the other one (TRIAL_PRESENT_TABLE, walked by
 `sub_0203054C(message, item)` from the trial's present, sub_02031514):

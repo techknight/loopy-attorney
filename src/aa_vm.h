@@ -347,7 +347,7 @@ void AaScene_Clear(AaScene *scene);
 // direction bits at +0x22 from the picture's own flags -- swapped end
 // for end when the ID carries bit 15 -- and the view's start: the far
 // rest when the next pan goes left or up, 0 otherwise -- measured on
-// the DS 2026-09-23 with notes\bizhawk\pan_probe.lua.
+// the DS in an emulator with a probe script.
 void AaScene_SetPicture(AaScene *scene, unsigned picture);
 // sub_02030730: the item's index in its list, or -1.
 int AaRecord_Find(const AaRecord *r, int profiles, unsigned item);

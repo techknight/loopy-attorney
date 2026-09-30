@@ -22,7 +22,7 @@ the four segments the game itself intersects against
 that pans is drawn at its full width.
 
 Stdlib only, with its own PNG writer: `aa_gfx.to_image` wants Pillow,
-and the project keeps Pillow optional (workspace CLAUDE.md).  The
+and the project keeps Pillow optional.  The
 pixels and the palette come from `aa_gfx.untile` and `aa_gfx.palette`,
 which are the same two the rest of the tools use.
 

@@ -205,7 +205,7 @@ static unsigned pal_scene_loads;
 // after the frame's draw), and every frame besides: eighty entries is
 // nothing, and the DS's textures carry their palettes with them every
 // frame too. It does not cure the second of room-coloured panel after
-// the Check (notes\todo.md: the fill entry is rewritten by the
+// the Check (the fill entry is rewritten by the
 // backdrop loader's own palette loop in those frames while the load
 // count stands still, which is not yet understood).
 static int PalettesStale(unsigned mode)

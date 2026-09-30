@@ -25,7 +25,9 @@ once in `host/port.c` for the tests, which records what was asked
 from (`sub_02XXXXXX`, an address in the USA ROM's ARM9 binary, or a
 table's or literal's address), and its comments say what was read and
 what is a stand-in. Some comments also name the author's reading notes
-(`notes\docs\*.md`); those notes are not part of this repository.
+(`notes\docs\*.md`, and a few reports under `notes\`); those notes are
+not part of this repository, and the code's own comments carry what a
+reader needs.
 `tools/cited.py` and `tools/aa_cited_check.py` check the citations
 against a disassembly's routine list when one is at hand.
 
@@ -54,8 +56,8 @@ sprites, the status strip, and the palette with the fade applied.
 `platform/lp_main.c` is the entry point. It builds one of several ROMs
 by `SCENE=` (make): `game` (the default), `message` (a harness that runs
 one section from one message, for bring-up and captures), `audio` (every
-track and effect from the pad), and a test card, the font and the
-pictures alone.
+track and effect from the pad), and `testcard`, `text` and `picture`
+(a test card, the font and the pictures alone).
 
 ## The game's data
 
@@ -117,13 +119,6 @@ The Loopy's synth is driven by the sound library in `platform/lps/`
 (MIDI queue, sequencer, effect engine). `platform/lp_sound.c` holds the
 game's six sound calls over it and the tables `tools/aa_audio.py` baked.
 
-A save from Start also writes a suspended game after that record
-(`platform/lp_game.c`, `LP_GameSuspend*`): the core's records as Start
-found them, made position-free (the script's place as a section offset,
-each object's frame as an offset in its animation), with the box's text
-and the sprites; Continue reads it back in game state 13's sub-state 8
-and `AaSave_Resume` (`src/aa_save.c`) rebuilds the screen from it.
-
 The cartridge's battery RAM (the header declares the Floopy Drive's
 128 KB) holds one record
 (`platform/lp_port.c`, `platform/lp_save.c`): the part to continue from,
@@ -131,6 +126,13 @@ the progress that unlocks the episodes, and the places. The game's own
 save question writes it (`src/aa_save.c`: game state 10 and touch state
 `0F`, asked at each section's end and from Start), and the erase prompt
 at power-on clears it (game state 14, touch state `1C`).
+
+A save from Start also writes a suspended game after that record
+(`platform/lp_game.c`, `LP_GameSuspend*`): the core's records as Start
+found them, made position-free (the script's place as a section offset,
+each object's frame as an offset in its animation), with the box's text
+and the sprites; Continue reads it back in game state 13's sub-state 8
+and `AaSave_Resume` (`src/aa_save.c`) rebuilds the screen from it.
 
 ## Testing
 
@@ -153,8 +155,8 @@ at power-on clears it (game state 14, touch state `1C`).
   decoders, the audio's wire budget, the size budget, and the tree guard
   that keeps game data and screenshots out of the repository.
 
-On the console and the emulator, `scripts/capture.ps1` photographs a
-ROM under LoopyMSE; the harness ROM (`SCENE=message`) and the game ROM's
+`scripts/capture.ps1` (Windows PowerShell) runs a ROM under LoopyMSE
+and photographs its window; the harness ROM (`SCENE=message`) and the game ROM's
 `LP_GAME_AUTO` get to a given moment without a person, and a few more
 `LP_GAME_*` switches (`platform/lp_game.c`) reach the save question, the
 erase prompt, a case's end or a choice left for the record. What a frame

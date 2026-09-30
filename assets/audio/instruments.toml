@@ -7,8 +7,8 @@
 # The unit is the wave, not the program: every track has a bank of its
 # own, but the banks share one archive, so two programs on the same wave
 # are one instrument. There are 256 waves behind cases 1-4's notes
-# (notes\audio-waves.txt is the census, notes\audio-features.txt the
-# numbers), too many to name one by one, so each wave is first put in a
+# (`tools/aa_sbnk.py --waves` is the census, `tools/aa_wave.py
+# --features` the numbers), too many to name one by one, so each wave is first put in a
 # **class** by its kind and its numbers (tools/aa_audio.py classify():
 # the DS's square and noise generators; a drum set's key, low, middle or
 # high; a looped sample sounding an octave under its key = a bass, else
@@ -141,8 +141,8 @@ why = "LPS_PROG_BASS_19 (doom E1M4): a looped bass with an attack, for a dull st
 64 = 69
 
 # ---- the waves worth a word of their own ---------------------------------
-# By notes played (notes\audio-waves.txt); the numbers are
-# notes\audio-features.txt's.
+# By notes played (`tools/aa_wave.py --features`, which gives the
+# numbers too).
 
 [wave."0:11"]
 # 1,463 notes in 13 tracks, keys 45-84, mean gate 26; looped, sounds an

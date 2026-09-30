@@ -365,7 +365,7 @@ void AaFrame_Window(AaCtx *ctx, AaGlobals *g)
 // platform draws the whole picture at (+0x1C, +0x1E).
 //
 // A picture with scene-table bit 25 (0x4A and 0x4B in cases 1-4) runs a
-// slow, eased vertical drift instead; that is not here (notes\todo.md).
+// slow, eased vertical drift instead; that is not here yet.
 //
 // **Picture 0x42 with +0x15 bit 1** (0x0201F614-0x0201F63C) is the
 // close-ups' speed lines: BG3's horizontal offset (display +0x14) goes on

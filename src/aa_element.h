@@ -30,7 +30,7 @@ struct AaPointerTarget;
 // The pointer's phase, from the three hit tests: sub_02036C18 takes 4
 // alone, sub_02036BA4 takes 4 or 1, sub_02036B3C takes 2 alone.
 // **On the running game 4 is the frame the pen goes down, 1 is held and
-// 2 is the frame after it lifts** (notes\bizhawk\README.md, 2026-09-22),
+// 2 is the frame after it lifts** (watched on the DS in an emulator),
 // so a kind-0 element fires on the press, not the release. The numbers
 // below were always the ROM's; the words beside them were wrong.
 #define AA_POINTER_UP      0u

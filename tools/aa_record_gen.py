@@ -44,8 +44,8 @@ OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_record_gen.h')
 
 # **Cases 1-4 only.**  The table has 32 entries and they all read, but
 # parts 0x11 upward are the fifth case's and their lists are the fifth
-# case's evidence -- game data this port does not ship (workspace
-# CLAUDE.md).  Sections 0-16 are cases 1-4, so the parts are 0x00..0x10.
+# case's evidence -- game data this port does not ship (README.md).
+# Sections 0-16 are cases 1-4, so the parts are 0x00..0x10.
 # A part past the end gets an empty record and the port says so, rather
 # than reading whatever follows the array.
 PARTS = 17

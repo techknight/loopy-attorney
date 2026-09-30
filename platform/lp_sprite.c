@@ -659,7 +659,7 @@ void LP_SpriteDraw(void)
 // half its size and 0x100 at its own, growing into place; the entry is
 // double-size (the box twice the piece, the piece centred in it), so
 // the centre is (x + w, y + h). **Which way round the original looks
-// is still to be seen on the DS** (notes: todo.md); the timing is the
+// is still to be seen on the DS**; the timing is the
 // core's either way.
 //
 // The pieces are the pack's, white in the confetti's first palette,

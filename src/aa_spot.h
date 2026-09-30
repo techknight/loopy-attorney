@@ -57,7 +57,7 @@ typedef struct AaSpot {
 // where a true clip of a 16-wide box whose left edge is -3 would leave
 // 13, this leaves `8 - (-3)` = 11. Narrower, so a hotspot hard against
 // the left or top edge is very slightly harder to reach than the
-// geometry suggests -- which is exactly what `notes\spot-report.md`'s
+// geometry suggests -- which is exactly what `tools/aa_spot_report.py`'s
 // edge list is about, and a "correction" here would erase it.
 void AaSpot_Box(int origin_x, int origin_y, int cursor_x, int cursor_y,
                 int *x, int *y, int *w, int *h);
@@ -95,7 +95,7 @@ int AaSpot_SegCross(int a0x, int a0y, int a1x, int a1y,
 // **There is no third case, and the gap is the original's.** A hotspot
 // lying wholly inside the cursor's box crosses no edge and does not
 // contain the box's corner, so the original does not find it. Nothing
-// in cases 1-4 is that small as far as `notes\spot-report.md` shows,
+// in cases 1-4 is that small as far as `tools/aa_spot_report.py` shows,
 // and the port keeps the behaviour rather than improving on it.
 int AaSpot_BoxIn(const AaSpot *s, int x, int y, int w, int h);
 

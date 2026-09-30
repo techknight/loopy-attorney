@@ -265,7 +265,7 @@ unsigned AaPack_LabelRaw(void);
 // (screenshots\m6-thumbnails.png); de-tiled at 16 tiles across, the way
 // every other 4bpp picture here is stored, they render as noise again
 // (m6-fixed-tiled.png). Two formats tried, so they wait for the order
-// to be read rather than guessed a third time (notes\todo.md).
+// to be read rather than guessed a third time.
 int AaPack_Thumb(unsigned place, uint8_t *dst, unsigned cap,
                  const uint16_t **palette);
 unsigned AaPack_Thumbs(void);
