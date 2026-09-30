@@ -86,7 +86,8 @@ TILES = 0x01A807D4              # /data.bin: state3_sub0's second transfer
 # rows 2-11 and columns 4-29; with the map's cell (r, c) at screen
 # (8c - 8, 8r + 32) (BG2 scrolled 8 across and -32 down, 0x02048ED8),
 # that is 208 x 80 at (24, 48).
-PANEL_TABLE = 0x020A7068
+PANEL_TABLE = 0x020A7068        # the USA image's, for the header's comment; the
+                                # table is read at each ROM's WINDOW_PANEL_TABLE
 PANEL_ROW0, PANEL_COL0 = 2, 4
 PANEL_ROWS, PANEL_COLS = 10, 26
 PANEL_X, PANEL_Y = 8 * PANEL_COL0 - 8, 8 * PANEL_ROW0 + 32
@@ -216,7 +217,8 @@ def main(argv):
     # entries of the characters' first bank, PANEL_ENTRIES, which nothing
     # uses at the title, and a list of their own that only the panel lays
     # (the box's showing mid-game must not touch a character's bank).
-    ptab = arm9[PANEL_TABLE - base:PANEL_TABLE - base + 2 * 34 * 12]
+    panel_at = facts(rom)['WINDOW_PANEL_TABLE'] - base
+    ptab = arm9[panel_at:panel_at + 2 * 34 * 12]
     cell = lambda r, c: struct.unpack_from('<H', ptab, 2 * (r * 34 + c))[0]
     panel = [[cell(PANEL_ROW0 + r, PANEL_COL0 + c) for c in range(PANEL_COLS)]
              for r in range(PANEL_ROWS)]

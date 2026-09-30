@@ -50,8 +50,8 @@ OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_desc_gen.h')
 
 DESC_BASE, DESC_STRIDE = 0x2B62684, 0x2034
 DESC_HEAD = bytes([3, 5, 3, 0])
-ITEM_TABLE = 0x020AB048
-ADVANCES = 0x020B3D08
+# The item table and the font's advances are the ARM9's, each ROM's own
+# (tools/aa_facts.py: ITEM_TABLE, FONT_WIDTHS).
 PEN0, PITCH, LINES = 18, 16, 4
 SPACE = 0xFF
 DESC_NARROW, DESC_LINE, DESC_END = 0xFD, 0xFE, 0xFF
@@ -63,7 +63,9 @@ class Reader:
         self.data = rom.file('/data.bin')
         f = facts(rom)
         order = aa_font_gen.rows_table(rom)
-        self.adv = self.a9[ADVANCES - self.base:ADVANCES - self.base + 0x110]
+        self.item_table = f['ITEM_TABLE']
+        adv = f['FONT_WIDTHS'] - self.base
+        self.adv = self.a9[adv:adv + 0x110]
         self.ink = {}
         for n in list(range(0x100)) + list(range(0x100, 0x110)):
             try:
@@ -89,7 +91,7 @@ class Reader:
         return [vals[y * 256:(y + 1) * 256] for y in range(64)]
 
     def item_index(self, item):
-        return struct.unpack_from('<12H', self.a9, ITEM_TABLE + 0x18 * item - self.base)[4]
+        return struct.unpack_from('<12H', self.a9, self.item_table + 0x18 * item - self.base)[4]
 
     def glyphs_at(self, t, y0):
         """-> [(glyph, x)] left to right, each placed by its leftmost ink."""

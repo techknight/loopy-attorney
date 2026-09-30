@@ -70,15 +70,13 @@ sys.path.insert(0, HERE)
 
 import aa_census                            # noqa: E402
 import aa_codec                             # noqa: E402
+from aa_facts import facts                  # noqa: E402
 
 BACKDROP = (0x01C0ED5C, 0x400F)
 TEXTURES = {'sai_10': 0x02556B6C, 'sai_11': 0x0255EC00, 'sai_13': 0x02562C34}
-TEXREC = 0x020B990C
-ART = 0x020BAF78
-SHAPES = 0x020BAA9C
-OBJSIZE = 0x020BAA3C
-PIECES = 0x020B5764
-FRAMESETS = 0x020BC8AC
+# The ARM9's tables (the addresses above are the USA image's; each ROM's
+# own come from tools/aa_facts.py): the texture records, the OBJ art
+# (CURSOR_ART_TABLE), its shapes and OBJ sizes, and the button sets.
 OBJPAL_LOADS = ((2, 0x02F51288, 6), (4, 0x02F51348, 1), (5, 0x02F51268, 1),
                 (6, 0x02F51368, 1), (8, 0x02F514A8, 1), (9, 0x02F51528, 1),
                 (10, 0x02F51548, 1))
@@ -109,6 +107,10 @@ class Src:
     def __init__(self, rom):
         self.a9 = rom.arm9()
         self.base = rom.arm9_base
+        f = facts(rom)
+        self.texrec_at, self.art_at = f['TEXTURE_RECORDS'], f['CURSOR_ART_TABLE']
+        self.shapes_at, self.objsize_at = f['OBJ_SHAPES'], f['OBJ_SIZES']
+        self.framesets_at = f['BUTTON_SETS']
         self.data = rom.file('/data.bin')
         raw = aa_codec.decode(self.data[BACKDROP[0]:BACKDROP[0] + BACKDROP[1]])
         if len(raw) != 0x6020:
@@ -130,7 +132,7 @@ class Src:
                 self.objpal[bank + i] = list(ws[i * 16:i * 16 + 16])
 
     def texrec(self, r):
-        return struct.unpack_from('<4H', self.a9, TEXREC + r * 0x14 + 4 - self.base)
+        return struct.unpack_from('<4H', self.a9, self.texrec_at + r * 0x14 + 4 - self.base)
 
     def tex_region(self, r, pal=0):
         """-> (w, h, rows of indices, 16 DS words) of texture record r."""
@@ -142,11 +144,11 @@ class Src:
 
     def kind(self, k):
         """-> (w, h, rows) of OBJ art kind k (English), as sub_02044094 lays it."""
-        words = struct.unpack_from('<7I', self.a9, ART + k * 0x1C - self.base)
+        words = struct.unpack_from('<7I', self.a9, self.art_at + k * 0x1C - self.base)
         code = (words[0] >> 8) & 0xFF
         off, size = words[3], words[4]
-        cols, nrows, obj = struct.unpack_from('<3H', self.a9, SHAPES + code * 6 - self.base)
-        ow, oh = struct.unpack_from('<2H', self.a9, OBJSIZE + obj * 4 - self.base)
+        cols, nrows, obj = struct.unpack_from('<3H', self.a9, self.shapes_at + code * 6 - self.base)
+        ow, oh = struct.unpack_from('<2H', self.a9, self.objsize_at + obj * 4 - self.base)
         W, H = cols * ow, nrows * oh
         rows = [[0] * W for _ in range(H)]
         blk = self.data[off:off + size]
@@ -166,7 +168,7 @@ class Src:
         return W, H, rows
 
     def frame_half(self, n):
-        at = FRAMESETS + n * 0xA6 + 4 - self.base
+        at = self.framesets_at + n * 0xA6 + 4 - self.base
         out = []
         for i in range(16):
             k, _b, x, y, hf, vf = struct.unpack_from('<bBhhBB', self.a9, at + i * 10)
