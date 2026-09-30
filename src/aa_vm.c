@@ -299,7 +299,9 @@ static int Op02(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	if (!((g->state > 2 && g->state < 7) || g->second_ctx == 1 ||
 	      (ctx->flags & AA_CF_ADVANCE)))
 		return 1;
-	if (g->state != 9 && ctx->token != 0x07)
+	// Not in game state 7 either: state_07 hides the arrow first thing
+	// every frame (sub_02023990 at 0x02031ABC), after the script put it.
+	if (g->state != 9 && g->state != 7 && ctx->token != 0x07)
 		Arrow(ctx, g);
 	if (!((pad->pressed & AA_KEY_A) || (ctx->flags & AA_CF_SKIPPING) ||
 	      (ctx->flags & AA_CF_ADVANCE_2) || (ctx->flags & AA_CF_ADVANCE) ||

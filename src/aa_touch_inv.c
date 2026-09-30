@@ -1084,8 +1084,9 @@ void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		AaPort_ExamineCursor(g->ex_x, g->ex_y, e->examinable, !s->flag21);
 		// The cursor's art and piece 0xD by what is under it, and the
 		// button set by the room.
-		// sub_02037A0C(sl, 0x0D, 1, !examinable): piece 0x0D is up when
-		// there is nothing under the cursor.
+		// sub_02037A0C(sl, 0x0D, ...): piece 0x0D, the "Examine" plate
+		// (its handler 0x02036938 presses A), is up while something is
+		// under the cursor (+0xE0C, set at 0x02058924-0x02058970).
 		AaPiece_Bits(&t->pieces, 0x0D, AA_PIECE_WANTED, e->examinable != 0);
 		t->busy_byte = (uint8_t) (e->examinable ? (AaInv_RoomPans(g) ? 0x26 : 0x24)
 		                          : (AaInv_RoomPans(g) ? 0x2A : 0x28));
