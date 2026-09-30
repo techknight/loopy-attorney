@@ -80,6 +80,8 @@ it stands. What has not been measured on the original yet is under
   Start question). The port has one screen and one fade, so it waits for
   the one; the second screen's fade is not kept. Nothing is visible in
   this: the wait is the same length, because the two ran together.
+  The status strip shares the view's palette, so it fades and flashes
+  with the view: a white flash whitens the strip too.
 - **The touch screen's functions** -- advancing text, the court record,
   choices, press and present, the investigation menu, examining a scene --
   are overlaid on the view and driven from the pad, the way the Game Boy
