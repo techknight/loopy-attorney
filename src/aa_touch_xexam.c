@@ -112,6 +112,7 @@
 #define XX_FLOOR_SCENE   0x77u
 #define XX_LAYER_END     0x13F
 #define XX_SLIDE_STEP    8
+#define XX_TEXT_Y        0x86u          // the text's y in English, left put (Banner)
 #define XX_LAYER_MASK    0x1FF
 #define XX_START_X       0x80
 #define XX_START_Y       0x60
@@ -180,7 +181,12 @@ static int Banner(AaCtx *ctx, AaGlobals *g, unsigned object)
 	if ((obj = AaAnim_Find(g, object)) != 0)
 		obj->y = (int16_t) (0x78 - g->touch->banner_count);
 	g->display->text_scroll_y = (uint16_t) g->touch->banner_count;
-	ctx->text_y = (uint16_t) (0x86 - g->touch->banner_count);      /* English; 0x94 otherwise */
+	// The DS also raises the text's own y, to 0x86 - count (English;
+	// 0x94 otherwise): its text is sprites over the box's BG layer. The
+	// port's text canvas already takes the layer's offset, so it stays at
+	// 0x86 -- as the choice's banner does (src/aa_fx.c, BANNER_RISE) --
+	// or the prompt rose twice as far as its box, over the name tag.
+	ctx->text_y = XX_TEXT_Y;
 	AaPort_TextPlace((unsigned) ctx->margin, ctx->text_y);
 	return up;
 }
