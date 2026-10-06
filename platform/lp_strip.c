@@ -717,7 +717,9 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 			x = (int) (a1 & 0x1FFu);
 			if ((a0 & 0x300u) == 0x300u)
 				x += MARK_W / 2;        // double-size box: the art centred
-			mx = MARK_X + x - (int) (MARK_REST + i * MARK_STEP);
+			// The entry's own x carries the slot's place (bar_x + 16 a
+			// slot): moved as one from the DS's rest to the strip's.
+			mx = MARK_X + x - (int) MARK_REST;
 			// 1D tiles, four 8x8 cells in a 16x16, 4 bits a pixel.
 			for (t = 0; t < 4; ++t) {
 				const uint8_t *cell = art + t * 32;
