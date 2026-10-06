@@ -138,6 +138,10 @@ void AaAnim_Pass(AaGlobals *g, unsigned picture);
 // The frame's call of it: not while a picture is asked for, and with the
 // one before it (see aa_anim.c).
 void AaAnim_Frame(AaGlobals *g);
+// The pass's removals alone, on the port's load frame: the figures the
+// DS's pass drops as a load ends, dropped before the new picture is
+// drawn (see aa_anim.c).
+void AaAnim_LoadSweep(AaGlobals *g);
 // sub_02022590: a frame's second cue. 1: a 30-frame shake; 2: the white flash.
 void AaAnim_Cue(AaGlobals *g, unsigned cue);
 

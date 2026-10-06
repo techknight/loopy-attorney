@@ -198,6 +198,23 @@ void LP_SpriteHide(unsigned slot)
 		oam[slot].live = 0;
 }
 
+// The penalty marks' entries (src/aa_state.c, PENALTY_FIRST_SLOT): kept
+// here, left out of the view's passes, read by the strip.
+int LP_SpriteIsTheStrips(unsigned slot)
+{
+	return slot >= 36u && slot <= 40u;
+}
+
+int LP_SpriteEntry(unsigned slot, unsigned *a0, unsigned *a1, unsigned *a2)
+{
+	if (slot >= OAM_SLOTS || !oam[slot].live)
+		return 0;
+	*a0 = oam[slot].a0;
+	*a1 = oam[slot].a1;
+	*a2 = oam[slot].a2;
+	return (oam[slot].a0 & 0x300u) != 0x200u;
+}
+
 // sub_02018694 hides the 128 entries; the art in VRAM stays.
 void LP_SpriteClear(void)
 {
@@ -480,7 +497,7 @@ static void DrawPass(int under, int *box)
 	for (slot = OAM_SLOTS; slot-- > 0;) {
 		int r;
 
-		if (!oam[slot].live)
+		if (!oam[slot].live || LP_SpriteIsTheStrips(slot))
 			continue;
 		if ((((oam[slot].a2 >> 10) & 3u) == 3u) != (under != 0))
 			continue;
@@ -898,8 +915,12 @@ static void VerdictLetGo(void)
 		return;
 	verdict_held = 0;
 	LP_FbGuardDrop(LP_GUARD_VERDICT);
-	LP_FbTouch(verdict_box[0], verdict_box[1], verdict_box[2] - verdict_box[0],
-	           verdict_box[3] - verdict_box[1]);
+	// Put back now, not by the next clear: the core clears the word in
+	// its logic, after this frame's clear, and the judge under it
+	// redraws himself at once -- so "Not Guilty" went from the middle
+	// first, the two ends standing a frame longer (the user, perf20).
+	LP_FbRestoreRect(verdict_box[0], verdict_box[1], verdict_box[2] - verdict_box[0],
+	                 verdict_box[3] - verdict_box[1]);
 }
 
 void LP_VerdictDraw(void)

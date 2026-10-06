@@ -3193,25 +3193,31 @@ static void test_touch_flow(void)
 	// panel's exit is a stand-in here, so this is what the model gives.)
 	CHECK(menu_frames > 10 && menu_frames < 40);
 
-	// -- the pad: Up and Down to the other row as the DS's 2 x 2 grid;
-	// Left and Right along the strip's one row, round at its ends.
+	// -- the pad: Left and Right along the strip's one row, round at
+	// its ends; Up and Down, the DS's other row, do nothing (DIFFERENCES).
 	TouchFrame(&ctx, &g, &right_key);
 	CHECK(g.ui_bytea == 1 && port_trace.effect[port_trace.effects - 1] == 0x2A);
 	TouchFrame(&ctx, &g, &down_key);
+	CHECK(g.ui_bytea == 1);
+	TouchFrame(&ctx, &g, &right_key);
+	TouchFrame(&ctx, &g, &right_key);
 	CHECK(g.ui_bytea == 3);
 	TouchFrame(&ctx, &g, &left_key);
 	CHECK(g.ui_bytea == 2);
 	TouchFrame(&ctx, &g, &up_key);
+	CHECK(g.ui_bytea == 2);
+	TouchFrame(&ctx, &g, &left_key);
+	TouchFrame(&ctx, &g, &left_key);
 	CHECK(g.ui_bytea == 0);
 	TouchFrame(&ctx, &g, &left_key);
 	CHECK(g.ui_bytea == 3);                 /* round the row's start */
 	TouchFrame(&ctx, &g, &right_key);
 	CHECK(g.ui_bytea == 0);                 /* and its end */
-	// With no character only two plates, and any key toggles.
+	// With no character only two plates, and Left or Right toggles.
 	g.character_shown = 0;
-	TouchFrame(&ctx, &g, &down_key);
+	TouchFrame(&ctx, &g, &right_key);
 	CHECK(g.ui_bytea == 1 && port_trace.command_count == 2);
-	TouchFrame(&ctx, &g, &down_key);
+	TouchFrame(&ctx, &g, &right_key);
 	CHECK(g.ui_bytea == 0);
 	g.character_shown = 1;
 
@@ -3319,7 +3325,8 @@ static void test_touch_flow(void)
 	TOUCH_UNTIL(touch.mode[0] == 4, 80, &idle);
 	CHECK(touch.mode[0] == 4);
 	g.ui_bytea = 0;
-	TouchFrame(&ctx, &g, &down_key);
+	TouchFrame(&ctx, &g, &right_key);
+	TouchFrame(&ctx, &g, &right_key);
 	CHECK(g.ui_bytea == 2);
 	TouchFrame(&ctx, &g, &a_key);
 	TOUCH_UNTIL(touch.depth == 1, 120, &idle);
@@ -3357,7 +3364,8 @@ static void test_touch_flow(void)
 	// state 7's entry.
 	TOUCH_UNTIL(touch.mode[0] == 4, 80, &idle);
 	g.ui_bytea = 0;                         // the cursor persists; start it over
-	TouchFrame(&ctx, &g, &down_key);
+	TouchFrame(&ctx, &g, &right_key);
+	TouchFrame(&ctx, &g, &right_key);
 	TouchFrame(&ctx, &g, &right_key);
 	CHECK(g.ui_bytea == 3);
 	TouchFrame(&ctx, &g, &a_key);
@@ -3508,7 +3516,8 @@ static void test_record_flow(void)
 	TOUCH_UNTIL(touch.mode[0] == 4, 120, &idle);
 	CHECK(touch.mode[0] == 4);
 	g.ui_bytea = 0;
-	TouchFrame(&ctx, &g, &down_key);
+	TouchFrame(&ctx, &g, &right_key);
+	TouchFrame(&ctx, &g, &right_key);
 	TouchFrame(&ctx, &g, &right_key);
 	CHECK(g.ui_bytea == 3);
 	TouchFrame(&ctx, &g, &a_key);
@@ -4227,14 +4236,32 @@ static void test_title(void)
 	TOUCH_UNTIL(touch.mode[0] == 3 && touch.phase[0] == 1, 200, &idle);
 	CHECK(touch.mode[0] == 3 && touch.phase[0] == 1);
 	CHECK(port_trace.title_menu == AA_TITLE_MENU_EPISODE && port_trace.title_count == 1);
-	/* 0x0204ABF0 (D23): case 1 in play, so the courthouse, 0xE3 --
-	   the hold lets go after 4 frames, and the fade out, the load, the
-	   show and the fade in are over within the plates' slide in: at
-	   phase 1 it is up, sliding (the scene's frame is not run here). */
-	CHECK(port_trace.picture_now == 0xE3u && port_trace.picture_show == 0xE3u);
-	CHECK(g.scene->picture == 0xE3u);
-	CHECK(g.scene->scrolling == 1 && g.scene->scroll_dy == -0x18);
+	/* 0x0204ABF0 (D23): case 1 in play, so the DS would show the
+	   courthouse (0xE3); the port shows the case's own art, 0xCE
+	   (AA_SELECT_ART_ALL), at rest with no slide (AA_SELECT_SCROLL_BY_HAND)
+	   -- the hold lets go after 4 frames, and the fade out, the load,
+	   the show and the fade in are over within the plates' slide in. */
+	CHECK(port_trace.picture_now == 0xCEu && port_trace.picture_show == 0xCEu);
+	CHECK(g.scene->picture == 0xCEu);
+	CHECK(g.scene->scrolling == 0 && g.scene->scroll_y == 0);
 	CHECK(g.fade_kind == 0 && g.display->brightness == 0);
+	/* Up and Down scroll the tall art: a jump on the press, lines held,
+	   between its top and AA_SCROLL_REST_Y. */
+	CHECK(AaTitle_TopArt(&g));
+	TouchFrame(&ctx, &g, &down_key);
+	CHECK(g.scene->scroll_y == 48);
+	{
+		static const AaPad hold_down = { AA_KEY_DOWN, 0 };
+		static const AaPad hold_up = { AA_KEY_UP, 0 };
+		int k;
+
+		for (k = 0; k < 60; ++k)
+			TouchFrame(&ctx, &g, &hold_down);
+		CHECK(g.scene->scroll_y == AA_SCROLL_REST_Y);
+		for (k = 0; k < 60; ++k)
+			TouchFrame(&ctx, &g, &hold_up);
+		CHECK(g.scene->scroll_y == 0);
+	}
 	TouchFrame(&ctx, &g, &a_key);
 	TOUCH_UNTIL(g.state != 1, 400, &idle);
 	CHECK(g.state == 3 && g.sub_state == 0 && g.section == 0);

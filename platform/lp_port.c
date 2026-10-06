@@ -231,25 +231,27 @@ static int SlotIsTheRecordScreens(unsigned slot)
 }
 
 // OAM entries 36 to 40 are the penalty marks (src/aa_state.c,
-// PENALTY_FIRST_SLOT), which the status strip draws in its own place
-// (D12, platform/lp_strip.c).
-static int SlotIsTheStrips(unsigned slot)
-{
-	return slot >= 36u && slot <= 40u;
-}
+// PENALTY_FIRST_SLOT). They go into the OAM store like any entry, but
+// the view's sprite pass leaves them out (platform/lp_sprite.c) and the
+// status strip draws them in its own place (D12, platform/lp_strip.c)
+// from what the core wrote. The strip used to decide for itself, on
+// opcode 43's flag alone, and so missed sub_0202D16C's other switch --
+// the context's +0x58, set by every statement's press target and by the
+// wrong-present messages' own `0F 0001` -- so a mark lost to a wrong
+// present in a cross-examination broke unseen (the user, perf20).
 
 // Everything else is an interface sprite, drawn by platform/lp_sprite.c
 // from the art the game transferred.
 void AaPort_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1,
                       unsigned attr2)
 {
-	if (SlotIsTheRecordScreens(slot) || SlotIsTheStrips(slot))
+	if (SlotIsTheRecordScreens(slot))
 		return;
 	LP_SpriteOam(slot, attr0, attr1, attr2);
 }
 void AaPort_HideSprite(unsigned slot)
 {
-	if (SlotIsTheRecordScreens(slot) || SlotIsTheStrips(slot))
+	if (SlotIsTheRecordScreens(slot))
 		return;
 	LP_SpriteHide(slot);
 }

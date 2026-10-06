@@ -339,7 +339,13 @@ ZLIB_SPREAD = 1062
 # cartridge at 3,912 KB of 4,096 after them. (The census's "move screen"
 # class still counts the static's three frames packed, so they are
 # counted twice here, by about 10 KB, on the safe side.)
-CODE_RESERVE = 327680           # 320 KB
+#
+# **And again (2026-10-06)**: the console pass's fixes (the strip reading
+# the penalty marks' OAM entries, the verdict's put-back, the load frame's
+# sweep, the select's scroll) took 320 KB to 99.9 %, 294 bytes spare.
+# 328 KB: the cartridge has 49,152 spare, so 8 KB of it is moved to the
+# code's line, and the window's spare reads 40 KB.
+CODE_RESERVE = 335872           # 328 KB
 
 # **The audio, baked (2026-09-24).** The two estimates that stood here --
 # 99,833 of note data at 4 bytes a note and 1,634 of maps -- are replaced

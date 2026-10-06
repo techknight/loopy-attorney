@@ -229,6 +229,9 @@ void LP_FbClear(void);
 // The backdrop put back over the whole surface now, discarding what was
 // drawn on it this frame.
 void LP_FbRestoreView(void);
+// One rectangle put back from the backdrop now and declared: for a held
+// layer let go by the game's logic, which runs after the frame's clear.
+void LP_FbRestoreRect(int x, int y, int w, int h);
 
 // Declare that [x, x+w) x [y, y+h) of the framebuffer has been written.
 // Clipped here, so a caller may pass its unclipped placement.

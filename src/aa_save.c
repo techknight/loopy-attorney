@@ -733,10 +733,19 @@ void AaSave_Resume(AaCtx *ctx, AaGlobals *g)
 	// carry: sub_0205D77C, as the Check's return does it
 	// (src/aa_touch_record.c).
 	AaInvest_RoomDetail(g, g->scene->picture & 0x7FFFu);
-	g->sound->track = AA_NO_TRACK;
-	g->sound->state = 0;
-	if (track != AA_NO_TRACK)
-		AaSound_Music(g->sound, MUSIC_RESUME, track);
+	// The music: 0x02026394 resets the sound block (sub_020259A0), then
+	// the globals copied back from the backup (0x020263D8, 0x2CC bytes)
+	// put the saved block over it -- the block is the globals' own +0x30
+	// to +0x3B, as sub_02025874's stores say -- and 0x02026838 calls
+	// sub_020254E4(0x14, +0x32) **on that saved state**. So a song that
+	// was playing at Start (paused by sub_02025C24: state 2) starts
+	// again and rises; one the script had faded out (state 0x13 after
+	// the pause: asked, paused, fading) is loaded paused at volume 0 and
+	// stays silent until the script asks for it; none (track 0xFF,
+	// state 1) does nothing. The port used to zero the state and start
+	// whatever +0x32 named, so a faded-out song came back at the resume
+	// (the user, perf20: the cross-examination's music early).
+	AaSound_Music(g->sound, MUSIC_RESUME, track);
 	Fade(g, 1);
 	g->scene->flags |= SCENE_RESUMED;
 }

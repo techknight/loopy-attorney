@@ -52,6 +52,9 @@ void AaPort_TitleArt(unsigned art);
 #define AA_TITLE_MENU_QUESTION 4u       // 0F and 1C: count is AA_SAVE_SHOW_* (src/aa_save.h)
 #define AA_TITLE_MENU_REVEAL   5u       // the case-end reveal: count 1 once the name is turned
 #define AA_TITLE_MENU_BLINK    0x80u
+// Whether a case's art is up on the episode select with the plates at
+// rest, so Up and Down scroll it (the strip's hint).
+int AaTitle_TopArt(const AaGlobals *g);
 void AaPort_TitleMenu(unsigned what, unsigned cursor, unsigned count);
 
 // The backup (docs\save.md). The header: 1 and the progress byte when it

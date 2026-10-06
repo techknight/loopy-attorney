@@ -592,20 +592,17 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			s->count = 0;
 			t->mode[d]++;
 			t->phase[d] = 0;
-		} else if (pad->pressed & (AA_KEY_UP | AA_KEY_DOWN)) {
-			AaSound_Effect(EFFECT_MOVE);
-			if (count == 2)
-				g->ui_bytea = (uint8_t) (1 - g->ui_bytea);
-			else
-				g->ui_bytea = (uint8_t) ((g->ui_bytea + 2) & 3);
 		} else if (pad->pressed & (AA_KEY_LEFT | AA_KEY_RIGHT)) {
 			// **Along the row, not across the square**: the DS's
 			// plates are two by two and Left/Right flip the column
 			// (ui_bytea ^ 1); the port shows the four words in one row
 			// in the strip (D18), where that jumped Move -> Examine and
 			// Talk -> Present under a Right (the user, perf11). Left
-			// and Right step through the row, round at the ends; Up
-			// and Down keep the DS's +2 (DIFFERENCES.md).
+			// and Right step through the row, round at the ends. The
+			// DS's Up and Down (the other row: 1 - ui_bytea with two
+			// plates, +2 & 3 with four) are not taken: a row has no
+			// other row, and the jump read as a fault (the user,
+			// perf20; DIFFERENCES.md).
 			AaSound_Effect(EFFECT_MOVE);
 			if (pad->pressed & AA_KEY_RIGHT)
 				g->ui_bytea = (uint8_t) ((g->ui_bytea + 1u) % count);

@@ -20,6 +20,11 @@ int LP_SpriteTransfer(uint32_t source, unsigned dest, unsigned len, unsigned slo
 void LP_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2);
 void LP_SpriteHide(unsigned slot);
 void LP_SpriteClear(void);
+// The penalty marks' five entries, OAM 36-40: not the view's, the
+// strip's. LP_SpriteEntry gives an entry's three words and says whether
+// it is shown (live and not hidden by attr0).
+int LP_SpriteIsTheStrips(unsigned slot);
+int LP_SpriteEntry(unsigned slot, unsigned *a0, unsigned *a1, unsigned *a2);
 
 // Everything the transfers and the OAM left, for a suspended game (the DS
 // keeps its OAM shadow and replays its transfers): the VRAM regions as

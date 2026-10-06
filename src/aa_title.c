@@ -138,6 +138,11 @@ void AaState_Title(AaCtx *ctx, AaGlobals *g)
 		g->second_ctx = 0;
 		g->reveal = 0;
 		AaAnim_HideSprites(g);
+		// sub_02018A84 clears all 128 OAM entries, not the objects'
+		// alone: the benches and the witness stand (AaPort_Control's
+		// entries, OAM 30-33) stood on the title after a suspend from a
+		// trial's choice (the user, perf20, 2026-10-04).
+		AaPort_ClearOam();
 		g->section = 0;
 		g->progress = TITLE_PROGRESS_FRESH;
 		g->card_option = 0;
@@ -540,6 +545,26 @@ void AaTitle_Message(AaCtx *ctx, AaGlobals *g, unsigned message)
 #define TOP_ART_BASE    0xCDu           // pictures 1-5 are 0xCD + n
 #define TOP_FADE_LAYERS 0x08u           // sub_02017E54(k, 1, 2, 8): BG3 alone
 
+// **The port's two switches on the top screen** (the user, perf20,
+// 2026-10-04; DIFFERENCES.md, "The episode select"). AA_SELECT_ART_ALL:
+// every case shows its own art, finished or not -- the courthouse the
+// DS keeps for the case in play hides a reward from a player who, on
+// this console, has met the game before. AA_SELECT_SCROLL_BY_HAND: the
+// art comes up at rest instead of sliding down (24 lines a frame, a
+// whole-view redraw each, which the console showed as a few coarse
+// steps), and Up and Down scroll the tall picture while the plates
+// stand, so its lower half, which the DS shows only as it slides by,
+// can be looked at.
+#ifndef AA_SELECT_ART_ALL
+#define AA_SELECT_ART_ALL 1
+#endif
+#ifndef AA_SELECT_SCROLL_BY_HAND
+#define AA_SELECT_SCROLL_BY_HAND 1
+#endif
+#define TOP_ART_LAST    5u              // pictures 1-5 are the cases' art
+#define TOP_SCROLL_STEP 4               // lines a frame while Up or Down is held
+#define TOP_SCROLL_JUMP 48              // and on the press itself (a mouse click)
+
 static struct {
 	uint8_t step;                   // +1
 	int16_t shown;                  // +4
@@ -563,9 +588,20 @@ static unsigned TopWanted(const AaGlobals *g)
 
 	if (t->phase[t->depth] == 4)
 		return 0;
-	if (g->progress == 0x5F)
+	if (AA_SELECT_ART_ALL || g->progress == 0x5F)
 		return g->card_option + 1u;
 	return AaTitle_Episodes(g) >= g->card_option + 2u ? g->card_option + 1u : 6u;
+}
+
+// Whether a case's art stands on the top screen with the plates at
+// rest, for the strip's Up / Down hint and the scroll below.
+int AaTitle_TopArt(const AaGlobals *g)
+{
+	const AaTouch *t = g->touch;
+
+	return AA_SELECT_SCROLL_BY_HAND && t->state[t->depth] == AA_TS_TITLE
+	       && t->mode[t->depth] == T_MODE_SELECT && t->phase[t->depth] == 1
+	       && top.step == 0 && top.shown >= 1 && top.shown <= (int) TOP_ART_LAST;
 }
 
 static unsigned TopPicture(unsigned n)
@@ -618,8 +654,15 @@ static void TitleTop(AaGlobals *g)
 		top.step++;
 		return;
 	case 2:
-		g->scene->scrolling = 1;
-		g->scene->scroll_dy = (int8_t) TOP_SLIDE;
+		if (AA_SELECT_SCROLL_BY_HAND) {
+			// At rest from the first frame: where the slide would end
+			// (AaFrame_Scroll's top, scroll_y 0).
+			g->scene->scrolling = 0;
+			g->scene->scroll_y = 0;
+		} else {
+			g->scene->scrolling = 1;
+			g->scene->scroll_dy = (int8_t) TOP_SLIDE;
+		}
 		Fade(g, 1, 2, TOP_FADE_LAYERS);
 		top.step = 0;
 		return;
@@ -673,6 +716,23 @@ static void SelectPhase(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		SelectShow(g, 0);
 		return;
 	case 1:         /* 0x0204BEB8: the input */
+		// The port's scroll of the art (AA_SELECT_SCROLL_BY_HAND): a
+		// jump on the press, then lines while held, between the
+		// picture's top (0) and its bottom (AA_SCROLL_REST_Y).
+		if (AaTitle_TopArt(g)
+		    && ((pad->held | pad->pressed) & (AA_KEY_UP | AA_KEY_DOWN))) {
+			unsigned keys = pad->held | pad->pressed;  // a click is a press alone
+			int y = g->scene->scroll_y;
+			int step = (pad->pressed & (AA_KEY_UP | AA_KEY_DOWN))
+			           ? TOP_SCROLL_JUMP : TOP_SCROLL_STEP;
+
+			y += (keys & AA_KEY_DOWN) ? step : -step;
+			if (y < 0)
+				y = 0;
+			if (y > AA_SCROLL_REST_Y)
+				y = AA_SCROLL_REST_Y;
+			g->scene->scroll_y = (int16_t) y;
+		}
 		if (pad->pressed & AA_KEY_LEFT) {
 			if (g->card_option != 0) {
 				AaSound_Effect(EFFECT_SLIDE);

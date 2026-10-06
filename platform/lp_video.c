@@ -1177,6 +1177,43 @@ void LP_FbRestoreView(void)
 	DirtyReset();
 }
 
+LP_RAMFUNC static void ZeroRect(uint8_t *d, unsigned w, unsigned h);
+
+// A rectangle put back from the backdrop now, and declared, for a held
+// layer let go during the game's logic -- after this frame's clear has
+// run. Left to the next clear, the layer stood for one drawn frame more
+// with only what redrew itself gone from it: the verdict's letters over
+// the judge went while the ones over the pillars stayed, for the three
+// or four fields the judge's whole redraw takes on the console (the
+// user, perf20). A scrolled backdrop is restored whole by every clear,
+// so there the whole surface is marked instead.
+LP_RAMFUNC void LP_FbRestoreRect(int x, int y, int w, int h)
+{
+	int x1 = x + w, y1 = y + h;
+
+	if (fb_scroll_x || fb_scroll_y) {
+		LP_FbTouchAll();
+		return;
+	}
+	if (x < 0)
+		x = 0;
+	if (y < 0)
+		y = 0;
+	if (x1 > LP_FB_W)
+		x1 = LP_FB_W;
+	if (y1 > LP_FB_H)
+		y1 = LP_FB_H;
+	if (x >= x1 || y >= y1)
+		return;
+	if (fb_backdrop)
+		RestoreRows((unsigned) x, (unsigned) y, (unsigned) (x1 - x),
+		            (unsigned) (y1 - y));
+	else
+		ZeroRect(framebuffer + y * LP_FB_W + x, (unsigned) (x1 - x),
+		         (unsigned) (y1 - y));
+	LP_FbTouch(x, y, x1 - x, y1 - y);
+}
+
 // h rows of w zero bytes, LP_FB_W apart: a longword at a time through the
 // aligned middle of each row.
 LP_RAMFUNC static void ZeroRect(uint8_t *d, unsigned w, unsigned h)
@@ -1208,6 +1245,7 @@ LP_RAMFUNC static void ZeroRect(uint8_t *d, unsigned w, unsigned h)
 LP_RAMFUNC void LP_FbClear(void)
 {
 	unsigned i, y;
+
 
 	// The scrolled backdrop moves every pixel under everything, so
 	// there is nothing partial to do; only the title uses it. **No

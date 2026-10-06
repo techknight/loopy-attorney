@@ -74,7 +74,18 @@ it stands. What has not been measured on the original yet is under
   the picture sideways is to redraw the whole 57,344-byte surface every
   frame -- about 25 ms on the console, half again the frame it is shaking.
   So the port shakes up and down, at the original's own sizes, timing and
-  random offsets. (No switch.)
+  random offsets. The shift moves the whole display, the status strip
+  with the view (the DS's touch screen, which the strip stands for, does
+  not shake), and the rows pushed past the bottom come round at the top:
+  a few lines of strip blue over the picture's top edge for the frames
+  of a shake, in the overscan on most sets. (No switch.)
+- **The character is hidden while the Move screen is up.** On the DS the
+  character stays on the top screen while Move's plates and thumbnail
+  are on the touch screen. The port's Move screen needs all four object
+  palette banks (the labels, the cursor frame, the thumbnail and the
+  highlighted label's gold), so the character gets none and is not
+  drawn until Move closes; the Talk screen keeps one bank for it. (No
+  switch.)
 - **One fade, not two.** The DS fades its two screens separately, and
   parts of the game wait for both to finish before going on (game state 12
   does exactly that, and so does the choice screen coming back from the
@@ -141,8 +152,8 @@ it stands. What has not been measured on the original yet is under
   **C**; `Check` at (176, 160) is A on the detail. A on the list opens
   the item, which the original does with no plate at all
   (`state7_sub1` hands over on A with the stylus off the screen). The
-  strip's second row names the list on show. (No switch; the C-for-X
-  mapping is the port's.)
+  list on show is named by the record's own tab, as on the DS, and not
+  again on the strip. (No switch; the C-for-X mapping is the port's.)
 
   **How it leaves is the original's:** the list's own mode
   2 puts the interrupted game state back whole on Back or B, and pops
@@ -439,8 +450,9 @@ it stands. What has not been measured on the original yet is under
   (`character_shown`). The plates' own art is not drawn. **Left and
   Right step along the row**, round at its ends, where the DS's flip
   the column of its two-by-two square (Move to Examine, Talk to
-  Present); Up and Down keep the DS's move to the other row, two places
-  on. (No switch.)
+  Present); **Up and Down do nothing**, where the DS's move to the
+  other row of the square: a row has no other row, and a jump of two
+  words under Up read as a fault on the console. (No switch.)
 - **The Examine cursor is drawn on the Loopy's layers.** The DS draws
   it as twenty-seven sprites; the Loopy's per-scanline sprite budget
   cannot carry the horizontal line, so that line is a BG0 row and the
@@ -614,9 +626,25 @@ it stands. What has not been measured on the original yet is under
   bits a pixel: at the 176 colours every other background has they would
   take 245 KB, at sixteen 115 KB. The sixteen are chosen by k-means in a
   perceptual colour space over the whole picture (`tools/aa_pack_util.py`),
-  as the Move thumbnails' are. What you see: the courthouse as the DS has
-  it; the key art with its drawing intact and some colour lost, most in
-  the saturated greens and yellows. (No switch.)
+  as the Move thumbnails' are. What you see: the key art with its drawing
+  intact and some colour lost, most in the saturated greens and yellows.
+  (No switch.)
+- **The episode select shows every case's art, at rest, and Up and
+  Down scroll it.** The DS keeps the sepia courthouse for the case in
+  play and reveals a case's art once it is finished, and the art slides
+  down into place (24 lines a frame) as the cursor lands on it. On the
+  Loopy the slide is a whole-view redraw each frame, which the console
+  shows as a few coarse steps, and the reward of the reveal is spent on a
+  player who has met the game before. So the port shows each case's own
+  art whether or not it is finished, puts it up at its rest position with
+  the DS's fade and no slide, and while the plates stand Up and Down
+  scroll the tall picture (a jump on the press, four lines a frame held)
+  between its top and its bottom, so the lower half, which the DS shows
+  only as it slides past, can be looked at. The strip offers Up and Down
+  while the art is up. (Switches: `AA_SELECT_ART_ALL` and
+  `AA_SELECT_SCROLL_BY_HAND` in `src/aa_title.c`, 1 and 1; 0 and 0 give
+  the DS's courthouse and slide.) The sepia courthouse is still carried
+  for the switch.
 - **After a case, the new episode's plate on the strip.** The DS walks
   its carousel of episode plates to the new case and turns its plate
   from "? ? ?" to the name, with "A brand new Episode has been added."

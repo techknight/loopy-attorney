@@ -778,9 +778,23 @@ static void Logic(unsigned held, unsigned pressed)
 	}
 	if (LP_GAME_CHOICE_AWAY)
 		ChoiceAway(&pad);
-	if (LP_GAME_SELECT && touch.mode[0] == 3 && touch.phase[0] == 1
-	    && frames_run % 240u == 0u)
-		pad.pressed |= AA_KEY_LEFT;
+	if (LP_GAME_SELECT && touch.mode[0] == 3 && touch.phase[0] == 1) {
+		unsigned k = frames_run % 240u;
+
+		if (k == 0u)
+			pad.pressed |= AA_KEY_LEFT;
+		// And the art's scroll (AA_SELECT_SCROLL_BY_HAND): Down held
+		// from the second second, Up from the third.
+		if (k >= 60u && k < 120u) {
+			pad.held |= AA_KEY_DOWN;
+			if (k == 60u)
+				pad.pressed |= AA_KEY_DOWN;
+		} else if (k >= 120u && k < 180u) {
+			pad.held |= AA_KEY_UP;
+			if (k == 120u)
+				pad.pressed |= AA_KEY_UP;
+		}
+	}
 	// With LP_GAME_START_AT, A holds off for four seconds after a
 	// resume, so a capture sees the line the game came back to.
 	if (LP_GAME_START_AT) {
@@ -868,6 +882,9 @@ no_auto:
 		// the intro's statue showed its top for a frame (the user).
 		LP_SceneScroll(scene.scroll_x, scene.scroll_y);
 		AaAnim_Benches(&ctx, &g, scene.picture);  // sub_0201D3D4 at 0x02000E9C
+		// The old picture's figures go before the new one is drawn, as
+		// the DS's pass drops them when its load ends (src/aa_anim.c).
+		AaAnim_LoadSweep(&g);
 		scene.picture_changed = 0;
 		AaTouch_Frame(&ctx, &g, &pad);          // sub_0203C250, always
 	} else {
@@ -912,6 +929,7 @@ no_auto:
 			AaPort_Background(scene.picture);
 			LP_SceneScroll(scene.scroll_x, scene.scroll_y);
 			AaAnim_Benches(&ctx, &g, scene.picture);
+			AaAnim_LoadSweep(&g);
 			scene.picture_changed = 0;
 			AaTouch_Frame(&ctx, &g, &pad);  // sub_0203C250, always
 			goto loaded;

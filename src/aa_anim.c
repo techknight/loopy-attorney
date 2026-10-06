@@ -328,6 +328,39 @@ void AaAnim_Frame(AaGlobals *g)
 	AaAnim_Pass(g, (unsigned) (int) (int16_t) g->scene->picture_before);
 }
 
+// The pass's removals alone, for the port's load frame. The DS unpacks a
+// picture one archive entry a frame (sub_0201EE94, +0x14 counting 1 to
+// 7) and skips the pass while it does (0x02000EE8); the pass that runs
+// as the count ends is the one that removes the old picture's figures
+// (0x90-0xB7 against the picture before, 0x3C-0x8F against the new one),
+// so the new picture is never seen with them. The port takes the whole
+// picture in one frame and drew that frame with the last frame's
+// objects: the courtroom overview's cast stood on the judge's bench for
+// a frame at every cut from the wide shot (route rc1\c3_2030; the user,
+// perf20, after Sahwit's collapse). Nothing else of the pass runs here:
+// no step, no fade, no slide, as on the DS's load frames.
+void AaAnim_LoadSweep(AaGlobals *g)
+{
+	unsigned before = (unsigned) (int) (int16_t) g->scene->picture_before;
+	unsigned i;
+
+	if (!(g->byte37 & 1))
+		return;
+	for (i = 0; i < AA_OBJECTS; ++i) {
+		AaObject *obj = &g->objects[i];
+		unsigned id = obj->id;
+
+		if (!(obj->flags & AA_OF_LIVE) || (obj->flags & AA_OF_SECOND))
+			continue;
+		if (id >= 0x90 && id <= 0xB7) {
+			if (before != obj->picture)
+				AaAnim_Remove(obj);
+		} else if (id >= 0x3C && id < 0xB8 && g->scene->picture != obj->picture) {
+			AaAnim_Remove(obj);
+		}
+	}
+}
+
 // sub_02022590.
 void AaAnim_Cue(AaGlobals *g, unsigned cue)
 {

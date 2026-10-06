@@ -38,10 +38,10 @@
 //
 // ## The penalty bar
 //
-// `globals.flags1` bit 10 turns it on (opcode 43) and `globals.lives` is
-// how many are left, both already in the core. Five marks, the spent ones
-// hollow -- the same five the DS draws as OAM entries 36-40, in the place
-// the port has for them.
+// The core writes it as the DS does, into OAM entries 36-40
+// (sub_0202D16C decides when: opcode 43's flag, or a cross-examination's
+// press target in the context's +0x58), and the strip draws those five
+// entries in the place the port has for them, nothing decided here.
 //
 // ## Why it draws its own glyphs
 //
@@ -128,6 +128,22 @@ void AaPort_CommandMenu(unsigned cursor, unsigned count, int on)
 #define MARK_ART        0xE300u         // tile 0x1C6
 #define MARK_ART_BREAK  0xE380u         // tile 0x1C7
 #define MARK_PALETTE    3u
+#define MARK_FIRST_SLOT 36u             // src/aa_state.c, PENALTY_FIRST_SLOT
+#define MARK_TILE_BREAK 0x1C7u          // attr2's tile for the breaking one
+#define MARK_REST       0xB0u           // sub_0202D16C's rest x for the bar
+
+// Whether the bar is up this frame: any of its five entries shown. It is
+// the core's decision (sub_0202D16C: opcode 43's flag, or the context's
+// +0x58 in game state 6), read back rather than made again here.
+static int MarksUp(void)
+{
+	unsigned i, a0, a1, a2;
+
+	for (i = 0; i < MARKS; ++i)
+		if (LP_SpriteEntry(MARK_FIRST_SLOT + i, &a0, &a1, &a2))
+			return 1;
+	return 0;
+}
 
 // The strip's own ink: the font's four fixed entries (white 3, yellow 6,
 // green 9, red 12; docs\text.md), so the strip costs the palette
@@ -365,7 +381,7 @@ void LP_StripTitle(unsigned what, unsigned cursor, unsigned count)
 	title_count = count;
 }
 
-static void TitleDraw(void)
+static void TitleDraw(const AaGlobals *g)
 {
 	unsigned what = title_what & 0x7Fu;
 	int blink = (title_what & AA_TITLE_MENU_BLINK) != 0;
@@ -395,7 +411,13 @@ static void TitleDraw(void)
 		if (!blink && title_cursor < AA_EPISODES)
 			x = KeyWord(aa_episode_name[title_cursor], x, LABEL2_Y, C_KEY, AA_KEY_A) + 4;
 		if (title_cursor + 1u < title_count)
-			KeyWord(">", x, LABEL2_Y, C_KEY, AA_KEY_RIGHT);
+			x = KeyWord(">", x, LABEL2_Y, C_KEY, AA_KEY_RIGHT);
+		// The art's scroll (src/aa_title.c, AA_SELECT_SCROLL_BY_HAND):
+		// Up and Down, each a click for the mouse.
+		if (AaTitle_TopArt(g)) {
+			x = KeyWord("Up", x + LABEL_GAP, LABEL2_Y, C_KEY, AA_KEY_UP);
+			KeyWord("Down", x + 4, LABEL2_Y, C_KEY, AA_KEY_DOWN);
+		}
 	} else if (what == AA_TITLE_MENU_CONTINUE) {
 		if (!blink)
 			x = Word("Continue", x, LABEL_Y, C_KEY);
@@ -474,7 +496,7 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		                                                                   : AA_KEY_RIGHT,
 		                          1);
 		if (title_what != AA_TITLE_MENU_OFF)
-			TitleDraw();
+			TitleDraw(g);
 		return;
 	}
 
@@ -491,8 +513,7 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		// Back at (0, 160) is B; the plate at (176, 0) that names the
 		// *other* tab is R; Present at (88, 0) is X, on the Loopy's C;
 		// Check at (176, 160) is A on the detail. A on the list opens
-		// the item, which state7_sub1 does with no plate at all. The
-		// second row names the list on show.
+		// the item, which state7_sub1 does with no plate at all.
 		const AaTouch *t = g->touch;
 		unsigned kind = t->state[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
 		// b3 1 is the record opened in a testimony (R of state6_sub1),
@@ -535,21 +556,18 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 			x = Label("R", t->cursor.profiles ? "Evidence" : "Profiles", x, LABEL_Y);
 		if (present)
 			x = Label("C", "Present", x, LABEL_Y);
-		// On the second row's right half: the left is the bring-up
-		// lamps' (platform/lp_main.c).
-		Word(t->cursor.profiles ? "Profiles" : "Evidence", LABEL_X + 124, LABEL2_Y,
-		     C_LABEL);
+		// The list on show is not named on the second row: the record's
+		// own tab says it, and the word under "R Profiles" read as a
+		// second, stray label (the user, perf20).
 	} else if (cmd_on) {
 		// The command menu: the four plates as words (D18). The
 		// Court Record plate is in the menu's pool too (notes,
 		// "The investigation's touch flow"), behind the same flag
 		// game state 4's [6] and [8] put R behind.
-		// Two by two on the DS: Left and Right change the column, Up
-		// and Down the row, both toggles (src/aa_touch_inv.c); two
-		// plates are a single toggle.
-		unsigned list = cmd_count > 2u
-		                ? LP_MouseGrid(CommandCursor, g, 2, AA_KEY_RIGHT, AA_KEY_DOWN)
-		                : LP_MouseList(CommandCursor, g, AA_KEY_RIGHT, AA_KEY_RIGHT, 1);
+		// One row on the port, stepped by Left and Right round its
+		// ends; Up and Down are inert here (src/aa_touch_inv.c,
+		// DIFFERENCES.md), so a click reaches its word by Right alone.
+		unsigned list = LP_MouseList(CommandCursor, g, AA_KEY_LEFT, AA_KEY_RIGHT, 1);
 
 		for (i = 0; i < 4u && i < cmd_count; ++i)
 			ChoiceWord(command_name[i], command_x[i], LABEL_Y,
@@ -637,7 +655,7 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		// penalty bar is up Menu takes the second row, where the other
 		// screens put it.
 		if (KeyOffered(ctx, g, AA_GF1_BIT11)) {
-			if (g->flags1 & AA_GF1_BIT10)
+			if (MarksUp())
 				Label("S", "Menu", LABEL_X, LABEL2_Y);
 			else
 				x = Label("S", "Menu", x, LABEL_Y);
@@ -668,11 +686,13 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		Word(n, AA_VIEW_W - 110, LABEL_Y, C_KEY);
 	}
 #endif
-	// The penalty bar, while opcode 43 has it on: sub_0202CF70's five
-	// slots left to right, the first 5 - lives hidden, the one being taken
-	// away (globals + 0x66, counted from the right) drawn from its own
-	// tile until its last frame.
-	if (!(g->flags1 & AA_GF1_BIT10))
+	// The penalty bar: the five OAM entries 36-40 as the core left them
+	// this frame (sub_0202D16C's slide and sub_0202CF70's draw, whichever
+	// state ran them), each drawn where its x says, moved from the DS's
+	// rest position 0xB0 to the strip's: so the bar slides in from the
+	// right as the DS's does, a spent mark is hidden, and the breaking
+	// one shows its own tile until its last frame.
+	if (!MarksUp())
 		return;
 	{
 		const uint8_t *map = LP_SpriteMapOf(MARK_PALETTE);
@@ -684,21 +704,27 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 			return;
 		for (i = 0; i < MARKS; ++i) {
 			const uint8_t *art = mark;
-			int mx = MARK_X + (int) i * MARK_STEP, t;
+			unsigned a0, a1, a2;
+			int x, mx, t;
 
-			if (g->penalty_from != 0xFFu
-			    && i == (unsigned) (MARKS - g->penalty_from)) {
-				if (g->penalty_frame >= 9u || !breaking)
+			if (!LP_SpriteEntry(MARK_FIRST_SLOT + i, &a0, &a1, &a2))
+				continue;
+			if ((a2 & 0x3FFu) == MARK_TILE_BREAK) {
+				if (!breaking)
 					continue;
 				art = breaking;
-			} else if (i < (unsigned) (MARKS - g->lives)) {
-				continue;
 			}
+			x = (int) (a1 & 0x1FFu);
+			if ((a0 & 0x300u) == 0x300u)
+				x += MARK_W / 2;        // double-size box: the art centred
+			mx = MARK_X + x - (int) (MARK_REST + i * MARK_STEP);
 			// 1D tiles, four 8x8 cells in a 16x16, 4 bits a pixel.
 			for (t = 0; t < 4; ++t) {
 				const uint8_t *cell = art + t * 32;
 				int cx = mx + (t & 1) * 8, cy = MARK_TOP + (t >> 1) * 8, row, b;
 
+				if (cx < 0 || cx + 8 > AA_STRIP_W)
+					continue;
 				for (row = 0; row < 8; ++row) {
 					uint8_t *d = fb + (cy + row) * LP_FB_W + cx;
 
