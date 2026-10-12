@@ -543,15 +543,17 @@ it stands. What has not been measured on the original yet is under
   are not played under a scene's opening effect (about the first
   second of a line after 0x0E or 0x11), and an effect started over
   another silences the first. (No switch.)
-- **The gavel, the shouts and the gallery's murmur pause the music.**
+- **The gavel, the shouts, the murmur, the penalty and the confetti
+  pause the music.**
   On the DS they are samples played over the music. One channel is too
   thin for them, so each has a second design across all four of the
   synth's channels (`assets/audio/sfx.toml`, `[big]`): every blow of
   the gavel, the six voice clips ("Objection!" from each of the four
-  lawyers, "Hold it!", "Take that!") and the gallery's murmur (0x3D).
+  lawyers, "Hold it!", "Take that!"), the gallery's murmur (0x3D), the
+  penalty's buzz (0x4C) and the confetti after "Not Guilty" (0x66).
   While one plays, the music is **paused in place** and then resumed
   from the same note on its own instruments. A track the game starts
-  meanwhile starts when the effect ends, so it comes up to a second
+  meanwhile starts when the effect ends, so it comes up to two seconds
   late. A gavel blow holds the music for about half a second, longer than
   the gap between the triple gavel's blows, so the three share one
   pause and the music never comes back between them. The

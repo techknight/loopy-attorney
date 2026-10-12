@@ -771,3 +771,41 @@ steps = [
     {at = 16, ch = 3, note = 40, gate = 0},
 ]
 duration = 2000
+
+[big.0x4C]
+for = "the penalty (opcode 2B, and 120 script firings with a shake): wrong (added at the user's request, 2026-10-12)"
+why = "the one-channel design's falling fourth (83 -> 78) as a buzz: two synth voices a semitone apart beating against each other, the brass two octaves under, the snare on the hit and the kick on the drop"
+programs = [108, 108, 39, 64]
+priority = "fatal"
+steps = [
+    {at = 0, ch = 0, note = 83, gate = 250},
+    {at = 0, ch = 2, note = 39, gate = 200},
+    {at = 8, ch = 1, note = 82, gate = 250},
+    {at = 16, ch = 3, note = 59, gate = 250},
+    {at = 250, ch = 0, note = 78, gate = 400},
+    {at = 250, ch = 2, note = 36, gate = 250},
+    {at = 258, ch = 1, note = 77, gate = 400},
+    {at = 266, ch = 3, note = 54, gate = 400},
+]
+
+[big.0x66]
+for = "the confetti after \"Not Guilty\" (game state 3's verdict, Confetti6 in src/aa_state.c) (added at the user's request, 2026-10-12)"
+why = "the wave's 1.9 s bright burst as a celebration: the crash doubled, a quick rising major arpeggio on the bright pluck to two octaves up, and a string chord swelling under it for the length of the burst"
+programs = [96, 100, 39, 100]
+priority = "fatal"
+steps = [
+    {at = 0, ch = 2, note = 56, gate = 1400},
+    {at = 0, ch = 0, note = 72, gate = 60},
+    {at = 8, ch = 1, note = 76, gate = 1600},
+    {at = 16, ch = 2, op = "layer", note = 56},
+    {at = 16, ch = 3, note = 67, gate = 1600},
+    {at = 60, ch = 0, note = 76, gate = 60},
+    {at = 120, ch = 0, note = 79, gate = 60},
+    {at = 180, ch = 0, note = 84, gate = 60},
+    {at = 240, ch = 0, note = 88, gate = 60},
+    {at = 300, ch = 0, note = 91, gate = 60},
+    {at = 360, ch = 0, note = 96, gate = 500},
+    {at = 900, ch = 0, note = 91, gate = 120},
+    {at = 1020, ch = 0, note = 96, gate = 700},
+]
+duration = 1900
