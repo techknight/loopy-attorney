@@ -48,6 +48,7 @@
 #include "aa_sound.h"
 #include "aa_vm.h"
 #include "aa_state.h"
+#include "aa_gen/aa_picture_gen.h"
 #include "aa_touch.h"
 #include "aa_element.h"
 #include "aa_move.h"
@@ -81,6 +82,19 @@
 #include "lp_port.h"
 #include "lp_route.h"
 #include "lp_video.h"
+
+// The view's y in the scene's picture. **Case 3's opening** (table bit
+// 25, pictures 0x4A and 0x4B; decision D31): the scene's +0x1E counts
+// frames there and BG3's offset is 8 + count / 40 (src/aa_frame.c),
+// so the moon's picture rises a pixel every forty frames.
+static int SceneViewY(const AaScene *s)
+{
+	unsigned pic = s->picture & 0x7FFFu;
+
+	if (pic < AA_PICTURES && (aa_picture_flags[pic] & 0x02000000u))
+		return 8 + s->scroll_y / 40;
+	return s->scroll_y;
+}
 
 // For a capture: a part to boot straight into, past the title -- game
 // state 13 with the part in the globals, as the probe's start_game.lua
@@ -898,7 +912,7 @@ no_auto:
 		// wide branches set the start scroll, so no frame shows a
 		// picture at (0, 0). Placed only by the next frame's scroll,
 		// the intro's statue showed its top for a frame (the user).
-		LP_SceneScroll(scene.scroll_x, scene.scroll_y);
+		LP_SceneScroll(scene.scroll_x, SceneViewY(&scene));
 		// **The room's story details go on with it**: the DS's loop
 		// calls sub_0205D77C(scene picture) at 0x02000E8C, before the
 		// benches, as every load the script asks for ends. Left out, a
@@ -954,7 +968,7 @@ no_auto:
 		if (scene.picture_changed) {
 			LP_SceneKeepLayer2(scene.flags15 & 4u);
 			AaPort_Background(scene.picture);
-			LP_SceneScroll(scene.scroll_x, scene.scroll_y);
+			LP_SceneScroll(scene.scroll_x, SceneViewY(&scene));
 			AaInvest_RoomDetail(&g, scene.picture & 0x7FFFu);     // 0x02000E8C
 			AaAnim_Benches(&ctx, &g, scene.picture);
 			AaAnim_LoadSweep(&g);
@@ -987,7 +1001,7 @@ no_auto:
 		AaTouch_Frame(&ctx, &g, &pad);          // sub_0203C250
 		AaAnim_Frame(&g);                       // sub_02020B1C
 		AaFrame_Scroll(&g);                     // sub_0201F110's tail
-		LP_SceneScroll(g.scene->scroll_x, g.scene->scroll_y);
+		LP_SceneScroll(g.scene->scroll_x, SceneViewY(g.scene));
 	LP_SceneSlideFrame(&ctx, &g);   // sub_0201F110's head: the strip under a slide
 		AaFrame_Fade(&g);                       // sub_02017ADC
 		AaFrame_PaletteFx(&g);                  // sub_02016F04
@@ -1100,7 +1114,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	if (LP_SceneLent() && !record_view && !AaRecord_CheckUp(&g)) {
 		LP_SceneGiveBack(g.scene->picture);
 		AaInvest_RoomDetail(&g, g.scene->picture & 0x7FFFu);
-		LP_SceneScroll(g.scene->scroll_x, g.scene->scroll_y);
+		LP_SceneScroll(g.scene->scroll_x, SceneViewY(g.scene));
 		// The objects' banks were the record's art: what lays its
 		// colours once lays them again (the objects do every frame).
 		LP_ChoiceRepalette();

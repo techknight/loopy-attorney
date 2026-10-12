@@ -73,6 +73,10 @@
 // every other asset in the pack has it.
 static uint8_t picture[W * H / 2 + 32];
 static int loaded;
+// Case 3's opening grass (AaPort_DriftLayer): the picture slides by
+// layer2_x, and only its rows with something in them are drawn.
+static int drift, drift_y0, drift_y1;
+#define DRIFT_OVERLAY 2u               // the pack's third (AA_PACK_OVERLAY_DRIFT)
 static unsigned loads;
 static int last_result;
 static int shown;
@@ -98,6 +102,7 @@ static void Palette(unsigned base)
 // is why the unpack's 55 ms on LoopyMSE has never been the problem.
 void AaPort_GavelLoad(void)
 {
+	drift = 0;
 	last_result = AaPack_Gavel(picture, (unsigned) sizeof picture);
 	loaded = last_result >= 0;
 	if (!loaded)
@@ -113,6 +118,7 @@ void AaPort_GavelLoad(void)
 void AaPort_GavelClear(void)
 {
 	loaded = 0;
+	drift = 0;
 	LP_AnimLayer2Bank(0);
 }
 
@@ -135,6 +141,7 @@ void LP_Layer2Repalette(void)
 void LP_Layer2Drop(void)
 {
 	loaded = 0;
+	drift = 0;
 	LP_AnimLayer2Bank(0);
 }
 
@@ -143,6 +150,7 @@ void LP_Layer2Drop(void)
 // AA_DF_LAYER_2 and, on bit 5, cleared AA_DF_LAYER_1.
 void AaPort_Overlay(unsigned which)
 {
+	drift = 0;
 	last_result = AaPack_Overlay(which, picture, (unsigned) sizeof picture);
 	loaded = last_result >= 0;
 	if (!loaded) {
@@ -152,6 +160,68 @@ void AaPort_Overlay(unsigned which)
 	loads++;
 	LP_AnimLayer2Bank(1);
 	Palette(LP_AnimLayer2Base());
+}
+
+// **sub_0201E360's layer** (decision D31): case 3's opening grass,
+// BG2 over the moon's picture, a 64-wide map with the picture in
+// columns 1-32 and blank either side, which the frame's scroll slides
+// a pixel a frame round its 512 columns (src/aa_frame.c). The pack
+// carries it as overlay 2; it goes on this layer's bank like the
+// others, with colour 0 transparent.
+void AaPort_DriftLayer(void)
+{
+	unsigned y, i;
+
+	last_result = AaPack_Overlay(DRIFT_OVERLAY, picture,
+	                            (unsigned) sizeof picture);
+	loaded = last_result >= 0;
+	drift = loaded;
+	if (!loaded) {
+		LP_PortTrap(LP_TRAP_EFFECT);
+		return;
+	}
+	drift_y0 = H;
+	drift_y1 = 0;
+	for (y = 0; y < H; ++y)
+		for (i = 0; i < W / 2u; ++i)
+			if (picture[y * (W / 2u) + i]) {
+				if ((int) y < drift_y0)
+					drift_y0 = (int) y;
+				drift_y1 = (int) y + 1;
+				break;
+			}
+	loads++;
+	LP_AnimLayer2Bank(1);
+	Palette(LP_AnimLayer2Base());
+}
+
+// The grass at BG2's offset: screen column x shows map column
+// (x + hofs) & 511, which is picture column that - 8 inside 8..263
+// and nothing elsewhere. Drawn whole every frame over its rows (it
+// moves every frame), declared, so the next clear puts the moon back.
+LP_RAMLEAF static void DriftDraw(unsigned hofs, unsigned base)
+{
+	uint8_t *fb = LP_Fb();
+	int y;
+
+	for (y = drift_y0; y < drift_y1; ++y) {
+		const uint8_t *src = picture + (unsigned) y * (W / 2u);
+		uint8_t *dst = fb + y * LP_FB_W;
+		unsigned m = hofs & 0x1FFu, x;
+
+		for (x = 0; x < W; ++x, m = (m + 1u) & 0x1FFu) {
+			unsigned c = m - 8u, b, v;
+
+			if (c >= W)
+				continue;
+			b = src[c >> 1];
+			v = (c & 1u) ? b >> 4 : b & 15u;
+			if (v)
+				dst[x] = (uint8_t) (base + v);
+		}
+	}
+	if (drift_y1 > drift_y0)
+		LP_FbTouch(0, drift_y0, W, drift_y1 - drift_y0);
 }
 
 // Game state 2's doors (state_02, 0x02036410; aa_render.h): the third
@@ -300,6 +370,12 @@ void LP_Layer2Draw(const AaDisplay *d)
 			LP_FbTouch(0, 0, W, H);
 			shown = 0;
 		}
+		return;
+	}
+	if (drift) {
+		LetGo();
+		DriftDraw(d->layer2_x, base);
+		shown = 1;
 		return;
 	}
 	if (held && held_gen == LP_FbGen() && held_loads == loads

@@ -631,8 +631,18 @@ void AaAnim_Benches(AaCtx *ctx, AaGlobals *g, unsigned picture)
 	const AaObject *who = g->character;
 	uint16_t *w80 = &ctx->mode_words[6], *w82 = &ctx->mode_words[7];
 
-	if (picture - 0x4Au < 2u)
+	if (picture - 0x4Au < 2u) {
+		// sub_0201E360, the two drifting layers (case 3's opening):
+		// BG2 on (0x0201E450, DISPCNT |= 0x400) with its own grass,
+		// the scene's byte 0 |= 0xC and +0x16 = 1 (0x0201E51C), so
+		// the frame's scroll drifts them (src/aa_frame.c). The
+		// tiles and maps are the platform's (AaPort_DriftLayer).
+		g->display->flags |= AA_DF_LAYER_2;
+		g->scene->flags |= 0x0Cu;
+		g->scene->scrolling = 1;
+		AaPort_DriftLayer();
 		return;
+	}
 	if (!(*w82 == 0xFFFFu || g->state != 4))
 		return;
 	if (picture == 3u) {

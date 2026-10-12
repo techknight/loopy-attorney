@@ -369,9 +369,9 @@ void AaFrame_Window(AaCtx *ctx, AaGlobals *g)
 // horizontal offset (display +0x10) steps +1 a frame for 0x4A and -1
 // for 0x4B, masked to nine bits, and the scene's +0x1E counts up, BG3's
 // vertical offset (display +0x16) following as 8 + count / 40 (the
-// 0x66666667 multiply, rounded toward zero). The port composites the
-// two layers as one still backdrop and does not move them
-// (DIFFERENCES.md, "Case 3's opening picture stands still").
+// 0x66666667 multiply, rounded toward zero). The platform slides the
+// grass by the first and views the picture at the second (decision
+// D31; platform/lp_layer2.c, lp_game.c).
 //
 // **Picture 0x42 with +0x15 bit 1** (0x0201F614-0x0201F63C) is the
 // close-ups' speed lines: BG3's horizontal offset (display +0x14) goes on
@@ -388,8 +388,16 @@ void AaFrame_Scroll(AaGlobals *g)
 
 	if (!scene->scrolling)
 		return;
-	if (flags & 0x02000000u)
-		return;                         // the two layers' drift: not moved (above)
+	if (flags & 0x02000000u) {             // the two layers' drift (above)
+		int count;
+
+		g->display->layer2_x = (uint16_t) ((g->display->layer2_x
+		                                    + (pic == 0x4Au ? 1 : -1)) & 0x1FFu);
+		scene->scroll_y = (int16_t) (scene->scroll_y + 1);
+		count = scene->scroll_y;
+		g->display->layer1_y = (uint16_t) (8 + count / 40);   // toward zero, as the multiply
+		return;
+	}
 	if ((scene->flags15 & 2u) && pic == 0x42u) {
 		g->display->layer1_x = (uint16_t) ((g->display->layer1_x + dx) & 0x1FFu);
 		return;

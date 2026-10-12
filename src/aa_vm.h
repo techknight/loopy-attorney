@@ -919,6 +919,9 @@ void AaPort_ObjectShown(struct AaObject *obj, int shown);
 // the background: a field of tile 0x42 with a 32 x 24 block of the overlay's
 // own cells over it, and the overlay's palette.
 void AaPort_Overlay(unsigned which);
+// sub_0201E360's layer: case 3's opening grass on layer 2, drifting
+// by the display's layer2_x (decision D31).
+void AaPort_DriftLayer(void);
 // Opcode 44: the testimony banner's graphics, the English pair or, in
 // Japanese, the single block, and its palette.
 void AaPort_BannerArt(int english);

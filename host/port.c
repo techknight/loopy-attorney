@@ -461,6 +461,11 @@ void AaPort_PenaltySpin(void)
 	port_trace.penalty_spins++;
 }
 
+void AaPort_DriftLayer(void)
+{
+	Census("drift-layer", 0, 0);
+}
+
 void AaPort_Overlay(unsigned which)
 {
 	Census("overlay", which, 0);

@@ -70,6 +70,20 @@ SIXTEEN_COLOUR_PICTURES = (0xE3,)
 # rest (AA_SELECT_ART_FIT).
 FIT_HALF_PICTURES = (0xCE, 0xCF, 0xD0, 0xD1)
 
+# **Case 3's opening, the two drifting pictures** (0x4A and 0x4B share
+# one record; decision D31, the user, 2026-10-12). The DS does not show
+# the record as a tall picture: sub_0201E360 sends its first 0x6000
+# bytes of tiles -- the top half, the moon on the sky -- to BG3
+# (0x0201E4E8: 0x02104FE0, slot 0x15), over a 25-row map whose last
+# row is tile 0, and unpacks its own layer over the rest of the
+# staging (the grass, overlay 2 below, BG2). The bottom half (the
+# duel's silhouettes) is never on screen for these two. So the port
+# keeps the record's height, for the tall picture's vertical view the
+# drift moves (BG3 VOFS 8 + count / 40, src/aa_frame.c), with the
+# bottom half the darkest colour: what tile 0 rows show under it.
+DRIFT_PICTURES = (0x4A, 0x4B)
+DRIFT_LAYER = 0x01E0D0F4           # /data.bin: sub_0201E360's own archive
+
 
 def _fit_half(px, pal, w, h):
     """A 256 x 384 picture -> 256 x 192 RGB texels: halved, centred,
@@ -125,6 +139,90 @@ def _sixteen(px, pal):
         packed[p // 2] |= v << (4 * (p & 1))
     colours = list(chosen) + [(0, 0, 0)] * (16 - len(chosen))
     return bytes(packed), colours
+
+
+# Opcode 46's **two fixed overlays** (op_46 at 0x0202BA70, read
+# 2026-09-22). Each is one block of /data.bin holding three things:
+#
+#     +0        0x20     a 16-colour palette
+#     +0x20     0x600    a 32 x 24 map
+#     +0x620    varies   4bpp tiles
+#
+# and the handler builds a full-screen picture out of them -- a field of
+# tile 0x42 with the map's cells, numbered `entry + 0x42`, over it. Tile
+# 0x42 is the blob's tile 0, so the +0x42 cancels and a map entry is a
+# plain tile index.
+#
+# It **replaces the background**: the handler asks for preset 7 (the main
+# engine's BG2 control) and turns BG2 on, which is the layer the
+# background module owns. So the port loads it as a backdrop, the same
+# way it loads a picture, and the scene's own scroll (+/-14, which
+# src/aa_vm.c's Op46 already sets) moves it.
+OVERLAYS = (
+    # (base, tile bytes) -- which one is chosen by bit 0 of the opcode's
+    # argument, and the tile length is the handler's own constant for it.
+    (0x021E155C, 0x1EE0),       # arg & 0xF != 1
+    (0x021E3A5C, 0x25A0),       # arg & 0xF == 1
+)
+
+
+def overlay_flat(data, base, tile_bytes):
+    """One overlay as a flat 256 x 192 4bpp image and its colours."""
+    pal = data[base:base + 0x20]
+    mp = data[base + 0x20:base + 0x20 + 0x600]
+    tl = data[base + 0x620:base + 0x620 + tile_bytes]
+    cells = struct.unpack(f'<{len(mp) // 2}H', mp)
+    out = bytearray(VIEW_W * VIEW_H // 2)
+    for cy in range(VIEW_H // 8):
+        for cx in range(VIEW_W // 8):
+            c = cells[cy * (VIEW_W // 8) + cx]
+            t = c & 0x3FF
+            tile = tl[t * 32:t * 32 + 32]
+            if len(tile) < 32:
+                # Past the tiles this overlay carries: the map should not
+                # name one, and a generator that painted rubbish here
+                # would be hard to see on screen.
+                raise ValueError(f'overlay at {base:#x}: cell names tile '
+                                 f'{t}, past its {len(tl) // 32}')
+            for row in range(8):
+                src = tile[(7 - row if c & 0x800 else row) * 4:][:4]
+                px = []
+                for b in src:
+                    px.append(b & 15)
+                    px.append(b >> 4)
+                if c & 0x400:
+                    px = px[::-1]
+                at = ((cy * 8 + row) * VIEW_W + cx * 8) // 2
+                for i in range(0, 8, 2):
+                    out[at + i // 2] = px[i] | (px[i + 1] << 4)
+    colours = [(w & 31, (w >> 5) & 31, (w >> 10) & 31)
+               for w in struct.unpack(f'<{len(pal) // 2}H', pal)]
+    return bytes(out), colours
+
+
+# **Overlay 2: case 3's opening grass** (decision D31). sub_0201E360's
+# own archive (/data.bin 0x01E0D0F4): entry 0 the sixteen colours (0
+# white, transparent; the rest black), entries 1-6 the 768 tiles,
+# 0x6000 bytes, which it lays in BG2's 64-wide map row by row in
+# columns 1-32 (tile 0x80, a blank one, in 0 and 33). The port
+# carries it flat, 256 x 192 at four bits, and slides it by BG2's
+# offset (platform/lp_layer2.c).
+def drift_flat(data):
+    arc = Archive(data, DRIFT_LAYER)
+    pal = arc.entry(0)
+    tl = b''.join(aa_codec.decode(arc.entry(k)) for k in range(1, len(arc)))
+    if len(tl) != 0x6000:
+        raise ValueError(f'the drift layer unpacks to {len(tl):#x}, not 0x6000')
+    out = bytearray(VIEW_W * VIEW_H // 2)
+    for t in range(768):
+        cx, cy = t % 32, t // 32
+        for row in range(8):
+            src = tl[t * 32 + row * 4:t * 32 + row * 4 + 4]
+            at = ((cy * 8 + row) * VIEW_W + cx * 8) // 2
+            out[at:at + 4] = src
+    colours = [(w & 31, (w >> 5) & 31, (w >> 10) & 31)
+               for w in struct.unpack(f'<{len(pal) // 2}H', pal)]
+    return bytes(out), colours
 
 
 def loopy_words(colours):
@@ -247,6 +345,11 @@ def bake(rom, data, record, colours_out=None, picture=None):
         return None                     # a shape the port has no place for
     pal = arc.entry(0)
     colours = None
+    if four and picture in DRIFT_PICTURES and h == 2 * VIEW_H:
+        entries = struct.unpack(f'<{len(pal) // 2}H', pal)
+        dark = min(range(1, 16), key=lambda i: (entries[i] & 31) + ((entries[i] >> 5) & 31)
+                   + ((entries[i] >> 10) & 31))
+        px = list(px[:w * VIEW_H]) + [dark] * (w * VIEW_H)
     if four:
         # Index 0 is the DS's transparent one, and exactly one background
         # in cases 1-4 uses it: picture 0x17, over 61% of its area. Its

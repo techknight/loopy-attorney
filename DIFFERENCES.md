@@ -396,15 +396,18 @@ it stands. What has not been measured on the original yet is under
   (screenshots: ref-ds-q-exam-*.png). The port's view is the cursor's
   copy, so the character is hidden from Examine's entry until Back,
   when it is shown again. (No switch.)
-- **Case 3's opening picture stands still.** The two pictures of the
-  Steel Samurai's moonlit duel (0x4A and 0x4B) are built by a set-up of
-  their own (`sub_0201E360`): two full-screen layers, BG2 and BG3.
-  While they are up the DS moves both (`sub_0201F110`): BG2 slides
-  sideways a pixel a frame, one way for 0x4A and the other for 0x4B,
-  round a map twice the screen's width, and BG3 rises a pixel every
-  forty frames. The port shows the two composited as one still picture.
-  Moving them would mean composing the whole view again every frame.
-  (No switch.)
+- **Case 3's opening drifts as on the DS, at the console's frame rate.**
+  The two pictures of the Steel Samurai's moonlit duel (0x4A and 0x4B)
+  are built by a set-up of their own (`sub_0201E360`): the moon on the
+  sky on BG3, which rises a pixel every forty frames, and a layer of
+  grass on BG2 in front, which slides sideways a pixel a frame (one way
+  for 0x4A, the other for 0x4B) round a map twice the screen's width.
+  The port does the same: the moon's picture is viewed at the DS's
+  offset, and the grass is drawn over it at its own offset every frame
+  (platform/lp_layer2.c). Redrawing the grass's rows every frame costs
+  about what a pan does, so on the console the slide may run at half
+  the DS's rate while the logic keeps the DS's clock. (Decision D31; no
+  switch.)
 
 ## Input
 
