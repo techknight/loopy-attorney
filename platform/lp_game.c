@@ -899,6 +899,15 @@ no_auto:
 		// picture at (0, 0). Placed only by the next frame's scroll,
 		// the intro's statue showed its top for a frame (the user).
 		LP_SceneScroll(scene.scroll_x, scene.scroll_y);
+		// **The room's story details go on with it**: the DS's loop
+		// calls sub_0205D77C(scene picture) at 0x02000E8C, before the
+		// benches, as every load the script asks for ends. Left out, a
+		// room the script put back (after a Talk, a Present) stood
+		// without its pasted detail -- Grossberg's photos, the paper
+		// with "Maya" in blood -- until a state reloaded it; the census
+		// over the four routes (host/walk.c, WALK_DETAIL) found ten such
+		// stretches, up to 2,700 frames, and none with this call.
+		AaInvest_RoomDetail(&g, scene.picture & 0x7FFFu);     // 0x02000E8C
 		AaAnim_Benches(&ctx, &g, scene.picture);  // sub_0201D3D4 at 0x02000E9C
 		// The old picture's figures go before the new one is drawn, as
 		// the DS's pass drops them when its load ends (src/aa_anim.c).
@@ -946,6 +955,7 @@ no_auto:
 			LP_SceneKeepLayer2(scene.flags15 & 4u);
 			AaPort_Background(scene.picture);
 			LP_SceneScroll(scene.scroll_x, scene.scroll_y);
+			AaInvest_RoomDetail(&g, scene.picture & 0x7FFFu);     // 0x02000E8C
 			AaAnim_Benches(&ctx, &g, scene.picture);
 			AaAnim_LoadSweep(&g);
 			scene.picture_changed = 0;

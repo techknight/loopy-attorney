@@ -422,7 +422,16 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		}
 
 		// Stand-in for the game state and the touch screen's machine:
-		scene.picture_changed = 0;      // the picture is "loaded" at once
+		// the picture is "loaded" at once -- through the port's hook, as
+		// platform/lp_game.c loads it, and with the room's details unless
+		// WALK_NO_LOADER_PASTE asks for the port as it was before the
+		// main loop's paste (0x02000E8C) was carried.
+		if (scene.picture_changed) {
+			AaPort_Background(scene.picture);
+			if (!getenv("WALK_NO_LOADER_PASTE"))
+				AaInvest_RoomDetail(&g, scene.picture & 0x7FFFu);
+		}
+		scene.picture_changed = 0;
 		// (The halt stand-in that once took the 0D after a halt for the
 		// scene code is gone: every state that halts the script -- the
 		// record, the testimony, the examine, the part's card, the
@@ -432,6 +441,25 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// before the fade.
 		AaState_Run(&ctx, &g, &pad);
 		AaTouch_Frame(&ctx, &g, &pad);            // sub_0203C250, after the game state
+		// WALK_DETAIL: every stretch of frames the room in view is
+		// shown without a detail AaInvest_RoomDetail would paste now --
+		// a story detail missing from the picture -- one line each.
+		if (getenv("WALK_DETAIL")) {
+			static unsigned from, missing;
+			int miss = port_view_picture == (scene.picture & 0x7FFFu)
+			           && !port_view_pasted
+			           && AaInvest_RoomDetailWanted(&g, port_view_picture) != 0;
+
+			if (miss && !missing) {
+				from = frame;
+				missing = 1;
+			} else if (!miss && missing) {
+				printf("detail: picture %#x section %u message %#x frames %u-%u (%u)\n",
+				       port_view_picture, (unsigned) g.section, (unsigned) ctx.message,
+				       from, frame, frame - from);
+				missing = 0;
+			}
+		}
 		if (trace) {
 			// WALK_TRACE in the environment: every change of the touch
 			// stack's top or the game state word, one line each.

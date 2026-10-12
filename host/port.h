@@ -119,6 +119,8 @@ typedef struct PortSave {
 extern PortSave port_save;
 
 void Port_Reset(void);
+extern unsigned port_view_picture;     // the picture last loaded
+extern int port_view_pasted;           // and whether a detail went on it
 void Port_CensusReport(void);   // the distinct asks of the trapped hooks, then cleared
 
 // Point the harness's script hooks at a section it has read whole.

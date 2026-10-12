@@ -482,8 +482,15 @@ void AaPort_BannerReady(unsigned a, unsigned b)
 	port_trace.banner_readys++;
 }
 
+// What the view holds, for the detail census (host/walk.c): the
+// picture last loaded, and whether a detail has been pasted on it.
+unsigned port_view_picture = 0xFFFFu;
+int port_view_pasted;
+
 void AaPort_PictureNow(unsigned picture)
 {
+	port_view_picture = picture & 0x7FFFu;
+	port_view_pasted = 0;
 	Census("picture-now", picture, 0);
 	port_trace.pictures_now++;
 	port_trace.picture_now = picture;
@@ -502,6 +509,7 @@ void AaPort_PictureBlock(void)
 
 void AaPort_ScenePaste(unsigned overlay, unsigned mode)
 {
+	port_view_pasted = 1;
 	Census("scene-paste", overlay, 0);
 	port_trace.scene_pastes++;
 	port_trace.scene_paste = overlay;
@@ -723,6 +731,8 @@ void AaPort_GameOverDoors(unsigned columns)
 
 void AaPort_Background(unsigned picture)
 {
+	port_view_picture = picture & 0x7FFFu;
+	port_view_pasted = 0;
 	Census("background", picture, 0);
 	port_trace.backgrounds++;
 	port_trace.background = picture;

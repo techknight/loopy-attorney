@@ -69,6 +69,8 @@ void AaState_Investigation(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // sub_0205D77C(scene, 0): the room's story detail pasted (aa_invest.c);
 // Examine's entry calls it too (src/aa_touch_inv.c).
 void AaInvest_RoomDetail(AaGlobals *g, unsigned scene);
+// How many details the scene would have pasted now, pasting nothing.
+unsigned AaInvest_RoomDetailWanted(const AaGlobals *g, unsigned scene);
 
 // The scene's set-up constants, which state3_sub0 (aa_state.c) and the
 // investigation's [0] (aa_invest.c) share: the same clears, presets and

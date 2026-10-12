@@ -130,42 +130,64 @@ static unsigned PlaceOfScene(unsigned scene)
 // the ten records). The scenes from 0x72 up are the fifth case's and
 // are not here. The masked argument (`& DAT_0205D9B8`) is the low bits
 // of the scene word; every caller of ours passes a bare scene.
-void AaInvest_RoomDetail(AaGlobals *g, unsigned scene)
+static unsigned Paste(int dry, unsigned overlay, unsigned mode)
 {
+	if (!dry)
+		AaPort_ScenePaste(overlay, mode);
+	return 1;
+}
+
+// `dry`: count what would be pasted and paste nothing (the host's
+// census of frames a room is shown without its detail).
+static unsigned RoomDetail(const AaGlobals *g, unsigned scene, int dry)
+{
+	unsigned n = 0;
+
 	switch (scene) {
 	case 0x00:                              // 0x02067C5C
 		if (AaGlobals_Flag(g, 0, 0x49))
-			AaPort_ScenePaste(3, INV_PASTE_WIDE);
+			n += Paste(dry, 3, INV_PASTE_WIDE);
 		break;
 	case 0x0C:                              // 0x02067AE4
 		if (g->section != 7)
 			break;
 		if (!AaGlobals_Flag(g, 0, 0xB8)) {
-			AaPort_ScenePaste(2, INV_PASTE_WIDE);
-			AaPort_ScenePaste(4, INV_PASTE_WIDE);
+			n += Paste(dry, 2, INV_PASTE_WIDE);
+			n += Paste(dry, 4, INV_PASTE_WIDE);
 		}
 		break;
 	case 0x0F:                              // 0x02067B5C: English takes the second pair
 		if (!AaGlobals_Flag(g, 0, 0x2E))
 			break;
-		AaPort_ScenePaste(0, 0x110);
-		AaPort_ScenePaste(1, 0x110);
+		n += Paste(dry, 0, 0x110);
+		n += Paste(dry, 1, 0x110);
 		break;
 	case 0x28:                              // 0x02067BFC
 		if (g->section == 3 && !AaGlobals_Flag(g, 0, 0x72))
-			AaPort_ScenePaste(5, INV_PASTE_PLAIN);
+			n += Paste(dry, 5, INV_PASTE_PLAIN);
 		break;
 	case 0x48:                              // 0x02067A84
 		if (g->section == 11 && !AaGlobals_Flag(g, 0, 0xA0))
-			AaPort_ScenePaste(7, INV_PASTE_PLAIN);
+			n += Paste(dry, 7, INV_PASTE_PLAIN);
 		break;
 	case 0x50:                              // 0x02067A40
 		if (g->section != 13)
-			AaPort_ScenePaste(6, INV_PASTE_PLAIN);
+			n += Paste(dry, 6, INV_PASTE_PLAIN);
 		break;
 	default:
 		break;
 	}
+	return n;
+}
+
+void AaInvest_RoomDetail(AaGlobals *g, unsigned scene)
+{
+	(void) RoomDetail(g, scene, 0);
+}
+
+unsigned AaInvest_RoomDetailWanted(const AaGlobals *g, unsigned scene)
+{
+	return RoomDetail(g, scene, 1);
 }
 
 // [0], 0x02035F2C: entering the investigation. The shape of state3_sub0
