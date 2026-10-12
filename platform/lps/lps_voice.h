@@ -67,6 +67,14 @@ uint8_t LPS_VoicePriority(uint8_t ch);
 uint8_t LPS_VoiceMusicMask(void);
 uint8_t LPS_VoiceSfxMask(void);
 
+/* Lend the effects more channels, or take them back: the effects mask
+ * becomes `sfx`. For a game that pauses its own music to play one
+ * effect across the music's channels -- the music must be paused (or
+ * stopped) for as long as the loan lasts, since the song would
+ * otherwise strike notes on the effect's timbres. Taking channels back
+ * releases their claims. */
+void LPS_VoiceSetSfxMask(uint8_t sfx);
+
 /* How many claims were refused because something louder held a channel. A tuning
  * signal: a large number means the effects channels are oversubscribed and the
  * bank's priorities want revisiting. */

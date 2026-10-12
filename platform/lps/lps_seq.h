@@ -85,6 +85,11 @@ typedef struct {
 void LPS_MusicPlay(const lps_song_t *song);
 void LPS_MusicStop(void);
 void LPS_MusicPause(int paused);
+/* Paused without releasing the notes, for a caller that clears the song's
+ * channels itself at once (a program change empties a channel in two
+ * bytes, where the releases cost three a note). Resumed by
+ * LPS_MusicPause(0). */
+void LPS_MusicPauseQuiet(void);
 
 /* Fade over ms and then stop.
  *

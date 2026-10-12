@@ -118,6 +118,12 @@ void LPS_MusicPause(int p)
 	}
 }
 
+void LPS_MusicPauseQuiet(void)
+{
+	if (song)
+		paused = 1;
+}
+
 void LPS_MusicFadeOut(uint16_t ms)
 {
 	if (!song || !playing)

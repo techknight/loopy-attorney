@@ -40,6 +40,20 @@ uint8_t LPS_VoiceSfxMask(void)
 	return sfx_mask;
 }
 
+void LPS_VoiceSetSfxMask(uint8_t sfx)
+{
+	uint8_t gone = (uint8_t) (sfx_mask & ~sfx);
+	uint8_t ch;
+
+	for (ch = 0; ch < LPS_CHANNELS; ch++) {
+		if (gone & (1u << ch)) {
+			chan[ch].prio = 0;
+			chan[ch].remain_ms = 0;
+		}
+	}
+	sfx_mask = sfx;
+}
+
 uint16_t LPS_VoiceRefused(void)
 {
 	return refused;

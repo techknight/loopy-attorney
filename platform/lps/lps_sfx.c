@@ -66,6 +66,13 @@ static uint8_t gesture_channels(const lps_gesture_t *g)
 	uint8_t ch;
 	uint8_t n = 0;
 
+	/* The channels the bank named, when the plan has them all: with
+	 * more channels lent to the effects (LPS_VoiceSetSfxMask), a
+	 * one-channel effect stays on its own channel rather than moving
+	 * to the first one lent. */
+	if (g->chmask && (g->chmask & avail) == g->chmask)
+		return g->chmask;
+
 	for (ch = 0; ch < LPS_CHANNELS; ch++)
 		if (g->chmask & (1u << ch))
 			n++;
@@ -124,6 +131,29 @@ void LPS_SfxSilence(void)
 		voice[ch].sounding = 0;
 	}
 	LPS_VoiceRelease(mask);
+}
+
+void LPS_SfxForget(uint8_t mask)
+{
+	uint8_t i = 0;
+	uint8_t ch;
+
+	while (i < n_pending) {
+		if (pending[i].ch != 0xFF && (mask & (1u << pending[i].ch))) {
+			pending_t *src = &pending[--n_pending];
+
+			pending[i].at_tick = src->at_tick;
+			pending[i].ch = src->ch;
+			pending[i].op = src->op;
+			pending[i].arg = src->arg;
+			pending[i].gate8 = src->gate8;
+			continue;
+		}
+		i++;
+	}
+	for (ch = 0; ch < LPS_CHANNELS; ch++)
+		if (mask & (1u << ch))
+			voice[ch].sounding = 0;
 }
 
 int LPS_SfxPlay(uint16_t id)

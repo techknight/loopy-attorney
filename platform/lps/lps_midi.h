@@ -133,6 +133,12 @@ int LPS_NoteOnLayered(uint8_t ch, uint8_t note);
  */
 int LPS_Bend(uint8_t ch, int16_t cents);
 
+/* The channel's bend as last sent, as the synth's 7-bit value (64 =
+ * centre), and a bend sent as that value: for putting a channel back the
+ * way it was, which a round trip through cents would miss by a step. */
+uint8_t LPS_CurBend(uint8_t ch);
+int LPS_BendRaw(uint8_t ch, uint8_t msb);
+
 /* Release every note this channel is known to be holding, one explicit note-off
  * each. There is no shortcut: the synth ignores CC 123. */
 void LPS_SilenceChannel(uint8_t ch);

@@ -556,3 +556,218 @@ steps = [
     {at = 250, note = 76, gate = 300},
     {at = 550, note = 57, gate = 400},
 ]
+
+# ---- the big effects (decision D28) ----------------------------------------
+# The gavel, the six shouts and the gallery's murmur are samples the DS
+# plays over the music; one channel is too thin for them. So these ids
+# also have a design across the music's channels, and while one plays
+# the song is paused in place and resumed after it on its own timbres
+# (platform/lp_sound.c). The one-channel design above stays as the
+# fall-back, for when the engine refuses the big one.
+#
+# [big.ID]  as [sfx.ID], with
+#   programs  four presets, one per synth channel 0..3 (-1 = unused).
+#             Channel 2 is the effects' own: a design without it leaves
+#             the text blips sounding (the murmur); one with it takes the
+#             whole synth (the gavel, the shouts)
+#   steps     each with ch = 0..3. The engine holds ONE note a channel
+#             (a note releases the one before); "layer" doubles it
+#   hold      seconds, optional: when no music sounds, the effect is held
+#             that long -- a phrase looped, or notes never released (a
+#             drone) left sounding -- until the game makes music sound;
+#             over music it is played once like the others
+#
+# Channel polyphony (raw voices / 2, or / 4 for a layered preset such as
+# 64): ch0 6, ch1 4, ch2 2, ch3 4. A big design has at most 20 steps.
+# Nobody has listened yet: these are first drafts, for the audition ROM.
+
+[big.0x3A]
+for = "the gavel, each blow (sub-commands 11 and 13: one blow, or three 22 and 23 frames apart)"
+why = "a heavy wooden knock with the room under it: kick doubled, the rim/block zone, the tom and the zone-5 drum struck together; held 520 ms, past the triple's longer gap (23 frames, 383 ms) with eight frames to spare for a slow draw, so the music stays paused from the first blow to the last"
+programs = [39, 39, 39, 39]
+priority = "fatal"
+steps = [
+    {at = 0, ch = 0, note = 36, gate = 320},
+    {at = 0, ch = 1, note = 45, gate = 200},
+    {at = 8, ch = 0, op = "layer", note = 36},
+    {at = 8, ch = 2, note = 52, gate = 250},
+    {at = 16, ch = 3, note = 43, gate = 300},
+    {at = 24, ch = 1, op = "layer", note = 45},
+]
+duration = 520
+
+[big.0x51]
+for = "Phoenix's \"Objection!\" (voice clip SE0B0)"
+why = "the clip's three syllables (64 -> 76 -> 60) as a brass line, strings a fifth under, the synth an octave under, a crash on the first and the kick on the last"
+programs = [64, 100, 39, 108]
+priority = "fatal"
+steps = [
+    {at = 0, ch = 0, note = 64, gate = 230},
+    {at = 0, ch = 2, note = 56, gate = 540},
+    {at = 8, ch = 1, note = 57, gate = 230},
+    {at = 16, ch = 3, note = 52, gate = 230},
+    {at = 250, ch = 0, note = 76, gate = 280},
+    {at = 258, ch = 1, note = 69, gate = 280},
+    {at = 266, ch = 3, note = 64, gate = 280},
+    {at = 550, ch = 0, note = 60, gate = 400},
+    {at = 550, ch = 2, note = 36, gate = 300},
+    {at = 558, ch = 1, note = 53, gate = 400},
+    {at = 566, ch = 3, note = 48, gate = 400},
+]
+
+[big.0x47]
+for = "\"Hold it!\" (voice clip SE0B1)"
+why = "the clip's contour (79 -> 76 -> 60) in the same arrangement as the objection"
+programs = [64, 100, 39, 108]
+priority = "fatal"
+steps = [
+    {at = 0, ch = 0, note = 79, gate = 230},
+    {at = 0, ch = 2, note = 56, gate = 540},
+    {at = 8, ch = 1, note = 72, gate = 230},
+    {at = 16, ch = 3, note = 67, gate = 230},
+    {at = 250, ch = 0, note = 76, gate = 280},
+    {at = 258, ch = 1, note = 69, gate = 280},
+    {at = 266, ch = 3, note = 64, gate = 280},
+    {at = 550, ch = 0, note = 60, gate = 400},
+    {at = 550, ch = 2, note = 36, gate = 300},
+    {at = 558, ch = 1, note = 53, gate = 400},
+    {at = 566, ch = 3, note = 48, gate = 400},
+]
+
+[big.0x39]
+for = "Payne's \"Objection!\" (voice clip SE0B2)"
+why = "the clip's contour (76 -> 79 -> 72) a beat slower, in the objection's arrangement"
+programs = [64, 100, 39, 108]
+priority = "fatal"
+steps = [
+    {at = 0, ch = 0, note = 76, gate = 280},
+    {at = 0, ch = 2, note = 56, gate = 590},
+    {at = 8, ch = 1, note = 69, gate = 280},
+    {at = 16, ch = 3, note = 64, gate = 280},
+    {at = 300, ch = 0, note = 79, gate = 280},
+    {at = 308, ch = 1, note = 72, gate = 280},
+    {at = 316, ch = 3, note = 67, gate = 280},
+    {at = 600, ch = 0, note = 72, gate = 400},
+    {at = 600, ch = 2, note = 36, gate = 300},
+    {at = 608, ch = 1, note = 65, gate = 400},
+    {at = 616, ch = 3, note = 60, gate = 400},
+]
+
+[big.0x38]
+for = "Edgeworth's \"Objection!\" (voice clip SE0B3)"
+why = "the clip's low contour (51 -> 61 -> 57), the strings a fourth over rather than under, so the low voice keeps its weight"
+programs = [64, 100, 39, 108]
+priority = "fatal"
+steps = [
+    {at = 0, ch = 0, note = 51, gate = 280},
+    {at = 0, ch = 2, note = 56, gate = 590},
+    {at = 8, ch = 1, note = 56, gate = 280},
+    {at = 16, ch = 3, note = 39, gate = 280},
+    {at = 300, ch = 0, note = 61, gate = 280},
+    {at = 308, ch = 1, note = 66, gate = 280},
+    {at = 316, ch = 3, note = 49, gate = 280},
+    {at = 600, ch = 0, note = 57, gate = 400},
+    {at = 600, ch = 2, note = 36, gate = 300},
+    {at = 608, ch = 1, note = 62, gate = 400},
+    {at = 616, ch = 3, note = 45, gate = 400},
+]
+
+[big.0x41]
+for = "von Karma's \"Objection!\" (voice clip SE0B4)"
+why = "the clip's leap (51 -> 75 -> 57), the strings a fourth over as for Edgeworth"
+programs = [64, 100, 39, 108]
+priority = "fatal"
+steps = [
+    {at = 0, ch = 0, note = 51, gate = 230},
+    {at = 0, ch = 2, note = 56, gate = 540},
+    {at = 8, ch = 1, note = 56, gate = 230},
+    {at = 16, ch = 3, note = 39, gate = 230},
+    {at = 250, ch = 0, note = 75, gate = 280},
+    {at = 258, ch = 1, note = 80, gate = 280},
+    {at = 266, ch = 3, note = 63, gate = 280},
+    {at = 550, ch = 0, note = 57, gate = 450},
+    {at = 550, ch = 2, note = 36, gate = 300},
+    {at = 558, ch = 1, note = 62, gate = 450},
+    {at = 566, ch = 3, note = 45, gate = 450},
+]
+
+[big.0x37]
+for = "\"Take that!\" (voice clip SE0B5)"
+why = "the clip's contour (67 -> 76 -> 57) in the objection's arrangement"
+programs = [64, 100, 39, 108]
+priority = "fatal"
+steps = [
+    {at = 0, ch = 0, note = 67, gate = 230},
+    {at = 0, ch = 2, note = 56, gate = 540},
+    {at = 8, ch = 1, note = 60, gate = 230},
+    {at = 16, ch = 3, note = 55, gate = 230},
+    {at = 250, ch = 0, note = 76, gate = 280},
+    {at = 258, ch = 1, note = 69, gate = 280},
+    {at = 266, ch = 3, note = 64, gate = 280},
+    {at = 550, ch = 0, note = 57, gate = 450},
+    {at = 550, ch = 2, note = 36, gate = 300},
+    {at = 558, ch = 1, note = 50, gate = 450},
+    {at = 566, ch = 3, note = 45, gate = 450},
+]
+
+[big.0x3D]
+for = "the gallery's murmur (137 script firings, after the gallery and the overview)"
+why = "a crowd's babble: three voices of short syllables in a narrow low-middle band, out of step with each other, the pad bending as speech does; channel 2 left to the text"
+programs = [90, 108, -1, 100]
+priority = "ambient"
+steps = [
+    {at = 0, ch = 0, note = 55, gate = 170},
+    {at = 30, ch = 3, note = 48, gate = 300},
+    {at = 60, ch = 1, note = 62, gate = 90},
+    {at = 100, ch = 0, op = "bend", msb = 56},
+    {at = 170, ch = 1, note = 59, gate = 80},
+    {at = 190, ch = 0, note = 52, gate = 150},
+    {at = 300, ch = 1, note = 64, gate = 110},
+    {at = 360, ch = 0, note = 57, gate = 200},
+    {at = 420, ch = 3, note = 50, gate = 280},
+    {at = 480, ch = 1, note = 60, gate = 90},
+    {at = 500, ch = 3, op = "bend", msb = 54},
+    {at = 600, ch = 0, note = 53, gate = 180},
+    {at = 700, ch = 0, op = "bend", msb = 72},
+    {at = 700, ch = 1, note = 57, gate = 120},
+    {at = 820, ch = 0, note = 50, gate = 260},
+    {at = 860, ch = 3, note = 47, gate = 350},
+    {at = 950, ch = 1, note = 61, gate = 100},
+    {at = 1120, ch = 0, note = 54, gate = 200},
+]
+
+[big.0x3F]
+for = "the courtroom's ambience, held (a 106 s sequence, 2 script firings after a music stop)"
+why = "the gallery's babble thinned out to a two-second phrase that loops while the court is quiet"
+programs = [90, 108, -1, 100]
+priority = "ambient"
+hold = 106
+steps = [
+    {at = 0, ch = 0, note = 53, gate = 220},
+    {at = 40, ch = 3, note = 47, gate = 500},
+    {at = 150, ch = 1, note = 60, gate = 90},
+    {at = 300, ch = 0, note = 55, gate = 180},
+    {at = 420, ch = 1, note = 57, gate = 100},
+    {at = 560, ch = 0, op = "bend", msb = 58},
+    {at = 700, ch = 0, note = 51, gate = 260},
+    {at = 820, ch = 1, note = 62, gate = 80},
+    {at = 1000, ch = 3, note = 50, gate = 450},
+    {at = 1100, ch = 0, note = 54, gate = 200},
+    {at = 1250, ch = 1, note = 59, gate = 110},
+    {at = 1450, ch = 0, op = "bend", msb = 64},
+    {at = 1500, ch = 0, note = 52, gate = 240},
+    {at = 1700, ch = 1, note = 58, gate = 90},
+]
+duration = 2000
+
+[big.0x61]
+for = "an ambience held (SE037, 106 s), in sections 5 and 13"
+why = "the wave's low dull pad (34-48) as a drone on two channels a semitone apart, never released while the music is silent"
+programs = [90, -1, -1, 90]
+priority = "ambient"
+hold = 106
+steps = [
+    {at = 0, ch = 0, note = 41, gate = 0},
+    {at = 16, ch = 3, note = 40, gate = 0},
+]
+duration = 2000

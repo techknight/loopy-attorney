@@ -14,6 +14,7 @@
 // vector table in one go.
 //
 
+#include <stdio.h>
 #include <string.h>
 
 #include "loopy.h"
@@ -835,6 +836,42 @@ int main(void)
 				paused ^= 1;
 				AaPort_MusicPause(paused);
 			}
+#ifdef LP_AUDIO_AUTO
+			// A run with no hands, for a MIDI log of the big effects
+			// (decision D28; LoopyMSE --verbose): a track, a shout with
+			// another track started under it, the gavel's three blows,
+			// the murmur, then the held ambience in silence until a
+			// track ends it. Each step is marked on the serial port.
+			{
+				static const struct {
+					uint16_t at;
+					char op;
+					uint8_t n;
+				} plan[] = {
+					{ 30, 'M', 0x01 }, { 240, 'E', 0x51 }, { 250, 'M', 0x02 },
+					{ 480, 'E', 0x3A }, { 502, 'E', 0x3A }, { 525, 'E', 0x3A },
+					{ 700, 'E', 0x3D }, { 900, 'S', 0 }, { 960, 'E', 0x3F },
+					{ 1260, 'M', 0x01 }, { 1500, 'E', 0x2A },
+				};
+				static unsigned frame, next;
+
+				if (next < sizeof plan / sizeof plan[0] && frame == plan[next].at) {
+					char m[24];
+
+					snprintf(m, sizeof m, "@%u %c%02X\n", frame, plan[next].op,
+					         (unsigned) plan[next].n);
+					LP_DebugPrint(m);
+					if (plan[next].op == 'M')
+						AaPort_MusicStart(plan[next].n);
+					else if (plan[next].op == 'E')
+						AaPort_EffectStart(plan[next].n);
+					else
+						AaPort_MusicStop();
+					next++;
+				}
+				frame++;
+			}
+#endif
 
 			AaPort_TextClear();
 			AaPort_TextPlace(16, 48);

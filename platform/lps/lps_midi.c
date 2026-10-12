@@ -77,6 +77,7 @@ static uint8_t ready;
 static uint32_t sounding[LPS_CHANNELS][4];
 static uint8_t poly_now[LPS_CHANNELS];
 static uint8_t cur_prog[LPS_CHANNELS];
+static uint8_t cur_bend[LPS_CHANNELS];
 
 static uint8_t high_water;
 static uint16_t dropped_on;
@@ -178,6 +179,7 @@ void LPS_MidiInit(void)
 	for (ch = 0; ch < LPS_CHANNELS; ch++) {
 		bit_clear_all(ch);
 		cur_prog[ch] = LPS_PROG_UNKNOWN;
+		cur_bend[ch] = 64;
 	}
 
 	ready = 1;
@@ -391,7 +393,13 @@ int LPS_Bend(uint8_t ch, int16_t cents)
 		msb = 0;
 	if (msb > 127)
 		msb = 127;
+	return LPS_BendRaw(ch, (uint8_t) msb);
+}
 
+int LPS_BendRaw(uint8_t ch, uint8_t msb)
+{
+	if (!ready || ch >= LPS_CHANNELS)
+		return 0;
 	if (queue_free() < LPS_Q_MIN_FOR_NOTEON)
 		return 0;
 
@@ -399,9 +407,15 @@ int LPS_Bend(uint8_t ch, int16_t cents)
 	/* The synth reads the MSB only and discards this byte, but MIDI requires
 	 * it and the retiming queue counts it. */
 	put(0x00);
-	put((uint8_t) msb);
+	put((uint8_t) (msb & 0x7F));
+	cur_bend[ch] = (uint8_t) (msb & 0x7F);
 	note_used();
 	return 1;
+}
+
+uint8_t LPS_CurBend(uint8_t ch)
+{
+	return ch < LPS_CHANNELS ? cur_bend[ch] : 64;
 }
 
 void LPS_SilenceChannel(uint8_t ch)

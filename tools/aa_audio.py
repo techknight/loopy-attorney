@@ -88,7 +88,9 @@ MUSIC_MASK = sum(1 << c for c in MUSIC_CHANNELS)
 SFX_MASK = 1 << SFX_CHANNEL
 RAW_VOICES = {0: 12, 1: 8, 2: 4, 3: 8}
 SFX_TICK = 8
-SFX_MAX_PENDING = 16
+SFX_MAX_PENDING = 40               # the Makefile's -DLPS_SFX_MAX_PENDING
+BIG_MAX_STEPS = 20                 # a big effect's steps: a retriggered one fits twice
+BIG_QUEUE_LIMIT = 40               # bytes it may leave in the 64-byte MIDI queue
 GESTURE_LIMIT_MS = 255 * SFX_TICK
 TRACK_SLOTS = 32                    # track numbers 0..0x1F index the song table
 SE_COUNT = 128                      # effect ids to 0x7A
@@ -277,6 +279,14 @@ class SfxMap:
         self.extra = {}
         for k, v in t.get('extra', {}).items():
             self.extra[k] = self.entry(v, f'extra.{k}', path)
+        # The big effects (decision D28): one effect across the music's
+        # channels too, the music paused under it (platform/lp_sound.c).
+        self.big = {}
+        for k, v in t.get('big', {}).items():
+            i = parse_id(k)
+            if not (0 <= i < SE_COUNT):
+                raise BakeError(f'{path}: big.{k}: not an effect id (0..{SE_COUNT - 1})')
+            self.big[i] = self.big_entry(v, f'big.{k}', path)
 
     @staticmethod
     def entry(v, name, path):
@@ -314,6 +324,30 @@ class SfxMap:
         return {'for': v.get('for', ''), 'why': v.get('why', ''), 'program': p,
                 'priority': PRIORITY[pri], 'steps': steps,
                 'duration': float(v['duration']) if 'duration' in v else None}
+
+
+    @staticmethod
+    def big_entry(v, name, path):
+        progs = [int(p) for p in v.get('programs', ())]
+        if len(progs) != 4:
+            raise BakeError(f'{path}: {name}: programs wants four, one a channel (-1 = unused)')
+        for p in progs:
+            if p != -1 and not (0 <= p < PROG_COUNT):
+                raise BakeError(f'{path}: {name}: program {p} is not a preset')
+        # The single-channel parser does the steps; each step names its
+        # channel (0..3, the synth's own).
+        e = SfxMap.entry(dict(v, program=next(p for p in progs if p >= 0)), name, path)
+        chs = [int(st.get('ch', -1)) for st in sorted(v['steps'], key=lambda st: float(st.get('at', 0)))]
+        for st, ch in zip(e['steps'], chs):
+            if not (0 <= ch < 4) or progs[ch] < 0:
+                raise BakeError(f'{path}: {name}: a step at {st["at"]:.0f} ms on channel {ch}, '
+                                f'which has no program')
+            st['ch'] = ch
+        e['programs'] = progs
+        e['hold'] = int(v.get('hold', 0))
+        if not (0 <= e['hold'] <= 255):
+            raise BakeError(f'{path}: {name}: hold is seconds, 0..255')
+        return e
 
 
 # --- music --------------------------------------------------------------------
@@ -739,6 +773,81 @@ def make_gesture(name, g, layered, report):
             'dur8': dur8, 'for': g['for'], 'bad': bad}
 
 
+# Bytes each step leaves in the MIDI queue, at most (lps_midi.c: a
+# status byte when the channel changes, the note-off a NOTE sends first
+# for the note it replaces, the program change that clears a channel).
+BIG_STEP_BYTES = {'note': 6, 'layer': 3, 'bend': 3, 'prog': 2}
+
+
+def make_big(name, g, layered, report):
+    """A big effect: the gesture across its channels, checked the way
+    the engine plays it -- one NOTE a channel at a time (the next
+    releases it), its LAYER copies beside it."""
+    progs = g['programs']
+    chans = [c for c in range(4) if progs[c] >= 0]
+    slot = {c: k for k, c in enumerate(chans)}
+    bad = []
+    steps = []
+    held = {c: (0, 0.0) for c in chans}     # (copies sounding, until)
+    layered_on = {c: False for c in chans}
+    last_end = 0.0
+    queue = 2.0 * len(chans)                 # the clearing program changes
+    high = queue
+    t_prev = 0.0
+    for st in g['steps']:
+        ch = st['ch']
+        queue = max(0.0, queue - (st['at'] - t_prev) / 2.0)   # a byte every 2 ms
+        t_prev = st['at']
+        queue += BIG_STEP_BYTES[st['op']]
+        high = max(high, queue)
+        at8 = int(round(st['at'] / SFX_TICK))
+        if at8 > 255:
+            bad.append(f'{name}: onset {st["at"]:.0f} ms is past the gesture limit {GESTURE_LIMIT_MS} ms')
+            at8 = 255
+        cap = poly_cap(ch, progs[ch], layered)
+        gate8 = 0
+        if st['op'] == 'note':
+            if layered_on[ch] and held[ch][1] > st['at']:
+                bad.append(f'{name}: a note on channel {ch} at {st["at"]:.0f} ms over a layered '
+                           f'one: its copy would drone until the channel is cleared')
+            gate8 = min(255, max(1, int(round(st['gate'] / SFX_TICK)))) if st['gate'] > 0 else 0
+            end = st['at'] + gate8 * SFX_TICK if gate8 else float('inf')
+            held[ch] = (1, end)
+            layered_on[ch] = False
+            if gate8:
+                last_end = max(last_end, end)
+        elif st['op'] == 'layer':
+            n, end = held[ch]
+            if n == 0 or end <= st['at']:
+                bad.append(f'{name}: a layer on channel {ch} at {st["at"]:.0f} ms with nothing sounding')
+            held[ch] = (n + 1, end)
+            layered_on[ch] = True
+            if n + 1 > cap:
+                bad.append(f'{name}: {n + 1} copies on channel {ch} at {st["at"]:.0f} ms, it holds {cap}')
+        steps.append((at8, SFXOP[st['op']], st['arg'], gate8, slot[ch]))
+    if len(steps) > BIG_MAX_STEPS:
+        bad.append(f'{name}: {len(steps)} steps, a big effect may have {BIG_MAX_STEPS}')
+    if high > BIG_QUEUE_LIMIT:
+        bad.append(f'{name}: leaves {high:.0f} bytes in the MIDI queue, the limit is {BIG_QUEUE_LIMIT}')
+    dur = g['duration'] if g['duration'] is not None else last_end
+    dur = max(dur, last_end)
+    dur8 = int(math.ceil(dur / SFX_TICK))
+    if dur8 > 255:
+        bad.append(f'{name}: {dur:.0f} ms long, the limit is {GESTURE_LIMIT_MS} ms')
+        dur8 = 255
+    dur8 = max(1, dur8)
+    report.append(f'  {name}: {len(steps)} steps on channels {chans}, queue high-water {high:.0f} bytes')
+    return {'name': name, 'program': progs[chans[0]], 'priority': g['priority'], 'steps': steps,
+            'dur8': dur8, 'for': g['for'], 'bad': bad,
+            'chmask': sum(1 << c for c in chans),
+            'progset_of': tuple(progs[c] for c in chans) + (0xFF,) * (4 - len(chans)),
+            'hold': g['hold'],
+            # a held effect whose notes are never released is a drone: struck
+            # once and left sounding, where a phrase is looped
+            'drone': bool(g['hold']) and all(st['gate'] == 0 for st in g['steps']
+                                             if st['op'] == 'note')}
+
+
 def build_sfx(smap, layered, report):
     gestures = []
     index = [0xFF] * SE_COUNT
@@ -749,13 +858,18 @@ def build_sfx(smap, layered, report):
     for name in sorted(smap.extra):
         extra[name] = len(gestures)
         gestures.append(make_gesture(f'extra {name}', smap.extra[name], layered, report))
+    bigs = []
+    for i in sorted(smap.big):
+        g = make_big(f'big 0x{i:02X}', smap.big[i], layered, report)
+        bigs.append((i, len(gestures), g['hold'], 1 if g['drone'] else 0))
+        gestures.append(g)
     progsets = []
     for g in gestures:
-        ps = (g['program'], 0xFF, 0xFF, 0xFF)
+        ps = g.get('progset_of', (g['program'], 0xFF, 0xFF, 0xFF))
         if ps not in progsets:
             progsets.append(ps)
         g['progset'] = progsets.index(ps)
-    return gestures, index, extra, progsets
+    return gestures, index, extra, progsets, bigs
 
 
 # --- the header -------------------------------------------------------------------
@@ -772,13 +886,16 @@ def c_song(s, name):
     return '\n'.join(out) + '\n', init, len(lines), loop_idx
 
 
-def c_sfx(gestures, index, extra, progsets):
+def c_sfx(gestures, index, extra, progsets, bigs):
     notes, gest = [], []
     for g in gestures:
         first = len(notes)
-        for at8, op, arg, gate8 in g['steps']:
-            notes.append(f'{{{at8},LPS_SFXNOTE_MAKE({SFXOP_C[op]},0),{arg},{gate8}}}')
-        gest.append(f'\t{{ {first}, {len(g["steps"])}, {PRIORITY_C[g["priority"]]}, AA_AUDIO_SFX_MASK, '
+        for st in g['steps']:
+            at8, op, arg, gate8 = st[:4]
+            slot = st[4] if len(st) > 4 else 0
+            notes.append(f'{{{at8},LPS_SFXNOTE_MAKE({SFXOP_C[op]},{slot}),{arg},{gate8}}}')
+        mask = f'0x{g["chmask"]:02X}' if 'chmask' in g else 'AA_AUDIO_SFX_MASK'
+        gest.append(f'\t{{ {first}, {len(g["steps"])}, {PRIORITY_C[g["priority"]]}, {mask}, '
                     f'{g["progset"]}, LPS_SFX_F_CLEAR, {g["dur8"]} }},  /* {g["name"]}: {g["for"]} */')
     out = [f'static const lps_sfxnote_t aa_sfx_notes[{max(1, len(notes))}] = {{']
     for i in range(0, len(notes), 4):
@@ -803,6 +920,17 @@ def c_sfx(gestures, index, extra, progsets):
     for name, gi in sorted(extra.items()):
         out.append(f'#define AA_SFX_{name.upper()} {gi}')
     out.append(f'#define AA_SFX_GESTURES {len(gest)}')
+    out.append('')
+    out.append('/* The big effects (decision D28): the effect id, its gesture across the')
+    out.append(' * music\'s channels, how many seconds it is held when no music sounds')
+    out.append(' * (0: a sting, played once with the music paused), and AA_BIG_DRONE')
+    out.append(' * when it is held by never releasing its notes rather than looped. */')
+    out.append('typedef struct { uint8_t id, gesture, hold_s, flags; } aa_big_t;')
+    out.append('#define AA_BIG_DRONE 1')
+    out.append(f'static const aa_big_t aa_big[{max(1, len(bigs))}] = {{')
+    out += [f'\t{{ 0x{i:02X}, {gi}, {h}, {fl} }},' for i, gi, h, fl in bigs] or ['\t{ 0xFF, 0, 0, 0 },']
+    out.append('};')
+    out.append(f'#define AA_BIG_COUNT {len(bigs)}')
     return '\n'.join(out) + '\n'
 
 
@@ -820,7 +948,7 @@ def bake(report=None):
     smap = SfxMap()
     layered = load_layered()
     songs = [make_song(seqs[n], imap, res, layered, report) for n in sorted(tracks) if n in seqs]
-    gestures, index, extra, progsets = build_sfx(smap, layered, report)
+    gestures, index, extra, progsets, bigs = build_sfx(smap, layered, report)
     for g in gestures:
         if g['steps']:
             report.append(f'{g["name"]}: {len(g["steps"])} steps on program {g["program"]}, '
@@ -854,10 +982,11 @@ def bake(report=None):
         h.append('\t' + ', '.join(f'0x{v:02X}' for v in slot_of[i:i + 16]) + ',')
     h.append('};')
     h.append('')
-    sfx_text = c_sfx(gestures, index, extra, progsets)
+    sfx_text = c_sfx(gestures, index, extra, progsets, bigs)
     n_notes = sum(len(g['steps']) for g in gestures)
     # the counts tools/aa_budget.py sizes the tables from, beside the hash
-    parts['sfx_bank'] = (sfx_text, f'{len(gestures)} gestures {n_notes} notes {len(progsets)} progsets')
+    parts['sfx_bank'] = (sfx_text, f'{len(gestures)} gestures {n_notes} notes {len(progsets)} progsets '
+                                   f'{len(bigs)} big')
     h.append(sfx_text)
     h.append('#endif /* AA_AUDIO_H */')
     return '\n'.join(h) + '\n', songs, gestures, parts, res

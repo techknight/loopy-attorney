@@ -72,6 +72,11 @@ CFLAGS += -falign-functions=4 -ffunction-sections -fdata-sections
 CFLAGS += -fomit-frame-pointer -fno-asynchronous-unwind-tables -fno-unwind-tables
 CFLAGS += $(INCLUDES)
 CFLAGS += -DCASIO_LOOPY
+# The effect engine's queue: a sting across all four channels (the
+# big effects, platform/lp_sound.c) queues up to twenty notes, and a
+# blip or a retriggered blow must still fit beside it
+# (tools/aa_audio.py checks the bank against the same number).
+CFLAGS += -DLPS_SFX_MAX_PENDING=40
 
 # The display: the 256x192 game view over a 32-line status strip
 # (src/aa_screen.h) is exactly the VDP's 224-line mode.

@@ -114,6 +114,11 @@ int LPS_SfxPlay(uint16_t id);
 /* Stop everything and release the channels. */
 void LPS_SfxSilence(void);
 
+/* Forget what is pending or sounding on the channels in `mask`, without
+ * sending anything: for channels the caller is about to clear itself
+ * (a program change), as when lent channels go back to the music. */
+void LPS_SfxForget(uint8_t mask);
+
 /* Master switch. Turning effects off releases anything sounding. */
 void LPS_SfxEnable(int on);
 

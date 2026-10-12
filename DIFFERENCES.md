@@ -543,6 +543,25 @@ it stands. What has not been measured on the original yet is under
   are not played under a scene's opening effect (about the first
   second of a line after 0x0E or 0x11), and an effect started over
   another silences the first. (No switch.)
+- **The gavel, the shouts and the gallery's murmur pause the music.**
+  On the DS they are samples played over the music. One channel is too
+  thin for them, so each has a second design across all four of the
+  synth's channels (`assets/audio/sfx.toml`, `[big]`): every blow of
+  the gavel, the six voice clips ("Objection!" from each of the four
+  lawyers, "Hold it!", "Take that!") and the gallery's murmur (0x3D).
+  While one plays, the music is **paused in place** and then resumed
+  from the same note on its own instruments. A track the game starts
+  meanwhile starts when the effect ends, so it comes up to a second
+  late. A gavel blow holds the music for about half a second, longer than
+  the gap between the triple gavel's blows, so the three share one
+  pause and the music never comes back between them. The
+  murmur leaves the effects channel free, so the text keeps its blips
+  under it. The two long ambiences (0x3F, the courtroom's, and 0x61,
+  SE037; 106 seconds each on the DS) play on the music's channels
+  while no music sounds: the murmur looped, and the low pad held. They
+  stop when the game makes music sound again or stops the effect. Over
+  music they play once with the music paused, like the rest. (Decision
+  D28. No switch; the one-channel designs remain as the fall-back.)
 
 ## Cartridge
 

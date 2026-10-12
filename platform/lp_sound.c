@@ -15,7 +15,9 @@
 // number, a gesture an effect id. Without that header (a bench build)
 // the plan is the library's default and the hooks below only count.
 //
-// The game's six hooks (src/aa_sound.h) sit at the bottom of this file.
+// The game's six hooks (src/aa_sound.h) sit at the bottom of this file,
+// after the big effects (decision D28), which play one effect across
+// the music's channels too, with the music paused under it.
 // What the DS's sequence player does that the synth cannot -- a volume
 // ramp, a pause that keeps its place, stopping one effect by id -- is
 // stood in for the way DIFFERENCES.md's Sound section says.
@@ -79,6 +81,205 @@ static unsigned EffectId(unsigned number)
 	}
 }
 
+// -- the big effects (decision D28) -----------------------------------------
+//
+// The DS plays the gavel, the shouts and the gallery's murmur as samples
+// over the music; here an effect has one channel (2), too thin for them.
+// So the bake carries a second design for those ids (assets/audio/
+// sfx.toml, [big]) across the music's channels as well, and while one
+// plays the song is **paused in place**: its notes cleared, its clock
+// stopped, and resumed from the same event when the effect is over, on
+// the timbres and bends it had (the lent channels' programs and bends
+// are put back). The music calls the game makes meanwhile are kept in
+// order and made at the end, so a track started under a shout starts
+// after it.
+//
+// The two held ambiences (0x3F, 0x61, the DS's 106-second sequences)
+// play when no music sounds: on the music's idle channels, the murmur
+// looped and the low drone left sounding (AA_BIG_DRONE), for the DS's
+// length or until the game makes music sound again (a track, a resume,
+// a volume back up) or stops the effect. Fired over music they are a
+// sting like the rest.
+//
+// Everything here runs with interrupts off: from the hooks through
+// SOUND_CALL, and from the clock's tick (LP_SoundTick), which ends a
+// sting or loops a hold on time whatever the game is doing.
+#ifdef AA_HAVE_AUDIO
+enum { M_START = 1, M_VOLUME, M_PAUSE, M_STOP };
+
+#define BIG_QUEUE 8
+
+static const aa_big_t *big_now;         // the big effect sounding, 0 = none
+static uint8_t big_hold;                // looped while no music sounds
+static uint8_t big_paused;              // the song paused for it, to resume
+static uint16_t big_left_ms;            // until it ends, or loops
+static uint16_t big_loops;              // a held one: loops still to play
+static uint8_t big_prog[LPS_CHANNELS];  // the music's programs before
+static uint8_t big_bend[LPS_CHANNELS];  // and its bends
+static struct {
+	uint8_t op, a;
+	uint16_t b;
+} big_queue[BIG_QUEUE];                 // the music calls made meanwhile
+static uint8_t big_queued;
+
+static const aa_big_t *BigOf(unsigned number)
+{
+	unsigned i;
+
+	for (i = 0; i < AA_BIG_COUNT; ++i)
+		if (aa_big[i].id == number)
+			return &aa_big[i];
+	return 0;
+}
+
+static uint16_t BigLength(const aa_big_t *b)
+{
+	return (uint16_t) (aa_sfx_bank.gestures[b->gesture].dur8 * LPS_SFX_TICK_MS
+	                   + LPS_SFX_TICK_MS);
+}
+
+// The four music calls as the library takes them.
+static void MusicDo(unsigned op, unsigned a, unsigned b)
+{
+	switch (op) {
+	case M_START:
+		music_now = &aa_song[aa_song_of[a]];
+		LPS_MusicPlay(music_now);
+		break;
+	case M_VOLUME:
+		if (a == 0)
+			LPS_MusicFadeToMute((uint16_t) (b * 1000u / 60u));
+		else if (a >= 0x40u || !LPS_MusicMuted())
+			LPS_MusicMute(0);
+		break;
+	case M_PAUSE:
+		LPS_MusicPause((int) a);
+		break;
+	case M_STOP:
+		LPS_MusicStop();
+		music_now = 0;
+		break;
+	default:
+		break;
+	}
+}
+
+// The big effect over: the lent channels cleared and put back on the
+// music's programs, the song resumed, the calls kept meanwhile made.
+static void BigEnd(void)
+{
+	uint8_t ch;
+	unsigned i;
+
+	if (!big_now)
+		return;
+	big_now = 0;
+	big_hold = 0;
+	LPS_SfxForget(AA_AUDIO_MUSIC_MASK);
+	LPS_VoiceSetSfxMask(AA_AUDIO_SFX_MASK);
+	for (ch = 0; ch < LPS_CHANNELS; ch++)
+		if (AA_AUDIO_MUSIC_MASK & (1u << ch)) {
+			LPS_ProgramForce(ch, big_prog[ch] == LPS_PROG_UNKNOWN ? 0x7Fu
+			                 : big_prog[ch]);
+			if (LPS_CurBend(ch) != big_bend[ch])
+				LPS_BendRaw(ch, big_bend[ch]);
+		}
+	if (big_paused) {
+		big_paused = 0;
+		LPS_MusicPause(0);
+	}
+	for (i = 0; i < big_queued; ++i)
+		MusicDo(big_queue[i].op, big_queue[i].a, big_queue[i].b);
+	big_queued = 0;
+}
+
+// A music call while a big effect sounds: kept for its end, except one
+// that makes music sound during a hold, which ends the hold first.
+static void Music(unsigned op, unsigned a, unsigned b)
+{
+	if (big_now) {
+		int audible = op == M_START || (op == M_PAUSE && a == 0)
+		              || (op == M_VOLUME && a >= 0x40u);
+
+		if (!(big_hold && audible) && big_queued < BIG_QUEUE) {
+			big_queue[big_queued].op = (uint8_t) op;
+			big_queue[big_queued].a = (uint8_t) a;
+			big_queue[big_queued].b = (uint16_t) b;
+			big_queued++;
+			return;
+		}
+		BigEnd();
+	}
+	MusicDo(op, a, b);
+}
+
+// Start (or strike again) a big effect. 0 if the engine refused it, and
+// the effect falls back on its one-channel design.
+static int BigStart(const aa_big_t *b)
+{
+	int fresh = big_now == 0;
+	int sounding;
+	uint8_t ch;
+
+	if (fresh) {
+		for (ch = 0; ch < LPS_CHANNELS; ch++) {
+			big_prog[ch] = LPS_CurProgram(ch);
+			big_bend[ch] = LPS_CurBend(ch);
+		}
+		big_paused = 0;
+		big_queued = 0;
+		sounding = LPS_MusicPlaying() && !LPS_MusicMuted();
+		// Paused without its releases: the effect's program changes
+		// below empty the channels at once, and two bytes a channel
+		// reach the synth sooner than three a note.
+		if (LPS_MusicPlaying()) {
+			LPS_MusicPauseQuiet();
+			big_paused = 1;
+		}
+		LPS_VoiceSetSfxMask(AA_AUDIO_SFX_MASK | AA_AUDIO_MUSIC_MASK);
+	} else {
+		sounding = big_paused && !LPS_MusicMuted();
+	}
+	if (!LPS_SfxPlay(b->gesture)) {
+		if (fresh) {
+			big_now = b;
+			BigEnd();
+		}
+		return 0;
+	}
+	if (fresh && big_paused) {
+		uint8_t idle = (uint8_t) (AA_AUDIO_MUSIC_MASK
+		                          & ~aa_sfx_bank.gestures[b->gesture].chmask);
+
+		for (ch = 0; ch < LPS_CHANNELS; ch++)
+			if (idle & (1u << ch))
+				LPS_ProgramForce(ch, 0x7Fu);    // the song's notes there
+	}
+	big_now = b;
+	big_hold = b->hold_s && !sounding;
+	big_left_ms = BigLength(b);
+	big_loops = big_hold ? (uint16_t) ((b->hold_s * 1000u + big_left_ms - 1u) / big_left_ms)
+	            : 0;
+	return 1;
+}
+
+// From the clock's tick.
+static void BigTick(unsigned ms)
+{
+	if (big_left_ms > ms) {
+		big_left_ms = (uint16_t) (big_left_ms - ms);
+		return;
+	}
+	if (big_hold && big_loops > 1u
+	    && ((big_now->flags & AA_BIG_DRONE) || LPS_SfxPlay(big_now->gesture))) {
+		big_loops--;
+		big_left_ms = BigLength(big_now);
+		return;
+	}
+	BigEnd();
+}
+#endif
+
 void LP_SoundInit(void)
 {
 	lps_config_t cfg = LPS_CONFIG_DEFAULT;
@@ -104,8 +305,13 @@ void LP_SoundInit(void)
 // tick drains at most one MIDI byte and steps the sequencer.
 void LP_SoundTick(void)
 {
-	if (sound_up)
+	if (sound_up) {
 		LPS_Tick(LP_CLOCK_TICK_MS);
+#ifdef AA_HAVE_AUDIO
+		if (big_now)
+			BigTick(LP_CLOCK_TICK_MS);
+#endif
+	}
 }
 
 int LP_SoundUp(void)
@@ -122,8 +328,7 @@ void AaPort_MusicStart(unsigned number)
 	MUSIC_MARK(1u << 24 | number, (uint32_t) LPS_MusicPlaying());
 #ifdef AA_HAVE_AUDIO
 	if (sound_up && number < AA_TRACK_SLOTS && aa_song_of[number] != 0xFFu) {
-		music_now = &aa_song[aa_song_of[number]];
-		SOUND_CALL(LPS_MusicPlay(music_now));
+		SOUND_CALL(Music(M_START, number, 0));
 		return;
 	}
 #endif
@@ -154,14 +359,8 @@ void AaPort_MusicVolume(unsigned target, unsigned frames)
 {
 	MUSIC_MARK(2u << 24 | target << 12 | frames, (uint32_t) LPS_MusicPlaying());
 #ifdef AA_HAVE_AUDIO
-	if (!sound_up)
-		return;
-	if (target == 0) {
-		SOUND_CALL(LPS_MusicFadeToMute((uint16_t) (frames * 1000u / 60u)));
-		return;
-	}
-	if (target >= 0x40u || !LPS_MusicMuted())
-		SOUND_CALL(LPS_MusicMute(0));
+	if (sound_up)
+		SOUND_CALL(Music(M_VOLUME, target, frames));
 #else
 	(void) target;
 	(void) frames;
@@ -173,8 +372,13 @@ void AaPort_MusicVolume(unsigned target, unsigned frames)
 void AaPort_MusicPause(int on)
 {
 	MUSIC_MARK(3u << 24 | (unsigned) on, (uint32_t) LPS_MusicPlaying());
-	if (sound_up)
-		SOUND_CALL(LPS_MusicPause(on));
+	if (!sound_up)
+		return;
+#ifdef AA_HAVE_AUDIO
+	SOUND_CALL(Music(M_PAUSE, on != 0, 0));
+#else
+	SOUND_CALL(LPS_MusicPause(on));
+#endif
 }
 
 // sub_0205ED40: the music stopped; the track field goes to 0xFF with it,
@@ -182,20 +386,34 @@ void AaPort_MusicPause(int on)
 void AaPort_MusicStop(void)
 {
 	MUSIC_MARK(4u << 24, (uint32_t) LPS_MusicPlaying());
-	if (sound_up)
-		SOUND_CALL(LPS_MusicStop());
+	if (!sound_up)
+		return;
 #ifdef AA_HAVE_AUDIO
-	music_now = 0;
+	SOUND_CALL(Music(M_STOP, 0, 0));
+#else
+	SOUND_CALL(LPS_MusicStop());
 #endif
 }
 
-// sub_02060BB8 on the effect handle: the effect's gesture. An id with no
-// design (assets/audio/sfx.toml; 0x6F, which has no sequence either)
-// counts and stays silent.
+// sub_02060BB8 on the effect handle: the effect's gesture -- its big
+// design first, where it has one (above). An id with no design
+// (assets/audio/sfx.toml; 0x6F, which has no sequence either) counts and
+// stays silent.
 void AaPort_EffectStart(unsigned number)
 {
 	number = EffectId(number);
 #ifdef AA_HAVE_AUDIO
+	if (sound_up) {
+		const aa_big_t *b = BigOf(number);
+		int ok = 0;
+
+		if (b)
+			SOUND_CALL(ok = BigStart(b));
+		if (ok) {
+			effect_last = number;
+			return;
+		}
+	}
 	if (sound_up && number < (unsigned) (sizeof aa_sfx_index / sizeof aa_sfx_index[0])
 	    && aa_sfx_index[number] != 0xFFu) {
 		effect_last = number;
@@ -215,6 +433,13 @@ void AaPort_EffectStop(unsigned number)
 {
 	number = EffectId(number);
 	if (sound_up && number == effect_last) {
+#ifdef AA_HAVE_AUDIO
+		if (big_now && big_now->id == number) {
+			SOUND_CALL(BigEnd());
+			effect_last = 0xFFFFu;
+			return;
+		}
+#endif
 		SOUND_CALL(LPS_SfxSilence());
 		effect_last = 0xFFFFu;
 	}
