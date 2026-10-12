@@ -15,6 +15,11 @@
 //
 
 #include <stdio.h>
+
+// platform/lp_game.c's capture switch: no box, so no line either.
+#ifndef LP_WINDOW_HIDE
+#define LP_WINDOW_HIDE 0
+#endif
 #include <string.h>
 
 #include "loopy.h"
@@ -738,7 +743,7 @@ int main(void)
 		// a Check, whose pages are the view as the record's art is: the
 		// box goes there (platform/lp_game.c), and the line went on being
 		// typed over Maya's phone log (the user, perf24).
-		if (SceneCtx()->window_shown && !LP_RecordView(SceneGlobals())
+		if (SceneCtx()->window_shown && !LP_RecordView(SceneGlobals()) && !LP_WINDOW_HIDE
 		    && !AaRecord_CheckUp(SceneGlobals()))
 			LP_TextBlit();
 #endif

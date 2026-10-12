@@ -167,6 +167,11 @@ static int SceneViewY(const AaScene *s)
 // 0xFFFE its verdict, 0xFFFD case 2's visitor room with Maya, 0xFFFC the
 // penalty bar, 0xFFFB the game over, 0xFFFA case 2's plan examine, 0xFFF9 the guilty verdict).
 // 0, the default, never.
+// For a capture of what lies under the dialogue box (a mock-up of the
+// DS's blended box): the box and its line are not drawn. 0, the default.
+#ifndef LP_WINDOW_HIDE
+#define LP_WINDOW_HIDE 0
+#endif
 #ifndef LP_GAME_GOTO
 #define LP_GAME_GOTO 0
 #endif
@@ -795,6 +800,11 @@ static void Logic(unsigned held, unsigned pressed)
 		if (talk_frames >= (unsigned) LP_GAME_GOTO_AFTER
 		    && frames_run % 30u == 0u)
 			pad.pressed |= AA_KEY_A;
+		// And on the way there: a section's start may ask to save the
+		// cleared stage first (sections 2 and 4), which the idle test
+		// of LP_GAME_AUTO does not answer.
+		if (g.state != 3 && talk_frames == 0u && frames_run % 30u == 15u)
+			pad.pressed |= AA_KEY_A;
 	}
 	if (LP_GAME_START_AT) {
 		static int asked;
@@ -1212,7 +1222,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// top screen: nothing hides them there, and the R of a testimony
 	// (state6_sub1, 0x0202E4FC) leaves the box and the line alone.
 	LP_WHERE(0x23);
-	if (!scene_hidden)
+	if (!scene_hidden && !LP_WINDOW_HIDE)
 		LP_WindowDraw(&display);
 	else if (!record_view)
 		LP_WindowArrow();       // the Check's page arrow (AaPort_Arrow)

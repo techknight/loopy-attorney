@@ -85,6 +85,36 @@ void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 {
 	unsigned sit, n;
 
+#ifdef LP_ROUTE_PARK_MSG
+	// For a capture of one stretch of a case: once the script reaches
+	// message LP_ROUTE_PARK_MSG of section LP_ROUTE_PARK_SECTION, the
+	// route lets go, and A comes every second and a half, so each line
+	// of the stretch is on screen long enough for a shot.
+	{
+		static unsigned parked, frames, talking;
+
+#ifdef LP_ROUTE_PARK_JUMP
+		// Or sooner: the route takes the section's card and questions,
+		// and after five seconds of its talk with the touch machine idle
+		// (the save question at a section's start is in the talk, and
+		// a jump under it leaves the question waiting) the script is
+		// sent there.
+		if (!parked && g->section == LP_ROUTE_PARK_SECTION && g->state == 3
+		    && !AaTouch_Busy(g->touch) && ++talking == 300u)
+			AaVm_GoTo(ctx, g, LP_ROUTE_PARK_MSG);
+#endif
+		if (!parked && g->section == LP_ROUTE_PARK_SECTION
+		    && ctx->message == LP_ROUTE_PARK_MSG) {
+			parked = 1;
+			printf("R park %u %#x\n", (unsigned) g->section, (unsigned) ctx->message);
+		}
+		if (parked) {
+			pad->held = 0;
+			pad->pressed = (uint16_t) (++frames % 90u == 0u ? AA_KEY_A : 0u);
+			return;
+		}
+	}
+#endif
 	AaRoute_Pad(ctx, g, pad, &sit);
 	if (!AaRoute_Holding() && AaRoute_SkipOk(g))
 		pad->held |= AA_KEY_B;
