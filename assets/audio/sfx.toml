@@ -790,7 +790,7 @@ steps = [
 
 [big.0x66]
 for = "the confetti after \"Not Guilty\" (game state 3's verdict, Confetti6 in src/aa_state.c) (added at the user's request, 2026-10-12)"
-why = "the wave's 1.9 s bright burst as a celebration: the crash doubled, a quick rising major arpeggio on the bright pluck to two octaves up, and a string chord swelling under it for the length of the burst"
+why = "the wave's 1.9 s bright burst, carried on for the confetti's four seconds, as a celebration: the crash doubled, a quick rising major arpeggio on the bright pluck to two octaves up, and a string chord swelling under it for the length of the burst"
 programs = [96, 100, 39, 100]
 priority = "fatal"
 steps = [
@@ -809,3 +809,22 @@ steps = [
     {at = 1020, ch = 0, note = 96, gate = 700},
 ]
 duration = 1900
+# Part 2, straight after on the same instruments, so the sound lasts as
+# long as the confetti falls (240 frames, four seconds; the user,
+# perf26): the strings step up to the fourth and back (a plagal close),
+# the pluck twinkles over them, the crash once more on the last chord.
+steps2 = [
+    {at = 0, ch = 1, note = 77, gate = 900},
+    {at = 8, ch = 3, note = 69, gate = 900},
+    {at = 100, ch = 0, note = 84, gate = 120},
+    {at = 250, ch = 0, note = 88, gate = 120},
+    {at = 400, ch = 0, note = 91, gate = 150},
+    {at = 600, ch = 0, note = 89, gate = 150},
+    {at = 1000, ch = 1, note = 76, gate = 950},
+    {at = 1000, ch = 2, note = 56, gate = 900},
+    {at = 1008, ch = 3, note = 67, gate = 950},
+    {at = 1020, ch = 0, note = 88, gate = 150},
+    {at = 1170, ch = 0, note = 91, gate = 150},
+    {at = 1320, ch = 0, note = 96, gate = 600},
+]
+duration2 = 2000

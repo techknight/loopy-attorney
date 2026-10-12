@@ -69,6 +69,7 @@
 #if defined(LP_SCENE_picture) || defined(LP_SCENE_message) || defined(LP_SCENE_game)
 #include "aa_pack.h"
 #include "aa_render.h"
+#include "aa_touch.h"
 #include "lp_scene.h"
 #endif
 
@@ -733,8 +734,12 @@ int main(void)
 		// testimony's line goes with the box (state6_sub1,
 		// 0x0202E4FC), and so does the box's slide (sub_0201C4B0).
 		// Nor while the court record has the view (D12): on the DS the
-		// line waits on the top screen, here under the record.
-		if (SceneCtx()->window_shown && !LP_RecordView(SceneGlobals()))
+		// line waits on the top screen, here under the record. Nor under
+		// a Check, whose pages are the view as the record's art is: the
+		// box goes there (platform/lp_game.c), and the line went on being
+		// typed over Maya's phone log (the user, perf24).
+		if (SceneCtx()->window_shown && !LP_RecordView(SceneGlobals())
+		    && !AaRecord_CheckUp(SceneGlobals()))
 			LP_TextBlit();
 #endif
 #ifdef LP_LOADTRACE

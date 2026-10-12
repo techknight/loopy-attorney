@@ -1206,7 +1206,13 @@ void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			if (g->display->layer2_y != 0)
 				break;
 			if (g->character_shown) {
-				AaAnim_Fade(g, 4, 1);
+				// The port's guard: the fade starts from full strength,
+				// and on the port's one view (the DS's touch-screen copy)
+				// the way in has already faded the character out. Faded
+				// again, Gumshoe came back for the blend's frames at
+				// every A and went (the user, perf24). The wait stays.
+				if (g->character && (g->character->flags & AA_OF_DRAWN))
+					AaAnim_Fade(g, 4, 1);
 				s->byte1f = EX_BLEND_FRAMES;
 			} else {
 				s->byte1f = 0;

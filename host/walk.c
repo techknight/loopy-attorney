@@ -29,6 +29,7 @@
 #include "aa_move.h"
 #include "aa_ops_gen.h"
 #include "aa_route.h"
+#include "aa_render.h"
 
 #include "port.h"
 #include "walk.h"

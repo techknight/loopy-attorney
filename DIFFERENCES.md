@@ -228,7 +228,8 @@ it stands. What has not been measured on the original yet is under
   the piece and not otherwise. The bench is not shown, and neither is
   the "Select area via Touch Screen" banner with its two arrows: on one
   screen they point at nothing, so the dialogue box stays where it is
-  (the banner's count still runs, so the timing is the DS's). L pans a
+  (the banner's count still runs, so the timing is the DS's), and the
+  line stays up through the slides the DS hides it for. L pans a
   wide picture, as on the DS. (Switch: `XX_TOUCH_PROMPT` in
   src/aa_touch_xexam.c, 0.)
 - **The choice screen is in the view, and its arrows are gone.** The DS
@@ -556,8 +557,9 @@ it stands. What has not been measured on the original yet is under
   meanwhile starts when the effect ends, so it comes up to two seconds
   late. A gavel blow holds the music for about half a second, longer than
   the gap between the triple gavel's blows, so the three share one
-  pause and the music never comes back between them. The
-  murmur leaves the effects channel free, so the text keeps its blips
+  pause and the music never comes back between them. The confetti's
+  sound runs in two parts, four seconds, as long as the confetti
+  falls. The murmur leaves the effects channel free, so the text keeps its blips
   under it. The two long ambiences (0x3F, the courtroom's, and 0x61,
   SE037; 106 seconds each on the DS) play on the music's channels
   while no music sounds: the murmur looped, and the low pad held. They

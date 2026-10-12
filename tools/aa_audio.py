@@ -345,6 +345,16 @@ class SfxMap:
             st['ch'] = ch
         e['programs'] = progs
         e['hold'] = int(v.get('hold', 0))
+        # A second part played straight after on the same timbres, for
+        # an effect longer than one gesture's two seconds.
+        e['then'] = None
+        if 'steps2' in v:
+            w = {k: x for k, x in v.items() if k not in ('steps2', 'duration2', 'hold')}
+            w['steps'] = v['steps2']
+            w.pop('duration', None)
+            if 'duration2' in v:
+                w['duration'] = v['duration2']
+            e['then'] = SfxMap.big_entry(w, name + ' (part 2)', path)
         if not (0 <= e['hold'] <= 255):
             raise BakeError(f'{path}: {name}: hold is seconds, 0..255')
         return e
@@ -861,8 +871,16 @@ def build_sfx(smap, layered, report):
     bigs = []
     for i in sorted(smap.big):
         g = make_big(f'big 0x{i:02X}', smap.big[i], layered, report)
-        bigs.append((i, len(gestures), g['hold'], 1 if g['drone'] else 0))
+        then = 0xFF
+        if smap.big[i]['then'] is not None:
+            g2 = make_big(f'big 0x{i:02X} (part 2)', smap.big[i]['then'], layered, report)
+            g2['progset_of'] = (0xFF,) * 4      # the timbres part 1 left
+            g2['noclear'] = True
+            then = len(gestures) + 1
+        bigs.append((i, len(gestures), g['hold'], 1 if g['drone'] else 0, then))
         gestures.append(g)
+        if then != 0xFF:
+            gestures.append(g2)
     progsets = []
     for g in gestures:
         ps = g.get('progset_of', (g['program'], 0xFF, 0xFF, 0xFF))
@@ -895,8 +913,9 @@ def c_sfx(gestures, index, extra, progsets, bigs):
             slot = st[4] if len(st) > 4 else 0
             notes.append(f'{{{at8},LPS_SFXNOTE_MAKE({SFXOP_C[op]},{slot}),{arg},{gate8}}}')
         mask = f'0x{g["chmask"]:02X}' if 'chmask' in g else 'AA_AUDIO_SFX_MASK'
+        clear = '0' if g.get('noclear') else 'LPS_SFX_F_CLEAR'
         gest.append(f'\t{{ {first}, {len(g["steps"])}, {PRIORITY_C[g["priority"]]}, {mask}, '
-                    f'{g["progset"]}, LPS_SFX_F_CLEAR, {g["dur8"]} }},  /* {g["name"]}: {g["for"]} */')
+                    f'{g["progset"]}, {clear}, {g["dur8"]} }},  /* {g["name"]}: {g["for"]} */')
     out = [f'static const lps_sfxnote_t aa_sfx_notes[{max(1, len(notes))}] = {{']
     for i in range(0, len(notes), 4):
         out.append('\t' + ','.join(notes[i:i + 4]) + ',')
@@ -924,11 +943,13 @@ def c_sfx(gestures, index, extra, progsets, bigs):
     out.append('/* The big effects (decision D28): the effect id, its gesture across the')
     out.append(' * music\'s channels, how many seconds it is held when no music sounds')
     out.append(' * (0: a sting, played once with the music paused), and AA_BIG_DRONE')
-    out.append(' * when it is held by never releasing its notes rather than looped. */')
-    out.append('typedef struct { uint8_t id, gesture, hold_s, flags; } aa_big_t;')
+    out.append(' * when it is held by never releasing its notes rather than looped; then,')
+    out.append(' * a second gesture played straight after on the same timbres, or 0xFF. */')
+    out.append('typedef struct { uint8_t id, gesture, hold_s, flags, then, pad; } aa_big_t;')
     out.append('#define AA_BIG_DRONE 1')
     out.append(f'static const aa_big_t aa_big[{max(1, len(bigs))}] = {{')
-    out += [f'\t{{ 0x{i:02X}, {gi}, {h}, {fl} }},' for i, gi, h, fl in bigs] or ['\t{ 0xFF, 0, 0, 0 },']
+    out += ([f'\t{{ 0x{i:02X}, {gi}, {h}, {fl}, 0x{th:02X}, 0 }},' for i, gi, h, fl, th in bigs]
+            or ['\t{ 0xFF, 0, 0, 0, 0xFF, 0 },'])
     out.append('};')
     out.append(f'#define AA_BIG_COUNT {len(bigs)}')
     return '\n'.join(out) + '\n'

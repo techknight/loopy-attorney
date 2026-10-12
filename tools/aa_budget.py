@@ -121,7 +121,7 @@ def audio_baked_bytes():
     counts tools/aa_audio.py writes beside its golden hashes: an event is
     an lps_ev_t of 4 bytes, a song's record 12, the track index 32; an
     effect step is 4 bytes, a gesture 8, a program set 4, the effect
-    index 128, the bank's record 16 and a big effect's row 4
+    index 128, the bank's record 16 and a big effect's row 6
     (platform/lps/lps_seq.h, lps_sfx.h). 0 before the first bake."""
     if not os.path.exists(AUDIO_GOLDEN):
         return 0
@@ -141,7 +141,7 @@ def audio_baked_bytes():
                 if len(w) >= 9:
                     bigs = int(w[8])
     return (events * 4 + songs * 12 + 32
-            + steps * 4 + gestures * 8 + progsets * 4 + 128 + 16 + bigs * 4)
+            + steps * 4 + gestures * 8 + progsets * 4 + 128 + 16 + bigs * 6)
 
 
 def blocks_as_built(struct):

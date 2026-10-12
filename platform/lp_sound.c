@@ -114,6 +114,7 @@ static uint8_t big_hold;                // looped while no music sounds
 static uint8_t big_paused;              // the song paused for it, to resume
 static uint16_t big_left_ms;            // until it ends, or loops
 static uint16_t big_loops;              // a held one: loops still to play
+static uint8_t big_part;                // 1 once a second part has begun
 static uint8_t big_prog[LPS_CHANNELS];  // the music's programs before
 static uint8_t big_bend[LPS_CHANNELS];  // and its bends
 static struct {
@@ -132,10 +133,15 @@ static const aa_big_t *BigOf(unsigned number)
 	return 0;
 }
 
+static uint16_t GestureLength(unsigned gesture)
+{
+	return (uint16_t) (aa_sfx_bank.gestures[gesture].dur8 * LPS_SFX_TICK_MS
+	                   + LPS_SFX_TICK_MS);
+}
+
 static uint16_t BigLength(const aa_big_t *b)
 {
-	return (uint16_t) (aa_sfx_bank.gestures[b->gesture].dur8 * LPS_SFX_TICK_MS
-	                   + LPS_SFX_TICK_MS);
+	return GestureLength(b->gesture);
 }
 
 // The four music calls as the library takes them.
@@ -257,6 +263,7 @@ static int BigStart(const aa_big_t *b)
 	}
 	big_now = b;
 	big_hold = b->hold_s && !sounding;
+	big_part = 0;
 	big_left_ms = BigLength(b);
 	big_loops = big_hold ? (uint16_t) ((b->hold_s * 1000u + big_left_ms - 1u) / big_left_ms)
 	            : 0;
@@ -274,6 +281,14 @@ static void BigTick(unsigned ms)
 	    && ((big_now->flags & AA_BIG_DRONE) || LPS_SfxPlay(big_now->gesture))) {
 		big_loops--;
 		big_left_ms = BigLength(big_now);
+		return;
+	}
+	// A sting longer than one gesture: its second part, on the same
+	// timbres (the confetti's four seconds).
+	if (!big_hold && !big_part && big_now->then != 0xFFu
+	    && LPS_SfxPlay(big_now->then)) {
+		big_part = 1;
+		big_left_ms = GestureLength(big_now->then);
 		return;
 	}
 	BigEnd();

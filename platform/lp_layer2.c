@@ -76,6 +76,16 @@ static int loaded;
 // Case 3's opening grass (AaPort_DriftLayer): the picture slides by
 // layer2_x, and only its rows with something in them are drawn.
 static int drift, drift_y0, drift_y1;
+// Its opaque pixels as runs, made once at the load: three bytes a run
+// (the picture column it starts at, its length less one, its colour)
+// and each row's first run. The grass is a tenth opaque -- 9,985 pixels
+// in 1,043 runs over its 155 rows -- so a frame fills the runs rather
+// than testing 39,680 pixels (the user found the slide chunky, perf25).
+// The runs are written over the picture's own pixels as they are read
+// (work RAM has no 3 KB to spare): a run's three bytes stay behind the
+// 128 of the row being read, and the palette at the tail is untouched.
+#define drift_run picture
+static uint16_t drift_row[H + 1u];
 #define DRIFT_OVERLAY 2u               // the pack's third (AA_PACK_OVERLAY_DRIFT)
 static unsigned loads;
 static int last_result;
@@ -170,7 +180,7 @@ void AaPort_Overlay(unsigned which)
 // others, with colour 0 transparent.
 void AaPort_DriftLayer(void)
 {
-	unsigned y, i;
+	unsigned y, i, n;
 
 	last_result = AaPack_Overlay(DRIFT_OVERLAY, picture,
 	                            (unsigned) sizeof picture);
@@ -182,14 +192,35 @@ void AaPort_DriftLayer(void)
 	}
 	drift_y0 = H;
 	drift_y1 = 0;
-	for (y = 0; y < H; ++y)
-		for (i = 0; i < W / 2u; ++i)
-			if (picture[y * (W / 2u) + i]) {
-				if ((int) y < drift_y0)
-					drift_y0 = (int) y;
-				drift_y1 = (int) y + 1;
+	n = 0;
+	for (y = 0; y < H; ++y) {
+		const uint8_t *src = picture + y * (W / 2u);
+
+		drift_row[y] = (uint16_t) n;
+		for (i = 0; i < W; ) {
+			unsigned v = (i & 1u) ? src[i >> 1] >> 4 : src[i >> 1] & 15u, j = i + 1u;
+
+			if (!v) {
+				i++;
+				continue;
+			}
+			while (j < W && ((j & 1u) ? src[j >> 1] >> 4 : src[j >> 1] & 15u) == v)
+				j++;
+			if (n * 3u + 3u > y * (W / 2u)) {      // would overtake the reading
+				LP_PortTrap(LP_TRAP_EFFECT);
 				break;
 			}
+			drift_run[n * 3u] = (uint8_t) i;
+			drift_run[n * 3u + 1u] = (uint8_t) (j - i - 1u);
+			drift_run[n * 3u + 2u] = (uint8_t) v;
+			n++;
+			if ((int) y < drift_y0)
+				drift_y0 = (int) y;
+			drift_y1 = (int) y + 1;
+			i = j;
+		}
+	}
+	drift_row[H] = (uint16_t) n;
 	loads++;
 	LP_AnimLayer2Bank(1);
 	Palette(LP_AnimLayer2Base());
@@ -197,27 +228,37 @@ void AaPort_DriftLayer(void)
 
 // The grass at BG2's offset: screen column x shows map column
 // (x + hofs) & 511, which is picture column that - 8 inside 8..263
-// and nothing elsewhere. Drawn whole every frame over its rows (it
-// moves every frame), declared, so the next clear puts the moon back.
+// and nothing elsewhere -- so picture column c lands on screen column
+// (c + 8 - hofs) & 511, a run whole or split by the map's wrap. Drawn
+// every frame over its rows (it moves every frame), declared, so the
+// next clear puts the moon back.
 LP_RAMLEAF static void DriftDraw(unsigned hofs, unsigned base)
 {
 	uint8_t *fb = LP_Fb();
+	unsigned shift = (8u - hofs) & 0x1FFu;
 	int y;
 
 	for (y = drift_y0; y < drift_y1; ++y) {
-		const uint8_t *src = picture + (unsigned) y * (W / 2u);
 		uint8_t *dst = fb + y * LP_FB_W;
-		unsigned m = hofs & 0x1FFu, x;
+		unsigned r = drift_row[y], r1 = drift_row[y + 1];
 
-		for (x = 0; x < W; ++x, m = (m + 1u) & 0x1FFu) {
-			unsigned c = m - 8u, b, v;
+		for (; r < r1; ++r) {
+			const uint8_t *run = &drift_run[r * 3u];
+			unsigned x0 = (run[0] + shift) & 0x1FFu, x1 = x0 + run[1] + 1u, x, e;
+			uint8_t v = (uint8_t) (base + run[2]);
 
-			if (c >= W)
-				continue;
-			b = src[c >> 1];
-			v = (c & 1u) ? b >> 4 : b & 15u;
-			if (v)
-				dst[x] = (uint8_t) (base + v);
+			if (x0 < W) {
+				e = x1 < W ? x1 : W;
+				for (x = x0; x < e; ++x)
+					dst[x] = v;
+			}
+			if (x1 > 0x200u) {              // the part past the wrap
+				e = x1 - 0x200u;
+				if (e > W)
+					e = W;
+				for (x = 0; x < e; ++x)
+					dst[x] = v;
+			}
 		}
 	}
 	if (drift_y1 > drift_y0)

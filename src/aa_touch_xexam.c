@@ -239,7 +239,13 @@ static void Mode0(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 	t->ex.y = 0x200;
 	t->ex.dx = 0;
 	t->ex.dy = 0;
-	ctx->window_shown = 0;
+	// The DS hides the line (and clears the box below) while the bench
+	// slides away and the picture slides up, until mode 1's end. The
+	// port shows neither slide (XX_TOUCH_PROMPT), so the prompt only
+	// blinked out for those frames and came back (the user, perf24):
+	// it stays.
+	if (XX_TOUCH_PROMPT)
+		ctx->window_shown = 0;
 	/* the text box's tilemap rows (0x020D1C54 + 0x380, 0x140 words) cleared */
 	t->mode[d] = 1;
 	t->phase[d] = 0;
