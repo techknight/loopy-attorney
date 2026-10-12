@@ -2,7 +2,6 @@
 #include "loopy/bios.h"
 #include "lp_clock.h"
 
-void LP_SeeISR(void);          // platform/lp_video.c
 
 /*
 All vector functions MUST be declared with __attribute__((interrupt_handler)) to
@@ -105,9 +104,8 @@ void (* const vector_table[])(void) = {
 	doNothing, doNothing, doNothing, doNothing,
 /* IRQ and on-chip module interrupts */
 /* Set nonzero, nonmasked priority in IPRA-IPRB to enable */
-	// IRQ0..IRQ7. IRQ0 is the VDP's raster compare: the see-through
-	// box's palette swap (platform/lp_video.c).
-	LP_SeeISR, doNothing, doNothing, doNothing,
+	// IRQ0..IRQ7
+	doNothing, doNothing, doNothing, doNothing,
 	doNothing, doNothing, doNothing, doNothing,
 	// DMAC0..DMAC3 (DEI, Reserved)
 	doNothing, RESERVED,

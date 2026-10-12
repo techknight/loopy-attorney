@@ -43,7 +43,7 @@ static uint32_t bg_dirty[2]; // bit r = row r needs publishing
 
 static uint16_t pal_shadow[0x100];
 static uint8_t pal_dirty;
-// The see-through box: see LP_SeeISR below. 0, the default, is off.
+// The see-through box (platform/lp_boxsee.c). 0, the default, is off.
 #ifndef LP_BOX_SEE
 #define LP_BOX_SEE 0
 #endif
@@ -1754,12 +1754,6 @@ static void BlitToPage(int page)
 
 void LP_VideoInit(void)
 {
-	// IRQ0 (the see-through box): a falling edge latches the request, so
-	// a pulse that lands while interrupts are briefly held is not lost.
-	if (LP_BOX_SEE) {
-		INTC_ICR = (uint16_t) (INTC_ICR | 0x0080u);
-		sys_setInterruptPriority(INT_PRIO_IRQ0, 0xF);
-	}
 	unsigned i;
 
 	LP_TRACE(0x10);
@@ -2016,30 +2010,9 @@ LP_RAMFUNC void LP_VideoBlit(void)
 #endif
 }
 
-// The frame sync. bios_vsync() blocks interrupts for long stretches on
-// the console (lp_clock.c), which would hold IRQ0 back past the box;
-// with the see-through box the wait is the VDP's own line counter,
-// interrupts on. Every blank line reads at or above the visible count,
-// whether the counter goes negative (LoopyMSE) or counts on (the console,
-// LoopyDOOM's platform/loopy_vdp.h): the first such line is the blank's
-// start. The pad is read from the VDP directly (lp_input.c), so nothing
-// the BIOS refreshes in its wait is missed.
-static void VSync(void)
-{
-	if (!LP_BOX_SEE) {
-		bios_vsync();
-		return;
-	}
-	while ((VDP.VCOUNT & 0x1FFu) >= (unsigned) LP_VRES)
-		;
-	while ((VDP.VCOUNT & 0x1FFu) < (unsigned) LP_VRES)
-		;
-}
-
 void LP_VideoFlip(void)
 {
 	unsigned i;
-	int palette_written = 0;
 
 	// bios_vsync() also refreshes biosvar_gamepad, and it is the frame sync
 	// that works on real hardware -- the vblank IRQ1 does not fire there.
@@ -2049,7 +2022,7 @@ void LP_VideoFlip(void)
 	// loopy-maniac's answer (read a free-running ITU2 delta instead of
 	// counting interrupts) comes in with the fidelity milestone; under
 	// LoopyMSE tick counting is exact.
-	VSync();
+	bios_vsync();
 
 	// ~39 blank lines. Everything below is bounded well inside that: worst
 	// case is 2 KB of map rows + 512 B palette + 512 B OAM + one 16-bit
@@ -2088,6 +2061,8 @@ void LP_VideoFlip(void)
 		scroll_dirty = 0;
 	}
 
+	if (LP_BOX_SEE)
+		LP_BoxSeeVblank(fb_display_shift != 0);
 	PublishBg(0, BG0_MAP_W);
 	PublishBg(1, BG1_MAP_W);
 
@@ -2095,10 +2070,7 @@ void LP_VideoFlip(void)
 		for (i = 0; i < 0x100; ++i)
 			VDP.PALETTE[i] = pal_shadow[i];
 		pal_dirty = 0;
-		palette_written = 1;
 	}
-	if (LP_BOX_SEE)
-		LP_SeeArm(palette_written, pal_shadow, fb_display_shift != 0);
 	if (backdrop_dirty) {
 		VDP.BACKDROP_A = backdrop_shadow;
 		VDP.BACKDROP_B = backdrop_shadow;

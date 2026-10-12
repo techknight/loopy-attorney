@@ -31,6 +31,7 @@
 
 #include "lp_platform.h"
 #include "lp_video.h"
+#include "lp_boxsee.h"
 #include "aa_screen.h"
 #define AA_FONT_GEN_DEFINE     /* the font's one definition */
 #include "aa_font_gen.h"
@@ -68,6 +69,7 @@ void AaPort_TextClear(void)
 {
 	clears++;
 	memset(canvas, 0, sizeof canvas);
+	LP_BoxSeeDirty((int) canvas_x, (int) canvas_y, CANVAS_W, CANVAS_H);
 }
 
 // sub_020243F0: where the canvas is shown from. The original moves its 24
@@ -76,6 +78,7 @@ void AaPort_TextPlace(unsigned margin, unsigned y)
 {
 	canvas_x = margin;
 	canvas_y = y;
+	LP_BoxSeeDirtyAll();            // the holes were for the old place
 }
 
 // sub_020245B8: draw a glyph at (pen_x, line) in colour 0..3.
@@ -107,6 +110,8 @@ void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line,
 		return;
 	}
 
+	// The see-through box's holes follow the ink (platform/lp_boxsee.c).
+	LP_BoxSeeDirty((int) (canvas_x + pen_x), (int) (canvas_y + y0), 16, AA_FONT_H);
 	for (row = 0; row < AA_FONT_H; ++row) {
 		uint8_t *dst = &canvas[(y0 + row) * CANVAS_W];
 		unsigned half;
@@ -179,6 +184,7 @@ void LP_TextClearLine(unsigned line)
 	if (y0 + 16u > CANVAS_H)
 		return;
 	memset(&canvas[y0 * CANVAS_W], 0, 16u * CANVAS_W);
+	LP_BoxSeeDirty((int) canvas_x, (int) (canvas_y + y0), CANVAS_W, 16);
 }
 
 // Composite the canvas into the frame. Index 0 is transparent, so the

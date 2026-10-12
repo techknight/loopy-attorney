@@ -80,6 +80,7 @@
 #include "lp_strip.h"
 #include "lp_text.h"
 #include "lp_window.h"
+#include "lp_boxsee.h"
 #include "lp_port.h"
 #include "lp_route.h"
 #include "lp_video.h"
@@ -1168,11 +1169,16 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// choice's answers, a menu, the record, a pop-up, nor (below, once
 	// the characters' pass knows) a shout. Decided before the characters
 	// draw: they are drawn under it whole while it is see-through.
-	LP_WindowSee(!LP_MenuBlank() && !scene_hidden
-	             && LP_WindowTop(&display) == AA_WINDOW_TOP_AT_REST
-	             && !(LP_ChoiceUp() && !AaChoice_Away(&touch))
-	             && !LP_MenuUp() && !LP_PopupUp(&g)
-	             && !LP_RecordUp(&g));
+	{
+		int box = !LP_MenuBlank() && !scene_hidden && LP_WindowTop(&display) >= 0;
+		int may = box && LP_WindowTop(&display) == AA_WINDOW_TOP_AT_REST
+		          && !(LP_ChoiceUp() && !AaChoice_Away(&touch))
+		          && !LP_MenuUp() && !LP_PopupUp(&g) && !LP_RecordUp(&g)
+		          && !LP_CursorUp() && !(g.flags1 & AA_GF1_SHAKING);
+
+		LP_BoxSeeFrame(box, may, LP_WindowBodyIndex());
+		LP_WindowSee(may && LP_BoxSeeOn());
+	}
 	if (!LP_MenuBlank() && !scene_hidden) {
 #ifdef LP_LOADTRACE
 		uint32_t t0 = LP_ClockMS(), t1;
@@ -1187,8 +1193,14 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		LP_AnimBand(scene.picture == 0x1Eu && !(scene.flags15 & 1u)
 		            ? 152 : 0);
 		LP_AnimDraw(&g);
-		if (LP_AnimOverPending())
-			LP_WindowSee(0);        // a shout over the box: solid under it
+		if (LP_AnimOverPending() && LP_WindowSeeing()) {
+			// A shout over the box: solid under it, and the blend off
+			// (the shout is the bitmap's, and the layer would dim it).
+			LP_WindowSee(0);
+			LP_BoxSeeFrame(1, 0, LP_WindowBodyIndex());
+		} else if (LP_AnimOverPending()) {
+			LP_BoxSeeFrame(LP_WindowTop(&display) >= 0, 0, LP_WindowBodyIndex());
+		}
 #ifdef LP_LOADTRACE
 		t1 = LP_ClockMS();
 #endif
@@ -1276,11 +1288,9 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		LP_CursorDraw(&g);
 	}
 	LP_RecordSync(&g);
-	// The swap for the page this frame drew, armed as it goes up.
-	LP_VideoSee(LP_WindowSeeing() ? AA_WINDOW_TOP_AT_REST : -1, LP_WindowBodyIndex());
 #ifdef LP_SEE_TRACE
 	if (frames_run % 60u == 0u)
-		printf("S see%d top%d blank%d hid%d ch%d mn%d pp%d rc%d ov%d\n", LP_WindowSeeing(),
+		printf("S see%d on%d top%d blank%d hid%d ch%d mn%d pp%d rc%d ov%d\n", LP_WindowSeeing(), LP_BoxSeeOn(),
 		       LP_WindowTop(&display), LP_MenuBlank(), scene_hidden, LP_ChoiceUp(),
 		       LP_MenuUp(), LP_PopupUp(&g), LP_RecordUp(&g), LP_AnimOverPending());
 #endif
@@ -1300,4 +1310,30 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// an ordinary frame costs.
 	if (step_ms > step_ms_max && step_ms < 100u)
 		step_ms_max = step_ms;
+#ifdef LP_STATS_SERIAL
+	// **A console reading** (LoopyMSE under-reports cost): once a second,
+	// one short line on the debug port -- frames drawn, game frames run,
+	// the drawing step's average and worst in ms, and how many of the
+	// frames had the see-through box. Read through the Floopy Drive's
+	// serial link at 38400 (LP_SERIAL_BAUD) with a logger on the PC.
+	// The line itself costs about 10 ms once a second.
+	{
+		static uint32_t t0;
+		static unsigned draws, sum, worst, seen, logic0;
+		uint32_t now = LP_ClockMS();
+
+		draws++;
+		sum += step_ms;
+		if (step_ms > worst && step_ms < 100u)
+			worst = step_ms;
+		seen += (unsigned) LP_BoxSeeOn();
+		if (now - t0 >= 1000u) {
+			printf("F d%u g%u a%u w%u s%u\n", draws, frames_run - logic0,
+			       draws ? sum / draws : 0u, worst, seen);
+			t0 = now;
+			draws = sum = worst = seen = 0;
+			logic0 = frames_run;
+		}
+	}
+#endif
 }

@@ -41,6 +41,7 @@
 #include "lp_text.h"
 #include "lp_video.h"
 #include "lp_window.h"
+#include "lp_boxsee.h"
 
 #include "aa_window_gen.h"
 #include "aa_arrow_gen.h"
@@ -48,11 +49,12 @@
 
 static int shown;
 static unsigned draws;
-// The see-through box (LP_BOX_SEE, platform/lp_video.c): this frame the
-// box's inside is not drawn, the scene shows there, and the palette swap
-// tints it. Its top and bottom edge rows stay solid -- the swap's writes
-// land while they are drawn -- and the side edges lose their body colour.
+// The see-through box (LP_BOX_SEE, platform/lp_boxsee.c): this frame the
+// box's body colour is not drawn, anywhere in it, the scene shows there,
+// and the screens' blend tints it.
 static int see;
+// The advance arrow's place (with the rest of it at the end of this file).
+static int arrow_x, arrow_y, arrow_wanted;
 
 // Defined with the rest of the arrow at the end of this file.
 static void ArrowDraw(int dy);
@@ -554,7 +556,7 @@ void LP_WindowDraw(const AaDisplay *d)
 				++c;
 				continue;
 			}
-			if (see && r > 0u && r + 1u < AA_WINDOW_ROWS) {
+			if (see) {
 				uint8_t body = (uint8_t) LP_WindowBodyIndex();
 
 				if (flat[tile] != body)
@@ -612,14 +614,23 @@ void LP_WindowDraw(const AaDisplay *d)
 		for (c = 0; c < AA_TAG_COLS; ++c) {
 			unsigned tile = aa_tag_join[tag_right][c];
 
-			if (tile < AA_WINDOW_TILES)
+			if (tile >= AA_WINDOW_TILES)
+				continue;
+			if (see)
+				CellSee(aa_window_tile[tile], (col + (int) c) * 8,
+				        ty + 2 * 8, (uint8_t) LP_WindowBodyIndex());
+			else
 				Cell(aa_window_tile[tile], (col + (int) c) * 8,
 				     ty + 2 * 8);
 		}
 		LP_FbTouch(tx, ty + 2 * 8, AA_TAG_COLS * 8, 8);
+		// The see-through layer's holes follow the join (a new speaker).
+		LP_BoxSeeDirty(tx, ty + 2 * 8, AA_TAG_COLS * 8, 8);
 	} else
 		TagLetGo();
 	draws++;
+	// And the arrow, there or not.
+	LP_BoxSeeDirty(arrow_x, arrow_y + dy, AA_ARROW_SIZE, AA_ARROW_SIZE);
 	ArrowDraw(dy);
 }
 // The arrow alone, for a screen that hides the box but pages on the
@@ -642,7 +653,6 @@ void LP_WindowArrow(void)
 // (tools/aa_arrow_gen.py). Every pixel is the font's own ink, so it
 // costs the palette nothing -- the third thing in this file of which
 // that is true, after the box and the name tags.
-static int arrow_x, arrow_y, arrow_wanted;
 static unsigned arrow_draws;
 
 unsigned LP_WindowArrows(void) { return arrow_draws; }

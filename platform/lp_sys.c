@@ -72,10 +72,16 @@ void *_sbrk(ptrdiff_t incr)
 
 static bool serial_ready;
 
+// The debug port's speed. A console log read through the Floopy Drive's
+// serial link (LP_STATS_SERIAL) wants 38400.
+#ifndef LP_SERIAL_BAUD
+#define LP_SERIAL_BAUD 9600
+#endif
+
 void LP_DebugPrint(const char *s)
 {
 	if (!serial_ready) {
-		serial_begin(9600);
+		serial_begin(LP_SERIAL_BAUD);
 		serial_ready = true;
 	}
 	serial_print((char *) s);
