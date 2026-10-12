@@ -252,6 +252,17 @@ static int Word(const char *s, int x, int y, uint8_t ink)
 	return x;
 }
 
+// A word's width in the same advances, for a word blinked off: its
+// place is kept, so what follows it does not move.
+static int WordWidth(const char *s)
+{
+	int w = 0;
+
+	for (; *s; ++s)
+		w += (int) LP_TextAdvance(GlyphOf(*s));
+	return w;
+}
+
 // LP_LOADING_HINT (platform/lp_scene.c): the DS has no such word -- its
 // loads are spread over frames under the scene's fade -- so this is the
 // port's own, for a look on the console before anything is decided. It
@@ -388,11 +399,14 @@ static void TitleDraw(const AaGlobals *g)
 	int x = LABEL_X;
 
 	if (what == AA_TITLE_MENU_NEW) {
+		// Blinked off, the word's place is kept (WordWidth): a guess at
+		// it moved Continue left and right with the blink (the user,
+		// perf21).
 		if (!(blink && title_cursor == 0))
 			x = ChoiceWord("New Game", x, LABEL_Y, title_cursor == 0 ? C_KEY : C_LABEL,
 			               title_list, 0, AA_KEY_A);
 		else
-			x += 60;
+			x += WordWidth("New Game");
 		if (title_count > 1 && !(blink && title_cursor == 1))
 			ChoiceWord("Continue", x + LABEL_GAP, LABEL_Y,
 			           title_cursor == 1 ? C_KEY : C_LABEL, title_list, 1, AA_KEY_A);
@@ -422,7 +436,7 @@ static void TitleDraw(const AaGlobals *g)
 		if (!blink)
 			x = Word("Continue", x, LABEL_Y, C_KEY);
 		else
-			x += 60;
+			x += WordWidth("Continue");
 		x = Label("A", "OK", x + LABEL_GAP, LABEL_Y);
 		Label("B", "Back", x, LABEL_Y);
 	} else if (what == AA_TITLE_MENU_QUESTION) {
@@ -521,6 +535,7 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		// (sub_02031514) and R turns no tab (sub_020954C0).
 		int present = t->by_present || g->state_b3 == 1 || g->state_b3 == 2;
 		unsigned mode = t->mode[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
+		unsigned phase = t->phase[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
 		static int last_present;
 
 		// The game word is rewritten before the list's plates drop
@@ -546,16 +561,35 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		// The detail steps to the item either side with Left and
 		// Right (the DS's arrows on its touch screen): named here, and
 		// clickable.
+		int row2 = LABEL_X;
+
 		if (kind == AA_TS_DETAIL) {
 			int x2 = KeyWord("<", LABEL_X, LABEL2_Y, C_KEY, AA_KEY_LEFT);
 
-			KeyWord(">", x2 + 8, LABEL2_Y, C_KEY, AA_KEY_RIGHT);
+			row2 = KeyWord(">", x2 + 8, LABEL2_Y, C_KEY, AA_KEY_RIGHT) + LABEL_GAP;
 		}
 		x = Label("B", "Back", x, LABEL_Y);
-		if (!present)
-			x = Label("R", t->cursor.profiles ? "Evidence" : "Profiles", x, LABEL_Y);
-		if (present)
-			x = Label("C", "Present", x, LABEL_Y);
+		// The tab reads 1 through the record's entry and flips to 0 as
+		// it ends (src/aa_touch_record.c, ListSetup / ListEnter): the
+		// list coming up is the evidence, so R names the profiles from
+		// the first frame, not "Evidence" for the entry's few (the
+		// user, perf21).
+		if (!present) {
+			int profiles = t->cursor.profiles;
+
+			if (kind == AA_TS_RECORD && (mode == 0 || (mode == 1 && phase == 0)))
+				profiles = 0;
+			x = Label("R", profiles ? "Evidence" : "Profiles", x, LABEL_Y);
+		}
+		// With the penalty marks up the first row reaches under them,
+		// so Present takes the second row, as Menu does (the user,
+		// perf21: the marks over "Present"'s end).
+		if (present) {
+			if (MarksUp())
+				Label("C", "Present", row2, LABEL2_Y);
+			else
+				x = Label("C", "Present", x, LABEL_Y);
+		}
 		// The list on show is not named on the second row: the record's
 		// own tab says it, and the word under "R Profiles" read as a
 		// second, stray label (the user, perf20).
@@ -575,12 +609,24 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		// R and Start under the one flag game state 4's [6] and [8]
 		// test for both (src/aa_invest.c): the record, and the save
 		// question (sub_02025C24).
-		if (!(g->flags1 & AA_GF1_BIT4)) {
-			int x2 = Label("R", "Record", LABEL_X, LABEL2_Y);
+		{
+			int x2 = LABEL_X;
 
-			Label("S", "Menu", x2, LABEL2_Y);
+			if (!(g->flags1 & AA_GF1_BIT4)) {
+				x2 = Label("R", "Record", x2, LABEL2_Y);
+				x2 = Label("S", "Menu", x2, LABEL2_Y);
+			}
+			// L pans a wide room here as well (game state 4's [1],
+			// src/aa_invest.c; the DS's arrow plates sit on this
+			// screen, AaInv_PanArrows): named only in Examine until
+			// the user missed it (perf21).
+			if (AaInv_RoomPans(g) && !g->scene->scrolling)
+				Label("L", "Pan", x2, LABEL2_Y);
 		}
-	} else if (LP_CursorUp()) {
+	} else if (LP_CursorUp() && !(g->touch
+	                              && g->touch->state[g->touch->depth] == AA_TS_XEXAM)) {
+		// (The trial's evidence examine shows the same cursor, and
+		// has its own words below.)
 		// Examine (touch state 06, mode 2): A examines at the box --
 		// always, "No clue" when nothing is there -- and B is the
 		// Back plate; the Court Record plate is in this pool as

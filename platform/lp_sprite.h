@@ -53,6 +53,8 @@ void LP_SpriteDrawUnder(const struct AaDisplay *d);
 // about to change, and if so, what they covered put back first.
 void LP_SpriteUnderCheck(const struct AaDisplay *d);
 void LP_SpriteDraw(void);
+// The script's sprites at priority 2, under the box: before the window.
+void LP_SpriteDrawMid(void);
 // The verdict's letters this frame (game state 9), after the sprites.
 void LP_VerdictDraw(void);
 // A game frame begins: the letters it hands over replace the last one's.

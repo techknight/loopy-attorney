@@ -59,7 +59,49 @@ PICTURE_COLOURS = {0x06: 144}
 # thumbnails' are -- k-means in OKLab over the picture's colours
 # (tools/aa_census.py) -- here over the whole picture, and the result is
 # an ordinary four-bit picture, which the port widens from PAL_BASE.
-SIXTEEN_COLOUR_PICTURES = (0xCE, 0xCF, 0xD0, 0xD1, 0xE3)
+SIXTEEN_COLOUR_PICTURES = (0xE3,)
+
+# **The case art, fitted to the view** (the user, 2026-10-12, replacing
+# D23's sixteen colours and the scroll): each 256 x 384 picture halved
+# to 128 x 192 by a 2 x 2 average in the hardware's five-bit RGB, set
+# in the middle of a 256 x 192 picture between black bands, and
+# quantised to the 176 colours every background has. The whole art is
+# on screen at once and keeps its colour; src/aa_title.c shows it at
+# rest (AA_SELECT_ART_FIT).
+FIT_HALF_PICTURES = (0xCE, 0xCF, 0xD0, 0xD1)
+
+
+def _fit_half(px, pal, w, h):
+    """A 256 x 384 picture -> 256 x 192 RGB texels: halved, centred,
+    black either side."""
+    entries = struct.unpack(f'<{len(pal) // 2}H', pal)
+    rgb = [(e & 31, (e >> 5) & 31, (e >> 10) & 31) for e in entries]
+    if (w, h) != (VIEW_W, 2 * VIEW_H):
+        raise ValueError(f'case art is {w} x {h}, not 256 x 384')
+    half_w, left = VIEW_W // 2, VIEW_W // 4
+    out = [(0, 0, 0)] * (VIEW_W * VIEW_H)
+    for y in range(VIEW_H):
+        for x in range(half_w):
+            acc = [0, 0, 0]
+            for dy in (0, 1):
+                for dx in (0, 1):
+                    i = px[(2 * y + dy) * w + 2 * x + dx]
+                    c = rgb[i] if i < len(rgb) else (0, 0, 0)
+                    for a in range(3):
+                        acc[a] += c[a]
+            out[y * VIEW_W + left + x] = tuple((v + 2) // 4 for v in acc)
+    return out
+
+
+def _quantise_rgb(texels, limit=PAL_COLOURS):
+    """RGB texels -> (pixels re-indexed from PAL_BASE, colours), as
+    quantise() does for a paletted picture."""
+    hist = {}
+    for k in texels:
+        hist[k] = hist.get(k, 0) + 1
+    colours = sorted(hist) if len(hist) <= limit else median_cut(dict(hist), limit)
+    where = {k: nearest(colours, k) for k in hist}
+    return bytes(PAL_BASE + where[k] for k in texels), colours
 
 
 def _sixteen(px, pal):
@@ -230,6 +272,9 @@ def bake(rom, data, record, colours_out=None, picture=None):
         pixels = bytes(packedpx)
         colours = [(w2 & 31, (w2 >> 5) & 31, (w2 >> 10) & 31)
                    for w2 in struct.unpack(f'<{len(pal) // 2}H', pal)]
+    elif picture in FIT_HALF_PICTURES:
+        pixels, colours = _quantise_rgb(_fit_half(px, pal, w, h))
+        w, h = VIEW_W, VIEW_H
     elif picture in SIXTEEN_COLOUR_PICTURES:
         pixels, colours = _sixteen(px, pal)
         four = True

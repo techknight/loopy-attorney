@@ -200,6 +200,7 @@ GEN_HEADERS = src/aa_gen/aa_text_gen.h src/aa_gen/aa_anim_gen.h \
               src/aa_gen/aa_desc_gen.h \
               src/aa_gen/aa_arrow_gen.h \
               src/aa_gen/aa_menu_ends_gen.h \
+              src/aa_gen/aa_talk_mark_gen.h \
               src/aa_gen/aa_game_over_gen.h \
               src/aa_gen/aa_conti_gen.h \
               src/aa_gen/aa_static_gen.h \
@@ -252,6 +253,8 @@ src/aa_gen/aa_arrow_gen.h: tools/aa_arrow_gen.py tools/aa_rom.py
 
 src/aa_gen/aa_menu_ends_gen.h: tools/aa_menu_ends_gen.py tools/aa_census.py tools/aa_rom.py
 	python3 tools/aa_menu_ends_gen.py
+src/aa_gen/aa_talk_mark_gen.h: tools/aa_talk_mark_gen.py tools/aa_record_art.py tools/aa_rom.py
+	python3 tools/aa_talk_mark_gen.py
 
 src/aa_gen/aa_game_over_gen.h: tools/aa_game_over_gen.py tools/aa_facts.py tools/aa_pack_util.py tools/aa_rom.py
 	python3 tools/aa_game_over_gen.py

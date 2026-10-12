@@ -47,6 +47,7 @@
 #include "aa_vm.h"
 #include "aa_gen/aa_menu_ends_gen.h"
 #include "aa_gen/aa_static_gen.h"
+#include "aa_gen/aa_talk_mark_gen.h"
 
 #include "lp_anim.h"
 #include "lp_cursor.h"
@@ -55,6 +56,7 @@
 #include "lp_platform.h"
 #include "lp_video.h"
 #include "lp_mouse.h"
+#include "lp_scene.h"
 
 // The label's own shape. Declared here the way platform/lp_choice.c
 // declares the answer plate's, because the generated AA_PACK_LABEL_*
@@ -118,6 +120,70 @@ static int last_result;
 static int drew;
 // Each plate's +4 and +5, copied from the touch machine by the sync.
 static uint8_t plate_pressed[AA_SLOTS_MAX], plate_hidden[AA_SLOTS_MAX];
+// **The Talk plates' tick**: a topic already talked about (group 2
+// flag, the talk record's byte 8 + slot) has OBJ art kind 0x6B at x 2,
+// eight lines above its slot (0x02056990-0x020569C0, sub_020442B4;
+// screenshots/ref-ds-q-talk-after1.png). The port had none (the
+// user, perf21). Drawn in the live palette's nearest colours, as the
+// interface sprites are: it costs no bank.
+static uint8_t talked[AA_SLOTS_MAX];
+static uint8_t mark_map[16];
+static unsigned mark_map_made;
+
+static void MarkMap(void)
+{
+	unsigned gen = LP_FadeChanges() + LP_SceneLoads() + 1u, c, i;
+
+	if (mark_map_made == gen)
+		return;
+	mark_map[0] = 0;
+	for (c = 1; c < 16u; ++c) {
+		unsigned rgb = aa_talk_mark_pal[c], best = 1;
+		int r = (int) ((rgb >> 10) & 31u), gg = (int) ((rgb >> 5) & 31u), b = (int) (rgb & 31u);
+		int best_d = 0x7FFFFFFF;
+
+		for (i = 1; i < 256u; ++i) {
+			unsigned q = LP_FadeBase(i);
+			int dr = r - (int) ((q >> 10) & 31u), dg = gg - (int) ((q >> 5) & 31u),
+			    db = b - (int) (q & 31u);
+			int d = dr * dr + dg * dg + db * db;
+
+			if (d < best_d) {
+				best_d = d;
+				best = i;
+				if (d == 0)
+					break;
+			}
+		}
+		mark_map[c] = (uint8_t) best;
+	}
+	mark_map_made = gen;
+}
+
+static void MarkBlit(int x0, int y0)
+{
+	uint8_t *fb = LP_Fb();
+	unsigned y, x;
+
+	for (y = 0; y < AA_TALK_MARK_H; ++y) {
+		const uint8_t *src = &aa_talk_mark[y * (AA_TALK_MARK_W / 2u)];
+		int yy = y0 + (int) y;
+
+		if (yy < 0 || yy >= AA_VIEW_H)
+			continue;
+		for (x = 0; x < AA_TALK_MARK_W; x += 2u) {
+			int xx = x0 + (int) x;
+			uint8_t b = *src++;
+
+			if (xx < 0 || xx + 1 >= AA_VIEW_W)
+				continue;
+			if (b & 15u)
+				fb[yy * LP_FB_W + xx] = mark_map[b & 15u];
+			if (b >> 4)
+				fb[yy * LP_FB_W + xx + 1] = mark_map[b >> 4];
+		}
+	}
+}
 
 static unsigned GoldBank(void) { return is_talk ? 2u : 3u; }
 static unsigned BanksWanted(void) { return is_talk ? 3u : 4u; }
@@ -351,6 +417,10 @@ void LP_MenuDraw(unsigned selected)
 			BlitAt(aa_menu_end_right, AA_MENU_END_W, AA_MENU_END_H,
 			       right, y, base);
 		}
+		if (is_talk && talked[i]) {
+			MarkMap();
+			MarkBlit(AA_TALK_MARK_X, y + AA_TALK_MARK_DY);
+		}
 	}
 	LP_FbTouch(0, 0, AA_VIEW_W, AA_VIEW_H);
 	drew = 1;
@@ -448,9 +518,13 @@ void LP_MenuSync(const AaGlobals *g)
 		const AaTouchScreen *s = &g->touch->scr[g->touch->depth];
 		unsigned i;
 
+		int record = talk ? AaTalk_Find(g, g->character ? g->character->character : 0) : -1;
+
 		for (i = 0; i < loaded && i < AA_SLOTS_MAX; ++i) {
 			plate_pressed[i] = s->slot[i].pressed;
 			plate_hidden[i] = s->slot[i].hidden;
+			talked[i] = (uint8_t) (record >= 0
+			                       && AaGlobals_Flag(g, 2, g->scene->talk[record][8 + i]));
 		}
 	}
 	// The thumbnail follows the highlighted place, at the machine's

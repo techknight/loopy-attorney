@@ -231,9 +231,21 @@ static struct {
 
 // sub_02025CCC: how many episodes the select offers, the progress byte's
 // case half -- capped at four, since the fifth case is not in the port.
+//
+// **AA_ALL_EPISODES** (the port's; the user, 2026-10-11): all four
+// cases are offered from a fresh cartridge, and a case's end goes
+// to the select without the reveal's walk and "A brand new Episode
+// has been added." (there is nothing new to add), its cursor on the
+// case after the one finished. The progress byte is kept as the DS
+// keeps it, so replaying an earlier case still marks its text read.
+// 0 gives the DS's unlocking. DIFFERENCES.md, "All four cases".
+
 unsigned AaTitle_Episodes(const AaGlobals *g)
 {
 	unsigned n = (unsigned) g->progress >> 4;
+
+	if (AA_ALL_EPISODES)
+		return AA_TITLE_EPISODES;
 
 	if (n < 1u)
 		n = 1u;
@@ -555,12 +567,11 @@ void AaTitle_Message(AaCtx *ctx, AaGlobals *g, unsigned message)
 // steps), and Up and Down scroll the tall picture while the plates
 // stand, so its lower half, which the DS shows only as it slides by,
 // can be looked at.
-#ifndef AA_SELECT_ART_ALL
-#define AA_SELECT_ART_ALL 1
-#endif
-#ifndef AA_SELECT_SCROLL_BY_HAND
-#define AA_SELECT_SCROLL_BY_HAND 1
-#endif
+// AA_SELECT_ART_FIT (the user, 2026-10-12, in place of the scroll):
+// the art is baked halved to the view's height, 128 x 192 between
+// black bands at 176 colours (tools/aa_pack_util.py,
+// FIT_HALF_PICTURES), so it stands at rest and does not slide or
+// scroll. It and the pack go together.
 #define TOP_ART_LAST    5u              // pictures 1-5 are the cases' art
 #define TOP_SCROLL_STEP 4               // lines a frame while Up or Down is held
 #define TOP_SCROLL_JUMP 48              // and on the press itself (a mouse click)
@@ -654,7 +665,7 @@ static void TitleTop(AaGlobals *g)
 		top.step++;
 		return;
 	case 2:
-		if (AA_SELECT_SCROLL_BY_HAND) {
+		if (AA_SELECT_SCROLL_BY_HAND || AA_SELECT_ART_FIT) {
 			// At rest from the first frame: where the slide would end
 			// (AaFrame_Scroll's top, scroll_y 0).
 			g->scene->scrolling = 0;
@@ -681,6 +692,7 @@ static void TitleTop(AaGlobals *g)
 }
 
 static void SelectPhase(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
+static unsigned RevealTarget(unsigned part);
 
 // Mode 3's frame (0x0204C440): the phase, then the top screen's picture.
 static void SelectMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
@@ -776,6 +788,11 @@ static void SelectPhase(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		return;
 	case 5:         /* 0x0204AFEC: from the end of a case, at rest */
 		g->card_option = (uint8_t) (count - 1u);
+		// With every case offered the last plate is not the new
+		// case: the one after the case just finished is.
+		if (AA_ALL_EPISODES && RevealTarget(g->section) != 0u
+		    && RevealTarget(g->section) < count)
+			g->card_option = (uint8_t) RevealTarget(g->section);
 		TopReset(0);                    /* the block zeroed, no hold */
 		AaPort_TitleArt(AA_TITLE_ART_LOGO);
 		Fade(g, 1, 1, BOOT_FADE_LAYERS);
@@ -1176,6 +1193,10 @@ static void RevealMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 
 	switch (t->phase[d]) {
 	case 0:
+		if (AA_ALL_EPISODES) {
+			RevealSkip(ctx, g, t);       /* nothing new to announce */
+			return;
+		}
 		RevealCase(ctx, g, t);
 		break;
 	case 2:

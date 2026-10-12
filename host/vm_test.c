@@ -3983,6 +3983,13 @@ static void test_save(void)
 	AaTouch_Reset(&touch);
 	touch.state[0] = AA_TS_TITLE;
 	touch.mode[0] = 5;
+	if (AA_ALL_EPISODES) {
+		/* Every case offered: no walk and no message; the logo held
+		   three seconds, then the question. */
+		SAVE_UNTIL(g.state == 10, 600, &idle);
+		CHECK(g.reveal == 2 && ctx.message != 5);
+		CHECK(touch_last > 170);
+	} else {
 	SAVE_UNTIL(ctx.message == 5, 400, &idle);
 	CHECK(ctx.message == 5 && g.reveal == 1);
 	frames = touch_last;
@@ -3995,6 +4002,7 @@ static void test_save(void)
 	SAVE_UNTIL(ctx.flags & AA_CF_HALTED, 50, &idle);
 	SaveFrame(&ctx, &g, &a_key);
 	SAVE_UNTIL(g.state == 10, 200, &idle);
+	}
 	CHECK(g.state == 10 && g.state_b2 == 2 && g.state_b3 == 1);
 	SAVE_UNTIL(TOP_MODE(2), 400, &idle);
 	CHECK(TOP_MODE(2) && touch.depth == 0 && g.card_option == 0 && ctx.message == 0);
@@ -4235,7 +4243,8 @@ static void test_title(void)
 	TouchFrame(&ctx, &g, &a_key);
 	TOUCH_UNTIL(touch.mode[0] == 3 && touch.phase[0] == 1, 200, &idle);
 	CHECK(touch.mode[0] == 3 && touch.phase[0] == 1);
-	CHECK(port_trace.title_menu == AA_TITLE_MENU_EPISODE && port_trace.title_count == 1);
+	CHECK(port_trace.title_menu == AA_TITLE_MENU_EPISODE
+	      && port_trace.title_count == (AA_ALL_EPISODES ? 4u : 1u));
 	/* 0x0204ABF0 (D23): case 1 in play, so the DS would show the
 	   courthouse (0xE3); the port shows the case's own art, 0xCE
 	   (AA_SELECT_ART_ALL), at rest with no slide (AA_SELECT_SCROLL_BY_HAND)
@@ -4245,23 +4254,11 @@ static void test_title(void)
 	CHECK(g.scene->picture == 0xCEu);
 	CHECK(g.scene->scrolling == 0 && g.scene->scroll_y == 0);
 	CHECK(g.fade_kind == 0 && g.display->brightness == 0);
-	/* Up and Down scroll the tall art: a jump on the press, lines held,
-	   between its top and AA_SCROLL_REST_Y. */
-	CHECK(AaTitle_TopArt(&g));
+	/* The art fitted to the view (AA_SELECT_ART_FIT): at rest, and Up
+	   and Down leave it there. */
+	CHECK(!AaTitle_TopArt(&g));
 	TouchFrame(&ctx, &g, &down_key);
-	CHECK(g.scene->scroll_y == 48);
-	{
-		static const AaPad hold_down = { AA_KEY_DOWN, 0 };
-		static const AaPad hold_up = { AA_KEY_UP, 0 };
-		int k;
-
-		for (k = 0; k < 60; ++k)
-			TouchFrame(&ctx, &g, &hold_down);
-		CHECK(g.scene->scroll_y == AA_SCROLL_REST_Y);
-		for (k = 0; k < 60; ++k)
-			TouchFrame(&ctx, &g, &hold_up);
-		CHECK(g.scene->scroll_y == 0);
-	}
+	CHECK(g.scene->scroll_y == 0 && g.scene->scrolling == 0);
 	TouchFrame(&ctx, &g, &a_key);
 	TOUCH_UNTIL(g.state != 1, 400, &idle);
 	CHECK(g.state == 3 && g.sub_state == 0 && g.section == 0);
@@ -4303,7 +4300,7 @@ static void test_title(void)
 
 	// And the episode select's count: case 3 reached offers three.
 	g.progress = 0x30;
-	CHECK(AaTitle_Episodes(&g) == 3);
+	CHECK(AaTitle_Episodes(&g) == (AA_ALL_EPISODES ? 4u : 3u));
 	g.progress = 0x5F;
 	CHECK(AaTitle_Episodes(&g) == 4);          /* never the fifth */
 }
@@ -4776,7 +4773,9 @@ static void test_xexam_screen(void)
 	AaTouch_Frame(&ctx, &g, &idle);
 	CHECK(touch.xexam_picture == 3 && touch.phase[1] == 1);
 	AaTouch_Frame(&ctx, &g, &idle);
-	CHECK(touch.phase[1] == 2 && port_trace.picture_show == 0x70 && (g.display->flags & AA_DF_LAYER_2));
+	/* The DS's top screen shows the bench (0x70) here; the port's one
+	   view keeps the examined picture (XX_TOUCH_PROMPT 0). */
+	CHECK(touch.phase[1] == 2 && port_trace.picture_show != 0x70 && (g.display->flags & AA_DF_LAYER_2));
 	AaTouch_Frame(&ctx, &g, &idle);
 	CHECK(touch.phase[1] == 3 && port_trace.picture_show == 3 && ctx.sprite_dy == 8);
 	for (n = 0; n < 40 && touch.mode[1] == 1; ++n)
@@ -4785,11 +4784,13 @@ static void test_xexam_screen(void)
 	// and stops on the frame it would reach 0x138: 25 frames.
 	CHECK(n == 25 && touch.mode[1] == 2 && g.display->layer2_y == 0x13F);
 	CHECK(ctx.sprite_dy == 8 * 25 && ctx.window_shown == 1 && !(g.display->flags & AA_DF_LAYER_2));
-	// The banner: object 0x44 made, 0x18 frames up, the arrows; then
-	// the eased cursor from (0, 0x18) to the middle.
+	// The banner's count, 0x18 frames up -- its touch-screen prompt and
+	// arrows not made on the port (XX_TOUCH_PROMPT 0), the box left at
+	// rest; then the eased cursor from (0, 0x18) to the middle.
 	for (n = 0; n < 60 && touch.phase[1] == 0; ++n)
 		AaTouch_Frame(&ctx, &g, &idle);
-	CHECK(touch.phase[1] == 1 && AaAnim_Find(&g, 0x44) && AaAnim_Find(&g, 0x46));
+	CHECK(touch.phase[1] == 1 && !AaAnim_Find(&g, 0x44) && !AaAnim_Find(&g, 0x46));
+	CHECK(g.display->text_scroll_y == 0);
 	CHECK(s->flag21 == 0 && g.ex_x == 0 && g.ex_y == 0x18);
 	for (n = 0; n < 60 && touch.mode[1] == 2; ++n)
 		AaTouch_Frame(&ctx, &g, &idle);

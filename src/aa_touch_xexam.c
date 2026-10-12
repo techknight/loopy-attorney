@@ -144,6 +144,15 @@ static uint32_t PictureFlags(unsigned picture)
 // leave from phase 10. Answers 1 the frame the banner is up. The text
 // box follows it (its y 0x86 - count for English, placed by
 // sub_020243F0); the banner's objects are drawn by the object pass.
+//
+// **The port makes neither object** (DIFFERENCES.md, "The evidence
+// examine is in the view"): 0x44 is "Select area via Touch Screen" and
+// 0x46 its two arrows bobbing toward the touch screen, which on one
+// screen point at nothing (the user, perf21: "an erroneous prompt
+// pointing nowhere"). The count runs as the DS's, so the timing is
+// kept; the box stays where it is rather than rising over a gap.
+#define XX_TOUCH_PROMPT 0
+
 static int Banner(AaCtx *ctx, AaGlobals *g, unsigned object)
 {
 	AaObject *obj;
@@ -152,13 +161,14 @@ static int Banner(AaCtx *ctx, AaGlobals *g, unsigned object)
 	if (g->touch->banner_phase < 11) {
 		if (g->touch->banner_phase < 10) {
 			if (g->touch->banner_phase == 0) {
-				AaAnim_Object(g, object, 0);
+				if (XX_TOUCH_PROMPT)
+					AaAnim_Object(g, object, 0);
 				g->touch->banner_count = 0;
 				g->touch->banner_phase++;
 			} else if (g->touch->banner_phase == 1 || g->touch->banner_phase == 2) {
 				if (g->touch->banner_count > 0x17) {
 					g->touch->banner_count = 0x18;
-					if (g->touch->banner_phase == 1)
+					if (XX_TOUCH_PROMPT && g->touch->banner_phase == 1)
 						AaAnim_Object(g, XX_OBJECT_ARROWS, 0);
 					g->touch->banner_phase++;
 					up = 1;
@@ -180,7 +190,7 @@ static int Banner(AaCtx *ctx, AaGlobals *g, unsigned object)
 		obj->y = (int16_t) (0x78 - g->touch->banner_count);
 	if ((obj = AaAnim_Find(g, object)) != 0)
 		obj->y = (int16_t) (0x78 - g->touch->banner_count);
-	g->display->text_scroll_y = (uint16_t) g->touch->banner_count;
+	g->display->text_scroll_y = XX_TOUCH_PROMPT ? (uint16_t) g->touch->banner_count : 0u;
 	// The DS also raises the text's own y, to 0x86 - count (English;
 	// 0x94 otherwise): its text is sprites over the box's BG layer. The
 	// port's text canvas already takes the layer's offset, so it stays at
@@ -259,7 +269,12 @@ static void Mode1(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 		disp->layer2_x = 0;
 		disp->layer2_y = 0;
 		/* the second screen's layers, palettes and picture map: not ported */
-		ShowPicture(g, XX_BENCH);
+		// The desaturated bench is the DS top screen's ground under the
+		// picture sliding up; the port's one view keeps the examined
+		// picture, and showing the bench put a frame of a grey Phoenix
+		// between the prompt and the plan (the user, perf21).
+		if (XX_TOUCH_PROMPT)
+			ShowPicture(g, XX_BENCH);
 		t->phase[d]++;
 		break;
 	case 2:
@@ -633,5 +648,11 @@ void AaTouch_State0E(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		break;
 	}
 	// The touch screen's cursor (sub_020432FC) is drawn while slot 0 is
-	// shown: the Loopy's is the Examine cursor's (platform/lp_cursor.c).
+	// shown (flag21 clear): the Loopy's is the Examine cursor's
+	// (platform/lp_cursor.c), at the eased point. **It was never asked
+	// for** until perf22: the screen took the pad and C checked the
+	// point, with nothing on screen to say where it was (the user,
+	// perf21, case 2's plan: "no visible cursor").
+	if (t->state[t->depth] == AA_TS_XEXAM)
+		AaPort_ExamineCursor(g->ex_x, g->ex_y, 0, !AaTouch_Screen(t)->flag21);
 }

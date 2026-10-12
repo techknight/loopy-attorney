@@ -766,7 +766,18 @@ static unsigned ArtVariant(const AaGlobals *g)
 	unsigned profiles = detail ? t->cursor.profiles != 0 : TrayShown(&t->cursor) != 0;
 	unsigned check = detail && AaRecord_HasCheck(g);
 	unsigned present = t->by_present || g->state_b3 == 1 || g->state_b3 == 2;
+	unsigned mode = t->mode[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
+	static unsigned last_present;
 
+	// The game word is rewritten before the list's plates drop
+	// (0x020957E4, mode 9's present), so for the leave the art would turn
+	// to the other set, the Profiles plate up on the emptied record (the
+	// user, perf21): the last set shown stays until the list is gone, as
+	// the strip's row does (platform/lp_strip.c).
+	if (Kind(g) == AA_TS_RECORD && (mode == 3 || mode == 9))
+		present = last_present;
+	else
+		last_present = present;
 	return detail << 3 | profiles << 2 | check << 1 | present;
 }
 

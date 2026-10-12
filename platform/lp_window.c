@@ -562,6 +562,13 @@ void LP_WindowDraw(const AaDisplay *d)
 	draws++;
 	ArrowDraw(dy);
 }
+// The arrow alone, for a screen that hides the box but pages on the
+// player (the Check's, src/aa_touch_record.c).
+void LP_WindowArrow(void)
+{
+	ArrowDraw(0);
+}
+
 // -- the advance arrow --------------------------------------------------
 //
 // The little triangle that says "press A". `sub_02023A08` puts it up on

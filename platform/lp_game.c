@@ -151,7 +151,7 @@
 // sent to message LP_GAME_GOTO of that section, once, and A is pressed
 // every half second after (0xFFFF runs case 1's close-up itself instead,
 // 0xFFFE its verdict, 0xFFFD case 2's visitor room with Maya, 0xFFFC the
-// penalty bar, 0xFFFB the game over).
+// penalty bar, 0xFFFB the game over, 0xFFFA case 2's plan examine, 0xFFF9 the guilty verdict).
 // 0, the default, never.
 #ifndef LP_GAME_GOTO
 #define LP_GAME_GOTO 0
@@ -742,6 +742,20 @@ static void Logic(unsigned held, unsigned pressed)
 			0x0D
 		};
 
+		// 0xFFFA: case 2's "Show the court where Mr. White was
+		// standing!" (section 4's 0xA0, its text left out): the plan,
+		// opcode 3E's row 0 and 3F -- the evidence examine, waiting.
+		// 0xFFF9: the guilty verdict, as the game over's has it (section
+		// 0's 0xE6: the judge, then opcode 44 with 1).
+		static const uint16_t guilty[] = {
+			0x1B, 0x0008, 0x1E, 0x0008, 0x0060, 0x0060, 0x44, 0x0001,
+			0x0C, 0x7FFF, 0x0C, 0x7FFF
+		};
+		static const uint16_t plan[] = {
+			0x1E, 0x0000, 0x0000, 0x0000, 0x1B, 0x000F, 0x1C, 0x0000,
+			0x3E, 0x0000, 0x0C, 0x003C, 0x3F, 0x0D
+		};
+
 		if (g.state == 3 && g.section == LP_GAME_GOTO_SECTION
 		    && ++talk_frames == (unsigned) LP_GAME_GOTO_AFTER) {
 			if (LP_GAME_GOTO == 0xFFFF)
@@ -754,6 +768,10 @@ static void Logic(unsigned held, unsigned pressed)
 				ctx.pc = marks;
 			else if (LP_GAME_GOTO == 0xFFFB)
 				ctx.pc = game_over;
+			else if (LP_GAME_GOTO == 0xFFFA)
+				ctx.pc = plan;
+			else if (LP_GAME_GOTO == 0xFFF9)
+				ctx.pc = guilty;
 			else
 				AaVm_GoTo(&ctx, &g, LP_GAME_GOTO);
 		}
@@ -1005,7 +1023,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 {
 	uint32_t began;
 	unsigned k;
-	int record_view;
+	int record_view, scene_hidden;
 
 	if (unpack_error)
 		return;
@@ -1059,6 +1077,13 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	LP_PopupBanks(&g);              // before the objects are given theirs
 	LP_AnimExtraBanks(LP_RecordUp(&g) || LP_PopupUp(&g) ? 0u : 2u);
 	record_view = LP_RecordView(&g);
+	// **Nothing of the scene over a Check either.** The Check's picture
+	// is the DS's touch screen, under the top screen's scene, box and
+	// line; on the port it is the view, and the box with the line read
+	// over Maya's phone call (the user, perf21). The record has not got
+	// the view then (its art is not drawn; the picture is the scene's
+	// own load), so this is the record's test widened for the drawing.
+	scene_hidden = record_view || AaRecord_CheckUp(&g);
 	LP_FadeDimHold(record_view);
 	// The record has gone (and no Check is up): its art was the backdrop,
 	// so the room's picture comes back, with its pasted details, placed.
@@ -1102,7 +1127,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// box (AaPort_MenuScreen): nothing of the scene is drawn.
 	// Nothing of the scene is drawn under the record: it has the whole
 	// view, and the objects' banks are its art's while it does.
-	if (!LP_MenuBlank() && !record_view) {
+	if (!LP_MenuBlank() && !scene_hidden) {
 #ifdef LP_LOADTRACE
 		uint32_t t0 = LP_ClockMS(), t1;
 #endif
@@ -1130,6 +1155,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 #endif
 		LP_AnimDrawMid(&g);     // objects at 2: over those, still under the box
 		LP_Layer2Draw(&display);
+		LP_SpriteDrawMid();     // the script's sprites at 2: under the box too
 	}
 #ifdef LP_LOADTRACE
 	LP_TraceSplit(2);
@@ -1162,8 +1188,10 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// top screen: nothing hides them there, and the R of a testimony
 	// (state6_sub1, 0x0202E4FC) leaves the box and the line alone.
 	LP_WHERE(0x23);
-	if (!record_view)
+	if (!scene_hidden)
 		LP_WindowDraw(&display);
+	else if (!record_view)
+		LP_WindowArrow();       // the Check's page arrow (AaPort_Arrow)
 	LP_WHERE(0x24);
 	{
 		int px, py;
@@ -1180,13 +1208,13 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// The item icon window, on the same layer -- and not under the save
 	// question, whose sub-state 1 (0x02027958) hides every OAM entry and
 	// clears the maps the box and the icon are on.
-	if (!LP_MenuBlank() && !record_view)
+	if (!LP_MenuBlank() && !scene_hidden)
 		LP_IconDraw();
 #ifdef LP_LOADTRACE
 	LP_TraceSplit(3);
 #endif
 	// The objects at OBJ priority 0-1, over the box: the shouts.
-	if (!LP_MenuBlank() && !record_view)
+	if (!LP_MenuBlank() && !scene_hidden)
 		LP_AnimDrawOver(&g);
 	// The interface sprites at OBJ priorities 0-2 and the verdict's
 	// letters are above every BG on the DS -- above the box (the
@@ -1194,7 +1222,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// 0-23 (platform/lp_text.c blits it after the step). The ones at
 	// priority 3 went in above, under the box.
 	if (!LP_MenuBlank()) {
-		if (!record_view)
+		if (!scene_hidden)
 			LP_SpriteDraw();
 		LP_VerdictDraw();
 		LP_CursorDraw(&g);

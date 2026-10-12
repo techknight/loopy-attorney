@@ -222,10 +222,15 @@ it stands. What has not been measured on the original yet is under
   it and a cursor sprite, and the touch screen the picture with the
   cursor the pen moves and the Check plate. The Loopy shows the examined
   picture with the Examine cursor, moved by the pad three a frame as the
-  original's own pad handling does, and the strip's `A Check`; the
-  machine's timing -- the slide, the banner, the closing box, the flash
-  -- is the original's, drawn where the port has the piece and not
-  otherwise. L pans a wide picture, as on the DS.
+  original's own pad handling does, and the strip's `C Check` (C for
+  the DS's X); the machine's timing -- the slide, the banner, the
+  closing box, the flash -- is the original's, drawn where the port has
+  the piece and not otherwise. The bench is not shown, and neither is
+  the "Select area via Touch Screen" banner with its two arrows: on one
+  screen they point at nothing, so the dialogue box stays where it is
+  (the banner's count still runs, so the timing is the DS's). L pans a
+  wide picture, as on the DS. (Switch: `XX_TOUCH_PROMPT` in
+  src/aa_touch_xexam.c, 0.)
 - **The choice screen is in the view, and its arrows are gone.** The DS
   puts the question text and the 256x24 "Select your answer" bar on the
   top screen -- the bar sliding up out of the bottom edge into lines
@@ -373,8 +378,24 @@ it stands. What has not been measured on the original yet is under
   would need a palette entry for every scene colour it covers; the port
   draws the box solid. One thing goes with it: the sprites the DS puts
   *under* the box (OBJ priority 3 -- opcode 65's witness stand at
-  Sahwit's breakdown) are drawn under it here too, and so are hidden
-  where the DS would show them dimly. (No switch.)
+  Sahwit's breakdown -- and the script's own sprites at priority 2,
+  below the box's BG1 at 1: the floor plan's markers) are drawn under
+  it here too, and so are hidden where the DS would show them dimly.
+  (No switch.)
+- **Nothing of the scene is drawn over a Check.** The DS puts an
+  item's Check pages (a document, Maya's phone record) on the touch
+  screen while the top screen keeps the scene, the box and the line
+  being said. The port shows the Check in the view, so it hides the
+  scene's layers -- characters, box, line, icon, interface sprites --
+  while a Check is up, and keeps only the page arrow. (No switch.)
+- **The character is hidden while Examine is up.** On the DS the
+  room's picture slides to the touch screen for the cursor, with no
+  character on it, while the top screen keeps the character, dimmed;
+  during a description the empty room slides back over the top screen
+  and the character is not seen; Back brightens it again
+  (screenshots: ref-ds-q-exam-*.png). The port's view is the cursor's
+  copy, so the character is hidden from Examine's entry until Back,
+  when it is shown again. (No switch.)
 - **Case 3's opening picture stands still.** The two pictures of the
   Steel Samurai's moonlit duel (0x4A and 0x4B) are built by a set-up of
   their own (`sub_0201E360`): two full-screen layers, BG2 and BG3.
@@ -420,8 +441,8 @@ it stands. What has not been measured on the original yet is under
   the screen and the DS slides the view across them on **L**, six
   pixels a frame between two rest positions (game state 4's `[1]` and
   `[3]`), and from a `<- ->` plate on the touch screen. The Loopy pad's
-  L does the same, and the strip names it ("L Pan") while Examine is up
-  in such a room; the mouse clicks that word. The pan itself -- its
+  L does the same, and the strip names it ("L Pan") in such a room, on
+  the command menu and in Examine; the mouse clicks that word. The pan itself -- its
   speed and where it rests -- is the original's. (No switch.)
 - **The XN-110 mouse plays the whole game.** The DS's
   stylus has no one counterpart, so the mouse stands for the pad's keys
@@ -619,32 +640,29 @@ it stands. What has not been measured on the original yet is under
   Game and Continue side by side -- Left and Right on the select, A and
   B), the same timings and the same sounds. The CAPCOM logo, the title's
   Ace Attorney logo and "Load failed." are the DS's own. (No switch.)
-- **The episode select's pictures are 16 colours.** As on the DS, the
-  select shows each finished case's key art, and a sepia courthouse for
-  the case in progress, sliding in as the cursor moves. The five pictures
-  (256 x 384 each) are re-quantised to sixteen colours and stored at 4
-  bits a pixel: at the 176 colours every other background has they would
-  take 245 KB, at sixteen 115 KB. The sixteen are chosen by k-means in a
-  perceptual colour space over the whole picture (`tools/aa_pack_util.py`),
-  as the Move thumbnails' are. What you see: the key art with its drawing
-  intact and some colour lost, most in the saturated greens and yellows.
-  (No switch.)
-- **The episode select shows every case's art, at rest, and Up and
-  Down scroll it.** The DS keeps the sepia courthouse for the case in
-  play and reveals a case's art once it is finished, and the art slides
-  down into place (24 lines a frame) as the cursor lands on it. On the
-  Loopy the slide is a whole-view redraw each frame, which the console
-  shows as a few coarse steps, and the reward of the reveal is spent on a
-  player who has met the game before. So the port shows each case's own
-  art whether or not it is finished, puts it up at its rest position with
-  the DS's fade and no slide, and while the plates stand Up and Down
-  scroll the tall picture (a jump on the press, four lines a frame held)
-  between its top and its bottom, so the lower half, which the DS shows
-  only as it slides past, can be looked at. The strip offers Up and Down
-  while the art is up. (Switches: `AA_SELECT_ART_ALL` and
-  `AA_SELECT_SCROLL_BY_HAND` in `src/aa_title.c`, 1 and 1; 0 and 0 give
-  the DS's courthouse and slide.) The sepia courthouse is still carried
-  for the switch.
+- **The episode select shows every case's art, whole, at 176
+  colours.** The DS keeps a sepia courthouse for the case in play and
+  reveals a case's 256 x 384 art once it is finished, sliding it down
+  past the top screen as the cursor lands on it, so only half of it is
+  ever seen at rest. The port shows each case's own art, finished or
+  not, halved to 128 x 192 so the whole picture stands in the view at
+  once, between black bands, at the 176 colours every background has
+  (`tools/aa_pack_util.py`, FIT_HALF_PICTURES), with the DS's fade and
+  no slide. (Switches: `AA_SELECT_ART_ALL` and `AA_SELECT_ART_FIT` in
+  src/aa_title.c, both 1; `AA_SELECT_SCROLL_BY_HAND`, 0, is an earlier
+  form that scrolled the full-width art with Up and Down and wants the
+  art baked unhalved.) The sepia courthouse is carried for
+  `AA_SELECT_ART_ALL` 0, at sixteen colours.
+- **All four cases are offered from the start.** The DS opens a case
+  once the one before it is finished. Nobody meets this game for the
+  first time on a Loopy, so the port's episode select offers all four
+  from a fresh cartridge, and a case's end goes to the select, its
+  cursor on the next case, with the logo held three seconds and no
+  carousel walk or "A brand new Episode has been added." (there is
+  nothing new to add). The save's progress is kept as the DS keeps it,
+  so replaying an earlier case marks its text read, as on the DS.
+  (Switch: `AA_ALL_EPISODES` in src/aa_title.c, 1; 0 gives the DS's
+  unlocking and the walk below.)
 - **After a case, the new episode's plate on the strip.** The DS walks
   its carousel of episode plates to the new case and turns its plate
   from "? ? ?" to the name, with "A brand new Episode has been added."

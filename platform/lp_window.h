@@ -40,4 +40,7 @@ int LP_WindowSolid(const struct AaDisplay *d, int *top, int *bottom,
 // declared with the rest of the port interface in src/aa_vm.h.
 unsigned LP_WindowArrows(void);
 
+// The advance arrow alone, without the box (the Check's pages).
+void LP_WindowArrow(void);
+
 #endif

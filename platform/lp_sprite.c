@@ -290,18 +290,34 @@ static unsigned Generation(void)
 	return LP_FadeChanges() + LP_SceneLoads() + pal_writes;
 }
 
+// **The benches' sixteen (OBJ palette 4, AaPort_Control) are matched
+// among the picture's own entries only.** The DS darkens them with the
+// scene when the answers come up (opcode 65's AA_DIM_EXTRA); the port
+// has no palette of theirs to darken, and relies on the entries they
+// land on darkening with their owner. Matched across the whole palette,
+// the desk's brightest wood landed on the answer plates' orange and
+// the text's greys, which do not darken: bright orange patches and grey
+// scratches on a dark desk under every choice at Phoenix's bench (the
+// user, perf21). The picture's own entries darken with it.
+#define BENCH_PALETTE 4u
+
 static void MapMake(unsigned p, unsigned gen)
 {
-	unsigned c;
+	unsigned c, lo = 1, hi = 256;
 
+	if (p == BENCH_PALETTE && LP_ScenePaletteEnd() > LP_ScenePaletteBase()
+	    && LP_ScenePaletteBase() >= 1u) {
+		lo = LP_ScenePaletteBase();
+		hi = LP_ScenePaletteEnd() < 256u ? LP_ScenePaletteEnd() : 256u;
+	}
 	map[p][0] = 0;
 	for (c = 1; c < 16u; ++c) {
 		unsigned rgb = obj_pal[p][c];
 		int r = (int) ((rgb >> 10) & 31u), g = (int) ((rgb >> 5) & 31u), b = (int) (rgb & 31u);
-		unsigned best = 1, i;
+		unsigned best = lo, i;
 		int best_d = 0x7FFFFFFF;
 
-		for (i = 1; i < 256u; ++i) {
+		for (i = lo; i < hi; ++i) {
 			unsigned q = LP_FadeBase(i);
 			int dr = r - (int) ((q >> 10) & 31u), dg = g - (int) ((q >> 5) & 31u),
 			    db = b - (int) (q & 31u);
@@ -488,6 +504,26 @@ static int Hidden(unsigned slot)
 	       && x >= solid_left && x + (int) w <= solid_right;
 }
 
+// **The script's own sprites at OBJ priority 2 go under the box.**
+// The box's layer is BG1 at priority 1 on the DS (presets 2, 0xB and
+// 0x22, notes\docs\render.md), so an OBJ at 2 is beneath it, seen
+// through the DS's translucent box; the port's box is opaque (DIFFERENCES,
+// "The dialogue box is opaque"), so what lies under it is hidden. Drawn
+// over it, the floor plan's body marker (opcode 39's ID 2, 64 lines tall
+// from y 0x68) stood on the line Gumshoe was saying (the user, perf21).
+// Entries 41-48 are the script's (src/aa_vm.c, Op39); the pass is drawn
+// before the window (platform/lp_game.c).
+#define SCRIPT_SLOT_FIRST 41u
+#define SCRIPT_SLOT_LAST  48u
+
+static int ScriptUnderBox(unsigned slot)
+{
+	return slot >= SCRIPT_SLOT_FIRST && slot <= SCRIPT_SLOT_LAST
+	       && ((oam[slot].a2 >> 10) & 3u) == 2u;
+}
+
+// `under`: 1 the entries at priority 3 (under BG2 and the box), 2 the
+// script's at priority 2 (under the box), 0 the rest (over it).
 static void DrawPass(int under, int *box)
 {
 	unsigned slot, gen = Generation();
@@ -499,8 +535,14 @@ static void DrawPass(int under, int *box)
 
 		if (!oam[slot].live || LP_SpriteIsTheStrips(slot))
 			continue;
-		if ((((oam[slot].a2 >> 10) & 3u) == 3u) != (under != 0))
+		if (under == 2) {
+			if (!ScriptUnderBox(slot))
+				continue;
+		} else if (ScriptUnderBox(slot)) {
 			continue;
+		} else if ((((oam[slot].a2 >> 10) & 3u) == 3u) != (under != 0)) {
+			continue;
+		}
 		if (under && Hidden(slot))
 			continue;
 		r = Draw(slot, gen);
@@ -664,6 +706,11 @@ void LP_SpriteDrawUnder(const struct AaDisplay *d)
 void LP_SpriteDraw(void)
 {
 	DrawPass(0, 0);
+}
+
+void LP_SpriteDrawMid(void)
+{
+	DrawPass(2, 0);
 }
 
 // -- the verdict's letters (game state 9, src/aa_state.c) ---------------

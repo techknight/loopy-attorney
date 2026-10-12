@@ -52,6 +52,23 @@ void AaPort_TitleArt(unsigned art);
 #define AA_TITLE_MENU_QUESTION 4u       // 0F and 1C: count is AA_SAVE_SHOW_* (src/aa_save.h)
 #define AA_TITLE_MENU_REVEAL   5u       // the case-end reveal: count 1 once the name is turned
 #define AA_TITLE_MENU_BLINK    0x80u
+
+// The port's switches on the title and the episode select (their
+// readings are in src/aa_title.c; DIFFERENCES.md): every case offered
+// from the start, every case's art on the select, that art halved to
+// the view (the pack's FIT_HALF_PICTURES), or else scrolled by hand.
+#ifndef AA_ALL_EPISODES
+#define AA_ALL_EPISODES 1
+#endif
+#ifndef AA_SELECT_ART_ALL
+#define AA_SELECT_ART_ALL 1
+#endif
+#ifndef AA_SELECT_SCROLL_BY_HAND
+#define AA_SELECT_SCROLL_BY_HAND 0
+#endif
+#ifndef AA_SELECT_ART_FIT
+#define AA_SELECT_ART_FIT 1
+#endif
 // Whether a case's art is up on the episode select with the plates at
 // rest, so Up and Down scroll it (the strip's hint).
 int AaTitle_TopArt(const AaGlobals *g);

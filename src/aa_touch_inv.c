@@ -886,6 +886,13 @@ static int ExamineFx(AaGlobals *g)
 	switch (e->phase) {
 	case 0:
 		AaPort_PictureNow(g->scene->picture);
+		// The DS loads this copy for the touch screen and pastes its
+		// details at phase 2, while the top screen keeps the room as it
+		// was; the port's one view *is* that copy, so the details go in
+		// with it -- left to phase 2, the room's pasted photos were gone
+		// for the blend's frames at every Examine (the user, perf21,
+		// Grossberg's office). Phase 2's paste is then the same again.
+		AaInvest_RoomDetail(g, g->scene->picture);
 		/* sub_0201C83C(picture): its palette */
 		// [0x020D36D7 + depth * 0xBC] is the record's **fourth byte**, b3:
 		// 1 after an examine (the record is put back as 0x01000006), so
@@ -1159,6 +1166,20 @@ void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case 4:                                 /* 0x02058798: leaving */
 		if (t->phase[d] == 0) {
 			e->phase = 0x1E;
+			// **The character back as Examine goes.** The fades at the
+			// way in and at each examine (0x0C, 4) are the DS's on the
+			// room's copy that travels to the touch screen; its top
+			// screen keeps the character throughout and shows it,
+			// undimmed, as Back brightens it (screenshots\ref-ds-q-exam-c-
+			// menu.png). The port's one view is that copy, so the
+			// character is hidden while Examine is up, and nothing put
+			// it back: Gumshoe stayed gone until the room was left and
+			// entered again (the user, perf21).
+			if (g->character_shown && g->character
+			    && (g->character->flags & AA_OF_LIVE)) {
+				g->character->flags &= ~(AA_OF_FADING | AA_OF_FADE_OUT | AA_OF_FADE_HIDE);
+				AaAnim_Show(g->character, 1);
+			}
 			t->phase[d]++;
 		} else if (t->phase[d] == 1 && ExamineFx(g) == 0) {
 			AaTouch_Pop(t);
