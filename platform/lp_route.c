@@ -30,6 +30,7 @@
 #include "aa_anim.h"
 #include "lp_anim.h"
 #include "lp_port.h"
+#include "lp_choice.h"
 
 #ifndef LP_ROUTE_CASE
 #define LP_ROUTE_CASE 1
@@ -100,8 +101,10 @@ void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 		// a jump under it leaves the question waiting) the script is
 		// sent there.
 		if (!parked && g->section == LP_ROUTE_PARK_SECTION && g->state == 3
-		    && !AaTouch_Busy(g->touch) && ++talking == 300u)
+		    && !AaTouch_Busy(g->touch) && ++talking == 300u) {
+			LP_ChoiceClose();       // a choice the jump leaves behind
 			AaVm_GoTo(ctx, g, LP_ROUTE_PARK_MSG);
+		}
 #endif
 		if (!parked && g->section == LP_ROUTE_PARK_SECTION
 		    && ctx->message == LP_ROUTE_PARK_MSG) {

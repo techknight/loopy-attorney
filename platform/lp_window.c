@@ -48,6 +48,11 @@
 
 static int shown;
 static unsigned draws;
+// The see-through box (LP_BOX_SEE, platform/lp_video.c): this frame the
+// box's inside is not drawn, the scene shows there, and the palette swap
+// tints it. Its top and bottom edge rows stay solid -- the swap's writes
+// land while they are drawn -- and the side edges lose their body colour.
+static int see;
 
 // Defined with the rest of the arrow at the end of this file.
 static void ArrowDraw(int dy);
@@ -188,6 +193,24 @@ LP_RAMLEAF static void Cell(const uint8_t *px, int x, int y)
 	}
 }
 
+// A cell of the box's side edge with its body colour left out.
+LP_RAMLEAF static void CellSee(const uint8_t *px, int x, int y, uint8_t body)
+{
+	uint8_t *fb = LP_Fb();
+	unsigned row, col;
+
+	if (x < 0 || y < 0 || x + 8 > LP_FB_W || y + 8 > LP_FB_H)
+		return;
+	{
+		uint8_t *dst = fb + (unsigned) y * LP_FB_W + (unsigned) x;
+
+		for (row = 0; row < 8; ++row, dst += LP_FB_W, px += 8)
+			for (col = 0; col < 8; ++col)
+				if (px[col] && px[col] != body)
+					dst[col] = px[col];
+	}
+}
+
 // One 4bpp tile of a name tag, widened through the ink map as it goes.
 // 48 x 16 pixels a frame is nothing, which is why the tags are carried
 // 4bpp: 6 KB in the cartridge instead of 28.
@@ -318,6 +341,35 @@ LP_RAMLEAF static void FlatRun(uint8_t c, int x, int y, unsigned n)
 
 static int ScrollDy(const AaDisplay *d);
 
+void LP_WindowSee(int on)
+{
+	see = on != 0;
+}
+
+int LP_WindowSeeing(void)
+{
+	return see;
+}
+
+// The box's body colour: the flat tile at its middle.
+unsigned LP_WindowBodyIndex(void)
+{
+	if (!flat_known)
+		Flat();
+	return flat[aa_window_map[AA_WINDOW_ROWS / 2u][AA_WINDOW_COLS / 2u]];
+}
+
+// The box's top on the screen this frame, or -1 when it is not drawn.
+int LP_WindowTop(const AaDisplay *d)
+{
+	int t;
+
+	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER))
+		return -1;
+	t = AA_WINDOW_ROW0 * 8 + ScrollDy(d);
+	return t < LP_FB_H ? t : -1;
+}
+
 // The band the box covers **solidly**, for a caller that can then skip
 // drawing what is behind it: where LP_WindowDraw will put it this frame,
 // its scroll included. 0 when the box is not up.
@@ -341,7 +393,7 @@ int LP_WindowSolid(const AaDisplay *d, int *top, int *bottom, int *left,
 {
 	int dy = ScrollDy(d);
 
-	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER))
+	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER) || see)
 		return 0;
 	// **The whole box**, edges and corners too: none of its tiles has a
 	// transparent pixel (tools/aa_window_gen.py's nine-patch, every cell
@@ -499,6 +551,14 @@ void LP_WindowDraw(const AaDisplay *d)
 			unsigned tile = aa_window_map[r][c];
 
 			if (!tile) {                    // cell 0 is nothing
+				++c;
+				continue;
+			}
+			if (see && r > 0u && r + 1u < AA_WINDOW_ROWS) {
+				uint8_t body = (uint8_t) LP_WindowBodyIndex();
+
+				if (flat[tile] != body)
+					CellSee(aa_window_tile[tile], (int) c * 8, y, body);
 				++c;
 				continue;
 			}

@@ -139,6 +139,11 @@ void LP_VideoPresent(void);
 // blit into the back page apart from the vblank wait and the flip.
 void LP_VideoBlit(void);
 void LP_VideoFlip(void);
+// The see-through box (LP_BOX_SEE): this frame's box top on the screen,
+// or -1 for none, and the palette entry of its body colour.
+void LP_VideoSee(int top, unsigned body);
+// platform/lp_see.c, from the flip: the swap armed for the page going up.
+void LP_SeeArm(int palette_written, const uint16_t *pal_shadow, int shaken);
 // The live backdrop image was rewritten inside this rectangle, so
 // both VRAM pages have to carry those rows again (lp_video.c,
 // page_pending). The playfield cache's patch calls it.

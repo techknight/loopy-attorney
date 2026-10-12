@@ -382,7 +382,13 @@ it stands. What has not been measured on the original yet is under
   Sahwit's breakdown -- and the script's own sprites at priority 2,
   below the box's BG1 at 1: the floor plan's markers) are drawn under
   it here too, and so are hidden where the DS would show them dimly.
-  (No switch.)
+  (Being tried on the console: `LP_BOX_SEE=1` leaves the box's inside
+  undrawn and has IRQ0 swap the palette's entries 16-255 for the DS's
+  blend -- the box's colour plus seven sixteenths of each -- from the
+  box's top edge to its bottom edge, so the scene shows through at the
+  DS's weight for no drawing; the box goes solid under a choice, a
+  menu, the record or a shout, and while the view shakes.
+  platform/lp_see.c. Off by default until the console has shown it.)
 - **Nothing of the scene is drawn over a Check.** The DS puts an
   item's Check pages (a document, Maya's phone record) on the touch
   screen while the top screen keeps the scene, the box and the line

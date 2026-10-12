@@ -40,6 +40,7 @@
 //
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "aa_anim.h"
@@ -1161,6 +1162,17 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// box (AaPort_MenuScreen): nothing of the scene is drawn.
 	// Nothing of the scene is drawn under the record: it has the whole
 	// view, and the objects' banks are its art's while it does.
+	// **The see-through box** (LP_BOX_SEE, platform/lp_video.c): its
+	// inside left undrawn and the scene under it tinted by the palette
+	// swap, while it is at rest and nothing is drawn over it -- not a
+	// choice's answers, a menu, the record, a pop-up, nor (below, once
+	// the characters' pass knows) a shout. Decided before the characters
+	// draw: they are drawn under it whole while it is see-through.
+	LP_WindowSee(!LP_MenuBlank() && !scene_hidden
+	             && LP_WindowTop(&display) == AA_WINDOW_TOP_AT_REST
+	             && !(LP_ChoiceUp() && !AaChoice_Away(&touch))
+	             && !LP_MenuUp() && !LP_PopupUp(&g)
+	             && !LP_RecordUp(&g));
 	if (!LP_MenuBlank() && !scene_hidden) {
 #ifdef LP_LOADTRACE
 		uint32_t t0 = LP_ClockMS(), t1;
@@ -1175,6 +1187,8 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		LP_AnimBand(scene.picture == 0x1Eu && !(scene.flags15 & 1u)
 		            ? 152 : 0);
 		LP_AnimDraw(&g);
+		if (LP_AnimOverPending())
+			LP_WindowSee(0);        // a shout over the box: solid under it
 #ifdef LP_LOADTRACE
 		t1 = LP_ClockMS();
 #endif
@@ -1262,6 +1276,14 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		LP_CursorDraw(&g);
 	}
 	LP_RecordSync(&g);
+	// The swap for the page this frame drew, armed as it goes up.
+	LP_VideoSee(LP_WindowSeeing() ? AA_WINDOW_TOP_AT_REST : -1, LP_WindowBodyIndex());
+#ifdef LP_SEE_TRACE
+	if (frames_run % 60u == 0u)
+		printf("S see%d top%d blank%d hid%d ch%d mn%d pp%d rc%d ov%d\n", LP_WindowSeeing(),
+		       LP_WindowTop(&display), LP_MenuBlank(), scene_hidden, LP_ChoiceUp(),
+		       LP_MenuUp(), LP_PopupUp(&g), LP_RecordUp(&g), LP_AnimOverPending());
+#endif
 	// The fade the core stepped, on the palette: last, after every other
 	// palette writer this frame (the Loopy has no brightness register).
 	LP_WHERE(0x25);

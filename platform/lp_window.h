@@ -14,6 +14,13 @@ struct AaDisplay;
 // Lay the box down, at the display record's text scroll. Between
 // LP_FbClear() and the text, like any other writer.
 void LP_WindowDraw(const struct AaDisplay *d);
+// The box's top line at rest: tilemap row 16 (AA_WINDOW_ROW0).
+#define AA_WINDOW_TOP_AT_REST 128
+// The see-through box (LP_BOX_SEE): its inside left undrawn this frame.
+void LP_WindowSee(int on);
+int LP_WindowSeeing(void);
+unsigned LP_WindowBodyIndex(void);
+int LP_WindowTop(const struct AaDisplay *d);
 // Before the characters draw: a held tag with no box this frame goes.
 void LP_WindowPrepare(const struct AaDisplay *d);
 // The text's four inks on the palette (sub_020251E8's, the scene's font
