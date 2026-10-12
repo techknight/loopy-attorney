@@ -746,7 +746,7 @@ static uint16_t verdict_at[VERDICT_PIECES];     // each piece's offset in the ar
 static uint8_t verdict_map[16];
 static unsigned verdict_map_made;
 
-static void VerdictLetGo(void);
+static void VerdictLetGo(int gone);
 
 // **Each game frame hands the letters over afresh**, as each rewrites its
 // OAM entries on the DS; the drawing shows the last. The catch-up runs up
@@ -764,7 +764,7 @@ void AaPort_VerdictClear(void)
 {
 	unsigned i;
 
-	VerdictLetGo();
+	VerdictLetGo(1);
 	verdict_n = 0;
 	verdict_arena = LP_RecordBorrow(&verdict_arena_size);
 	for (i = 0; i < VERDICT_PIECES; ++i)
@@ -956,18 +956,29 @@ static unsigned verdict_last_n, verdict_held_gen;
 static int verdict_held, verdict_box[4];
 static uint32_t verdict_held_fb;
 
-static void VerdictLetGo(void)
+// `gone`: the word has gone for good (the clear, or a frame with no
+// letters), not merely the held set re-made because a letter landed.
+static void VerdictLetGo(int gone)
 {
 	if (!verdict_held)
 		return;
 	verdict_held = 0;
 	LP_FbGuardDrop(LP_GUARD_VERDICT);
-	// Put back now, not by the next clear: the core clears the word in
-	// its logic, after this frame's clear, and the judge under it
-	// redraws himself at once -- so "Not Guilty" went from the middle
-	// first, the two ends standing a frame longer (the user, perf20).
-	LP_FbRestoreRect(verdict_box[0], verdict_box[1], verdict_box[2] - verdict_box[0],
-	                 verdict_box[3] - verdict_box[1]);
+	// Gone for good, put back now, not by the next clear: the core
+	// clears the word in its logic, after this frame's clear, and the
+	// judge under it redraws himself at once -- so "Not Guilty" went
+	// from the middle first, the two ends standing a frame longer (the
+	// user, perf20). **Only then**: put back as each letter landed, the
+	// bare background (the judge's red chair) stood in for the judge
+	// under the word for that frame -- a red flash a letter (the user,
+	// perf21-23, "Guilty"; m12/gf_40, _45, _50, _55). For a re-made set
+	// the touch is enough: the letters are drawn again in this frame.
+	if (gone)
+		LP_FbRestoreRect(verdict_box[0], verdict_box[1], verdict_box[2] - verdict_box[0],
+		                 verdict_box[3] - verdict_box[1]);
+	else
+		LP_FbTouch(verdict_box[0], verdict_box[1], verdict_box[2] - verdict_box[0],
+		           verdict_box[3] - verdict_box[1]);
 }
 
 void LP_VerdictDraw(void)
@@ -978,7 +989,7 @@ void LP_VerdictDraw(void)
 	int gx, gy, gw, gh, same;
 
 	if (verdict_n == 0) {
-		VerdictLetGo();
+		VerdictLetGo(1);
 		verdict_last_n = 0;
 		return;
 	}
@@ -1019,7 +1030,7 @@ void LP_VerdictDraw(void)
 			              verdict_box[3] - verdict_box[1]);
 		}
 	} else {
-		VerdictLetGo();
+		VerdictLetGo(0);
 		if (nr && LP_FbBackdropPlain()) {
 			verdict_touch = 0;
 			for (k = 0; k < nr; ++k)
