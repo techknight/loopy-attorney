@@ -389,6 +389,14 @@ it stands. What has not been measured on the original yet is under
   being said. The port shows the Check in the view, so it hides the
   scene's layers -- characters, box, line, icon, interface sprites --
   while a Check is up, and keeps only the page arrow. (No switch.)
+- **The Talk tick is half size.** The DS marks a topic already talked
+  about with a red tick at the left end of its plate (art kind 0x6B,
+  32 x 32). On a TV the DS's size looked huge (the user, perf24), so
+  the port draws it at half size: the white outline taken off, the red
+  shrunk two to one, and a new one-pixel white outline round it, with
+  the bottom of its V at the plate's top-left corner
+  (tools/aa_talk_mark_gen.py; chosen from mock-ups,
+  screenshots/m12/mock-talk-tick*). (No switch.)
 - **The character is hidden while Examine is up.** On the DS the
   room's picture slides to the touch screen for the cursor, with no
   character on it, while the top screen keeps the character, dimmed;
