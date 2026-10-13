@@ -77,6 +77,16 @@ static uint8_t scroll_dirty;
 
 void LP_PalSet(unsigned idx, uint16_t rgb555)
 {
+#ifdef LP_PAL_TRACE
+	// A capture's trace of one entry's writers: every change to entry
+	// LP_PAL_TRACE, its value and the caller's address (the ELF names it).
+	if ((idx & 0xFF) == (unsigned) LP_PAL_TRACE && pal_shadow[idx & 0xFF] != rgb555) {
+		extern int printf(const char *, ...);
+
+		printf("P %04x %08lx\n", (unsigned) rgb555,
+		       (unsigned long) (uintptr_t) __builtin_return_address(0));
+	}
+#endif
 	pal_shadow[idx & 0xFF] = rgb555;
 	pal_dirty = 1;
 }

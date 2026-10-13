@@ -118,6 +118,12 @@ static int SceneViewY(const AaScene *s)
 #ifndef LP_GAME_ROUTE
 #define LP_GAME_ROUTE 0
 #endif
+// For a capture of a case started as a player starts it: the route
+// player boots at the title and walks New Game and the episode select
+// to its case, rather than going straight to the case's first part.
+#ifndef LP_ROUTE_FROM_TITLE
+#define LP_ROUTE_FROM_TITLE 0
+#endif
 #ifndef LP_GAME_AUTO_SKIP
 #define LP_GAME_AUTO_SKIP 0
 #endif
@@ -631,7 +637,7 @@ void LP_GameInit(void)
 		g.section = 0;
 		g.progress = (uint8_t) LP_GAME_SELECT;
 		g.state = 1;
-	} else if (LP_GAME_ROUTE) {
+	} else if (LP_GAME_ROUTE && !LP_ROUTE_FROM_TITLE) {
 		g.section = (uint8_t) LP_RouteFirstPart();
 		g.state = 13;
 	} else if (LP_GAME_PART >= 0) {

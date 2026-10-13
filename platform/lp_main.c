@@ -357,6 +357,9 @@ int main(void)
 	LP_PalSet(C_STRIP, RGB555(2, 6, 14));
 #endif
 #if defined(LP_SCENE_message) || defined(LP_SCENE_game)
+	// The box's colours over the grey ramp above, before anything can
+	// show a box (platform/lp_window.c, LP_WindowColours).
+	LP_WindowColours();
 	LP_CursorInit();
 	LP_MouseInit();
 	SceneInit();

@@ -101,12 +101,25 @@ void AaPort_NameTag(unsigned speaker, int right)
 
 void AaPort_WindowShow(void)
 {
+	shown = 1;
+	LP_WindowColours();
+}
+
+// The box's colours and its name tags' (entries 1-15 of the text bank,
+// bar the text's four inks). Through the fade: opcode 1C shows the window
+// mid-scene, and on the DS its palette lands in VRAM where the brightness
+// register is already scaling everything (platform/lp_fade.c).
+//
+// **And at boot.** On the DS the box's colours are their own palette
+// slot, there before any box is drawn; here they share the one palette,
+// and the boot's grey ramp sat in them until a mode 0 loaded them. Case
+// 2's opening call brings its box up without one, so started from the
+// title after a power-on its box was light grey and its tag grey and
+// black until the date's caption (the user, perf30).
+void LP_WindowColours(void)
+{
 	unsigned i;
 
-	shown = 1;
-	// Through the fade: opcode 1C shows the window mid-scene, and on the
-	// DS its palette lands in VRAM where the brightness register is
-	// already scaling everything (platform/lp_fade.c).
 	for (i = 0; i < AA_WINDOW_COLOURS; ++i)
 		LP_PalSetFaded(aa_window_colour[i].at, aa_window_colour[i].rgb);
 }

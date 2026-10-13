@@ -19,6 +19,9 @@ void LP_WindowPrepare(const struct AaDisplay *d);
 // The text's four inks on the palette (sub_020251E8's, the scene's font
 // set-up): called from AaPort_SceneText.
 void LP_WindowTextPalette(void);
+// The box's and the name tags' colours, as opcode 1C's mode 0 loads them:
+// at boot as well (the DS keeps them in a palette slot of their own).
+void LP_WindowColours(void);
 
 int LP_WindowShown(void);
 // The box up this frame (shown, its layer on, on the screen).
