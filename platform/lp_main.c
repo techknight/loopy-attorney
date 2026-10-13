@@ -744,7 +744,7 @@ int main(void)
 		// box goes there (platform/lp_game.c), and the line went on being
 		// typed over Maya's phone log (the user, perf24).
 		if (SceneCtx()->window_shown && !LP_RecordView(SceneGlobals()) && !LP_WINDOW_HIDE
-		    && !AaRecord_CheckUp(SceneGlobals()))
+		    && !AaRecord_CheckUp(SceneGlobals()) && !LP_WindowPeeking())
 			LP_TextBlit();
 #endif
 #ifdef LP_LOADTRACE

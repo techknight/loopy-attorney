@@ -2,7 +2,6 @@
 #include "loopy/bios.h"
 #include "lp_clock.h"
 
-
 /*
 All vector functions MUST be declared with __attribute__((interrupt_handler)) to
 return properly. Not strictly necessary for halting functions but done for best

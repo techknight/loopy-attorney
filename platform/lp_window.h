@@ -14,13 +14,6 @@ struct AaDisplay;
 // Lay the box down, at the display record's text scroll. Between
 // LP_FbClear() and the text, like any other writer.
 void LP_WindowDraw(const struct AaDisplay *d);
-// The box's top line at rest: tilemap row 16 (AA_WINDOW_ROW0).
-#define AA_WINDOW_TOP_AT_REST 128
-// The see-through box (LP_BOX_SEE): its inside left undrawn this frame.
-void LP_WindowSee(int on);
-int LP_WindowSeeing(void);
-unsigned LP_WindowBodyIndex(void);
-int LP_WindowTop(const struct AaDisplay *d);
 // Before the characters draw: a held tag with no box this frame goes.
 void LP_WindowPrepare(const struct AaDisplay *d);
 // The text's four inks on the palette (sub_020251E8's, the scene's font
@@ -28,6 +21,14 @@ void LP_WindowPrepare(const struct AaDisplay *d);
 void LP_WindowTextPalette(void);
 
 int LP_WindowShown(void);
+// The box up this frame (shown, its layer on, on the screen).
+int LP_WindowUp(const struct AaDisplay *d);
+// The peek (the port's own): offered while the box is up and nothing
+// is open over it; on while the player holds Down (or clicked "Peek").
+// While on, the box, its tag, arrow and line are not drawn.
+void LP_WindowPeek(int offered, int on);
+int LP_WindowPeeking(void);
+int LP_WindowPeekOffered(void);
 unsigned LP_WindowDraws(void);
 // Which name tag is up, or -1. AaPort_NameTag is declared with the rest
 // of the port interface in src/aa_vm.h.

@@ -43,10 +43,6 @@ static uint32_t bg_dirty[2]; // bit r = row r needs publishing
 
 static uint16_t pal_shadow[0x100];
 static uint8_t pal_dirty;
-// The see-through box (platform/lp_boxsee.c). 0, the default, is off.
-#ifndef LP_BOX_SEE
-#define LP_BOX_SEE 0
-#endif
 static uint16_t backdrop_shadow;
 static uint8_t backdrop_dirty;
 
@@ -2061,8 +2057,6 @@ void LP_VideoFlip(void)
 		scroll_dirty = 0;
 	}
 
-	if (LP_BOX_SEE)
-		LP_BoxSeeVblank(fb_display_shift != 0);
 	PublishBg(0, BG0_MAP_W);
 	PublishBg(1, BG1_MAP_W);
 

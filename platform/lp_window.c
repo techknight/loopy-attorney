@@ -41,7 +41,6 @@
 #include "lp_text.h"
 #include "lp_video.h"
 #include "lp_window.h"
-#include "lp_boxsee.h"
 
 #include "aa_window_gen.h"
 #include "aa_arrow_gen.h"
@@ -49,12 +48,10 @@
 
 static int shown;
 static unsigned draws;
-// The see-through box (LP_BOX_SEE, platform/lp_boxsee.c): this frame the
-// box's body colour is not drawn, anywhere in it, the scene shows there,
-// and the screens' blend tints it.
-static int see;
-// The advance arrow's place (with the rest of it at the end of this file).
-static int arrow_x, arrow_y, arrow_wanted;
+// **The peek** (the port's own, DIFFERENCES.md): while the player holds
+// Down, the box, its tag, its arrow and its line are not drawn, and what
+// they cover -- a floor plan's window, a witness's hands -- is.
+static int peek, peek_offered;
 
 // Defined with the rest of the arrow at the end of this file.
 static void ArrowDraw(int dy);
@@ -195,24 +192,6 @@ LP_RAMLEAF static void Cell(const uint8_t *px, int x, int y)
 	}
 }
 
-// A cell of the box's side edge with its body colour left out.
-LP_RAMLEAF static void CellSee(const uint8_t *px, int x, int y, uint8_t body)
-{
-	uint8_t *fb = LP_Fb();
-	unsigned row, col;
-
-	if (x < 0 || y < 0 || x + 8 > LP_FB_W || y + 8 > LP_FB_H)
-		return;
-	{
-		uint8_t *dst = fb + (unsigned) y * LP_FB_W + (unsigned) x;
-
-		for (row = 0; row < 8; ++row, dst += LP_FB_W, px += 8)
-			for (col = 0; col < 8; ++col)
-				if (px[col] && px[col] != body)
-					dst[col] = px[col];
-	}
-}
-
 // One 4bpp tile of a name tag, widened through the ink map as it goes.
 // 48 x 16 pixels a frame is nothing, which is why the tags are carried
 // 4bpp: 6 KB in the cartridge instead of 28.
@@ -343,33 +322,28 @@ LP_RAMLEAF static void FlatRun(uint8_t c, int x, int y, unsigned n)
 
 static int ScrollDy(const AaDisplay *d);
 
-void LP_WindowSee(int on)
+// Whether the box is up this frame, peek or not: shown, the text layer
+// on, on the screen.
+int LP_WindowUp(const AaDisplay *d)
 {
-	see = on != 0;
+	return shown && d && (d->flags & AA_DF_TEXT_LAYER)
+	       && AA_WINDOW_ROW0 * 8 + ScrollDy(d) < LP_FB_H;
 }
 
-int LP_WindowSeeing(void)
+void LP_WindowPeek(int offered, int on)
 {
-	return see;
+	peek_offered = offered != 0;
+	peek = offered && on;
 }
 
-// The box's body colour: the flat tile at its middle.
-unsigned LP_WindowBodyIndex(void)
+int LP_WindowPeeking(void)
 {
-	if (!flat_known)
-		Flat();
-	return flat[aa_window_map[AA_WINDOW_ROWS / 2u][AA_WINDOW_COLS / 2u]];
+	return peek;
 }
 
-// The box's top on the screen this frame, or -1 when it is not drawn.
-int LP_WindowTop(const AaDisplay *d)
+int LP_WindowPeekOffered(void)
 {
-	int t;
-
-	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER))
-		return -1;
-	t = AA_WINDOW_ROW0 * 8 + ScrollDy(d);
-	return t < LP_FB_H ? t : -1;
+	return peek_offered;
 }
 
 // The band the box covers **solidly**, for a caller that can then skip
@@ -395,7 +369,7 @@ int LP_WindowSolid(const AaDisplay *d, int *top, int *bottom, int *left,
 {
 	int dy = ScrollDy(d);
 
-	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER) || see)
+	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER) || peek)
 		return 0;
 	// **The whole box**, edges and corners too: none of its tiles has a
 	// transparent pixel (tools/aa_window_gen.py's nine-patch, every cell
@@ -457,7 +431,7 @@ void LP_WindowPrepare(const AaDisplay *d)
 
 	if (!tag_held)
 		return;
-	if (shown && d && (d->flags & AA_DF_TEXT_LAYER)
+	if (shown && d && (d->flags & AA_DF_TEXT_LAYER) && !peek
 	    && AA_WINDOW_ROW0 * 8 + ScrollDy(d) < LP_FB_H)
 		return;                         // the box is drawn this frame
 	tag_held = 0;
@@ -541,6 +515,10 @@ void LP_WindowDraw(const AaDisplay *d)
 		ArrowDraw(dy);
 		return;
 	}
+	if (peek) {                     // the box, the tag and the arrow away
+		TagLetGo();
+		return;
+	}
 
 	if (!flat_known)
 		Flat();
@@ -553,14 +531,6 @@ void LP_WindowDraw(const AaDisplay *d)
 			unsigned tile = aa_window_map[r][c];
 
 			if (!tile) {                    // cell 0 is nothing
-				++c;
-				continue;
-			}
-			if (see) {
-				uint8_t body = (uint8_t) LP_WindowBodyIndex();
-
-				if (flat[tile] != body)
-					CellSee(aa_window_tile[tile], (int) c * 8, y, body);
 				++c;
 				continue;
 			}
@@ -614,23 +584,14 @@ void LP_WindowDraw(const AaDisplay *d)
 		for (c = 0; c < AA_TAG_COLS; ++c) {
 			unsigned tile = aa_tag_join[tag_right][c];
 
-			if (tile >= AA_WINDOW_TILES)
-				continue;
-			if (see)
-				CellSee(aa_window_tile[tile], (col + (int) c) * 8,
-				        ty + 2 * 8, (uint8_t) LP_WindowBodyIndex());
-			else
+			if (tile < AA_WINDOW_TILES)
 				Cell(aa_window_tile[tile], (col + (int) c) * 8,
 				     ty + 2 * 8);
 		}
 		LP_FbTouch(tx, ty + 2 * 8, AA_TAG_COLS * 8, 8);
-		// The see-through layer's holes follow the join (a new speaker).
-		LP_BoxSeeDirty(tx, ty + 2 * 8, AA_TAG_COLS * 8, 8);
 	} else
 		TagLetGo();
 	draws++;
-	// And the arrow, there or not.
-	LP_BoxSeeDirty(arrow_x, arrow_y + dy, AA_ARROW_SIZE, AA_ARROW_SIZE);
 	ArrowDraw(dy);
 }
 // The arrow alone, for a screen that hides the box but pages on the
@@ -653,6 +614,7 @@ void LP_WindowArrow(void)
 // (tools/aa_arrow_gen.py). Every pixel is the font's own ink, so it
 // costs the palette nothing -- the third thing in this file of which
 // that is true, after the box and the name tags.
+static int arrow_x, arrow_y, arrow_wanted;
 static unsigned arrow_draws;
 
 unsigned LP_WindowArrows(void) { return arrow_draws; }

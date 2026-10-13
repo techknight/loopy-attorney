@@ -74,6 +74,7 @@
 #include "lp_menu.h"
 #include "lp_record.h"
 #include "lp_strip.h"
+#include "lp_window.h"
 #include "lp_text.h"
 #include "lp_video.h"
 
@@ -316,6 +317,18 @@ static int Label(const char *key, const char *name, int x, int y)
 	x = Word(name, x + KEY_GAP, y, C_LABEL);
 	if (k)
 		LP_MouseTarget(x0, y, x - x0, STRIP_ROW_H, AA_MT_KEY, 0, 0, k);
+	return x + LABEL_GAP;
+}
+
+// "Down Peek" (the port's peek, platform/lp_window.c): a click on either
+// word presses Down, which a click turns into the peek's toggle.
+static int PeekLabel(int x, int y)
+{
+	int x0 = x;
+
+	x = Word("Down", x, y, C_KEY);
+	x = Word("Peek", x + KEY_GAP, y, C_LABEL);
+	LP_MouseTarget(x0, y, x - x0, STRIP_ROW_H, AA_MT_KEY, 0, 0, AA_KEY_DOWN);
 	return x + LABEL_GAP;
 }
 
@@ -688,6 +701,8 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		x2 = Label("R", "Present", x2, LABEL2_Y);
 		if (!(g->flags1 & AA_GF1_BIT11))
 			x2 = Label("S", "Menu", x2, LABEL2_Y);
+		if (LP_WindowPeekOffered())
+			x2 = PeekLabel(x2, LABEL2_Y);
 		(void) x2;
 	} else {
 		// A: the script is waiting for the player. The other two
@@ -700,11 +715,18 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		// With all three the row reaches past MARK_X, so while the
 		// penalty bar is up Menu takes the second row, where the other
 		// screens put it.
-		if (KeyOffered(ctx, g, AA_GF1_BIT11)) {
-			if (MarksUp())
-				Label("S", "Menu", LABEL_X, LABEL2_Y);
-			else
-				x = Label("S", "Menu", x, LABEL_Y);
+		{
+			int x2 = LABEL_X;
+
+			if (KeyOffered(ctx, g, AA_GF1_BIT11)) {
+				if (MarksUp())
+					x2 = Label("S", "Menu", LABEL_X, LABEL2_Y);
+				else
+					x = Label("S", "Menu", x, LABEL_Y);
+			}
+			// The peek, on the second row (its own; lp_window.c).
+			if (LP_WindowPeekOffered())
+				PeekLabel(x2, LABEL2_Y);
 		}
 	}
 

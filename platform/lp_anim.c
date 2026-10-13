@@ -1690,13 +1690,6 @@ void LP_AnimDrawMid(AaGlobals *g)
 // OBJ priority 0-1 -- "Hold it!", "Objection!" -- after the box and the
 // icon window and before the interface sprites at 0-2, whose OAM entries
 // are lower and so in front. Nothing hides these pieces.
-// Whether LP_AnimDraw found objects for the pass over the box (a shout,
-// the verdict's figures): the see-through box goes solid under them.
-int LP_AnimOverPending(void)
-{
-	return (layers_pending & LAYER_OVER) != 0;
-}
-
 void LP_AnimDrawOver(AaGlobals *g)
 {
 	solid_on = 0;

@@ -50,7 +50,6 @@ void LP_AnimFrameBegin(void);
 void LP_AnimDraw(struct AaGlobals *g);
 void LP_AnimDrawMid(struct AaGlobals *g);   // OBJ priority 2: after LP_SpriteDrawUnder
 void LP_AnimDrawOver(struct AaGlobals *g);  // OBJ priority 0-1: over the box, after it
-int LP_AnimOverPending(void);               // any for that pass this frame
 
 // For a bring-up ROM's readout.
 unsigned LP_AnimPairsLoaded(void);

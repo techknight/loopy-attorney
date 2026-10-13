@@ -382,17 +382,20 @@ it stands. What has not been measured on the original yet is under
   Sahwit's breakdown -- and the script's own sprites at priority 2,
   below the box's BG1 at 1: the floor plan's markers) are drawn under
   it here too, and so are hidden where the DS would show them dimly.
-  (Being tried on the console: `LP_BOX_SEE=1` leaves the box's body
-  colour undrawn and lets the VDP average its two screens. The scene
-  goes to both screens; a tile layer over the box adds the box's blue
-  to the second screen only, with holes where the frame, the tag, the
-  text and the arrow are. Inside the box that makes half the scene plus
-  half the blue, where the DS shows seven sixteenths of the scene plus
-  the whole blue. The box goes solid under a choice, a menu, the
-  record, a shout or the Examine cursor, and while the view shakes.
-  platform/lp_boxsee.c. A first try that swapped the palette mid-frame
-  left snow on the console. Off by default until the console has shown
-  it.)
+  (No switch.) Two see-through boxes were tried on the console and
+  dropped. A mid-frame palette swap was thrown late by the frame copy's
+  DMA bursts, leaving snow. The VDP's two-screen blend needed more tile
+  uploads than a blank holds, also leaving snow, and it slowed every
+  talking scene. In their place, the peek, below.
+- **Hold Down to peek under the dialogue box.** The port's own. While
+  the box is up and nothing is open over it, holding Down hides the
+  box, its name tag, its arrow and its line, and shows the scene whole:
+  the floor plan's window and the shards in case 2, or a witness's
+  hands. The strip offers it as "Down Peek". A mouse click on that
+  word turns the peek on, and the next key or click turns it off. It
+  stands in for the DS's see-through box (above), whose dim view of
+  the scene the player gets on demand instead.
+  (platform/lp_window.c, LP_WindowPeek; no switch.)
 - **Nothing of the scene is drawn over a Check.** The DS puts an
   item's Check pages (a document, Maya's phone record) on the touch
   screen while the top screen keeps the scene, the box and the line
@@ -443,7 +446,7 @@ it stands. What has not been measured on the original yet is under
   | L | L | press a statement ("Hold it!") |
   | R | R | open the court record; present during a testimony; switch between Evidence and Profiles |
   | Start | Start | the menu |
-  | the directions | the directions | move the highlight, the record's cursor and the Examine cursor; Left and Right also step through a testimony and the record's items |
+  | the directions | the directions | move the highlight, the record's cursor and the Examine cursor; Left and Right also step through a testimony and the record's items; Down held during dialogue peeks under the box (the port's own) |
   | D | -- | not used |
 
   The mouse, when it is the one on the port, is described below.

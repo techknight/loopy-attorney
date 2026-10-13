@@ -80,7 +80,6 @@
 #include "lp_strip.h"
 #include "lp_text.h"
 #include "lp_window.h"
-#include "lp_boxsee.h"
 #include "lp_port.h"
 #include "lp_route.h"
 #include "lp_video.h"
@@ -712,6 +711,8 @@ void LP_GameCatchUp(unsigned frames)
 }
 
 // One frame of the game's logic, in the loop's own order.
+static int peek_held, peek_latch;
+
 static void Logic(unsigned held, unsigned pressed)
 {
 	LP_VerdictFrame();              // this frame's letters replace the last's
@@ -724,6 +725,19 @@ static void Logic(unsigned held, unsigned pressed)
 	g.frames = frames_run;
 	pad.held = (uint16_t) held;
 	pad.pressed = (uint16_t) pressed;
+	// **The peek** (lp_window.c): Down held on the pad; on the mouse,
+	// whose clicks press and do not hold, a click on "Down Peek" turns it
+	// on and the next key of any kind off.
+	peek_held = (held & AA_KEY_DOWN) != 0;
+	if ((pressed & AA_KEY_DOWN) && !(held & AA_KEY_DOWN))
+		peek_latch = !peek_latch;
+	else if (pressed & ~(unsigned) AA_KEY_DOWN)
+		peek_latch = 0;
+#ifdef LP_PEEK_AUTO
+	// For a capture: the peek held for every other two seconds.
+	if ((frames_run / 120u) & 1u)
+		peek_held = 1;
+#endif
 	if (LP_GAME_ERASE && frames_run < 4u)
 		pad.held |= AA_KEY_B | AA_KEY_R;
 	if (LP_GAME_GOTO) {
@@ -1163,21 +1177,17 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// box (AaPort_MenuScreen): nothing of the scene is drawn.
 	// Nothing of the scene is drawn under the record: it has the whole
 	// view, and the objects' banks are its art's while it does.
-	// **The see-through box** (LP_BOX_SEE, platform/lp_video.c): its
-	// inside left undrawn and the scene under it tinted by the palette
-	// swap, while it is at rest and nothing is drawn over it -- not a
-	// choice's answers, a menu, the record, a pop-up, nor (below, once
-	// the characters' pass knows) a shout. Decided before the characters
-	// draw: they are drawn under it whole while it is see-through.
+	// **The peek**, offered while the box is up over the scene and
+	// nothing is open over it (lp_window.c; DIFFERENCES.md).
 	{
-		int box = !LP_MenuBlank() && !scene_hidden && LP_WindowTop(&display) >= 0;
-		int may = box && LP_WindowTop(&display) == AA_WINDOW_TOP_AT_REST
-		          && !(LP_ChoiceUp() && !AaChoice_Away(&touch))
-		          && !LP_MenuUp() && !LP_PopupUp(&g) && !LP_RecordUp(&g)
-		          && !LP_CursorUp() && !(g.flags1 & AA_GF1_SHAKING);
+		int offered = !LP_MenuBlank() && !scene_hidden && LP_WindowUp(&display)
+		              && !(LP_ChoiceUp() && !AaChoice_Away(&touch))
+		              && !LP_MenuUp() && !LP_PopupUp(&g) && !LP_RecordUp(&g)
+		              && !LP_CursorUp();
 
-		LP_BoxSeeFrame(box, may, LP_WindowBodyIndex());
-		LP_WindowSee(may && LP_BoxSeeOn());
+		if (!offered)
+			peek_latch = 0;
+		LP_WindowPeek(offered, peek_held || peek_latch);
 	}
 	if (!LP_MenuBlank() && !scene_hidden) {
 #ifdef LP_LOADTRACE
@@ -1193,14 +1203,6 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		LP_AnimBand(scene.picture == 0x1Eu && !(scene.flags15 & 1u)
 		            ? 152 : 0);
 		LP_AnimDraw(&g);
-		if (LP_AnimOverPending() && LP_WindowSeeing()) {
-			// A shout over the box: solid under it, and the blend off
-			// (the shout is the bitmap's, and the layer would dim it).
-			LP_WindowSee(0);
-			LP_BoxSeeFrame(1, 0, LP_WindowBodyIndex());
-		} else if (LP_AnimOverPending()) {
-			LP_BoxSeeFrame(LP_WindowTop(&display) >= 0, 0, LP_WindowBodyIndex());
-		}
 #ifdef LP_LOADTRACE
 		t1 = LP_ClockMS();
 #endif
@@ -1288,12 +1290,6 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		LP_CursorDraw(&g);
 	}
 	LP_RecordSync(&g);
-#ifdef LP_SEE_TRACE
-	if (frames_run % 60u == 0u)
-		printf("S see%d on%d top%d blank%d hid%d ch%d mn%d pp%d rc%d ov%d\n", LP_WindowSeeing(), LP_BoxSeeOn(),
-		       LP_WindowTop(&display), LP_MenuBlank(), scene_hidden, LP_ChoiceUp(),
-		       LP_MenuUp(), LP_PopupUp(&g), LP_RecordUp(&g), LP_AnimOverPending());
-#endif
 	// The fade the core stepped, on the palette: last, after every other
 	// palette writer this frame (the Loopy has no brightness register).
 	LP_WHERE(0x25);
@@ -1313,25 +1309,23 @@ void LP_GameStep(unsigned held, unsigned pressed)
 #ifdef LP_STATS_SERIAL
 	// **A console reading** (LoopyMSE under-reports cost): once a second,
 	// one short line on the debug port -- frames drawn, game frames run,
-	// the drawing step's average and worst in ms, and how many of the
-	// frames had the see-through box. Read through the Floopy Drive's
-	// serial link at 38400 (LP_SERIAL_BAUD) with a logger on the PC.
-	// The line itself costs about 10 ms once a second.
+	// and the drawing step's average and worst in ms. Read through the
+	// Floopy Drive's serial link at 38400 (LP_SERIAL_BAUD) with a logger
+	// on the PC. The line itself costs about 10 ms once a second.
 	{
 		static uint32_t t0;
-		static unsigned draws, sum, worst, seen, logic0;
+		static unsigned draws, sum, worst, logic0;
 		uint32_t now = LP_ClockMS();
 
 		draws++;
 		sum += step_ms;
 		if (step_ms > worst && step_ms < 100u)
 			worst = step_ms;
-		seen += (unsigned) LP_BoxSeeOn();
 		if (now - t0 >= 1000u) {
-			printf("F d%u g%u a%u w%u s%u\n", draws, frames_run - logic0,
-			       draws ? sum / draws : 0u, worst, seen);
+			printf("F d%u g%u a%u w%u\n", draws, frames_run - logic0,
+			       draws ? sum / draws : 0u, worst);
 			t0 = now;
-			draws = sum = worst = seen = 0;
+			draws = sum = worst = 0;
 			logic0 = frames_run;
 		}
 	}
