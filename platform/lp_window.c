@@ -116,6 +116,21 @@ void AaPort_WindowShow(void)
 // 2's opening call brings its box up without one, so started from the
 // title after a power-on its box was light grey and its tag grey and
 // black until the date's caption (the user, perf30).
+// For LP_SANITY: a bit for each of the box's and the text's colours not
+// as loaded (bit i: aa_window_colour[i]; bits 16-19: the text's inks).
+unsigned LP_WindowColoursWrong(void)
+{
+	unsigned i, bad = 0;
+
+	for (i = 0; i < AA_WINDOW_COLOURS; ++i)
+		if (LP_FadeBase(aa_window_colour[i].at) != aa_window_colour[i].rgb)
+			bad |= 1u << i;
+	for (i = 0; i < 4u; ++i)
+		if (LP_FadeBase(3u + 3u * i) != aa_text_palette[3u + 3u * i])
+			bad |= 1u << (16u + i);
+	return bad;
+}
+
 void LP_WindowColours(void)
 {
 	unsigned i;

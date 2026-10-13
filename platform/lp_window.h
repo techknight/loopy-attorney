@@ -22,6 +22,8 @@ void LP_WindowTextPalette(void);
 // The box's and the name tags' colours, as opcode 1C's mode 0 loads them:
 // at boot as well (the DS keeps them in a palette slot of their own).
 void LP_WindowColours(void);
+// For LP_SANITY: which of those (and the text's inks) are not as loaded.
+unsigned LP_WindowColoursWrong(void);
 
 int LP_WindowShown(void);
 // The box up this frame (shown, its layer on, on the screen).

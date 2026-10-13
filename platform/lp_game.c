@@ -733,9 +733,12 @@ static void Logic(unsigned held, unsigned pressed)
 	pad.pressed = (uint16_t) pressed;
 	// **The peek** (lp_window.c): Down held on the pad; on the mouse,
 	// whose clicks press and do not hold, a click on "Down Peek" turns it
-	// on and the next key of any kind off.
+	// on and the next key of any kind off. Only the mouse latches: the
+	// pad's presses gather between frames and its held is the last
+	// sample, so a tap quicker than a frame came as pressed, not held,
+	// and would have left the box hidden.
 	peek_held = (held & AA_KEY_DOWN) != 0;
-	if ((pressed & AA_KEY_DOWN) && !(held & AA_KEY_DOWN))
+	if ((pressed & AA_KEY_DOWN) && LP_MouseOn())
 		peek_latch = !peek_latch;
 	else if (pressed & ~(unsigned) AA_KEY_DOWN)
 		peek_latch = 0;
@@ -1312,6 +1315,48 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// an ordinary frame costs.
 	if (step_ms > step_ms_max && step_ms < 100u)
 		step_ms_max = step_ms;
+#ifdef LP_SANITY
+	// **An unattended run's self-check**, on the debug port (prefix "Z"):
+	// the box drawn while its colours or the text's inks are not as
+	// loaded (case 2's grey box, perf30); a port trap (a request the
+	// backend could not honour) as it is counted; a frame whose drawing
+	// took 100 ms or more without a picture load; and a heartbeat every
+	// thirty seconds with where the script is.
+	{
+		static unsigned last_mask, trap_seen[LP_PORT_TRAPS], trap_said[LP_PORT_TRAPS];
+		static unsigned loads_was, slow_said;
+		unsigned k;
+
+		if (!LP_MenuBlank() && !scene_hidden && LP_WindowUp(&display)
+		    && !LP_WindowPeeking()) {
+			unsigned mask = LP_WindowColoursWrong();
+
+			if (mask && mask != last_mask)
+				printf("Z pal m%x s%u g%x st%u f%u\n", mask, (unsigned) g.section,
+				       (unsigned) ctx.message, (unsigned) g.state, frames_run);
+			last_mask = mask;
+		}
+		for (k = 0; k < LP_PORT_TRAPS; ++k) {
+			unsigned n = LP_PortTrapCount(k);
+
+			if (n != trap_seen[k] && trap_said[k] < 30u) {
+				printf("Z trap%u n%u s%u g%x st%u f%u\n", k, n, (unsigned) g.section,
+				       (unsigned) ctx.message, (unsigned) g.state, frames_run);
+				trap_said[k]++;
+			}
+			trap_seen[k] = n;
+		}
+		if (step_ms >= 100u && LP_SceneLoads() == loads_was && slow_said < 50u) {
+			printf("Z slow %u s%u g%x st%u f%u\n", step_ms, (unsigned) g.section,
+			       (unsigned) ctx.message, (unsigned) g.state, frames_run);
+			slow_said++;
+		}
+		loads_was = LP_SceneLoads();
+		if (frames_run % 1800u == 0u)
+			printf("Z beat f%u s%u g%x st%u\n", frames_run, (unsigned) g.section,
+			       (unsigned) ctx.message, (unsigned) g.state);
+	}
+#endif
 #ifdef LP_STATS_SERIAL
 	// **A console reading** (LoopyMSE under-reports cost): once a second,
 	// one short line on the debug port -- frames drawn, game frames run,
