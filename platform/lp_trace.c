@@ -48,7 +48,11 @@
 #include "lp_clock.h"
 #include "lp_video.h"
 
-#define TRACE_EVENTS 192
+// (128: work RAM has filled since 192 fitted; a trace that runs out
+// between flushes says so -- the events after are dropped, not wrong.)
+#ifndef TRACE_EVENTS
+#define TRACE_EVENTS 128
+#endif
 #define TRACE_FLUSH_FRAMES 300
 
 typedef struct {

@@ -64,6 +64,8 @@
 #include "lp_platform.h"
 #include "lp_port.h"
 #include "lp_video.h"
+#include "lp_trace.h"
+#include "lp_clock.h"
 #include "aa_screen.h"
 
 #define W 256
@@ -71,7 +73,7 @@
 
 // 4bpp, so half a byte a pixel, with the palette after the pixels as
 // every other asset in the pack has it.
-static uint8_t picture[W * H / 2 + 32];
+static uint8_t picture[W * H / 2 + 32] __attribute__((aligned(4)));
 static int loaded;
 // Case 3's opening grass (AaPort_DriftLayer): the picture slides by
 // layer2_x, and only its rows with something in them are drawn.
@@ -178,12 +180,83 @@ void AaPort_Overlay(unsigned which)
 // a pixel a frame round its 512 columns (src/aa_frame.c). The pack
 // carries it as overlay 2; it goes on this layer's bank like the
 // others, with colour 0 transparent.
+// One run of the grass closed: picture columns x0 up to x1, colour v.
+// 0 when the runs would overtake the row being read (see drift_run).
+static inline __attribute__((always_inline)) int RunClose(unsigned *n, unsigned y,
+                                                          unsigned x0, unsigned x1,
+                                                          unsigned v)
+{
+	if (*n * 3u + 3u > y * (W / 2u))
+		return 0;
+	drift_run[*n * 3u] = (uint8_t) x0;
+	drift_run[*n * 3u + 1u] = (uint8_t) (x1 - x0 - 1u);
+	drift_run[*n * 3u + 2u] = (uint8_t) v;
+	(*n)++;
+	if ((int) y < drift_y0)
+		drift_y0 = (int) y;
+	drift_y1 = (int) y + 1;
+	return 1;
+}
+
+// The grass's runs from its pixels, in work RAM: from the cartridge,
+// a pixel at a time, this held the view for a third of a second as each
+// of case 3's two pictures came up (LoopyMSE, LOADTRACE). ~0 when the
+// runs would overtake the row being read.
+LP_RAMLEAF static unsigned DriftScan(void)
+{
+	unsigned y, n = 0;
+	int fail = 0;
+
+	// A byte at a time, and four empty bytes -- eight empty pixels -- at
+	// a time outside a run: the grass is a tenth ink, and testing every
+	// pixel from the cartridge held the view for a third of a second as
+	// each of the two pictures came up (LoopyMSE, LOADTRACE).
+	for (y = 0; y < H; ++y) {
+		const uint8_t *src = picture + y * (W / 2u);
+		const uint32_t *quad = (const uint32_t *) (const void *) src;
+		unsigned b, run_v = 0, run_x = 0;
+		int ok = 1;
+
+		drift_row[y] = (uint16_t) n;
+		for (b = 0; b < W / 2u && ok; ++b) {
+			unsigned byte, k;
+
+			if (!run_v && !(b & 3u) && !quad[b >> 2]) {
+				b += 3u;
+				continue;
+			}
+			byte = src[b];
+			for (k = 0; k < 2u && ok; ++k) {
+				unsigned x = b * 2u + k, v = k ? byte >> 4 : byte & 15u;
+
+				if (v == run_v)
+					continue;
+				if (run_v)
+					ok = RunClose(&n, y, run_x, x, run_v);
+				run_v = v;
+				run_x = x;
+			}
+		}
+		if (ok && run_v)
+			ok = RunClose(&n, y, run_x, W, run_v);
+		if (!ok)
+			fail = 1;
+	}
+	return fail ? ~0u : n;
+}
+
 void AaPort_DriftLayer(void)
 {
-	unsigned y, i, n;
+	unsigned y, n;
+#ifdef LP_LOADTRACE
+	uint32_t t0 = LP_ClockMS(), t1;
+#endif
 
 	last_result = AaPack_Overlay(DRIFT_OVERLAY, picture,
 	                            (unsigned) sizeof picture);
+#ifdef LP_LOADTRACE
+	t1 = LP_ClockMS();
+#endif
 	loaded = last_result >= 0;
 	drift = loaded;
 	if (!loaded) {
@@ -192,38 +265,19 @@ void AaPort_DriftLayer(void)
 	}
 	drift_y0 = H;
 	drift_y1 = 0;
-	n = 0;
-	for (y = 0; y < H; ++y) {
-		const uint8_t *src = picture + y * (W / 2u);
-
-		drift_row[y] = (uint16_t) n;
-		for (i = 0; i < W; ) {
-			unsigned v = (i & 1u) ? src[i >> 1] >> 4 : src[i >> 1] & 15u, j = i + 1u;
-
-			if (!v) {
-				i++;
-				continue;
-			}
-			while (j < W && ((j & 1u) ? src[j >> 1] >> 4 : src[j >> 1] & 15u) == v)
-				j++;
-			if (n * 3u + 3u > y * (W / 2u)) {      // would overtake the reading
-				LP_PortTrap(LP_TRAP_EFFECT);
-				break;
-			}
-			drift_run[n * 3u] = (uint8_t) i;
-			drift_run[n * 3u + 1u] = (uint8_t) (j - i - 1u);
-			drift_run[n * 3u + 2u] = (uint8_t) v;
-			n++;
-			if ((int) y < drift_y0)
-				drift_y0 = (int) y;
-			drift_y1 = (int) y + 1;
-			i = j;
-		}
+	n = DriftScan();
+	if (n == ~0u) {                 // more runs than the grass has
+		LP_PortTrap(LP_TRAP_EFFECT);
+		n = 0;
 	}
 	drift_row[H] = (uint16_t) n;
 	loads++;
 	LP_AnimLayer2Bank(1);
 	Palette(LP_AnimLayer2Base());
+#ifdef LP_LOADTRACE
+	// 'D': the grass's unpack and its runs, in ms, and the runs' count.
+	LP_TraceMark('D', (t1 - t0) << 16 | (LP_ClockMS() - t1), n);
+#endif
 }
 
 // The grass at BG2's offset: screen column x shows map column
