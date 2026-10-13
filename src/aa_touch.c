@@ -25,6 +25,20 @@ int AaTouch_Busy(const AaTouch *t)
 	return t->busy_word != 0 || t->request != 0 || t->busy_byte != 0;
 }
 
+// **Request 0x42 stands until it is replaced.** State 00 turns it into
+// state 1B (0x0203ACA4: `streq r1, [r5]`, the record word) and leaves
+// +0xE30 alone, and state 1B (0x0203AB9C) acts on 02, 05 and 0D only --
+// so on the DS 0x42 holds the machine busy through the investigation's
+// opening lines (sections 1, 5, 11) until the script asks for 0D,
+// which sub_0203BE50 accepts in state 1B over it. Start and R wait the
+// same while. (Read 2026-10-13; notes\trap-audit.md, item 6.)
+int AaTouch_RequestKept(const AaTouch *t)
+{
+	unsigned d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0;
+
+	return t->request == 0x42 && t->state[d] == AA_TS_REST2;
+}
+
 // sub_0203BE50.
 int AaTouch_Request(AaTouch *t, unsigned request, int lives)
 {

@@ -1056,7 +1056,8 @@ loaded:
 			choices_taken++;
 		}
 	} else if (touch.request != 0) {
-		if (touch.request == request_last && ++request_age > REQUEST_LIMIT) {
+		if (touch.request == request_last && !AaTouch_RequestKept(&touch)
+		    && ++request_age > REQUEST_LIMIT) {
 			requests_dropped++;
 			LP_PortTrap(LP_TRAP_REQUEST);
 			touch.request = 0;

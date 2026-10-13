@@ -359,7 +359,8 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			static uint8_t request_last;
 			unsigned sit;
 
-			if (touch.request != 0 && touch.request == request_last) {
+			if (touch.request != 0 && touch.request == request_last
+			    && !AaTouch_RequestKept(&touch)) {
 				if (++request_age > 240u) {
 					touch.request = 0;
 					request_age = 0;

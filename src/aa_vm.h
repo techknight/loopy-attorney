@@ -749,6 +749,10 @@ typedef struct AaTouch {
 
 // sub_0203BE18.
 int AaTouch_Busy(const AaTouch *t);
+// Request 0x42 held by state 1B, as the DS holds it: nothing answers or
+// clears it until the script's next request replaces it (sub_0203BE50).
+// The hosts' safety drop of a request no screen answers leaves it.
+int AaTouch_RequestKept(const AaTouch *t);
 // sub_0203BE50: ask for `request`; `lives` is the byte at globals + 0x6B.
 // Returns the original's value: 1 when accepted.
 int AaTouch_Request(AaTouch *t, unsigned request, int lives);
