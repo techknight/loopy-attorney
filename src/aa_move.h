@@ -45,6 +45,14 @@ typedef struct AaMove {
 // finds at 2 back down to 1, and put the cursor on the first entry.
 void AaMove_List(AaGlobals *g, AaMove *m);
 
+// sub_020569FC's thumbnail loop, as the screen opens: an exit to room 0,
+// 1 or 6 marks that place seen, so it shows its picture, not static.
+void AaMove_MarkFixed(AaGlobals *g, const AaMove *m);
+
+// The thumbnail sub_020569FC draws for a place: its own, or a later one
+// by story progress (place 0 -> 6, 3 -> 0x1B, 0x11 -> 0x1C).
+unsigned AaMove_Picture(const AaGlobals *g, unsigned place);
+
 // 0x0205783C: take the entry the cursor is on. Sets the room, fades the
 // music out over 20 frames and hands to **game state 4's sub-state 5**,
 // "enter a room" -- which is how the reading of that sub-state and the

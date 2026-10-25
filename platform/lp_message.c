@@ -582,7 +582,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	LP_AnimExtraBanks(LP_RecordUp(&g) || LP_PopupUp(&g) ? 0u : 2u);
 	// The record's art was the backdrop: the room back once it has gone
 	// (platform/lp_game.c), and nothing of the scene drawn under it.
-	LP_FadeDimHold(LP_RecordView(&g));
+	LP_FadeDimHold(LP_RecordView(&g) || AaRecord_CheckUp(&g));
 	if (LP_SceneLent() && !LP_RecordView(&g) && !AaRecord_CheckUp(&g)) {
 		LP_SceneGiveBack(g.scene->picture);
 		AaInvest_RoomDetail(&g, g.scene->picture & 0x7FFFu);

@@ -692,8 +692,9 @@ static void Screen7Load(AaGlobals *g)
 // `globals + 0x0B` picks the word: 0 is "Guilty", six letters, and
 // anything else "NotGuilty", nine. A letter arrives after its own delay
 // -- ten frames apart -- and **zooms**, its scale running 0x200 to
-// 0x100 over five steps while its x and y stay put. The tables are
-// baked (`tools/aa_pack_gen.py`), delays and all.
+// 0x100 over ten steps while its x and y stay put, landing with a
+// shake and effect 0x56 at the ninth. The tables are baked
+// (`tools/aa_pack_gen.py`), delays and all.
 //
 // Transcribed here: `[0]`, `[1]` and `[2]`. The **confetti** -- the
 // tail's 5 to 8, 31 sprites seeded with three random numbers each and
@@ -701,6 +702,10 @@ static void Screen7Load(AaGlobals *g)
 // this state that has to step the RNG in exactly the original's places
 // (`docs\frame.md`), and it wants doing deliberately.
 #define VERDICT_HOLD    0x3Cu           // frames [2] counts down at the end
+#define VERDICT_SLAM_STEP   9u          // 0x0202DD58: cmp r0, #9
+#define VERDICT_SLAM_SHAKE  4u          // [sp+0x30] -> globals + 0x20
+#define VERDICT_SLAM_SIZE   1u          // [sp+0x34] -> globals + 0x22
+#define VERDICT_SLAM_EFFECT 0x56u       // [sp+0x38], sub_020258F4
 
 // Which word, and how many letters: the byte at globals + 0x0B.
 static const AaVerdictLetter *VerdictWord(const AaGlobals *g, unsigned *n)
@@ -763,10 +768,23 @@ static void Verdict1(AaGlobals *g)
 		                    ((int) l->scale1 - (int) l->scale0) *
 		                    (int) p / (int) steps);
 		AaPort_VerdictLetter(l->piece, l->x, l->y, scale);
-		if (p < steps)
+		if (p < steps) {
 			g->verdict_step[i] = (uint8_t) (p + 1);
-		else
+			// 0x0202DD58: as the step reaches 9 the letter lands
+			// with a shake -- opcode 27's own stores, 4 frames at
+			// size 1 -- and sub_020258F4(0x56). The port had neither:
+			// a silent verdict (the user, perf32, case 3).
+			if (p + 1u == VERDICT_SLAM_STEP) {
+				if (!(g->flags1 & AA_GF1_SHAKING))
+					AaPort_ShakeBegin();
+				g->shake_frames = VERDICT_SLAM_SHAKE;
+				g->flags1 |= AA_GF1_SHAKING;
+				g->shake_size = VERDICT_SLAM_SIZE;
+				AaSound_Effect(VERDICT_SLAM_EFFECT);
+			}
+		} else {
 			done++;
+		}
 	}
 	if (done == n) {
 		g->sub_state = 2;

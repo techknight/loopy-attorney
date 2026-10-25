@@ -34,6 +34,9 @@
 
 #include <stdint.h>
 #include <string.h>
+#ifdef LP_MENU_GUARD_TRACE
+#include <stdio.h>
+#endif
 
 #include "aa_pack.h"
 #include "aa_anim.h"
@@ -411,11 +414,18 @@ void LP_MenuDraw(unsigned selected)
 			int label = px + (is_talk ? 16 : 116);
 			int right = px + (is_talk ? 143 : 243);
 
-			BlitAt(art[i], LABEL_W, LABEL_H, label, y, base);
+			// **The label last.** The left end's opaque columns
+			// run to label column 1, and a long label's text starts
+			// there ("Wright & Co. Law Offices", "Studio - Main
+			// Gate"): drawn over the label, the end cut its first
+			// letter (the user, perf32). The label's own column 0
+			// and 127 are the plate's fill and edge, so on top it
+			// changes nothing else.
 			BlitAt(aa_menu_end_left, AA_MENU_END_W, AA_MENU_END_H,
 			       left, y, base);
 			BlitAt(aa_menu_end_right, AA_MENU_END_W, AA_MENU_END_H,
 			       right, y, base);
+			BlitAt(art[i], LABEL_W, LABEL_H, label, y, base);
 		}
 		if (is_talk && talked[i]) {
 			MarkMap();
@@ -496,8 +506,25 @@ void LP_MenuSync(const AaGlobals *g)
 {
 	int talk = layout_wanted == LAYOUT_TALK;
 	int move = layout_wanted == LAYOUT_MOVE;
-	unsigned n;
+	unsigned n, top;
 
+	// **Only while the screen itself is on top.** The layout is the
+	// last one asked for, and the screen after Move can take frames to
+	// ask for its own: entering a room with the script idle, the panel
+	// (state 05) goes straight to its mode 2 without a layout call. The
+	// plates' flags were read from whatever screen was on top, the
+	// panel's, none hidden -- so Move's list came back over the new
+	// room for those frames (the user, perf32). The DS's panel resets
+	// the touch screen's backdrop on its first frame
+	// (AaPort_TouchVram(0), 0x0D), so nothing of Move is left there.
+	top = (g && g->touch) ? g->touch->state[g->touch->depth] : 0u;
+	if ((move && top != AA_TS_MOVE) || (talk && top != AA_TS_TALK)) {
+#ifdef LP_MENU_GUARD_TRACE
+		// For a capture: each frame the guard turns away, and on what.
+		printf("Z menu-guard %u %u\n", (unsigned) layout_wanted, top);
+#endif
+		talk = move = 0;
+	}
 	if (!g || (!talk && !move)) {
 		LP_MenuClose();
 		frame_wanted = 0;
@@ -538,8 +565,11 @@ void LP_MenuSync(const AaGlobals *g)
 		int seen = place < AA_PLACES && g->place[place] == 1u;
 
 		if (seen) {
-			if (thumb_place != (int) place || static_laid)
-				LP_MenuThumb(place);
+			// The picture by story progress (AaMove_Picture).
+			unsigned pic = AaMove_Picture(g, place);
+
+			if (thumb_place != (int) pic || static_laid)
+				LP_MenuThumb(pic);
 			static_laid = 0;
 		} else if (!static_laid && loaded) {
 			// The static's greys into the thumbnail's bank; the

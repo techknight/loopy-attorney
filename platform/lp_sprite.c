@@ -717,7 +717,7 @@ void LP_SpriteDrawMid(void)
 //
 // Each letter is an affine OBJ: the state hands the port the piece, the
 // OAM position and the scale word it interpolates, 0x200 to 0x100 in
-// 8.8 over five frames (AaPort_VerdictLetter, every frame for every
+// 8.8 over ten frames (AaPort_VerdictLetter, every frame for every
 // letter that has started). The reading here is the DS's affine unit's:
 // the word is PA = PD, texels per pixel, so 0x200 shows the piece at
 // half its size and 0x100 at its own, growing into place; the entry is

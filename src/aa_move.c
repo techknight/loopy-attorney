@@ -83,6 +83,64 @@ void AaMove_List(AaGlobals *g, AaMove *m)
 	}
 }
 
+// sub_020569FC's thumbnail loop, 0x02056C04-0x02056DE0, as the screen
+// opens. For each live exit it picks the picture by the exit's raw room
+// byte d, and three of the rooms are marked seen on the spot:
+//
+//     switch (d) {
+//     case 0:  globals[0x28C + 0] = 1;                    // 0x02056CE8
+//              pic = (sub_0201A144(0, 0x2F) || globals[0x69] > 1) ? 6 : 0;
+//              break;
+//     case 1: case 6:
+//              globals[0x28C + d] = 1; pic = d; break;   // 0x02056D28
+//     case 3:  pic = globals[0x69] >= 3 ? 0x1B : 3; break;
+//     case 0x11: pic = globals[0x69] >= 0xB ? 0x1C : 0x11; break;
+//     case 0x16 ... 0x1B: pic = d - 1; break;
+//     default: pic = d;
+//     }
+//
+// So the office, the detention centre and place 6 never show static once
+// they are offered, however the player first got there. Case 3's
+// investigation opens in the office without the Move screen choosing it.
+#define MOVE_FLAG_GROUP     0u          // sub_0201A144(0, 0x2F)
+#define MOVE_FLAG_OFFICE    0x2Fu
+
+void AaMove_MarkFixed(AaGlobals *g, const AaMove *m)
+{
+	unsigned n;
+
+	for (n = 0; n < AA_MOVE_SLOTS; ++n) {
+		unsigned d;
+
+		if (m->place[n] == AA_MOVE_NONE)
+			continue;
+		d = ExitOf(g, n);
+		if (d == AA_ROOM_NONE)
+			continue;
+		if ((d == 0u || d == 1u || d == 6u) && d < AA_PLACES)
+			g->place[d] = PLACE_SEEN;
+	}
+}
+
+unsigned AaMove_Picture(const AaGlobals *g, unsigned place)
+{
+	// The fold's inverse: no table uses room 0x15 (tools/aa_room_gen.py
+	// asserts it), so a place from 0x15 up is room place + 1.
+	unsigned d = place < 0x15u ? place : place + 1u;
+
+	switch (d) {
+	case 0u:
+		return (AaGlobals_Flag(g, MOVE_FLAG_GROUP, MOVE_FLAG_OFFICE)
+		        || g->section > 1u) ? 6u : 0u;
+	case 3u:
+		return g->section >= 3u ? 0x1Bu : 3u;
+	case 0x11u:
+		return g->section >= 0xBu ? 0x1Cu : 0x11u;
+	default:
+		return (d >= 0x16u && d <= 0x1Bu) ? d - 1u : d;
+	}
+}
+
 int AaMove_Choose(AaGlobals *g, const AaMove *m)
 {
 	unsigned sel = m->cursor;

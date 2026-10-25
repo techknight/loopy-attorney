@@ -666,6 +666,9 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		x = Label("C", "Check", x, LABEL_Y);
 		if (pic < AA_PICTURES && (aa_picture_flags[pic] & 3u))
 			x = Label("L", "Pan", x, LABEL_Y);
+		// B hides the prompt's box and shows it again (lp_game.c).
+		if (LP_WindowPeekOffered())
+			x = Label("B", LP_WindowPeeking() ? "Show" : "Hide", x, LABEL_Y);
 		LP_MouseTarget(0, 0, AA_VIEW_W, AA_VIEW_H, AA_MT_KEY, 0, 0, AA_KEY_X);
 	} else if (LP_MenuUp()) {
 		// Talk (08) and Move (07): A takes the highlighted row, B

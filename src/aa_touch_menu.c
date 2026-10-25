@@ -534,6 +534,7 @@ static void MoveSlots(AaGlobals *g, AaTouchScreen *s, AaMove *m)
 	unsigned i;
 
 	AaMove_List(g, m);
+	AaMove_MarkFixed(g, m);         // sub_020569FC, 0x02056CE8 / 0x02056D28
 	s->count = (uint8_t) m->count;
 	for (i = 0; i < 4; ++i) {
 		AaTouchSlot *sl = &s->slot[i];

@@ -772,6 +772,21 @@ steps = [
 ]
 duration = 2000
 
+[big.0x43]
+for = "the thud: the desk slam, and every other line the script punches with a flash and a shake (589 firings in cases 1-4; one sample on the DS for all of them) (added at the user's request, perf32)"
+why = "the wave's 408 ms of untuned weight as a palm on wood over a boom: the kick doubled, the snare's zone for the smack of the hand, the low tom and the zone-5 drum for the desk's body; 430 ms, the sample's length and a frame over, so the music comes back as the thud dies"
+programs = [39, 39, 39, 39]
+priority = "fatal"
+steps = [
+    {at = 0, ch = 0, note = 36, gate = 300},
+    {at = 0, ch = 1, note = 39, gate = 160},
+    {at = 8, ch = 0, op = "layer", note = 36},
+    {at = 8, ch = 3, note = 43, gate = 260},
+    {at = 16, ch = 2, note = 52, gate = 220},
+    {at = 16, ch = 1, op = "layer", note = 39},
+]
+duration = 430
+
 [big.0x4C]
 for = "the penalty (opcode 2B, and 120 script firings with a shake): wrong (added at the user's request, 2026-10-12)"
 why = "the one-channel design's falling fourth (83 -> 78) as a buzz: two synth voices a semitone apart beating against each other, the brass two octaves under, the snare on the hit and the kick on the drop"

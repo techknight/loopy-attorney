@@ -1206,6 +1206,22 @@ static unsigned layers_pending;         // the later passes LP_AnimDraw found ob
 // 2026-09-26 this ran the other way round, which put the shouts behind
 // the witness and Larry over "Select your answer" (the user, on the
 // console).
+// **A blend in or out is rounded** (opcode 31, src/aa_anim.c): the DS
+// weighs a fading object by the blend's first coefficient, 0 to 16 over
+// the fade, and the port draws whole or not at all -- so whole from
+// half weight up, and not below. Drawn whole from the first frame of a
+// fade-in, Will Powers stood over the visitor room's counter for a frame
+// when the script faded him in and then put Maya in his place before
+// the blend had risen (section 9's 0x8E; the user, perf32). DIFFERENCES,
+// "A character's fade".
+#define FADE_SHOWN_FROM 8u
+
+static int FadedOut(const AaGlobals *g, const AaObject *obj)
+{
+	return (obj->flags & AA_OF_FADING) && g->display
+	       && (g->display->blend_alpha & 0x1Fu) < FADE_SHOWN_FROM;
+}
+
 static unsigned Collect(AaGlobals *g, AaObject **list, unsigned *layers)
 {
 	unsigned n = 0, i, j;
@@ -1216,7 +1232,8 @@ static unsigned Collect(AaGlobals *g, AaObject **list, unsigned *layers)
 
 		if ((obj->flags & (AA_OF_LIVE | AA_OF_DRAWN))
 		    == (AA_OF_LIVE | AA_OF_DRAWN)
-		    && !(obj->flags & AA_OF_SECOND) && obj->layout && obj->passed) {
+		    && !(obj->flags & AA_OF_SECOND) && obj->layout && obj->passed
+		    && !FadedOut(g, obj)) {
 			list[n++] = obj;
 			*layers |= Layer(obj);
 		}

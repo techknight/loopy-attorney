@@ -411,12 +411,51 @@ static void test_move(void)
 	// The list walks a "just chosen" place back down to "seen", and
 	// leaves the other two values alone.
 	g.room[3][4] = 5;
-	g.room[3][5] = 6;
+	g.room[3][5] = 7;
 	g.place[5] = 2;
-	g.place[6] = 0;
+	g.place[7] = 0;
 	AaMove_List(&g, &m);
 	CHECK(g.place[5] == 1);
-	CHECK(g.place[6] == 0);
+	CHECK(g.place[7] == 0);
+	AaMove_MarkFixed(&g, &m);
+	CHECK(g.place[7] == 0);         // only rooms 0, 1 and 6
+
+	// sub_020569FC marks an exit to room 0, 1 or 6 seen as the screen
+	// opens: the office never shows static once offered.
+	memset(g.room, 0xFF, sizeof g.room);
+	g.room[3][4] = 0;
+	g.room[3][5] = 1;
+	g.room[3][6] = 6;
+	g.room[3][7] = 2;
+	g.place[0] = g.place[1] = g.place[6] = g.place[2] = 0;
+	AaMove_List(&g, &m);
+	CHECK(g.place[0] == 0);         // the list alone leaves them
+	AaMove_MarkFixed(&g, &m);
+	CHECK(g.place[0] == 1 && g.place[1] == 1 && g.place[6] == 1);
+	CHECK(g.place[2] == 0);
+
+	// The pictures by story progress.
+	g.section = 1;
+	AaGlobals_FlagSet(&g, 0, 0x2F, 0);
+	CHECK(AaMove_Picture(&g, 0) == 0);
+	AaGlobals_FlagSet(&g, 0, 0x2F, 1);
+	CHECK(AaMove_Picture(&g, 0) == 6);
+	AaGlobals_FlagSet(&g, 0, 0x2F, 0);
+	g.section = 2;
+	CHECK(AaMove_Picture(&g, 0) == 6);
+	CHECK(AaMove_Picture(&g, 3) == 3);
+	g.section = 3;
+	CHECK(AaMove_Picture(&g, 3) == 0x1B);
+	CHECK(AaMove_Picture(&g, 0x11) == 0x11);
+	g.section = 0xB;
+	CHECK(AaMove_Picture(&g, 0x11) == 0x1C);
+	CHECK(AaMove_Picture(&g, 0x15) == 0x15);    // room 0x16
+	CHECK(AaMove_Picture(&g, 5) == 5);
+	g.section = 1;
+	memset(g.room, 0xFF, sizeof g.room);
+	g.room[3][4] = 5;
+	g.room[3][5] = 6;
+	AaMove_List(&g, &m);
 
 	// Choosing: the room, the music, the state, and the mark.
 	g.place[6] = 0;
@@ -5374,7 +5413,7 @@ static void test_game_state(void)
 
 	// **Game state 9, the verdict.** "Guilty" is six letters, each after
 	// its own delay -- ten frames apart -- and each **zooming** from
-	// 0x200 to 0x100 over five steps while its x and y stay put.
+	// 0x200 to 0x100 over ten steps while its x and y stay put.
 	{
 		unsigned frames, seen;
 
@@ -5398,10 +5437,21 @@ static void test_game_state(void)
 		AaState_Run(&ctx, &g, &idle);
 		CHECK(port_trace.verdict_letters == 1);
 		CHECK(port_trace.verdict_scale[0] == 0x200);
-		// Five steps later it is at its own size.
-		for (frames = 0; frames < 5; ++frames) {
+		// Ten steps later it is at its own size (0x0202DD44's cmp
+		// with 0xA, and a divide by ten). It lands at the ninth: a
+		// shake of 4 frames at size 1 and effect 0x56 (0x0202DD58),
+		// on that frame alone.
+		g.flags1 &= ~AA_GF1_SHAKING;
+		for (frames = 0; frames < 10; ++frames) {
 			port_trace.verdict_letters = 0;
+			port_trace.effects = 0;
 			AaState_Run(&ctx, &g, &idle);
+			if (frames == 7) {
+				CHECK(port_trace.effects == 1 && port_trace.effect[0] == 0x56);
+				CHECK((g.flags1 & AA_GF1_SHAKING) && g.shake_size == 1);
+			} else {
+				CHECK(port_trace.effects == 0);
+			}
 		}
 		CHECK(port_trace.verdict_scale[0] == 0x100);
 		// And by the time every letter has had its delay and its five

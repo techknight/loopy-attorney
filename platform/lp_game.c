@@ -172,7 +172,10 @@ static int SceneViewY(const AaScene *s)
 // sent to message LP_GAME_GOTO of that section, once, and A is pressed
 // every half second after (0xFFFF runs case 1's close-up itself instead,
 // 0xFFFE its verdict, 0xFFFD case 2's visitor room with Maya, 0xFFFC the
-// penalty bar, 0xFFFB the game over, 0xFFFA case 2's plan examine, 0xFFF9 the guilty verdict).
+// penalty bar, 0xFFFB the game over, 0xFFFA case 2's plan examine, 0xFFF9 the guilty verdict,
+// 0xFFF8 case 3's visitor room with Maya and Will turning about, from game state 4).
+// LP_XEXAM_HIDE_AUTO: B every two seconds while the evidence examine
+// waits for a point, for a capture of its prompt hidden and shown.
 // 0, the default, never.
 // For a capture of what lies under the dialogue box (a mock-up of the
 // DS's blended box): the box and its line are not drawn. 0, the default.
@@ -718,6 +721,22 @@ void LP_GameCatchUp(unsigned frames)
 
 // One frame of the game's logic, in the loop's own order.
 static int peek_held, peek_latch;
+// **The evidence examine's prompt, hidden on B** (the user, perf32:
+// "Show the judge where the murder took place!" over Studio Two). On the
+// DS the prompt is on the top screen and the picture to point at on the
+// touch screen; here both share the view. Down moves the cursor there,
+// so B -- which the examine does not read -- toggles the box, from the
+// moment the examine waits for a point (touch 0E, mode 3) until it
+// leaves. DIFFERENCES.md, "The peek".
+static int xexam_hide;
+
+static int XexamWaiting(void)
+{
+	unsigned d = touch.depth;
+
+	return d < AA_TOUCH_DEPTH && touch.state[d] == AA_TS_XEXAM
+	       && touch.mode[d] == 3;
+}
 
 static void Logic(unsigned held, unsigned pressed)
 {
@@ -737,6 +756,14 @@ static void Logic(unsigned held, unsigned pressed)
 	// pad's presses gather between frames and its held is the last
 	// sample, so a tap quicker than a frame came as pressed, not held,
 	// and would have left the box hidden.
+#ifdef LP_XEXAM_HIDE_AUTO
+	if (XexamWaiting() && frames_run % 120u == 0u)
+		pressed |= AA_KEY_B;
+#endif
+	if (!XexamWaiting())
+		xexam_hide = 0;
+	else if (pressed & AA_KEY_B)
+		xexam_hide = !xexam_hide;
 	peek_held = (held & AA_KEY_DOWN) != 0;
 	if ((pressed & AA_KEY_DOWN) && LP_MouseOn())
 		peek_latch = !peek_latch;
@@ -799,8 +826,35 @@ static void Logic(unsigned held, unsigned pressed)
 			0x1E, 0x0000, 0x0000, 0x0000, 0x1B, 0x000F, 0x1C, 0x0000,
 			0x3E, 0x0000, 0x0C, 0x003C, 0x3F, 0x0D
 		};
+		// 0xFFF8: case 3's visitor room, Maya and Will Powers turn
+		// about, as section 9's 0x91 (Will in, then Maya, with 4D last)
+		// and 0x8E (4D before 0E; Maya back with 4D before 1E) have
+		// them, the text left out: the counter in front of Will only.
+#define TURN_OUT 0x1C, 0x0001, 0x31, 0x0004, 0x0001, 0x0C, 0x0010, 0x31, 0x0003, 0x0001
+		static const uint16_t visitor3[] = {
+			0x1E, 0x0004, 0x001E, 0x001E, 0x4D, 0x001E, 0x0000,
+			0x1C, 0x0000, 0x0C, 0x003C,
+			TURN_OUT, 0x1E, 0x001B, 0x0101, 0x0101, 0x0E, 0x1B00,
+			0x4D, 0x001E, 0x0001, 0x0C, 0x0010, 0x1E, 0x001B, 0x0102,
+			0x0101, 0x1C, 0x0000, 0x0C, 0x003C,
+			TURN_OUT, 0x1E, 0x0004, 0x001E, 0x001E, 0x0E, 0x0400,
+			0x4D, 0x001E, 0x0000, 0x0C, 0x0010, 0x1E, 0x0004, 0x001F,
+			0x001E, 0x1C, 0x0000, 0x0C, 0x003C,
+			TURN_OUT, 0x1E, 0x001B, 0x0105, 0x0105, 0x4D, 0x001E,
+			0x0001, 0x0E, 0x1B00, 0x0C, 0x0010, 0x1E, 0x001B, 0x0106,
+			0x0105, 0x1C, 0x0000, 0x0C, 0x003C,
+			TURN_OUT, 0x4D, 0x001E, 0x0000, 0x1E, 0x0004, 0x0030,
+			0x002E, 0x0E, 0x0400, 0x0C, 0x0010, 0x1C, 0x0000,
+			0x0C, 0x003C,
+			TURN_OUT, 0x1E, 0x001B, 0x0101, 0x0101, 0x0E, 0x1B00,
+			0x4D, 0x001E, 0x0001, 0x0C, 0x0010, 0x1C, 0x0000,
+			0x0C, 0x7FFF, 0x0C, 0x7FFF
+		};
+#undef TURN_OUT
 
-		if (g.state == 3 && g.section == LP_GAME_GOTO_SECTION
+		// (An investigation's section opens in game state 4.)
+		if ((g.state == 3 || (LP_GAME_GOTO == 0xFFF8 && g.state == 4))
+		    && g.section == LP_GAME_GOTO_SECTION
 		    && ++talk_frames == (unsigned) LP_GAME_GOTO_AFTER) {
 			if (LP_GAME_GOTO == 0xFFFF)
 				ctx.pc = closeup;
@@ -816,6 +870,8 @@ static void Logic(unsigned held, unsigned pressed)
 				ctx.pc = plan;
 			else if (LP_GAME_GOTO == 0xFFF9)
 				ctx.pc = guilty;
+			else if (LP_GAME_GOTO == 0xFFF8)
+				ctx.pc = visitor3;
 			else
 				AaVm_GoTo(&ctx, &g, LP_GAME_GOTO);
 		}
@@ -1144,7 +1200,11 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// the view then (its art is not drawn; the picture is the scene's
 	// own load), so this is the record's test widened for the drawing.
 	scene_hidden = record_view || AaRecord_CheckUp(&g);
-	LP_FadeDimHold(record_view);
+	// And no dim on a Check: its picture is the DS's touch screen, which
+	// the banner's dim never reaches, but here it takes the picture's
+	// banks, which the dim darkens -- case 3's map and Powers's photo
+	// came up dark from Gumshoe's "hear it again?" (the user, perf32).
+	LP_FadeDimHold(scene_hidden);
 	// The record has gone (and no Check is up): its art was the backdrop,
 	// so the room's picture comes back, with its pasted details, placed.
 	if (LP_SceneLent() && !record_view && !AaRecord_CheckUp(&g)) {
@@ -1197,7 +1257,10 @@ void LP_GameStep(unsigned held, unsigned pressed)
 
 		if (!offered)
 			peek_latch = 0;
-		LP_WindowPeek(offered, peek_held || peek_latch);
+		if (XexamWaiting() && !scene_hidden && LP_WindowUp(&display))
+			LP_WindowPeek(1, xexam_hide);   // B, not Down: the cursor's
+		else
+			LP_WindowPeek(offered, peek_held || peek_latch);
 	}
 	if (!LP_MenuBlank() && !scene_hidden) {
 #ifdef LP_LOADTRACE

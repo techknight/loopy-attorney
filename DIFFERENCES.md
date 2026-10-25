@@ -370,6 +370,17 @@ it stands. What has not been measured on the original yet is under
   What you see: the spokes are opaque where the DS's are bright, so the
   flash hides more of the scene than the original's does. The shape, the
   timing and the colours are the game's own. (No switch.)
+- **A character's fade is a cut at its midpoint.** The script fades a
+  character in or out over a few frames (opcode 31), and the DS blends
+  it with the scene from nothing to whole or back. The port has no
+  blend for an indexed character drawn into the frame, so it rounds:
+  the character is drawn whole from half weight up and not at all below
+  it. An entrance appears halfway through its fade and an exit goes
+  halfway through, where the DS's character is half seen. Drawn whole
+  from the fade's first frame, a character faded in and replaced before
+  the blend had risen flashed up for a frame, as Will Powers did over
+  the visitor room's counter. (platform/lp_anim.c, FadedOut; no
+  switch.)
 - **The dialogue box is opaque.** On the DS the box's layer is blended
   with what lies under it: the blend control every fade leaves behind
   (`0x1D42`, alpha `0x071F`; `sub_02016F04`) adds seven sixteenths of
@@ -395,7 +406,13 @@ it stands. What has not been measured on the original yet is under
   word turns the peek on, and the next key or click turns it off. It
   stands in for the DS's see-through box (above), whose dim view of
   the scene the player gets on demand instead.
-  (platform/lp_window.c, LP_WindowPeek; no switch.)
+  In the trial's evidence examine ("Show the judge where the murder
+  took place!") the directions move the cursor, so there **B** hides
+  the prompt's box and B again brings it back; the strip offers "B
+  Hide" or "B Show". On the DS the prompt is on the top screen and the
+  picture to point at on the touch screen, so nothing covers it there.
+  (platform/lp_window.c, LP_WindowPeek; platform/lp_game.c,
+  XexamWaiting; no switch.)
 - **Nothing of the scene is drawn over a Check.** The DS puts an
   item's Check pages (a document, Maya's phone record) on the touch
   screen while the top screen keeps the scene, the box and the line
@@ -441,7 +458,7 @@ it stands. What has not been measured on the original yet is under
   | Loopy | DS | What it does |
   |---|---|---|
   | A | A | read on; take the highlighted answer, place or topic; examine at the cursor; the next statement of a testimony |
-  | B | B | back; close the court record; the statement before |
+  | B | B | back; close the court record; the statement before; in the trial's evidence examine, hide or show the prompt (the port's own) |
   | C | X | present the item under the record's cursor |
   | L | L | press a statement ("Hold it!") |
   | R | R | open the court record; present during a testimony; switch between Evidence and Profiles |
@@ -565,14 +582,18 @@ it stands. What has not been measured on the original yet is under
   are not played under a scene's opening effect (about the first
   second of a line after 0x0E or 0x11), and an effect started over
   another silences the first. (No switch.)
-- **The gavel, the shouts, the murmur, the penalty and the confetti
-  pause the music.**
+- **The gavel, the shouts, the desk slam, the murmur, the penalty and
+  the confetti pause the music.**
   On the DS they are samples played over the music. One channel is too
   thin for them, so each has a second design across all four of the
   synth's channels (`assets/audio/sfx.toml`, `[big]`): every blow of
   the gavel, the six voice clips ("Objection!" from each of the four
-  lawyers, "Hold it!", "Take that!"), the gallery's murmur (0x3D), the
-  penalty's buzz (0x4C) and the confetti after "Not Guilty" (0x66).
+  lawyers, "Hold it!", "Take that!"), the thud of a desk slam (0x43),
+  the gallery's murmur (0x3D), the penalty's buzz (0x4C) and the
+  confetti after "Not Guilty" (0x66). The thud is one sample on the DS
+  for every line the script punches with a flash and a shake, so the
+  music pauses for about 0.4 seconds at each of those as well, not only
+  at a slam.
   While one plays, the music is **paused in place** and then resumed
   from the same note on its own instruments. A track the game starts
   meanwhile starts when the effect ends, so it comes up to two seconds
