@@ -108,10 +108,21 @@ int AaGlobals_WasRead(const AaGlobals *g, unsigned message)
 // Its display side: sub_020244D0 places the text's sprites at (margin,
 // text_y), which is AaPort_TextPlace -- without it the text stayed where
 // the part's card had put it, 72 rows above its box, once the game ran
-// from the card into the scene (2026-09-24); sub_02024484's reset of the
-// eight per-message objects is the host's when those are ported (notes:
-// text.md).
-static void MessageStart(AaCtx *ctx, const AaGlobals *g)
+// from the card into the scene (2026-09-24).
+//
+// **And every message frees the script's sprites** (0x02024F6C): for the
+// main context (+0x2C clear) the set-up ends in sub_02024484, which puts
+// the tile cursor (+0x68) back to 0x6900 and frees all eight records --
+// id 0xFF, byte 1 and the flags 0, the first OAM word 0x200. Missing
+// here, case 3's V stayed up from 0xEB, where it is put over the
+// guidemap, through the examine and over Phoenix in 0xEE (the user,
+// perf32); seen freed at 0xEC's start on the DS (BizHawk,
+// notes\bizhawk\v_check.lua). The examine's own cursor (0x1F) survives
+// a go-to only because the touch machine puts it up after one.
+#define SCRIPT_SPRITE_VRAM 0x6900u
+#define SCRIPT_SPRITE_GONE 0x0200u
+
+static void MessageStart(AaCtx *ctx, AaGlobals *g)
 {
 	unsigned index;
 	int current;
@@ -143,10 +154,22 @@ static void MessageStart(AaCtx *ctx, const AaGlobals *g)
 	// section and the harness can (aa_vm.h, AaPort_Script*).
 	current = ctx->message >= 0x80;
 	index = current ? ctx->message - 0x80u : ctx->message;
-	(void) g;
 	ctx->pc = ctx->msg = (const uint16_t *) (const void *)
 	        AaPort_ScriptBody(current, AaPort_ScriptWord(current, index));
 	ctx->message_count = (uint16_t) AaPort_ScriptCount(current);
+	if (!ctx->second_screen && g->scene) {          /* sub_02024484 */
+		unsigned i;
+
+		ctx->vram = SCRIPT_SPRITE_VRAM;
+		for (i = 0; i < AA_SCRIPT_SPRITES; ++i) {
+			AaSprite *sp = &g->scene->sprite[i];
+
+			sp->id = AA_SPRITE_FREE;
+			sp->byte1 = 0;
+			sp->flags = 0;
+			sp->attr0 = SCRIPT_SPRITE_GONE;
+		}
+	}
 }
 
 // sub_02024FA4, reached through sub_020250B4.
