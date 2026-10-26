@@ -45,7 +45,7 @@ LDSCRIPT = ./tools/loopy.ld
 # explicitly rather than by wildcard because it does not exist until the
 # generator has run (a wildcard is expanded when the makefile is read, so a
 # clean tree would silently leave the pack out of the link).
-SRCS_S = $(wildcard boot/*.s) src/aa_gen/aa_pack.s
+SRCS_S = $(wildcard boot/*.s) $(wildcard platform/*.s) src/aa_gen/aa_pack.s
 
 # platform/ holds the Loopy backend; platform/lps/ the sound library (the
 # MIDI driver, sequencer and effect engine).
@@ -145,6 +145,13 @@ endif
 BENCH ?=
 ifeq ($(BENCH),inflate)
 CFLAGS += -DLP_BENCH_INFLATE
+endif
+# BENCH=mem: the memory timing ROM (platform/lp_bench_mem.c, its probes in
+# platform/lp_bench_probes.s, a different name for a different object): the
+# cycles of each kind of access, the DMA rates, and the VDP's fast bitmap
+# mode, read off the screen. For the console, as BENCH=inflate.
+ifeq ($(BENCH),mem)
+CFLAGS += -DLP_BENCH_MEM
 endif
 # SCENE=game (the default) is the game, booting into the part's card
 # (platform/lp_game.c). The bring-up ROMs are still here: SCENE=message

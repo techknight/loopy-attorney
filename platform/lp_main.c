@@ -104,6 +104,9 @@ int LP_SoundHasEffect(unsigned number);
 #ifdef LP_BENCH_INFLATE
 void LP_BenchInflate(void);
 #endif
+#ifdef LP_BENCH_MEM
+void LP_BenchMem(void);
+#endif
 
 // Palette: 0 black; 1..15 a grey ramp; 16.. solid colours.
 #if defined(LP_SCENE_message) || defined(LP_SCENE_game)
@@ -367,6 +370,9 @@ int main(void)
 
 #ifdef LP_BENCH_INFLATE
 	LP_BenchInflate();          // does not return
+#endif
+#ifdef LP_BENCH_MEM
+	LP_BenchMem();              // does not return
 #endif
 
 	for (i = 1; i < 16; ++i)
