@@ -86,5 +86,8 @@ void AaSave_Resume(AaCtx *ctx, AaGlobals *g);
 #define AA_SAVE_SHOW_NO     2u
 #define AA_SAVE_SHOW_SAVING 4u
 #define AA_SAVE_SHOW_B      8u          // B answers No here
+// The erase prompt's third plate is 1C's own sai_20 (English 0x0257FD94),
+// which reads "Deleting...", not 0F's "Saving...".
+#define AA_SAVE_SHOW_DELETING 16u
 
 #endif

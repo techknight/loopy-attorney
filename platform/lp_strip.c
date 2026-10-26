@@ -458,7 +458,8 @@ static void TitleDraw(const AaGlobals *g)
 		// between them; "Saving..." takes Yes's place. B is offered
 		// where it answers No (from Start, and the erase).
 		if (title_count & AA_SAVE_SHOW_SAVING) {
-			x = Word("Saving...", x, LABEL_Y, C_KEY);
+			x = Word(title_count & AA_SAVE_SHOW_DELETING ? "Deleting..." : "Saving...",
+			         x, LABEL_Y, C_KEY);
 		} else {
 			if (title_count & AA_SAVE_SHOW_YES)
 				ChoiceWord("Yes", x, LABEL_Y, title_cursor == 0 ? C_KEY : C_LABEL,

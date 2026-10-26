@@ -31,6 +31,7 @@
 
 #include "aa_save.h"
 #include "aa_anim.h"
+#include "aa_element.h"
 #include "aa_render.h"
 #include "aa_section.h"
 #include "aa_sound.h"
@@ -203,10 +204,11 @@ static void HighlightCursor(AaGlobals *g, unsigned kind)
 }
 
 // The strip's words for the plates that are up: a plate shows while it
-// is not hidden and not edge-on. `hide` takes one away for a blink.
-static void Show(const AaGlobals *g, unsigned hide, int b_answers)
+// is not hidden and not edge-on. `hide` takes one away for a blink;
+// `extra` is AA_SAVE_SHOW_DELETING on the erase prompt.
+static void Show(const AaGlobals *g, unsigned hide, int b_answers, unsigned extra)
 {
-	unsigned mask = 0;
+	unsigned mask = extra;
 
 	if (!sv.p[P_YES].hidden && sv.p[P_YES].angle < EDGE_ON)
 		mask |= AA_SAVE_SHOW_YES;
@@ -571,7 +573,7 @@ void AaTouch_State0F(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		hide = Blinking(sv.count) ? AA_SAVE_SHOW_YES : 0;
 	if (mode == 4 && phase == 6 && g->frames % SAVING_PERIOD >= SAVING_SHOWN)
 		hide = AA_SAVE_SHOW_SAVING;
-	Show(g, hide, g->state_b3 == 0);
+	Show(g, hide, g->state_b3 == 0, 0);
 }
 
 // -- game state 10 (0x02027C58, table 0x020B41FC) ------------------------
@@ -874,8 +876,8 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		g->sub_state = 2;
 		return;
 	case 2:                 /* 0x020278E0 */
-		/* sub_02037B00(sl): unread; the busy byte is the test kept */
-		if (g->touch->busy_byte != 0)
+		/* sub_02037B00 (AaPiece_Cleared), then the busy byte */
+		if (!AaPiece_Cleared(&g->touch->pieces) || g->touch->busy_byte != 0)
 			return;
 		if (g->state_b2 != 2)
 			Fade2(g, 1);
@@ -956,7 +958,8 @@ static void E_Load(AaGlobals *g)           /* mode 0, 0x020459B8 */
 {
 	AaTouch *t = g->touch;
 
-	/* the same containers as 0F's, sai_20 from 0x0257F500 (unread) */
+	/* the same containers as 0F's but sai_20, 0x0257FD94 in English:
+	   "Deleting..." (AA_SAVE_SHOW_DELETING) */
 	t->busy_byte = 2;
 	AaTouch_Layout(t, 0x23);
 	t->byte_698 = 1;
@@ -1173,7 +1176,7 @@ void AaTouch_State1C(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		hide = Blinking(sv.count) ? AA_SAVE_SHOW_YES : 0;
 	if (mode == 4 && phase == 6 && g->frames % SAVING_PERIOD >= SAVING_SHOWN)
 		hide = AA_SAVE_SHOW_SAVING;
-	Show(g, hide, 1);
+	Show(g, hide, 1, AA_SAVE_SHOW_DELETING);
 }
 
 // -- game state 14 (0x02027E6C) -------------------------------------------
