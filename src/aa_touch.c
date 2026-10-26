@@ -125,6 +125,23 @@ void AaTouch_Reset(AaTouch *t)
 	t->a_opens_check = 1;
 }
 
+// fill8(record + 0x1C, 0, 0x9C), which several screens run: every field
+// from +0x1C to +0xB7 zeroed -- the port's record is not laid out at the
+// DS's offsets, so it keeps what lies outside that span (the count, the
+// elements taken and their list, +0xB8) and zeroes the rest.
+void AaTouch_ScreenFill1C(AaTouchScreen *s)
+{
+	uint8_t count = s->count, taken = s->taken, byteb8 = s->byteb8;
+	uint8_t element[AA_TOUCH_ELEMENTS];
+
+	memcpy(element, s->element, sizeof element);
+	memset(s, 0, sizeof *s);
+	s->count = count;
+	s->taken = taken;
+	s->byteb8 = byteb8;
+	memcpy(s->element, element, sizeof element);
+}
+
 AaTouchScreen *AaTouch_Screen(AaTouch *t)
 {
 	return &t->scr[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];

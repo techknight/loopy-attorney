@@ -277,20 +277,11 @@ static void Palettes(void)
 	AaPort_Transfer(XE_PAL_B, XE_PAL_DEST_B, XE_PAL_LEN, XE_PAL_SLOT);
 }
 
+// fill8(record + 0x1C, 0, 0x9C) (0x020521C0): all of it, as the record's
+// detail does too -- the fields by name until 2026-10-26, some missed.
 static void ClearRecord(AaTouchScreen *s)
 {
-	memset(s->slot, 0, sizeof s->slot);
-	memset(s->plate, 0, sizeof s->plate);
-	s->panel_phase = 0;
-	s->panel_sub = 0;
-	s->panel_bits = 0;
-	s->panel_angle = 0;
-	s->byte3b = 0;
-	s->word3e = 0;
-	s->word40 = 0;
-	s->flag21 = 0;
-	s->cursor_x = 0;
-	s->cursor_y = 0;
+	AaTouch_ScreenFill1C(s);
 }
 
 static void PlatesUp(AaTouch *t, AaTouchScreen *s)

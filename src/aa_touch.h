@@ -90,6 +90,8 @@ void AaTouch_Push(AaTouch *t, unsigned kind);
 void AaTouch_Pop(AaTouch *t);
 // The record at the current depth.
 AaTouchScreen *AaTouch_Screen(AaTouch *t);
+// fill8(record + 0x1C, 0, 0x9C): the record's fields from +0x1C to +0xB7.
+void AaTouch_ScreenFill1C(AaTouchScreen *s);
 
 // The states, one routine each (src/aa_touch_inv.c has the investigation's).
 void AaTouch_State00(AaGlobals *g);

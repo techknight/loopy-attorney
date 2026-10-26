@@ -1383,6 +1383,11 @@ static void DetailSetup(AaCtx *ctx, AaGlobals *g)
 	(void) ctx;
 	switch (t->phase[d]) {
 	case 0:
+		// fill8(record + 0x1C, 0, 0x9C) first (0x02092628): the detail
+		// starts from a clean record. Not done until 2026-10-26, and its
+		// way out (DetailLeave) ran on whatever the last detail or step
+		// had left -- 3 to 40 frames where the DS takes 25.
+		AaTouch_ScreenFill1C(s);
 		s->byte3b = 1;
 		s->byte6f = 0;
 		if (t->restore_cursor == 1) {
@@ -1638,6 +1643,7 @@ static void DetailStep(AaCtx *ctx, AaGlobals *g)
 		AaPiece_Bits(&t->pieces, PIECE_CHECK, AA_PIECE_WANTED, !HasCheck(g));
 		ButtonSet(g);
 		TakeElements(g, s, AA_TS_DETAIL);
+		AaTouch_ScreenFill1C(s);        /* 0x02091AF4: the step's record cleared */
 		s->byte3b = 1;
 		t->mode[d] = 1;
 		t->phase[d] = 0;

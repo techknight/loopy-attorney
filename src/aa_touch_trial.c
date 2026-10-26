@@ -189,9 +189,13 @@ static int RequestCode(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, u
 		s->byteb8 = CODE_RESET;
 		break;
 	case 0x2E:
-		// The record at once, above this record as it stands; in
-		// message 0x81 (case 1's guided first look) the record's own
-		// demo byte is set.
+		// The record at once, this record parked at mode 4 first
+		// (0x02052FB4-0x02052FBC: 0x402), so that the return lays its
+		// pieces out again -- pushed as it stood until 2026-10-26, the
+		// strip's pieces stayed off after the record closed. In message
+		// 0x81 (case 1's guided first look) the record's own demo byte
+		// is set.
+		ParkAtReturn(t, d, 0);
 		PushOver(t, d, AA_TS_RECORD, 0);
 		if (ctx->message == TRIAL_DEMO_MESSAGE)
 			t->demo = TRIAL_DEMO_BYTE;
@@ -342,8 +346,13 @@ void AaTouch_State02(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		}
 		AaTouch_Layout(t, TRIAL_LAYOUT_ENTRY);
 		t->busy_byte = TRIAL_BUSY_ENTRY;
-		t->mode[d] = 1;                 /* 0x00010002: mode 1, b2 1 */
-		t->phase[d] = 0;
+		// 0x00010002 stored whole (0x020528DC): state 02, **mode 0 at
+		// phase 1** -- the wait for the pieces to clear and the panel's
+		// reset before mode 1 -- not mode 1, as this read until
+		// 2026-10-26 (the busy word cleared some ten frames early after
+		// every screen pushed over the trial's text).
+		t->mode[d] = 0;
+		t->phase[d] = 1;
 		break;
 	case 5:                                 /* 0x020527D0: the fifth case's viewer */
 		g->state_trap = 1;

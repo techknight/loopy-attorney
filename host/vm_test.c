@@ -4346,10 +4346,13 @@ static void test_trial_text(void)
 	CHECK(touch.state[0] == AA_TS_TEXT && touch.mode[0] == 4);
 	CHECK(touch.request == 0);
 	// The choice resolved pops it; the text screen comes back through
-	// its mode 4 and 1 to the wait.
+	// its mode 4 -- which writes 0x00010002, mode 0 at phase 1 (the
+	// pieces' clearing waited for) -- and mode 1 to the wait.
 	AaTouch_Pop(&touch);
 	TouchFrame(&ctx, &g, &idle);
-	CHECK(touch.depth == 0 && touch.mode[0] == 1);
+	CHECK(touch.depth == 0 && touch.mode[0] == 0 && touch.phase[0] == 1);
+	TOUCH_UNTIL(touch.mode[0] == 1, 60, &idle);
+	CHECK(touch.mode[0] == 1);
 	TOUCH_UNTIL(touch.mode[0] == 2, 120, &idle);
 	CHECK(touch.mode[0] == 2);
 	// The court record from the script (opcode 21's request 0x18).

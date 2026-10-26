@@ -1074,7 +1074,11 @@ void AaState_RecordPresent(AaCtx *ctx, AaGlobals *g)
 			g->byte245++;
 			return;
 		}
-		d->text_scroll_y = 0;
+		// 0x02031310-0x02031314: bytes +0xE and +0xF of the
+		// investigation's block (0x020CDF24), 0 and 8 -- not the
+		// display's text scroll, as this read until 2026-10-26.
+		g->ui_bytee = 0;
+		g->ui_bytef = 8;
 		d->flags |= AA_DF_TEXT_LAYER;
 		g->script_on = 1;
 		ctx->window_shown = 1;
