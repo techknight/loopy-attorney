@@ -432,7 +432,20 @@ void AaTouch_Frame(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		// as read (notes\docs\menu.md).
 		break;
 	}
-	HighlightFrame(t);              /* sub_020373B0, at every state's end */
+	// sub_020373B0 is the tail of the screens that draw the highlight,
+	// not of the machine's frame: states 03 (0x0203AB7C), 05
+	// (0x0205A53C), 07 (0x0205826C), 08 (0x020569E8), the title's
+	// (0x0204AA70, 0x0204D93C) and the save and menu screens' draws
+	// (0x02044F4C-0x02047D10). Elsewhere +0xE29 stands still. (Those
+	// routines' early returns, which skip the tail, are not followed.)
+	switch (kind) {
+	case AA_TS_TITLE: case AA_TS_CHOICE: case AA_TS_PANEL: case AA_TS_MOVE:
+	case AA_TS_TALK: case AA_TS_MENU: case AA_TS_ERASE:
+		HighlightFrame(t);
+		break;
+	default:
+		break;
+	}
 	// sub_0203C214: the one-frame echo.
 	if (t->busy_echo)
 		t->busy_echo = 0;
