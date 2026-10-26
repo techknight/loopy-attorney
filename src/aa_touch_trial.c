@@ -31,7 +31,7 @@
 //      steps its fade kind (DIFFERENCES.md), so the phases pass;
 //   7  the shout (0x0205239C): layout 0x22, busy 0x5A, the game
 //      state's sub-state set to 10, art 0x17, the two plates 0x30/0x3B
-//      by flags1 bit 0x800 against +0xE73, and the microphone -- or
+//      by the DS's Y held against +0xE73, and the microphone -- or
 //      A, which every shout has beside it -- takes it to mode 2;
 //      request 0x22 pushes the menu.
 //
@@ -64,7 +64,10 @@
 #define TRIAL_DEMO_BYTE      0x14u
 #define TRIAL_PIECE_SHOUT_A  0x30u
 #define TRIAL_PIECE_SHOUT_B  0x3Bu
-#define TRIAL_SHOUT_FLAG     0x800u  /* flags1 bit 11 */
+// The shout's plates swap on the DS's Y held (0x020CDEDC [0] & 0x800,
+// 0x020524B0): the Loopy's pad has none (DIFFERENCES.md, the plates), so
+// the swap never comes. Not flags1's bit 11, which the port read here.
+#define TRIAL_SHOUT_Y        0x800u
 #define TRIAL_LAST_PART      0x11u   /* the fifth case: request 0x31 goes on to mode 3 */
 #define TRIAL_SHOUT_ART_A    0x02F51528u
 #define TRIAL_SHOUT_ART_B    0x02F51548u
@@ -103,15 +106,37 @@
 #define TRIAL_RESET_PHASE_CASE 0u
 #define TRIAL_RESET_PHASE_LAST 2u
 
+//
+// The five fills (0x02053298-0x020532E4, 0x02053354-0x020533A0) are the
+// record's 0x1A-byte slots at +0x1C, +0x36, +0x6A, +0x84 and +0x9E:
+// every slot but the one at +0x50. Each range under the port's names for
+// it (the fields other screens give the same bytes included):
 static void ClearSlots(AaTouchScreen *s)
 {
-	unsigned i;
-
-	for (i = 0; i < 5u; ++i)
-		if (i < sizeof s->slot / sizeof s->slot[0])
-			memset(&s->slot[i], 0, sizeof s->slot[i]);
-	s->slot[0].hidden = 1;         /* +0x21 */
-	s->slot[1].hidden = 1;         /* +0x3B */
+	memset(&s->slot[0], 0, sizeof s->slot[0]);      /* +0x1C */
+	s->byte1d = s->byte1e = s->byte1f = 0;
+	s->flag21 = s->flags22 = 0;
+	s->cursor_x = s->cursor_y = 0;
+	s->word28 = s->word2a = 0;
+	s->byte2f = 0;
+	memset(&s->slot[1], 0, sizeof s->slot[1]);      /* +0x36 */
+	s->dir38 = 0;
+	s->byte39 = s->byte3b = 0;
+	s->word42 = 0;
+	memset(&s->slot[3], 0, sizeof s->slot[3]);      /* +0x6A */
+	s->byte6f = 0;
+	s->word78 = 0;
+	s->word7a = 0;
+	memset(s->plate, 0, sizeof s->plate);           /* +0x84, +0x9E */
+	s->panel_phase = s->panel_sub = 0;
+	s->byte87 = s->byte89 = 0;
+	s->panel_bits = 0;
+	s->word8c = s->word8e = 0;
+	s->panel_angle = 0;
+	s->bytea0 = 0;
+	s->worda6 = s->worda8 = s->wordac = 0;
+	s->slot[0].hidden = s->flag21 = 1;              /* +0x21 */
+	s->slot[1].hidden = s->byte3b = 1;              /* +0x3B */
 	s->word3e = TRIAL_FRAME_X0;
 	s->word40 = TRIAL_FRAME_Y0;
 }
@@ -418,11 +443,11 @@ void AaTouch_State02(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		case 2:
 			break;
 		case 3:
-			if ((g->flags1 & TRIAL_SHOUT_FLAG) && !(t->byte_e73 & 1)) {
+			if ((pad->held & TRIAL_SHOUT_Y) && !(t->byte_e73 & 1)) {
 				AaPiece_Bits(&t->pieces, TRIAL_PIECE_SHOUT_A, AA_PIECE_WANTED, 1);
 				AaPiece_Bits(&t->pieces, TRIAL_PIECE_SHOUT_B, AA_PIECE_WANTED, 0);
 			}
-			if (!(g->flags1 & TRIAL_SHOUT_FLAG) && (t->byte_e73 & 8)) {
+			if (!(pad->held & TRIAL_SHOUT_Y) && (t->byte_e73 & 8)) {
 				AaPiece_Bits(&t->pieces, TRIAL_PIECE_SHOUT_A, AA_PIECE_WANTED, 0);
 				AaPiece_Bits(&t->pieces, TRIAL_PIECE_SHOUT_B, AA_PIECE_WANTED, 1);
 			}
@@ -431,15 +456,17 @@ void AaTouch_State02(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->mode[d] = 7;
 				t->phase[d] = 0;
 				PushOver(t, d, AA_TS_MENU, 0);
-				return;
+				// and on to the A test the same frame (0x02052578):
+				// A then puts this record, under the menu, at mode 2.
 			}
 			// The microphone (sub_020973B4(0), the first word) or A:
 			// the shout is always an alternative to a button
 			// (DIFFERENCES.md), and the port has no microphone.
 			if (!(pad->pressed & AA_KEY_A))
 				return;
-			/* sub_02036844(1): bit 0 of [sl + 0x220] */
-			/* [ctx + 0x2B] = 0 */
+			/* 0x0205259C: A taken out of the held word; sub_02036844(1),
+			   bit 0 of [sl + 0x220]: the deferred presses, not ported */
+			/* [globals + 0x2B] = 0: the microphone's */
 			t->mode[d] = 2;
 			t->phase[d] = 0;
 			return;
@@ -451,7 +478,7 @@ void AaTouch_State02(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			return;
 		if (t->busy_byte != 0)
 			return;
-		/* [0x020CDF10] = 1 if 0; [ctx + 0x2B] = 1 */
+		/* [0x020CDF10] = 1 if 0; [globals + 0x2B] = 1 */
 		t->request = 0;
 		t->busy_word = 0;
 		t->phase[d]++;

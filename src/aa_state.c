@@ -1333,6 +1333,10 @@ static void Popup8Down(AaGlobals *g)
 		// English only, as state 5 itself is (DIFFERENCES.md).
 		AaPort_Transfer(POPUP_S5_SHEET, 0x3A00, 0x800, 0x0F);
 		AaPort_Transfer(POPUP_S5_PAL, 0xA0, 0x20, 0x0E);
+	} else if (g->state == 6) {
+		// The cross-examination's statement arrows (0x02031004).
+		AaPort_Transfer(0x01A8CE74u, 0x3A00, 0x80, 0x0F);
+		AaPort_Transfer(0x01A8CFF4u, 0x3A80, 0x80, 0x0F);
 	}
 }
 
