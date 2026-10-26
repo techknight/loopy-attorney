@@ -3218,7 +3218,8 @@ static void test_touch_flow(void)
 	// -- state 00 turns request 0x0D into the panel screen.
 	CHECK(AaTouch_Request(&touch, 0x0D, g.lives) == 1);
 	TouchFrame(&ctx, &g, &idle);
-	CHECK(touch.state[0] == AA_TS_PANEL && touch.state_b3[0] == 4);
+	// b3 0: the 4 state 00 writes is byte +4, the art's slot base.
+	CHECK(touch.state[0] == AA_TS_PANEL && touch.state_b3[0] == 0);
 	CHECK(touch.busy_word == 1);
 
 	// -- the panel comes up: layout 2, the art, and mode 2 waiting.

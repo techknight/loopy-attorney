@@ -153,7 +153,6 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->phase[d] = 0;
 				t->state_b3[d] = s->count;
 				AaTouch_Push(t, AA_TS_MENU);
-				t->state_b3[t->depth] = (uint8_t) (t->state_b3[d] + s->count);
 			}
 		} else if (pad->pressed & AA_KEY_START) {
 			if (!(g->flags1 & AA_GF1_BIT4)) {
@@ -306,7 +305,6 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			t->phase[d] = 0;
 			t->state_b3[d] = 0;
 			AaTouch_Push(t, AA_TS_DIALOGUE);
-			t->state_b3[t->depth] = t->mode[d];
 			break;
 		default:
 			break;
@@ -507,7 +505,6 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			t->phase[d] = 0;
 			t->state_b3[d] = s->count;
 			AaTouch_Push(t, AA_TS_RECORD);
-			t->state_b3[t->depth] = (uint8_t) (t->state_b3[d] + s->count);
 			break;
 		default:
 			break;
@@ -659,7 +656,6 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->phase[d] = 0;
 				t->state_b3[d] = s->count;
 				AaTouch_Push(t, AA_TS_MENU);
-				t->state_b3[t->depth] = (uint8_t) (s->count * 2 + 3 + t->mode[d]);
 			}
 		} else if (pad->pressed & AA_KEY_START) {
 			if (!(g->flags1 & AA_GF1_BIT4))
@@ -954,7 +950,6 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			t->phase[d] = 0;
 			t->state_b3[d] = s->count;
 			AaTouch_Push(t, AA_TS_RECORD);
-			t->state_b3[t->depth] = (uint8_t) (s->count * 2 + 3 + 5);
 			break;
 		default:
 			break;

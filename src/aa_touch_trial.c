@@ -116,13 +116,14 @@ static void ClearSlots(AaTouchScreen *s)
 	s->word40 = TRIAL_FRAME_Y0;
 }
 
-// Push `kind` above this record, the new record's fourth byte copied
-// from this one's (every push in 0x020528F4 does that).
+// Push `kind` above this record at `mode`. (Every push in 0x020528F4
+// copies this record's byte +4 up, the art's slot base: see
+// AaTouch_Push.)
 static void PushOver(AaTouch *t, unsigned d, unsigned kind, unsigned mode)
 {
+	(void) d;
 	AaTouch_Push(t, kind);
 	t->mode[t->depth] = (uint8_t) mode;
-	t->state_b3[t->depth] = t->state_b3[d];
 }
 
 // This record parked at mode 4 with the code in its third byte

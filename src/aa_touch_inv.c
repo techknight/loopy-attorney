@@ -503,7 +503,6 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->phase[d] = 0;
 				t->state_b3[d] = 0;
 				AaTouch_Push(t, AA_TS_MENU);
-				t->state_b3[t->depth] = t->state_b3[d];
 				break;
 			case 0x26: case 0x29: case 0x32: case 0x34:
 				// The fifth case's screens (0x11, 0x13, 0x15 and one
@@ -540,13 +539,11 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 					t->state[d] = AA_TS_PANEL;
 					t->mode[d] = t->phase[d] = t->state_b3[d] = 0;
 					AaTouch_Push(t, AA_TS_CHOICE);
-					t->state_b3[t->depth] = t->state_b3[d];
 					break;
 				case 2:         /* the court record */
 					t->state[d] = AA_TS_PANEL;
 					t->mode[d] = t->phase[d] = t->state_b3[d] = 0;
 					AaTouch_Push(t, AA_TS_RECORD);
-					t->state_b3[t->depth] = t->state_b3[d];
 					break;
 				case 3: case 4: case 5: case 6:
 					g->state_trap = 1;      /* the fifth case's */
@@ -640,7 +637,6 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->phase[d] = 2;
 				t->state_b3[d] = 0;
 				AaTouch_Push(t, AA_TS_MENU);
-				t->state_b3[t->depth] = t->state_b3[d];
 				// The row goes with the plates, as on a plate taken
 				// (mode 5): the question may end in the title, and
 				// the next case's opening showed the row (the user,
@@ -734,7 +730,6 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 						AaInv_PanArrows(g);
 					AaTouch_Push(t, (unsigned) (g->ui_bytea + 6));
 				}
-				t->state_b3[t->depth] = t->state_b3[d];
 				AaPort_CommandMenu(g->ui_bytea, 0, 0);
 			}
 			break;
@@ -751,7 +746,6 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			t->phase[d] = 2;
 			t->state_b3[d] = 0;
 			AaTouch_Push(t, AA_TS_RECORD);
-			t->state_b3[t->depth] = t->state_b3[d];
 		}
 		break;
 	case 7:
@@ -793,7 +787,6 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			t->state[d] = AA_TS_PANEL;
 			t->mode[d] = t->phase[d] = t->state_b3[d] = 0;
 			AaTouch_Push(t, AA_TS_RECORD);
-			t->state_b3[t->depth] = t->state_b3[d];
 		}
 		break;
 	default:
@@ -841,7 +834,6 @@ void AaTouch_State09(AaCtx *ctx, AaGlobals *g)
 			t->phase[d] = 0;
 			t->state_b3[d] = 0;
 			AaTouch_Push(t, AA_TS_RECORD);
-			t->state_b3[t->depth] = t->state_b3[d];
 			return;
 		}
 		if (ctx->halt == 1)
@@ -1191,7 +1183,6 @@ void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			t->phase[d] = 0;
 			t->state_b3[d] = 1;
 			AaTouch_Push(t, AA_TS_MENU);
-			t->state_b3[t->depth] = t->state_b3[d];
 			t->picture = g->scene->picture;
 			break;
 		}
@@ -1205,7 +1196,6 @@ void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			t->phase[d] = 0;
 			t->state_b3[d] = 0;
 			AaTouch_Push(t, AA_TS_RECORD);
-			t->state_b3[t->depth] = t->state_b3[d];
 			break;
 		}
 		if (pad->pressed & AA_KEY_A) {
@@ -1319,7 +1309,6 @@ void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			t->phase[d] = 0;
 			t->state_b3[d] = 1;
 			AaTouch_Push(t, AA_TS_DIALOGUE);
-			t->state_b3[t->depth] = t->state_b3[d];
 			break;
 		default:
 			break;
@@ -1472,7 +1461,6 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			t->phase[d] = 0;
 			t->state_b3[d] = 0;
 			AaTouch_Push(t, AA_TS_RECORD);
-			t->state_b3[t->depth] = t->state_b3[d];
 			return;
 		case 2:                         /* the choice screen */
 			t->state[d] = AA_TS_DIALOGUE;   /* 0x020512F4 = 0x0000050A: back at mode 5 */
@@ -1480,7 +1468,6 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			t->phase[d] = 0;
 			t->state_b3[d] = 0;
 			AaTouch_Push(t, AA_TS_CHOICE);
-			t->state_b3[t->depth] = t->state_b3[d];
 			return;
 		case 4:
 			// Back to the panel's screen at the bottom, with the
@@ -1507,7 +1494,6 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			t->phase[d] = 0;
 			t->state_b3[d] = 0;
 			AaTouch_Push(t, AA_TS_RECORD);
-			t->state_b3[t->depth] = t->state_b3[d];
 			g->return_state = (uint32_t) (g->state | g->sub_state << 8
 			                              | g->state_b2 << 16 | g->state_b3 << 24);
 			AaInv_SetGameWord(g, 0x0A04u | (uint32_t) g->state_b3 << 24);
@@ -1637,7 +1623,6 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		t->phase[d] = 0;
 		t->state_b3[d] = 0;
 		AaTouch_Push(t, AA_TS_MENU);
-		t->state_b3[t->depth] = t->state_b3[d];
 		return;
 	}
 	if (t->request == 0) {

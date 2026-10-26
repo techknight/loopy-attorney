@@ -146,6 +146,13 @@ AaTouchScreen *AaTouch_Screen(AaTouch *t)
 	return &t->scr[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
 }
 
+// A push stores the new record's whole first word, the kind with mode,
+// phase and b3 (+3) all 0, and then sets its byte +4 -- the parent's,
+// or Talk's +4 + b3 (0x020559D8) and Move's b3 * 2 + 3 + +4
+// (0x020571D4): the slot base sub_02042FE8 draws the touch screen's art
+// from (0x02052218). The port draws no such slots and keeps no byte +4.
+// Until 2026-10-26 it wrote those values into the new screen's b3, so
+// pushed screens started with b3 1-12 where the DS has 0.
 void AaTouch_Push(AaTouch *t, unsigned kind)
 {
 	if (t->depth + 1u >= AA_TOUCH_DEPTH)
@@ -271,7 +278,7 @@ void AaTouch_State00(AaGlobals *g)
 	t->busy_word = 1;
 	for (i = 0; i < AA_PIECES; ++i)
 		t->pieces.flags[i] = 0;
-	t->state_b3[d] = 4;             /* *(u8 *)((u32 *) record + 1) = 4: byte 4 */
+	/* 0x0203AD34: byte +4 = 4, the art's slot base (AaTouch_Push); b3 stays 0 */
 	for (i = 0; i < s->taken && i < 8; ++i)
 		AaElement_Free(g->elements, s->element[i]);
 	s->taken = 0;
