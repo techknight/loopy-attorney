@@ -276,18 +276,14 @@ static void TakeElements(AaGlobals *g, AaTouchScreen *s, unsigned kind)
 }
 
 // sub_020837B4: the one item that can be presented outside Present --
-// 0x54, from the investigation's [4] with the script context's byte
-// 100 set. Nothing in cases 1-4 reaches it from the pad path yet; read
-// as its four tests.
+// an evidence item whose row at 0x020AB048 has 0x54 at +0, from the
+// investigation's [4] with the script context's +0x64 set, b3 not 2.
+// Only item 0x90 has that +0, a fifth-case item past the port's
+// AA_ITEMS, so in cases 1-4 the answer is always no.
 static int SpecialPresent(const AaGlobals *g)
 {
-	const AaTouch *t = g->touch;
-
-	if (t->cursor.profiles)
-		return 0;
-	return ItemAt(g, &t->cursor) == 0x54u
-	       && (g->return_state & 0xFFu) == 4u && 0 /* ctx[100] == 1: not carried */
-	       && g->state_b3 != 2;
+	(void) g;
+	return 0;
 }
 
 // sub_0208368C: the item under the cursor has a Check -- +0xA of its

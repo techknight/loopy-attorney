@@ -1316,22 +1316,26 @@ static void RevealLeave(AaCtx *ctx, AaGlobals *g, const AaPad *pad, AaTouch *t)
 // AA_REVEAL_LAST 1 runs the transcription instead, for a comparison
 // against the DS; it is not a player's switch. The port's phase 2 does
 // what phase 2's start does (the music stopped, g[0x34] = 2 for the
-// save question's own stop), holds the closing card's logo the length
-// of one of phase 2's waits, and then leaves the way a key press
-// leaves phase 3 -- with no window to take out and no message said.
+// save question's own stop), holds the closing card's logo three
+// seconds, and then leaves the way a key press leaves phase 3 -- with
+// no window to take out and no message said. With AA_ALL_EPISODES the
+// same hold stands in for phase 0 after cases 1-3 (`last` 0), and does
+// what phase 0's start does: g[0x34] = 1, the music left playing
+// (0x020497E4's phase 0 stops nothing).
 #ifndef AA_REVEAL_LAST
 #define AA_REVEAL_LAST 0
 #endif
 
-static void RevealSkip(AaCtx *ctx, AaGlobals *g, AaTouch *t)
+static void RevealSkip(AaCtx *ctx, AaGlobals *g, AaTouch *t, int last)
 {
 	unsigned d = t->depth;
 
 	switch (t->state_b3[d]) {
 	case 0:
-		g->reveal = 2;
+		g->reveal = last ? 2 : 1;
 		RevealStart(g);
-		AaSound_MusicStop(g->sound);            /* sub_02025788 */
+		if (last)
+			AaSound_MusicStop(g->sound);    /* sub_02025788 */
 		// No window slides in, so none is up: the record's slide left
 		// by the part card's panel would have AaTitle_Panel draw it,
 		// empty, over the fading logo (screenshots\route\c4p16b_1292).
@@ -1363,7 +1367,7 @@ static void RevealMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	switch (t->phase[d]) {
 	case 0:
 		if (AA_ALL_EPISODES) {
-			RevealSkip(ctx, g, t);       /* nothing new to announce */
+			RevealSkip(ctx, g, t, 0);    /* nothing new to announce */
 			return;
 		}
 		RevealCase(ctx, g, t);
@@ -1373,7 +1377,7 @@ static void RevealMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			RevealLast(ctx, g, t);
 			break;
 		}
-		RevealSkip(ctx, g, t);
+		RevealSkip(ctx, g, t, 1);
 		return;
 	case 1:
 	case 3:

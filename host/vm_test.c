@@ -4114,9 +4114,10 @@ static void test_save(void)
 	touch.mode[0] = 5;
 	if (AA_ALL_EPISODES) {
 		/* Every case offered: no walk and no message; the logo held
-		   three seconds, then the question. */
+		   three seconds, then the question. g[0x34] is phase 0's 1, so
+		   the answer leaves the music playing. */
 		SAVE_UNTIL(g.state == 10, 600, &idle);
-		CHECK(g.reveal == 2 && ctx.message != 5);
+		CHECK(g.reveal == 1 && ctx.message != 5);
 		CHECK(touch_last > 170);
 	} else {
 	SAVE_UNTIL(ctx.message == 5, 400, &idle);

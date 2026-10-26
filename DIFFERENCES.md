@@ -757,7 +757,7 @@ it stands. What has not been measured on the original yet is under
   "A brand new Episode has been added." -- for "Rise from the Ashes",
   which the port does not carry, and which its episode select never
   offers. The port stops the music as that reveal does, holds the closing
-  card's logo for a second, and goes on to the save question and the
+  card's logo for three seconds, and goes on to the save question and the
   episode select with no walk, no turn and no message. (No switch.)
 - **Continue's LOAD panel is there at once.** The DS slides its dark red
   "LOAD" panel in from the right, twelve pixels a frame, and types the
