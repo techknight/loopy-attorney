@@ -21,8 +21,11 @@
 //   * the episode select's top screen (0x0204ABF0, TitleTop below)
 //     shows the case art at sixteen colours (decision D23; DIFFERENCES).
 
+#include <string.h>
+
 #include "aa_title.h"
 #include "aa_anim.h"
+#include "aa_element.h"
 #include "aa_render.h"
 #include "aa_sound.h"
 #include "aa_state.h"
@@ -113,10 +116,83 @@ void AaState_Boot(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 // 0x50]) for the title -- the text layer (0x200) off among the rest.
 #define TITLE_DISPLAY_FLAGS  0x00211910u
 
+// sub_02018A84's clears that are globals here: the 0x2CC bytes at
+// 0x020CEB08 (0x02018B08; the language byte +4 kept, English always
+// here), the cross-examination's 8 at 0x020CDEC4 (0x02018BB0) and the
+// investigation's 0x18 at 0x020CDF24 (0x02018BC8) -- then +0x3C, the
+// generator, seeded 0x0D37 (0x02018C9C). Every flag group goes with
+// them, and the read-message bits: a case quit to the title and the
+// next one started carried case 3's flags into case 4, and the command
+// menu's row with them (the user, perf34). A Continue that restarts its
+// part takes the places back on top (sub_02049DEC, AaPort_SavePlaces);
+// "the rest of the globals are the reset's" (notes\docs\save.md).
+//
+// The port's wiring (the pointers below) is not the DS's globals and
+// is kept, and so is +0 of the pop-up's block at 0x020CDF10, which the
+// reset's 0x14 bytes at 0x020CDEFC stop short of.
+static void GlobalsReset(AaGlobals *g)
+{
+	struct AaTouch *touch = g->touch;
+	struct AaSound *sound = g->sound;
+	AaRecord *record = g->record;
+	AaScreen *screen = g->screen;
+	AaScene *scene = g->scene;
+	AaSlide *slide = g->slide;
+	AaDisplay *display = g->display;
+	struct AaObject *objects = g->objects;
+	struct AaObject *character = g->character;
+	struct AaElements *elements = g->elements;
+	struct AaMove *move = g->move;
+	uint8_t byte_df10 = g->byte_df10;
+	uint8_t state = g->state, sub_state = g->sub_state;
+
+	memset(g, 0, sizeof *g);
+	g->touch = touch;
+	g->sound = sound;
+	g->record = record;
+	g->screen = screen;
+	g->scene = scene;
+	g->slide = slide;
+	g->display = display;
+	g->objects = objects;
+	g->character = character;
+	g->elements = elements;
+	g->move = move;
+	g->byte_df10 = byte_df10;
+	g->state = state;
+	g->sub_state = sub_state;
+	g->rng = AA_RNG_SEED;
+}
+
 void AaState_Title(AaCtx *ctx, AaGlobals *g)
 {
 	switch (g->sub_state) {
 	case 0:         /* 0x0201A3C8: sub_02018A84, the whole reset */
+		GlobalsReset(g);
+		// 0x02018B38: the context, 0x3A0 bytes, as the power-on leaves
+		// it (lp_game.c: zeroed, no message). Without it the title's
+		// first go-to marked the quit case's last message read in the
+		// globals just cleared, and opcode 42's blips-off outlived it.
+		memset(ctx, 0, sizeof *ctx);
+		ctx->message = AA_TITLE_NO_MESSAGE;
+		// 0x02018D3C-0x02018D54: the music stopped, every effect with
+		// it (a held ambience played on over the title), and the sound
+		// block back to "nothing playing"; sub_02036974 frees all 32
+		// interface elements, whose lists went with the touch block.
+		AaSound_MusicStop(g->sound);
+		AaSound_EffectsStop();
+		AaSound_Reset(g->sound);
+		if (g->elements) {
+			unsigned n;
+
+			for (n = 0; n < AA_ELEMENTS; ++n)
+				AaElement_Free(g->elements, n);
+		}
+		// What the reset clears that is the platform's: the palettes
+		// (the banner's dim) and the screens drawn over the game -- the
+		// choice's answers, the command menu's row.
+		AaPort_CommandMenu(0, 0, 0);
+		AaPort_TitleReset();
 		// The part and the progress a fresh cartridge starts with. The
 		// rest of the DS's reset (the OAM, the palettes, the display
 		// defaults) is the platform's own start-up; the language byte it
@@ -126,26 +202,18 @@ void AaState_Title(AaCtx *ctx, AaGlobals *g)
 		// down) and its OAM (the objects hidden) are done here.
 		AaTouch_Reset(g->touch);
 		AaTitle_Message(ctx, g, AA_TITLE_NO_MESSAGE);
-		// sub_02018A84 zeroes both contexts (0x3A0 bytes at 0x020CF4B4
-		// and 0x020CF114), the item icon window's machine with them
-		// (+0x395, +0x399..+0x39B): an icon up at a Start save came
-		// back over the title and stayed after Continue without this.
-		ctx->run_state = 0;
-		ctx->icon_level = 0;
-		ctx->icon_tick = 0;
-		ctx->icon_phase = 0;
+		// The context's clear took the item icon window's machine with
+		// it (+0x395, +0x399..+0x39B): an icon up at a Start save came
+		// back over the title and stayed after Continue without it. Its
+		// corners are the platform's.
 		AaPort_IconCorners();
-		g->second_ctx = 0;
-		g->reveal = 0;
-		AaAnim_HideSprites(g);
+		AaAnim_ClearPool(g);            /* sub_020234E4, 0x02018D28 */
 		// sub_02018A84 clears all 128 OAM entries, not the objects'
 		// alone: the benches and the witness stand (AaPort_Control's
 		// entries, OAM 30-33) stood on the title after a suspend from a
 		// trial's choice (the user, perf20, 2026-10-04).
 		AaPort_ClearOam();
-		g->section = 0;
-		g->progress = TITLE_PROGRESS_FRESH;
-		g->card_option = 0;
+		g->progress = TITLE_PROGRESS_FRESH;     /* part +0x69 is 0 from the clear */
 		g->sub_state = 1;
 		return;
 	case 1:         /* 0x0201A3E0: the backup taken */

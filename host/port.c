@@ -209,6 +209,11 @@ void AaPort_EffectStop(unsigned number)
 	port_trace.effect_stopped = number;
 }
 
+void AaPort_EffectsStop(void)
+{
+	port_trace.effects_stopped_all++;
+}
+
 void AaPort_NameTag(unsigned speaker, int right)
 {
 	port_trace.name_tags++;
@@ -791,6 +796,11 @@ void AaPort_SceneText(unsigned part)
 void AaPort_TitleArt(unsigned art)
 {
 	port_trace.title_art = art;
+}
+
+void AaPort_TitleReset(void)
+{
+	port_trace.title_resets++;
 }
 
 void AaPort_TitleMenu(unsigned what, unsigned cursor, unsigned count)

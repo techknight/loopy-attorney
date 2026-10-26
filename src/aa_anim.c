@@ -9,6 +9,8 @@
 // sub_02022F18, sub_02022EC8, sub_02023044). Neither character appears in
 // cases 1-4.
 
+#include <string.h>
+
 #include "aa_anim.h"
 #include "aa_sound.h"
 #include "aa_anim_gen.h"
@@ -89,6 +91,20 @@ void AaAnim_Remove(AaObject *obj)
 	obj->anim = 0;
 	obj->record = 0;
 	obj->layout = 0;
+}
+
+// sub_020234E4's head (0x020234F4-0x02023530): the pool zeroed, 0xA80
+// bytes at 0x020D2C54 (32 objects of 0x54), then the character's +0xC =
+// 0xFF and +0x12 = 0. The rest of the routine is the sound bank's
+// (src/aa_state.c) and the object pass switched on, the caller's.
+void AaAnim_ClearPool(AaGlobals *g)
+{
+	unsigned i;
+
+	for (i = 0; i < AA_OBJECTS; ++i)
+		memset(&g->objects[i], 0, sizeof g->objects[i]);
+	g->character->id = 0xFF;
+	g->character->character = 0;
 }
 
 // sub_020232C0: see aa_anim.h. The original walks the pool and, for

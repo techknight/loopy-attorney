@@ -580,6 +580,11 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->state_b3[d] = 0;
 				AaTouch_Push(t, AA_TS_MENU);
 				t->state_b3[t->depth] = t->state_b3[d];
+				// The row goes with the plates, as on a plate taken
+				// (mode 5): the question may end in the title, and
+				// the next case's opening showed the row (the user,
+				// perf34).
+				AaPort_CommandMenu(g->ui_bytea, 0, 0);
 			}
 			break;
 		}

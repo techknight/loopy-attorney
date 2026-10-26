@@ -299,17 +299,19 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	// and neither needed the generator it looked like it wanted
 	// (notes/docs/frame.md):
 	//
-	//   sub_020234E4  is the **sound bank's** set-up -- 562 (offset,
-	//                 length) pairs describing 3.10 MB of PCM wave data
-	//                 in the SDAT, read out of the running game to prove
-	//                 it. The Loopy's uPD937 has no PCM path of that kind
-	//                 and 3.10 MB could not go in the cartridge anyway,
-	//                 so it is **deliberately not ported** (M7 replaces
-	//                 the whole audio path). **One line of it is the
-	//                 game's**: at 0x02023504 it sets bits 0-1 of
-	//                 globals + 0x37, which is what switches the object
-	//                 pass on (src/aa_anim.c) after the part's card
-	//                 cleared them (state 13's [1]). Below.
+	//   sub_020234E4  is, after its first lines, the **sound bank's**
+	//                 set-up -- 562 (offset, length) pairs describing
+	//                 3.10 MB of PCM wave data in the SDAT, read out of
+	//                 the running game to prove it. The Loopy's uPD937
+	//                 has no PCM path of that kind and 3.10 MB could not
+	//                 go in the cartridge anyway, so that is
+	//                 **deliberately not ported** (M7 replaces the whole
+	//                 audio path). **Its head is the game's**: the object
+	//                 pool zeroed (AaAnim_ClearPool) -- the part before's
+	//                 characters stayed live into the start without it --
+	//                 and at 0x02023504 bits 0-1 of globals + 0x37, which
+	//                 switch the object pass on (src/aa_anim.c) after the
+	//                 part's card cleared them (state 13's [1]). Below.
 	//   sub_020251E8  loads the font and the part's own text. The font is
 	//                 baked into the cartridge already
 	//                 (tools/aa_font_gen.py), and "the part's text" is
@@ -319,7 +321,8 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	//                 section lives, and how much of it is unpacked at
 	//                 once, is the host's business and no part of the
 	//                 game's.
-	g->byte37 |= 3;                 /* sub_020234E4, 0x02023504 */
+	AaAnim_ClearPool(g);            /* sub_020234E4, 0x020234F4 */
+	g->byte37 |= 3;                 /* 0x02023504 */
 	AaPort_SceneText(g->section);
 
 	// The display record: [+0x50] = 0x40211F10, then the eight presets

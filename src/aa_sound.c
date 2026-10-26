@@ -166,6 +166,13 @@ void AaSound_EffectStop(unsigned id)
 	AaPort_EffectStop(id);
 }
 
+// sub_020258DC: a tail call, sub_0205ED40(0x020CE22C, argument). Its
+// one caller with 0 is the title's reset (0x02018D44).
+void AaSound_EffectsStop(void)
+{
+	AaPort_EffectsStop();
+}
+
 // sub_020259A0. Of the block's five writes the port keeps three: +0x30
 // and +0x38 (a level and a counter the player's own volume ramp reads)
 // are not modelled, and +0x32 is the track word, set here to 0xFE rather

@@ -41,6 +41,10 @@ int AaTitle_ContinuePanel(const AaGlobals *g);
 #define AA_TITLE_ART_NONE 0u
 #define AA_TITLE_ART_LOGO 1u
 void AaPort_TitleArt(unsigned art);
+// The title's reset (sub_02018A84), the platform's part: what the DS's
+// palette and OAM clears take away that the port keeps on its own side
+// -- the dim on the palette, the choice's answer screen.
+void AaPort_TitleReset(void);
 
 // What the touch screen's plates offer, for the strip: the menu (New
 // Game, and Continue when a save exists), the episode select (`cursor`

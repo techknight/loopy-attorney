@@ -211,7 +211,9 @@ static void Invest0(AaCtx *ctx, AaGlobals *g)
 	AaPort_ClearOam();              /* sub_02018694 */
 	AaPort_TextLayer();             /* sub_02020878 */
 	/* sub_020234E4: the sound bank's set-up, not ported (state3_sub0),
-	   but for its one line the game's: the object pass switched on. */
+	   but for its head, the game's: the pool zeroed, the object pass
+	   switched on. */
+	AaAnim_ClearPool(g);            /* 0x020234F4 */
 	g->byte37 |= 3;                 /* 0x02023504 */
 	AaPort_SceneText(g->section);   /* sub_020251E8 */
 	d->flags = SCENE_DISPLAY_FLAGS;

@@ -98,6 +98,10 @@ void AaAnim_Benches(AaCtx *ctx, AaGlobals *g, unsigned picture);
 // so it has no entries to disable: the object's "on screen" bit is
 // cleared and the pass sets it again as it draws.
 void AaAnim_HideSprites(AaGlobals *g);
+// sub_020234E4's head: every object gone, the character's ID 0xFF. The
+// title's reset and both part starts call it, so no object of the case
+// or part before outlives the start.
+void AaAnim_ClearPool(AaGlobals *g);
 // sub_02021968(dx, dy) and sub_020235C4(dx, dy): every live object not
 // flagged fixed (bit 3) moves by (dx, dy), and so does every script
 // sprite -- the pan carries the room's furniture with the picture.

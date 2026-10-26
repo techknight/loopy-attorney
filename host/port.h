@@ -64,7 +64,7 @@ typedef struct PortTrace {
 	unsigned music_starts, music_number;
 	unsigned volume_calls, volume_target, volume_frames;
 	unsigned pause_calls; int paused;
-	unsigned music_stops, effect_stops, effect_stopped;
+	unsigned music_stops, effect_stops, effect_stopped, effects_stopped_all;
 	unsigned name_tags, tag_speaker; int tag_right;
 	unsigned window_clears, window_shows;
 	unsigned shake_begins;
@@ -95,7 +95,7 @@ typedef struct PortTrace {
 	unsigned examine_cursors; int examine_x, examine_y, examinable, examine_shown;
 	unsigned command_menus, command_cursor, command_count; int command_on;
 	unsigned piece_draws, piece_n, piece_kind; int piece_x, piece_y, piece_pressed;
-	unsigned title_art, title_menu, title_cursor, title_count;
+	unsigned title_art, title_menu, title_cursor, title_count, title_resets;
 } PortTrace;
 
 extern PortTrace port_trace;

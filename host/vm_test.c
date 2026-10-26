@@ -3329,6 +3329,23 @@ static void test_touch_flow(void)
 	TOUCH_UNTIL(touch.mode[0] == 4, 80, &idle);
 	TouchFrame(&ctx, &g, &idle);
 	CHECK(touch.mode[0] == 4 && port_trace.command_count == 4);
+	// Start from the menu: the question goes above and the strip's row
+	// goes with the plates, so a quit to the title leaves none for the
+	// next case (perf34). Put back as it was for the walk on.
+	{
+		AaTouch keep_touch = touch;
+		AaGlobals keep_g = g;
+		AaCtx keep_ctx = ctx;
+
+		g.state = 10;
+		touch.request = 0x22;
+		AaTouch_Frame(&ctx, &g, &idle);
+		CHECK(touch.depth == 1 && touch.state[1] == AA_TS_MENU);
+		CHECK(port_trace.command_on == 0);
+		touch = keep_touch;
+		g = keep_g;
+		ctx = keep_ctx;
+	}
 
 	// -- Move: plate 1. Room 0 of section 1 has one exit (room 1).
 	TouchFrame(&ctx, &g, &right_key);
@@ -4273,6 +4290,47 @@ static void test_title(void)
 	TOUCH_UNTIL(g.state == 1, 400, &idle);
 	CHECK(g.state == 1 && port_trace.picture_now == 0x2F);
 	CHECK(touch_last > 120);                    /* the logo's 120 frames */
+	// sub_02018A84 clears the globals (0x2CC bytes) and the two blocks
+	// beside them: a case quit to the title leaves the next one no flag,
+	// read bit or cursor of its own (perf34). The wiring stays.
+	{
+		struct AaTouch *wired = g.touch;
+		AaScene *scene_at = g.scene;
+
+		g.flags1 = 0x10u;
+		g.flags3[2] = 0x80u;
+		g.flags2[0] = 1u;
+		g.read_msgs[3] = 4u;
+		g.ui_bytea = 2;
+		g.character_shown = 1;
+		g.ui2_word4 = 0x100;
+		g.place[0] = 1;
+		g.rng = 0x1234;
+		g.byte_df10 = 1;
+		ctx.message = 0x1A3;
+		ctx.flags2 |= AA_CF2_NO_BLIPS;
+		CHECK(AaElement_TakeFirst(g.elements, 0, 0, 8, 8, 0, AA_HIT_TAP) >= 0);
+		AaPort_CommandMenu(1, 4, 1);
+		port_trace.effects_stopped_all = 0;
+		port_trace.title_resets = 0;
+		AaState_Title(&ctx, &g);
+		CHECK(ctx.message == AA_TITLE_NO_MESSAGE && !(ctx.flags2 & AA_CF2_NO_BLIPS));
+		{
+			unsigned n, taken = 0;
+
+			for (n = 0; n < AA_ELEMENTS; ++n)
+				taken += (g.elements->slot[n].flags & AA_ELEMENT_TAKEN) != 0;
+			CHECK(taken == 0 && port_trace.command_on == 0);
+		}
+		CHECK(port_trace.effects_stopped_all == 1 && port_trace.title_resets == 1);
+		CHECK(g.flags1 == 0 && g.flags3[2] == 0 && g.flags2[0] == 0);
+		CHECK(g.read_msgs[3] == 0 && g.ui_bytea == 0 && g.character_shown == 0);
+		CHECK(g.ui2_word4 == 0 && g.place[0] == 0);
+		CHECK(g.rng == AA_RNG_SEED && g.byte_df10 == 1);
+		CHECK(g.touch == wired && g.scene == scene_at && g.state == 1 && g.sub_state == 1);
+		CHECK(g.progress == 0x10 && g.section == 0);
+		g.sub_state = 0;                    /* and the title from its start */
+	}
 	TOUCH_UNTIL(touch.state[0] == AA_TS_TITLE && touch.mode[0] == 1
 	            && touch.phase[0] == 2, 200, &idle);
 	CHECK(touch.state[0] == AA_TS_TITLE && touch.phase[0] == 2);

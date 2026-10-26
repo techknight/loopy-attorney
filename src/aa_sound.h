@@ -63,6 +63,9 @@ void AaSound_MusicResume(AaSound *s);
 void AaSound_Effect(unsigned id);
 // sub_0205ECD8(id, 0): stop effect `id` if it is sounding.
 void AaSound_EffectStop(unsigned id);
+// sub_020258DC(0): every effect stopped -- sub_0205ED40 on the effects'
+// handle (0x020CE22C), as sub_02025788 stops the music's (0x020CE228).
+void AaSound_EffectsStop(void);
 
 // The sequence player, the host's ------------------------------------------
 
@@ -77,5 +80,7 @@ void AaPort_MusicPause(int on);
 void AaPort_MusicStop(void);
 // sub_0205ECD8(id, 0).
 void AaPort_EffectStop(unsigned number);
+// sub_0205ED40(effects' handle, 0): whatever effect is sounding, stopped.
+void AaPort_EffectsStop(void);
 
 #endif

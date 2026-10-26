@@ -460,6 +460,20 @@ void AaPort_EffectStop(unsigned number)
 	}
 }
 
+// sub_0205ED40 on the effects' handle: whatever is sounding, a held
+// ambience too, which otherwise played on over the title after a quit
+// from Start.
+void AaPort_EffectsStop(void)
+{
+	if (!sound_up)
+		return;
+#ifdef AA_HAVE_AUDIO
+	SOUND_CALL(BigEnd());
+#endif
+	SOUND_CALL(LPS_SfxSilence());
+	effect_last = 0xFFFFu;
+}
+
 // For the audition ROM (SCENE=audio): whether the bake carries a song
 // for a track number, and a design for an effect id.
 int LP_SoundHasTrack(unsigned number)

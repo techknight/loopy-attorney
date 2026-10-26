@@ -46,6 +46,7 @@
 #include "lp_scene.h"
 #include "aa_script_data.h"
 #include "lp_menu.h"
+#include "lp_choice.h"
 #include "lp_game.h"
 #include "lp_save.h"
 #include "lp_strip.h"
@@ -668,6 +669,18 @@ void AaPort_TitleArt(unsigned art)
 		LP_FbTouchAll();
 		LP_FbClear();
 	}
+}
+
+// The title's reset, this side's share (src/aa_title.c). sub_02018A84
+// clears the palettes (0x02018AC0): the banner's dim, left at 0x12 by a
+// quit from Start under a choice, darkened the logo and the next case's
+// pictures. And a choice's answer screen left up by the same quit kept
+// two banks of the cast's and gave the next case's first choice the old
+// answers (LP_ChoiceOpen keeps a screen already open).
+void AaPort_TitleReset(void)
+{
+	LP_ChoiceClose();
+	AaPort_Dim(0, 0);
 }
 
 void AaPort_TitleMenu(unsigned what, unsigned cursor, unsigned count)
