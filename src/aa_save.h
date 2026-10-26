@@ -37,9 +37,14 @@ int AaPort_SaveEraseSlot(unsigned n);
 // The top screen while a question is up: state 10's sub-state 1 puts
 // the display to its defaults and hides every object (sub_020186B4 and
 // the OAM), and the question is typed on the touch screen's context. The
-// port types it in its one box, so `on` blanks everything under the
-// box -- the picture, the characters, the overlays -- until a picture
-// is shown again or `on` is 0.
+// port types it in its one box. AA_MENU_SCREEN_BLANK, after sub-state
+// 0's fade, blanks everything under the box -- the picture, the
+// characters, the overlays -- until a picture is shown again or `on` is
+// 0. AA_MENU_SCREEN_KEEP is the end of a dialogue or of a case's reveal
+// (g[0xA] 1 or 2), where the DS skips that fade: the picture, or the
+// title's logo, stays and only the sprites and objects go.
+#define AA_MENU_SCREEN_BLANK 1u
+#define AA_MENU_SCREEN_KEEP  2u
 void AaPort_MenuScreen(unsigned on);
 // State 10's restore after No from Start (sub-state 4): the text the
 // question's typing replaced, put back as AaPort_SaveState kept it.

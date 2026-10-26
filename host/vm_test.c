@@ -3917,11 +3917,12 @@ static void test_save(void)
 	unsigned touch_last = 0, frames;
 
 	// A section's end (part 2 reached), Yes: the default. The question
-	// is message 0, the top screen blanked, B does nothing here.
+	// is message 0; the end came from a dialogue (b2 1), so the top
+	// screen keeps its picture with the sprites gone; B does nothing.
 	SaveStart(&ctx, &g, 2, 0x0101000Au);
 	SAVE_UNTIL(TOP_MODE(2), 400, &idle);
 	CHECK(TOP_MODE(2) && g.card_option == 0 && ctx.message == 0);
-	CHECK(port_save.menu_screen == 1 && touch.request == 0);
+	CHECK(port_save.menu_screen == AA_MENU_SCREEN_KEEP && touch.request == 0);
 	CHECK(port_trace.title_menu == AA_TITLE_MENU_QUESTION);
 	CHECK((port_trace.title_count & 7u) == (AA_SAVE_SHOW_YES | AA_SAVE_SHOW_NO));
 	CHECK(!(port_trace.title_count & AA_SAVE_SHOW_B));
@@ -3987,6 +3988,7 @@ static void test_save(void)
 	g.flags1 &= ~AA_GF1_BIT10;
 	CHECK(g.display->text_scroll_y == 0);   /* the box down for the question */
 	CHECK((g.byte37 & 3) == 0);             /* the object pass off */
+	CHECK(port_save.menu_screen == AA_MENU_SCREEN_BLANK);  /* faded: b2 0 */
 	CHECK(AaAnim_Find(&g, 0x45) != 0);      /* the question left the banner */
 	CHECK(port_trace.title_count & AA_SAVE_SHOW_B);
 	SaveFrame(&ctx, &g, &b_key);

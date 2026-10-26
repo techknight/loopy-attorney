@@ -102,6 +102,12 @@ void AaPort_MenuScreen(unsigned on)
 	menu_blank = on != 0;
 	if (!menu_blank)
 		return;
+	if (on == AA_MENU_SCREEN_KEEP) {
+		// No fade came first: the backdrop (the picture, or the logo)
+		// stays, and with the blank set nothing is drawn over it.
+		LP_FbTouchAll();
+		return;
+	}
 	LP_FbBackdrop(0);
 	LP_AnimBackdropChanged();
 	LP_Layer2Drop();

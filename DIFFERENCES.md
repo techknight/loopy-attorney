@@ -708,8 +708,10 @@ it stands. What has not been measured on the original yet is under
 - **The questions are typed in the dialogue box.** The DS types them on
   its touch screen, over a panel, with Yes and No as plates and "Press
   START at anytime during the game to save your data." along the
-  bottom, while its top screen is blank. The port blanks everything
-  above the box as the DS blanks its top screen, types the question in
+  bottom, while its top screen is blank -- or, when the part ends in a
+  dialogue or after a case's reveal, keeps the scene or the title's
+  logo with every sprite hidden. The port does the same above its box
+  (blank, or the picture with nothing over it), types the question in
   the box, and shows Yes, No and "Saving..." as the strip's words, the
   chosen one in the key's colour; the hint has no room and is not shown.
   The DS fades its touch screen in and out around the question; the

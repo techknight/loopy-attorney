@@ -841,7 +841,11 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case 1:                 /* 0x02027958: the display to its defaults */
 		if (g->fade_kind != 0)
 			return;
-		AaPort_MenuScreen(1);
+		// Sub-state 0 faded the top out unless the end came from a
+		// dialogue (1) or the reveal (2); then it stays, the sprites
+		// gone (0x02027A50).
+		AaPort_MenuScreen(g->state_b2 == 1 || g->state_b2 == 2
+		                  ? AA_MENU_SCREEN_KEEP : AA_MENU_SCREEN_BLANK);
 		// The object pass off for the question (0x02027A48, after the
 		// third put-by): the objects stay as they were, to be drawn
 		// again on No -- the DS copies them away and back
@@ -1187,7 +1191,7 @@ void AaState_Erase(AaCtx *ctx, AaGlobals *g)
 	case 1:
 		if (g->fade_kind != 0)
 			return;
-		AaPort_MenuScreen(1);   /* nothing is up yet; as state 10's */
+		AaPort_MenuScreen(AA_MENU_SCREEN_BLANK);        /* nothing is up yet; as state 10's */
 		g->sub_state = 2;
 		return;
 	case 2:                 /* 1C answers by writing 3 */
