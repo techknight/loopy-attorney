@@ -1664,6 +1664,15 @@ void LP_VideoDmaBench(unsigned words, unsigned reps)
 		    (uint32_t) &VDP.BITMAP_VRAM_8BIT[PAGE_VRAM_OFF(page)], words);
 }
 
+// Bitmap VRAM's memory control (0x0C05E000; the Megadoc's BM_MEM_CTRL, bit
+// 0 FBM): the VDP holds the CPU's wait one cycle shorter on every bitmap
+// access. Measured on a console (BENCH=mem, 2026-10-26): a DMA from work
+// RAM into the bitmap 4.5 cycles a word normally, 3.5 with it, a CPU
+// write 4.7 against 3.7 and a read 6.2 against 5.3, and data written and
+// read in either mode came back right. The BIOS's own fast DMA list type
+// sets it too. bios_vdpMode() may rewrite it, so it is set after each.
+#define BM_MEM_FAST 1u
+
 // A span at least this wide goes as one transfer of the whole band
 // (eight rows, 2 KB) rather than eight row transfers: eight setups and
 // spins against the bytes they would have saved.
@@ -1861,6 +1870,7 @@ void LP_VideoInit(void)
 	VDP.BM_HEIGHT[0] = LP_FB_H - 1;
 	VDP.BM_CTRL = BM_MODE_8BPP_SHARED;
 	VDP.BM_SUBPAL = BM_SUBPAL(0, 0, 0, 0);
+	VDP.UNK_5E000 = BM_MEM_FAST;
 	back_page = 1;
 	sys_setDmaEnabled(true);
 
@@ -1903,6 +1913,7 @@ void LP_VideoScanMouse(int mouse_only)
 	VDP.BM_HEIGHT[0] = LP_FB_H - 1;
 	VDP.BM_CTRL = BM_MODE_8BPP_SHARED;
 	VDP.BM_SUBPAL = BM_SUBPAL(0, 0, 0, 0);
+	VDP.UNK_5E000 = BM_MEM_FAST;
 	VDP.BLEND = BLEND_MATH;
 	VDP.SCREENPRIO = BLEND_MATH_ADD | SCREEN_A_ENABLE
 	               | PRIORITY_BM_A | PRIORITY_BG0_B | PRIORITY_OBJ0_A;
