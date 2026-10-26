@@ -289,6 +289,45 @@ static void FbFrame(int x, int y, int w, int h, uint8_t c)
 	FbBox(x + w - 1, y, 1, h, c);
 }
 
+#ifdef LP_POISON
+// CFLAGS_EXTRA=-DLP_POISON: the video memories filled with a pattern
+// before anything sets them up. The console powers up with whatever they
+// held; LoopyMSE powers up zeroed, so a screen that leans on a zero it
+// never wrote looks right only there (the grey box of e5f7ffb). A build
+// with this and one without should capture the same.
+// LP_POISON is a mask: 1 the bitmap, 2 the tiles, 4 OAM, 8 the palette.
+// Use 13 under LoopyMSE: with the whole tile memory filled its screen
+// stays black, although LP_VideoInit leaves every tile word 0 (read back)
+// and the game runs on -- the fill meets its BIOS's first mode change,
+// which on the console comes after the BIOS's own start-up.
+static void Poison(void)
+{
+	uint32_t x = 0x9E3779B9u;
+	unsigned i;
+
+	if (LP_POISON & 1)
+		for (i = 0; i < sizeof VDP.BITMAP_VRAM / 2; ++i) {
+			x = x * 1664525u + 1013904223u;
+			VDP.BITMAP_VRAM[i] = (uint16_t) (x >> 16);
+		}
+	if (LP_POISON & 2)
+		for (i = 0; i < sizeof VDP.TILE_VRAM / 2; ++i) {
+			x = x * 1664525u + 1013904223u;
+			VDP.TILE_VRAM[i] = (uint16_t) (x >> 16);
+		}
+	if (LP_POISON & 4)
+		for (i = 0; i < sizeof VDP.OAM / 4; ++i) {
+			x = x * 1664525u + 1013904223u;
+			VDP.OAM[i] = x;
+		}
+	if (LP_POISON & 8)
+		for (i = 0; i < sizeof VDP.PALETTE / 2; ++i) {
+			x = x * 1664525u + 1013904223u;
+			VDP.PALETTE[i] = (uint16_t) (x >> 16);
+		}
+}
+#endif
+
 int main(void)
 {
 	static const uint16_t pad_bits[12] = {
@@ -307,6 +346,9 @@ int main(void)
 	unsigned i;
 
 	LP_TRACE(1);
+#ifdef LP_POISON
+	Poison();
+#endif
 	LP_VideoInit();
 	LP_TRACE(2);
 	LP_InputInit();
