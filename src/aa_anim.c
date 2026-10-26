@@ -107,18 +107,18 @@ void AaAnim_ClearPool(AaGlobals *g)
 	g->character->character = 0;
 }
 
-// sub_020232C0: see aa_anim.h. The original walks the pool and, for
-// every object with flag 0x10000000, writes 0x200 into the first word
-// of each of its OAM entries (+0x4E to +0x4F of the object, on the
-// screen its flag 0x8000 names). The port has no entries; the drawn bit
-// is what the object pass sets when it draws.
+// sub_020232C0: see aa_anim.h. The original walks objects 1 to 31 and,
+// for each with flag 0x10000000, writes 0x200 into the first word of
+// each of its OAM entries -- it leaves the objects' flags alone. Its two
+// callers are game-state code (aa_invest.c, aa_save.c), and the object
+// pass runs after the game state in the same frame (notes: frame.md,
+// the main loop), its sub_02020D24 writing every 0x20000000 object's
+// OAM afresh: the blank is never shown. So the port does nothing. Until
+// 2026-10-26 it cleared AA_OF_DRAWN, object 0 included, which hid a
+// surviving object for good.
 void AaAnim_HideSprites(AaGlobals *g)
 {
-	unsigned i;
-
-	for (i = 0; i < AA_OBJECTS; ++i)
-		if (g->objects[i].flags & AA_OF_LIVE)
-			g->objects[i].flags &= ~AA_OF_DRAWN;
+	(void) g;
 }
 
 // sub_0202178C. The blend uses the screen fade's period, counter and step

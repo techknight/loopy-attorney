@@ -94,9 +94,9 @@ void AaAnim_Benches(AaCtx *ctx, AaGlobals *g, unsigned picture);
 // sub_020232C0(n): every live object's OAM entries disabled (their first
 // word set to 0x200) until the next object pass draws them again; `n`
 // picks the main screen (0), the touch screen (1) or both (anything
-// else, which is what game state 4's [5] passes). The port composites,
-// so it has no entries to disable: the object's "on screen" bit is
-// cleared and the pass sets it again as it draws.
+// else, which is what game state 4's [5] passes). The object pass
+// rewrites those entries later in the same frame, so nothing is ever
+// seen of it, and the port's does nothing (aa_anim.c).
 void AaAnim_HideSprites(AaGlobals *g);
 // sub_020234E4's head: every object gone, the character's ID 0xFF. The
 // title's reset and both part starts call it, so no object of the case
