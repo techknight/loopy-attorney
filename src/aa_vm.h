@@ -446,7 +446,10 @@ typedef struct AaGlobals {
 	// of that record's four exits (notes\docs\frame.md). Objects are
 	// made in it, which is what the first reading saw.
 	uint8_t room_index;             // +0x68
-	uint16_t obj_order;             // the port's: the next object's place in the draw list
+	// The port's: the next object's place in the draw list. The DS's is
+	// a linked list that needs no count; at 16 bits this wrapped after
+	// 65,536 creations and drew a new object under older ones.
+	uint32_t obj_order;
 	uint8_t pass_trap;              // the port's: the pass met a branch that is not ported
 	uint8_t state_trap;             // the port's: a game state it has not got
 	// The port's: state 3 sub-state 0 ran without all of what the

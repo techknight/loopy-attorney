@@ -530,6 +530,16 @@ it stands. What has not been measured on the original yet is under
   Present); **Up and Down do nothing**, where the DS's move to the
   other row of the square: a row has no other row, and a jump of two
   words under Up read as a fault on the console. (No switch.)
+- **Start is not lost as a screen settles.** When the dialogue's panel,
+  the command panel or Examine comes back (touch states `0A` mode 1,
+  `05` mode 1, `06` mode 6), the DS clears any pending request once the
+  plates settle (0x020506F8 in `0A`). The
+  port keeps the Start menu's request (`0x22`) through those clears:
+  the busy byte can run out a frame before the plates settle, a Start
+  taken in that frame asks for the menu, and the DS's clear then lost
+  it -- the question never came and the game stood still (the suspend
+  route, case 2). Why the port's frames allow it where the DS's do not
+  is not yet found. (No switch.)
 - **The Examine cursor is drawn on the Loopy's layers.** The DS draws
   it as twenty-seven sprites; the Loopy's per-scanline sprite budget
   cannot carry the horizontal line, so that line is a BG0 row and the

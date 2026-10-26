@@ -298,8 +298,11 @@ int AaPort_SaveWriteHeader(const AaGlobals *g)
 	port_save.header_writes++;
 	if (SaveFails())
 		return -1;
+	if (!port_save.header)
+		port_save.progress = 0;
 	port_save.header = 1;
-	port_save.progress = g->progress;
+	if (port_save.progress < g->progress)   /* 0x02028670: never lowered */
+		port_save.progress = g->progress;
 	return 1;
 }
 

@@ -760,13 +760,15 @@ static void SaveStore(PortSaveBlock *b)
 	LP_SaveWrite(LP_SAVE_OFF_RECORD, b, (uint16_t) sizeof *b);
 }
 
-// sub_02028634: the header -- the progress byte.
+// sub_02028634: the header -- the progress byte, raised to the game's and
+// never lowered (0x02028670, `strblo`).
 int AaPort_SaveWriteHeader(const AaGlobals *g)
 {
 	PortSaveBlock b;
 
 	SaveBase(&b);
-	b.progress = g->progress;
+	if (b.progress < g->progress)
+		b.progress = g->progress;
 	SaveStore(&b);
 	return 1;
 }
