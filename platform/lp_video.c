@@ -811,14 +811,15 @@ static void DirtyReset(void)
 }
 
 // One span. Source and destination are the same offset into two
-// 4-aligned buffers. By DMA since pass 34 (LP_DmaCopy): the console's
-// PROFT=11 bench put a CPU copy at 0.3 us a byte and a DMA at 4.5 us
-// a transfer plus 0.135 a byte, and a span is a row of 32 px or more
-// nearly always.
+// 4-aligned buffers. By DMA from pass 34 to 2026-10-26, and now by the
+// on-chip copy (LP_CopyWork): the DMA controller changes work RAM's row
+// twice a halfword, 3.9 cycles a byte, where LP_CopyRam pays two row
+// changes a dozen halfwords, about 2.5 (tools/lp_cost.py, from the
+// console's BENCH=mem).
 LP_RAMFUNC static void RestoreSpan(uint8_t *d, const uint8_t *s, unsigned n)
 {
 	stat_restore += n;
-	LP_DmaCopy(d, s, n);
+	LP_CopyWork(d, s, n);
 }
 
 #define PAGE_SCROLLY(p) ((uint16_t) ((p) ? LP_FB_H : 0))
@@ -864,8 +865,10 @@ static uint16_t fb_view_x, fb_view_y;
 // zero where the image has no row. A pan steps the view by 6 or 14
 // pixels, so half its frames put the source two bytes off the
 // framebuffer's longwords, where LP_CopyEq falls to a byte loop; every
-// step is even, so a row goes by DMA instead, and anything odd through
-// LP_FbCopy2D's longword path.
+// step is even, so a row goes by the on-chip halfword copy instead
+// (LP_CopyRam: about 9 ms a full view on the console by tools/lp_cost.py,
+// against 15 by DMA), and anything odd through LP_FbCopy2D's longword
+// path.
 LP_RAMFUNC static void RestoreRows(unsigned x, unsigned y0, unsigned w, unsigned h)
 {
 	uint8_t *dst = framebuffer + y0 * LP_FB_W + x;
@@ -879,7 +882,7 @@ LP_RAMFUNC static void RestoreRows(unsigned x, unsigned y0, unsigned w, unsigned
 		if (w >= DMA_COPY_MIN
 		    && !(((unsigned long) dst | (unsigned long) src | w | fb_stride) & 1ul)) {
 			for (y = 0; y < have; ++y) {
-				LP_DmaCopy(dst, src, w);
+				LP_CopyRam(dst, src, w);
 				dst += LP_FB_W;
 				src += fb_stride;
 			}
@@ -997,9 +1000,11 @@ LP_RAMFUNC static void FbRestoreAll(void)
 			memcpy(framebuffer, fb_backdrop, sizeof framebuffer);
 			return;
 		}
-		// 28 bursts of 2 KB (pass 34): about 8 ms on the console
-		// against 17 by the CPU.
-		LP_DmaCopy(framebuffer, fb_backdrop, sizeof framebuffer);
+		// By DMA from pass 34, which the console's BENCH=mem puts at
+		// 4,076 KB/s within work RAM, 13.7 ms (the 8 ms once written
+		// here was its rate into the bitmap); by the on-chip copy
+		// now, about 9 (tools/lp_cost.py).
+		LP_CopyRam(framebuffer, fb_backdrop, sizeof framebuffer);
 		return;
 	}
 	{

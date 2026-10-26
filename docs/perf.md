@@ -35,6 +35,68 @@ Timings from the emulator are fine for comparing two versions of the same
 code. They are not a budget: a frame that fits under LoopyMSE may not fit
 on the console.
 
+## What an access costs
+
+`BENCH=mem` (`platform/lp_bench_mem.c`) times each kind of access on the
+console. In CPU cycles at 16 MHz, from one console:
+
+| access | cycles |
+|---|---|
+| instruction fetch, cartridge ROM | 3 |
+| instruction fetch, work RAM | 1 in the open row, 3 in another |
+| instruction fetch, on-chip RAM | none of the bus's time, two at once |
+| read, work RAM | 1 in the open row, 3 in another |
+| write, work RAM | 2 in the open row, 3 in another |
+| read, cartridge ROM or SRAM | 3 |
+| read, on-chip RAM | 1 |
+| bitmap VRAM, read / write | 5.2 / 3.7; 4.3 / 2.75 in the fast mode |
+| tile VRAM, read / write | 7.1 / 5.5 |
+| palette or OAM, write | 3.6 |
+| a VDP register, read | 4 |
+| DMA, a 16-bit word: work RAM to work RAM | 7.5 |
+| DMA: cartridge to work RAM | 5.2 |
+| DMA: work RAM to the bitmap | 4.4; 3.4 in the fast mode |
+
+A row of work RAM is 1 KB, and every access to another row reopens it.
+That makes **where code runs** as important as what it does: a loop run
+from work RAM that also reads or writes work RAM moves the row back and
+forth on nearly every instruction (6.65 cycles an instruction in the
+bench, against 1.90 for the same loop run from on-chip RAM). The DMA
+controller pays the same way, two row changes a word, when both ends are
+in work RAM. The bitmap's fast mode (`0x0C05E000` bit 0) is on
+(`platform/lp_video.c`).
+
+## Where the cycles go: tools/lp_cost.py
+
+`tools/lp_cost.py` runs routines out of a built ELF in a small SH-1
+interpreter that charges every fetch and access by that table and tracks
+the open row. It is checked against the console twice:
+
+- `lp_cost.py check <BENCH=mem ELF>`: the bench's own 25 probes, every one
+  within 3 % of the console (that is the fit);
+- `lp_cost.py decode <ELF> src/aa_gen/aa_bench.h`: the decoders on the
+  picture the console timed, which it was not fitted to: DEFLATE 278 ms
+  against 283, LZSS 89.5 against 94.8, a copy 21.6 against 20.8.
+
+`lp_cost.py call <ELF> <routine> <args...>` costs any routine, with
+`--set` to put values in its statics first, as built and with its code
+on-chip, and `--profile` splits the cycles by what they were spent on.
+It is a cost model, not an emulator: interrupts are a flat 2.9 % and the
+VDP is memory.
+
+## Code in on-chip RAM
+
+The CPU's own 1 KB (0x0F000000-0x0F0003EF; the BIOS keeps the last 16
+bytes) holds `.onchip` (`tools/loopy.ld`), copied up at boot like
+`.data`. An instruction fetched from there leaves the bus, and work RAM's
+open row, to the data. It holds `LP_CopyRam` (`platform/lp_onchip.s`): a
+copy within work RAM that reads twelve halfwords and then writes twelve,
+about 2.5 cycles a byte against the DMA's 3.9 and a plain loop's 4.3. A
+pan's restore of the whole view goes from about 15 ms a frame to 9.5.
+The same loop run from work RAM is slower than a plain one, which is what
+the console found when this was first tried there (`lp_video.h`,
+`LP_CopyEq`).
+
 ## The SH-1 has no barrel shifter
 
 It shifts by 1, 2, 8 or 16 places in one instruction and nothing else, so
@@ -76,10 +138,10 @@ is mostly pixels:
 - the dialogue box's flat body is drawn as runs, and the character pieces
   wholly behind it are not unpacked at all;
 - a panning room, or a tall picture scrolling, restores the whole view
-  every frame it moves, a row at a time by DMA: the steps are even, so
-  every row qualifies, where the CPU's longword copy would fall to bytes
-  on every other step (the source two bytes off the framebuffer's
-  longwords);
+  every frame it moves, a row at a time by `LP_CopyRam`: the steps are
+  even, so every row qualifies, where the CPU's longword copy would fall
+  to bytes on every other step (the source two bytes off the
+  framebuffer's longwords);
 - 4-bit pictures and the courtroom's slide strip are widened to a byte a
   pixel through a 256-entry table of pixel pairs in work RAM, one load
   and one store a source byte; the strip is placed on a longword in the

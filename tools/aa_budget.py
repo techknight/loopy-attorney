@@ -100,7 +100,8 @@ def elf_parts():
     if not sec:
         return None
     program = sum(sec.get(n, 0)
-                  for n in ('.header', '.vectors', '.text', '.data', '.ctors'))
+                  for n in ('.header', '.vectors', '.text', '.data', '.onchip',
+                            '.ctors'))
     rodata = sec.get('.rodata', 0)
     pack = 0
     pack_path = os.path.join(REPO, PACK_BIN)
@@ -479,7 +480,7 @@ def main(argv):
         program, tables = parts
         used = program + tables
         print(f'\n  the code reserve, measured from the built ELF:')
-        print(f'    program (.header .vectors .text .data){program:12d}')
+        print(f'    program (.header .vectors .text .data .onchip)  {program:d}')
         print(f'    generated tables (.rodata less the pack'
               f' and script){tables:8d}')
         print(f'    {"used of the reserve":38s}{used:10d}'

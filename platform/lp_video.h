@@ -41,10 +41,12 @@
 // that work RAM in RAS-down page mode (DCR 5D00) pays a row change on
 // every access of a load-store-load-store copy between buffers 57 KB
 // apart. The console measured it SLOWER over the same 1152 frames
-// (clear 3.4 ms against 2.9 plain, launcher 3.4 against 3.0):
-// an access to work RAM costs about two bus cycles
-// whichever row it lands on, and the order of them buys nothing. So
-// this loop stays plain, and the way to a cheaper copy is fewer bytes.
+// (clear 3.4 ms against 2.9 plain, launcher 3.4 against 3.0). The
+// reason came later (BENCH=mem, 2026-10-26): the loop's own instruction
+// fetches came from work RAM too and moved its open row between every
+// load and store whatever their order. Run from on-chip RAM the order
+// does pay, which is LP_CopyRam below; this loop stays plain for the
+// copies too short or too unevenly aligned for it.
 static inline __attribute__((always_inline)) void
 LP_CopyEq(uint8_t *d, const uint8_t *s, unsigned n)
 {
@@ -243,12 +245,37 @@ void LP_VideoDmaBench(unsigned words, unsigned reps);
 // `rows` row DMAs of `w` bytes into it.
 uint8_t *LP_VideoBackPage(void);
 void LP_VideoBlitRowsBench(unsigned w, unsigned rows, unsigned reps);
-// A RAM-to-RAM copy by DMA (pass 34): on the console the DMAC moves a
-// byte in 0.135 us against LP_CopyEq's 0.3, so every copy of a row or
-// more goes this way. Falls back to LP_CopyEq when an address or the
-// length is odd or the copy is short, and moves at most 2 KB a burst
-// so the ITU keeps its ticks.
+// A copy by DMA (pass 34). Into the bitmap it is the cheapest way
+// there; within work RAM LP_CopyWork is cheaper now (below). Falls back
+// to LP_CopyEq when an address or the length is odd or the copy is
+// short, and moves at most 2 KB a burst so the ITU keeps its ticks.
 void LP_DmaCopy(uint8_t *d, const uint8_t *s, unsigned n);
+// Work RAM to work RAM by the CPU from its on-chip RAM, eight halfwords
+// read and then eight written (platform/lp_onchip.s): n and both
+// addresses even, the two not overlapping.
+void LP_CopyRam(uint8_t *d, const uint8_t *s, unsigned n);
+// A copy within work RAM: LP_CopyRam when the two ends are equally
+// aligned modulo two and the copy is long enough to pay for the call,
+// LP_CopyEq otherwise. tools/lp_cost.py puts LP_CopyRam at about 2.5
+// cycles a byte on the console, a plain loop at 4.3 from work RAM and
+// near 5 from the cartridge, the DMA controller at 3.9.
+#define LP_COPYRAM_MIN 32
+static inline __attribute__((always_inline)) void
+LP_CopyWork(uint8_t *d, const uint8_t *s, unsigned n)
+{
+	if (n >= LP_COPYRAM_MIN
+	    && (((unsigned long) d ^ (unsigned long) s) & 1ul) == 0) {
+		if ((unsigned long) d & 1ul) {
+			*d++ = *s++;
+			--n;
+		}
+		LP_CopyRam(d, s, n & ~1u);
+		if (n & 1u)
+			d[n - 1] = s[n - 1];
+		return;
+	}
+	LP_CopyEq(d, s, n);
+}
 // A rectangle copied by the CPU in one loop (pass 35): h rows of w
 // bytes, the rows dstep and sstep apart, exact to the byte, longwords
 // through the aligned middle of each row. On the console a data access

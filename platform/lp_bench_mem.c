@@ -75,8 +75,11 @@ PROBE_DECL(wr16x2);
 #define AT_ROM      0
 #define AT_DRAM     1
 #define AT_ONCHIP   2
-#define ONCHIP_CODE ((void *) 0x0F000000u)
-#define ONCHIP_DATA ((volatile void *) 0x0F000200u)
+// Past the game's own on-chip code (tools/loopy.ld, .onchip), which the
+// screen's restores may call.
+extern char __onchip_link_end[] __asm("__onchip_link_end");
+#define ONCHIP_CODE ((void *) (((uintptr_t) __onchip_link_end + 15u) & ~(uintptr_t) 15u))
+#define ONCHIP_DATA ((volatile void *) ((uintptr_t) ONCHIP_CODE + 0x100u))
 #define CART_ROM    ((const volatile void *) 0x0E100000u)
 #define CART_SRAM   ((volatile void *) 0x02000000u)
 #define BM_MEM_CTRL (*(volatile uint16_t *) 0x0C05E000u)

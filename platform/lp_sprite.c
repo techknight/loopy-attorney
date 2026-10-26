@@ -612,7 +612,7 @@ static void UnderLetGo(int restore)
 	for (r = 0; r < h; ++r) {
 		unsigned at = (unsigned) (y + r) * LP_FB_W + (unsigned) x;
 
-		LP_CopyEq(fb + at, bg + at, (unsigned) w);
+		LP_CopyWork(fb + at, bg + at, (unsigned) w);
 	}
 	LP_FbBackdropMark(x, y, w, h);
 }

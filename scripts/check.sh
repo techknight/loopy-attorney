@@ -71,6 +71,9 @@ echo "== the 4 MB budget"
 python3 tools/aa_budget.py --check
 echo "== the hot code in work RAM"
 python3 tools/aa_ramfunc_check.py --check
+# The on-chip copy, run in tools/lp_cost.py's interpreter against a plain
+# copy (skipped when nothing is built).
+python3 tools/lp_cost.py copytest LoopyAttorney.elf
 
 echo "== tree guard"
 bash scripts/hooks/pre-commit --all

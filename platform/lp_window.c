@@ -475,7 +475,7 @@ void LP_WindowPrepare(const AaDisplay *d)
 		if (y < 0 || y >= LP_FB_H)
 			continue;
 		at = (unsigned) y * LP_FB_W + (unsigned) tag_held_x;
-		LP_CopyEq(fb + at, bg + at, AA_TAG_COLS * 8);
+		LP_CopyWork(fb + at, bg + at, AA_TAG_COLS * 8);
 	}
 	LP_FbBackdropMark(tag_held_x, tag_held_y, AA_TAG_COLS * 8, 2 * 8);
 }

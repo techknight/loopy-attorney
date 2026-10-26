@@ -243,7 +243,7 @@ static void UnderRestore(void)
 		unsigned at = (unsigned) (under_y + r) * LP_FB_W
 		              + (unsigned) under_x;
 
-		LP_CopyEq(fb + at, bg + at, (unsigned) under_w);
+		LP_CopyWork(fb + at, bg + at, (unsigned) under_w);
 	}
 	LP_FbBackdropMark(under_x, under_y, under_w, under_h);
 }
@@ -1109,7 +1109,7 @@ static int PartialRedraw(AaObject *obj, unsigned bank, const uint8_t *map)
 	for (r = y0; r < y1; ++r) {
 		unsigned at = (unsigned) r * LP_FB_W + (unsigned) x0;
 
-		LP_CopyEq(fb + at, bg + at, (unsigned) (x1 - x0));
+		LP_CopyWork(fb + at, bg + at, (unsigned) (x1 - x0));
 	}
 	clip_x0 = x0;
 	clip_y0 = y0;
@@ -1605,7 +1605,7 @@ static void MidLetGo(int restore)
 	for (r = 0; r < h; ++r) {
 		unsigned at = (unsigned) (y + r) * LP_FB_W + (unsigned) x;
 
-		LP_CopyEq(fb + at, bg + at, (unsigned) w);
+		LP_CopyWork(fb + at, bg + at, (unsigned) w);
 	}
 	LP_FbBackdropMark(x, y, w, h);
 }
