@@ -181,7 +181,8 @@ static int SceneViewY(const AaScene *s)
 // every half second after (0xFFFF runs case 1's close-up itself instead,
 // 0xFFFE its verdict, 0xFFFD case 2's visitor room with Maya, 0xFFFC the
 // penalty bar, 0xFFFB the game over, 0xFFFA case 2's plan examine, 0xFFF9 the guilty verdict,
-// 0xFFF8 case 3's visitor room with Maya and Will turning about, from game state 4).
+// 0xFFF8 case 3's visitor room with Maya and Will turning about, from game state 4,
+// 0xFFF7 Sahwit's breakdown, the box cleared before the line).
 // LP_XEXAM_HIDE_AUTO: B every two seconds while the evidence examine
 // waits for a point, for a capture of its prompt hidden and shown.
 // 0, the default, never.
@@ -857,6 +858,22 @@ static void Logic(unsigned held, unsigned pressed)
 			0x0C, 0x7FFF, 0x0C, 0x7FFF
 		};
 #undef TURN_OUT
+		// 0xFFF7: Sahwit's breakdown, section 0's 0xEA from +0x46E to
+		// the wait after its {2E}: "Ngh! ...!", then {1C 0001} clears
+		// the box and {0C 0064} waits before {2E} clears the canvas. On
+		// the DS the line goes with the box (ref-ds-w16-ngh-034..040).
+		static const uint16_t breakdown[] = {
+			0x001C, 0x0000,         // the box up, as the lines before have it
+			0x0022, 0x0000, 0x003C, 0x001E, 0x001A, 0x00E6, 0x00E6, 0x001B,
+			0x0005, 0x000E, 0x1A00, 0x0012, 0x0301, 0x0008, 0x001F, 0x0027,
+			0x001E, 0x0000, 0x0097, 0x00AA, 0x00AB, 0x00BE, 0x001E, 0x001A,
+			0x00E8, 0x00E9, 0x000C, 0x0032, 0x0012, 0x0301, 0x0008, 0x001F,
+			0x000B, 0x0005, 0x017F, 0x0161, 0x0027, 0x001E, 0x0000, 0x0161,
+			0x0161, 0x00BE, 0x000C, 0x0032, 0x001C, 0x0001, 0x000C, 0x0064,
+			0x0012, 0x0301, 0x0008, 0x001F, 0x0027, 0x001E, 0x0000, 0x000C,
+			0x0032, 0x000B, 0x00FF, 0x002E, 0x000C, 0x0050,
+			0x0C, 0x7FFF, 0x0C, 0x7FFF
+		};
 
 		// (An investigation's section opens in game state 4.)
 		if ((g.state == 3 || (LP_GAME_GOTO == 0xFFF8 && g.state == 4))
@@ -878,6 +895,8 @@ static void Logic(unsigned held, unsigned pressed)
 				ctx.pc = guilty;
 			else if (LP_GAME_GOTO == 0xFFF8)
 				ctx.pc = visitor3;
+			else if (LP_GAME_GOTO == 0xFFF7)
+				ctx.pc = breakdown;
 			else
 				AaVm_GoTo(&ctx, &g, LP_GAME_GOTO);
 		}
