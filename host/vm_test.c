@@ -5009,7 +5009,7 @@ static void test_xexam_screen(void)
 	AaTouch_Frame(&ctx, &g, &idle);
 	CHECK(touch.mode[1] == 1 && s->cursor_x == 0x80 && s->cursor_y == 0x60 && s->flag21 == 1);
 	AaTouch_Frame(&ctx, &g, &idle);
-	CHECK(touch.xexam_picture == 3 && touch.phase[1] == 1);
+	CHECK(touch.picture == 3 && touch.phase[1] == 1);
 	AaTouch_Frame(&ctx, &g, &idle);
 	/* The DS's top screen shows the bench (0x70) here; the port's one
 	   view keeps the examined picture (XX_TOUCH_PROMPT 0). */

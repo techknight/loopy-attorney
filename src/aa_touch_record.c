@@ -1950,16 +1950,18 @@ static void DetailCheck(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		/* [globals + 0x4E] == 0: the second screen's fade, which the
 		   port sets from the script and never steps (aa_state.c), so
 		   this wait would never end; it passes at once. */
-		if (row->kind != 0) {
-			// The fifth case's models (sub_0206B480): not ported.
+		if (row->pages == 0xFFu) {
+			// The fifth case's models (0x020906D4, sub_0206B480): not
+			// ported. They keep the room's picture too and clear +0x698.
 			g->state_trap = 1;
 			break;
 		}
+		t->picture = g->scene->picture;         /* 0x02090764 */
 		// The 0x77 and 0x9F flag settings are the fifth case's.
 		CheckShow(g, row->picture);
 		AaTouch_Layout(t, LAYOUT_CHECK);
 		AaInv_LayoutPans(g, LAYOUT_CHECK);
-		t->busy_byte = 0x22;
+		t->busy_byte = row->kind != 0 ? 0x20 : 0x22;
 		t->phase[d]++;
 		break;
 	case 2:

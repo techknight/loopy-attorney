@@ -264,7 +264,7 @@ static void Mode1(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 	(void) s;
 	switch (t->phase[d]) {
 	case 0:
-		t->xexam_picture = g->scene->picture;
+		t->picture = g->scene->picture;
 		/* sub_02017AA8(2, 1, 2, 9): the second screen's fade out */
 		t->phase[d]++;
 		break;
@@ -274,7 +274,7 @@ static void Mode1(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 		AaPort_TouchArt(XX_ART);
 		AaTouch_Layout(t, XX_LAYOUT);
 		AaInv_LayoutPans(g, XX_LAYOUT);
-		flags = PictureFlags(t->xexam_picture);
+		flags = PictureFlags(t->picture);
 		t->busy_byte = (flags & 3u) ? XX_BUSY_WIDE : XX_BUSY_PLAIN;
 		AaPort_DisplayPreset(XX_PRESET);
 		disp->flags |= AA_DF_LAYER_2;
@@ -292,9 +292,9 @@ static void Mode1(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 	case 2:
 		/* display +0xA4: 0x800 off, 0x400 off, 0x200 on (the second screen's) */
 		t->byte_698 = 0;
-		AaPort_PictureNow(t->xexam_picture);
-		AaInvest_RoomDetail(g, t->xexam_picture);       /* sub_0205D77C(picture, 0) */
-		AaPort_PictureShow(t->xexam_picture);
+		AaPort_PictureNow(t->picture);
+		AaInvest_RoomDetail(g, t->picture);       /* sub_0205D77C(picture, 0) */
+		AaPort_PictureShow(t->picture);
 		/* sub_02017AA8(1, 1, 0, 9) */
 		ctx->sprite_dy = (int16_t) (ctx->sprite_dy + XX_SLIDE_STEP);
 		t->phase[d]++;
@@ -572,9 +572,9 @@ static void Mode5(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 		if (g->scene->picture == XX_FLOOR_PLAN) {
 			ShowPicture(g, XX_FLOOR_PLAN);
 		} else {
-			AaPort_PictureNow(t->xexam_picture);
-			AaInvest_RoomDetail(g, t->xexam_picture);
-			AaPort_PictureShow(t->xexam_picture);
+			AaPort_PictureNow(t->picture);
+			AaInvest_RoomDetail(g, t->picture);
+			AaPort_PictureShow(t->picture);
 		}
 		Answer(ctx, g);
 		g->script_on = 1;

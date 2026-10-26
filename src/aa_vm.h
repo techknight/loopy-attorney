@@ -725,7 +725,12 @@ typedef struct AaTouch {
 	// rising from y 0x78 by the count to 0x18; phase 10 takes them down.
 	uint8_t banner_phase;
 	int16_t banner_count;
-	uint32_t xexam_picture;         // +0xE98 the picture the evidence examine shows
+	// +0xE98: the room's picture a screen keeps while it shows another --
+	// written by the evidence examine (0x02050038), the Check
+	// (0x02090764), Talk (0x02055744) and Examine (0x02058DEC), and by
+	// the fifth case's touch states 11 and 1A (0x0208038C, 0x02076DCC);
+	// read back by the examine and layout 0xE's pans (0x020383B4).
+	uint32_t picture;
 	uint8_t byteea4;                // +0xEA4 cleared when a section ends (opcode 16); not yet traced
 	uint8_t skipped;                // +0xEA7 set by the wait opcode when it advances under fast-forward
 	uint8_t byte6ec;                // +0x6EC cleared by sub-command 71; not yet traced
@@ -755,7 +760,6 @@ typedef struct AaTouch {
 	uint8_t highlight;              // +0xE29  0 placed, 2 following the cursor, 3 off
 	uint8_t byte_e2a;               // +0xE2A  set once a screen's cursor is live
 	uint8_t hold;                   // +0xE2C  the command menu's ten-frame hold
-	uint16_t picture;               // +0xE98  the picture a screen keeps
 	uint8_t busy_echo;              // +0xEA5  sub_0203C214's one-frame echo of busy
 	uint8_t art;                    // +0xEA6  the art set loaded (sub_020437CC)
 	uint8_t byte_ea8;               // +0xEA8

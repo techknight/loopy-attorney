@@ -111,7 +111,7 @@ void AaInv_LayoutPans(AaGlobals *g, unsigned layout)
 	unsigned arrow;
 
 	if (layout == 0x0Eu) {
-		unsigned pic = t->xexam_picture;
+		unsigned pic = t->picture;
 
 		if (!((pic < AA_PICTURES ? aa_picture_flags[pic] : 0) & 3))
 			return;
