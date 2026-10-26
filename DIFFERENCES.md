@@ -752,6 +752,14 @@ it stands. What has not been measured on the original yet is under
   form that scrolled the full-width art with Up and Down and wants the
   art baked unhalved.) The sepia courthouse is carried for
   `AA_SELECT_ART_ALL` 0, at sixteen colours.
+- **No case banner when a case is chosen.** When an episode is picked,
+  the DS raises a plate with the case's name in brown onto the top
+  screen behind the "now" plate and blinks it for a second
+  (sub_0204AA94: three 64 x 64 sprites, OAM 55-57). The art is 6 KB a
+  case uncompressed, 24 KB for the four, and the port has no work RAM
+  to unpack it into; the case's name is already on the strip's plate,
+  so the port leaves the banner out and blinks the strip's plate in its
+  place, for the same 60 frames, before the same fade. (No switch.)
 - **All four cases are offered from the start.** The DS opens a case
   once the one before it is finished. Nobody meets this game for the
   first time on a Loopy, so the port's episode select offers all four

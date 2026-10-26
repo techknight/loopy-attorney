@@ -93,7 +93,8 @@ S 0204BDF4 SKIP a touch-screen plate texture name
 S 0204BE0C SKIP a touch-screen plate texture name
 S 0204BE24 SKIP a touch-screen plate texture name
 S 0204B674 SKIP banner art table by case (0x020BBC9C row card+5) to slots 0xF/0xE
-T 0204AA94 GAP the chosen case's banner, OAM 55-57 of shadow 0x020D0054, not drawn
+T 0204AA94 SKIP the chosen case's banner, OAM 55-57 of shadow 0x020D0054: left out (DIFFERENCES "No case banner when a case is chosen")
+S 0204AABC SKIP the banner's OAM entries in the shadow (0x020D020C): the banner is left out
 S 0204B4EC SKIP a touch-screen plate texture name
 S 0204B500 SKIP a touch-screen plate texture name
 S 0204B518 SKIP a touch-screen plate texture name

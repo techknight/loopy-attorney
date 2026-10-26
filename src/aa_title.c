@@ -497,7 +497,9 @@ static void ChooseStep(AaCtx *ctx, AaGlobals *g, AaTouch *t)
 		t->state_b3[d]++;
 		tm.count = 0;
 		return;
-	case 3:         /* the banner shown and hidden every 4 frames */
+	case 3:         /* the banner shown and hidden every 4 frames (sub_0204AA94):
+			   the strip's plate stands in for it (DIFFERENCES.md, "No
+			   case banner when a case is chosen") */
 		tm.count++;
 		SelectShow(g, (tm.count / 4u) & 1u ? AA_TITLE_MENU_BLINK : 0u);
 		if (tm.count < SELECT_BLINK)
