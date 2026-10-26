@@ -343,18 +343,29 @@ static void EntryLayout(AaGlobals *g)
 	}
 }
 
-// The list's own furniture pieces for a tab (mode 5's phase 0 turns the
-// old set off and the new on; the same eight either way but for the
-// two tab plates and the two pairs 0x25/0x26 and 0x28/0x29).
-static void TabPieces(AaTouch *t, int profiles, int on)
+// The list's own furniture pieces for a tab: its plate first, then six
+// (the pairs 0x26/0x29 or 0x25/0x28, 0x2E, 0x2B-0x2D). `first` 1 leaves
+// the plate out, as a flip's phase 2 does.
+static void TabPieces(AaTouch *t, int profiles, int on, unsigned first)
 {
 	static const uint8_t evidence[] = { 7, 0x26, 0x29, 0x2E, 0x2B, 0x2C, 0x2D };
 	static const uint8_t profile[] = { 0x14, 0x25, 0x28, 0x2E, 0x2B, 0x2C, 0x2D };
 	const uint8_t *set = profiles ? profile : evidence;
 	unsigned i;
 
-	for (i = 0; i < 7u; ++i)
+	for (i = first; i < 7u; ++i)
 		AaPiece_Bits(&t->pieces, set[i], AA_PIECE_WANTED, !on);
+}
+
+// A tab flip's phase 0 (0x02094C0C-0x02094D50, 0x02091454-0x02091598):
+// the old tab's plate and six off, and already the incoming tab's plate
+// wanted, so it starts its entrance while the old plate turns over.
+static void TabFlipOut(AaTouch *t, int profiles)
+{
+	AaPiece_Remember(&t->pieces);
+	TabPieces(t, profiles, 0, 0);
+	AaPiece_Bits(&t->pieces, profiles ? PIECE_PROFILES : PIECE_EVIDENCE,
+	             AA_PIECE_WANTED, 0);
 }
 
 // The Present plate and its set, as the pad path's tail and mode 5's
@@ -984,10 +995,7 @@ static void ListTab(AaCtx *ctx, AaGlobals *g)
 	(void) ctx;
 	switch (t->phase[d]) {
 	case 0:
-		AaPiece_Remember(&t->pieces);
-		TabPieces(t, c->profiles, 0);
-		AaPiece_Bits(&t->pieces, c->profiles ? PIECE_EVIDENCE : PIECE_PROFILES,
-		             AA_PIECE_WANTED, 1);
+		TabFlipOut(t, c->profiles);
 		s->byte3b = 1;
 		c->slide = 0;
 		t->phase[d]++;
@@ -998,20 +1006,24 @@ static void ListTab(AaCtx *ctx, AaGlobals *g)
 			break;
 		c->slide = 0;
 		c->profiles = (uint8_t) (1u - c->profiles);
+		// From here the name bar draws the new tab's own texture
+		// (0x02092D14), which holds that tab's item: the port's one name
+		// buffer is loaded with it now (the DS reloads Profiles' at phase
+		// 3, 0x02094F10, the same item).
+		Show(g);
 		t->phase[d]++;
 		break;
 	case 2:
 		if (!AaPiece_Cleared(&t->pieces))
 			break;
 		AaPiece_Remember(&t->pieces);
-		TabPieces(t, c->profiles, 1);
+		TabPieces(t, c->profiles, 1, 1);    /* the six; the plate came in at phase 0 */
 		t->phase[d]++;
 		break;
 	case 3:
 		if (!AaPiece_Settled(&t->pieces) || t->busy_byte != 0)
 			break;
 		t->busy_word = 0;
-		Show(g);
 		TakeElements(g, s, AA_TS_RECORD);
 		if (g->state_b3 != 1 && g->state_b3 != 2 && !t->by_present)
 			PresentPlate(g);
@@ -1236,7 +1248,7 @@ static void ListFromDetail(AaCtx *ctx, AaGlobals *g)
 			AaPiece_Bits(&t->pieces, PIECE_PRESENT, AA_PIECE_WANTED, 0);
 		if (g->state_b3 != 1 && g->state_b3 != 2) {
 			AaPiece_Remember(&t->pieces);
-			TabPieces(t, c->profiles, 1);
+			TabPieces(t, c->profiles, 1, 0);
 			AaPiece_Bits(&t->pieces, c->profiles ? PIECE_PROFILES : PIECE_EVIDENCE,
 			             AA_PIECE_WANTED, 1);
 		}
@@ -1669,10 +1681,7 @@ static void DetailTab(AaCtx *ctx, AaGlobals *g)
 	(void) ctx;
 	switch (t->phase[d]) {
 	case 0:
-		AaPiece_Remember(&t->pieces);
-		TabPieces(t, c->profiles, 0);
-		AaPiece_Bits(&t->pieces, c->profiles ? PIECE_EVIDENCE : PIECE_PROFILES,
-		             AA_PIECE_WANTED, 1);
+		TabFlipOut(t, c->profiles);
 		c->slide = 0;
 		t->phase[d]++;
 		break;
@@ -1692,7 +1701,7 @@ static void DetailTab(AaCtx *ctx, AaGlobals *g)
 		if (g->state_b3 != 1 && g->state_b3 != 2 && !t->by_present)
 			AaPiece_Bits(&t->pieces, PIECE_PRESENT, AA_PIECE_WANTED, !SpecialPresent(g));
 		AaPiece_Bits(&t->pieces, PIECE_CHECK, AA_PIECE_WANTED, !HasCheck(g));
-		TabPieces(t, c->profiles, 1);
+		TabPieces(t, c->profiles, 1, 1);
 		ButtonSet(g);
 		t->phase[d]++;
 		break;

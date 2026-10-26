@@ -168,6 +168,7 @@ uint8_t *LP_RecordBorrow(unsigned *size)
 #define ARROW_LEFT_X  0
 #define ARROW_RIGHT_X 240
 #define ARROW_Y       96
+#define DET_ARROW_Y   64              // the detail's bars: y 0x28, 0x40 tall
 // The detail's content on the DS's touch screen (0C): the icon in its
 // frame (0x020CA194), the name on the panel's bar, the note on its green
 // (0x020CA1C4, 50 rows of the 64 showing).
@@ -837,7 +838,8 @@ static void ListDraw(const AaGlobals *g)
 {
 	const AaTouch *t = g->touch;
 	const AaListCursor *c = &t->cursor;
-	unsigned last = TrayShown(c) ? c->profile_last_row : c->last_row;
+	unsigned mode = t->mode[t->depth < AA_TOUCH_DEPTH ? t->depth : 0];
+	unsigned last = c->profiles ? c->profile_last_row : c->last_row;
 
 	if (PalettesStale(1u)) {
 		GridRepalette();
@@ -848,7 +850,8 @@ static void ListDraw(const AaGlobals *g)
 		pal_scene_loads = LP_SceneLoads();
 	}
 	GridLoad(g);
-	if (have) {
+	// The name bar is empty through a page turn (mode 4, 0x02092D0C).
+	if (have && mode != 4) {
 		RecordPaint(name, NAME_W, NAME_H, LIST_NAME_X, LIST_NAME_Y, name_lut);
 		LP_FbTouch(LIST_NAME_X, LIST_NAME_Y, (int) NAME_W, (int) NAME_H);
 	}
@@ -872,9 +875,11 @@ static void ListDraw(const AaGlobals *g)
 		ArtPiece(AA_RECART_P_CORNER_BL, x, y + LIST_FRAME_S);
 		ArtPiece(AA_RECART_P_CORNER_BR, x + LIST_FRAME_S, y + LIST_FRAME_S);
 	}
-	// The page arrows, when there is a page to turn to (sub_02084A1C
-	// takes their elements only then), wobbling out and back.
-	if (last != 0 && art_pix) {
+	// The page arrows, when the tab has a page to turn to (0x020930F0),
+	// wobbling out and back -- only at rest, modes 2 and 10
+	// (0x02093160); the entry, a turn, the flip and the leave draw the
+	// side bars bare.
+	if (last != 0 && (mode == 2 || mode == 10) && art_pix) {
 		static const uint8_t wobble[6] = { 0, 1, 2, 3, 2, 1 };
 		int w = wobble[(g->frames / 3u) % 6u];
 
@@ -921,9 +926,24 @@ static void DetailDraw(const AaGlobals *g)
 	{
 		const AaTouch *t = g->touch;
 		unsigned d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
+		const AaTouchScreen *s = &t->scr[d];
+		unsigned count = t->cursor.profiles ? g->screen->profile_count
+		                                    : g->screen->evidence_count;
 
-		if (t->mode[d] != 5)
+		// The description once the other tab's word is home (word2a 0,
+		// 0x0208FC48), and not while the detail leaves.
+		if (t->mode[d] != 5 && s->word2a == 0)
 			DescDraw(loaded_item);
+		// The detail's own page arrows on its side bars, at rest with
+		// more than one item (0x0208FD24): sub_02083448 / sub_02083204 at
+		// x -(+0x24) and 0xF0 + (+0x24), the arrow at y 0x28 + 0x40 / 2 - 8.
+		if (t->mode[d] == 1 && count > 1u && art_pix) {
+			static const uint8_t wobble[6] = { 0, 1, 2, 3, 2, 1 };
+			int w = wobble[(g->frames / 3u) % 6u];
+
+			ArtPiece(AA_RECART_P_ARROW_L, -s->cursor_x + w, DET_ARROW_Y);
+			ArtPiece(AA_RECART_P_ARROW_R, ARROW_RIGHT_X + s->cursor_x - w, DET_ARROW_Y);
+		}
 	}
 }
 
