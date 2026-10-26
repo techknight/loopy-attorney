@@ -172,6 +172,10 @@ typedef struct AaDisplay {
 	uint16_t layer2_x, layer2_y;    // +0x10, +0x12  the layer the gavel and opcode 1F use
 	uint16_t layer1_x, layer1_y;    // +0x14, +0x16
 	uint32_t flags;                 // +0x50  bit 0x200: the text layer is shown
+	// +0xA0: the second screen's brightness (its BLDY), which its fade
+	// (AaFrame_Fade2) steps. Nothing shows it here; the waits on that
+	// fade last as long as its steps from this level take.
+	uint16_t brightness2;
 } AaDisplay;
 
 // The scene block (0x020CE060): what the script asks to be on screen. The
@@ -428,8 +432,8 @@ typedef struct AaGlobals {
 	uint16_t fade_counter;          // +0x48
 	uint8_t fade_period;            // +0x4A
 	uint8_t fade_step;              // +0x4B
-	uint16_t fade2_layers;          // +0x4C  the same five for the second screen (sub_02017AA8);
-	uint16_t fade2_kind;            // +0x4E  kept, not stepped: the port has no second screen
+	uint16_t fade2_layers;          // +0x4C  the same five for the second screen (sub_02017AA8),
+	uint16_t fade2_kind;            // +0x4E  stepped by AaFrame_Fade2 though nothing shows it
 	uint16_t fade2_counter;         // +0x50
 	uint8_t fade2_period;           // +0x52
 	uint8_t fade2_step;             // +0x53
@@ -875,6 +879,12 @@ unsigned AaFrame_Random(AaGlobals *g);
 void AaFrame_Shake(AaGlobals *g);
 // sub_02017ADC's fade: call once a frame, after the script and game state.
 void AaFrame_Fade(AaGlobals *g);
+// The second screen's fade: sub_02017AA8 starts it, and sub_02017818
+// steps it once every frame, at the very end of the frame and whether or
+// not a picture is loading (0x02000F14).
+void AaFrame_Fade2Start(AaGlobals *g, unsigned kind, unsigned period, unsigned step,
+                        unsigned layers);
+void AaFrame_Fade2(AaGlobals *g);
 // sub_02016F04's kinds 4 and 8: the banner's dim stepped back off, a level
 // every `palfx_period` frames. In the frame beside the fade.
 void AaFrame_PaletteFx(AaGlobals *g);

@@ -3186,6 +3186,8 @@ static void TouchFrame(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	AaState_Run(ctx, g, pad);
 	AaTouch_Frame(ctx, g, pad);
 	AaFrame_Fade(g);
+	AaFrame_Fade2(g);
+	AaSound_Frame(g->sound);
 	touch_frames++;
 }
 

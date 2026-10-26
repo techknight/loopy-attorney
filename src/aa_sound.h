@@ -54,6 +54,9 @@ void AaSound_MusicFadeOut(AaSound *s, unsigned frames);
 // at a call site -- opcode 47 used to, which was correct for that one
 // caller and would have been wrong for the next.
 void AaSound_MusicRamp(AaSound *s, unsigned volume, unsigned frames);
+// sub_02025438: once a frame, at the frame's end -- a fade-out or a ramp
+// finished (aa_sound.c).
+void AaSound_Frame(AaSound *s);
 // sub_020257E8 / sub_02025714.
 void AaSound_MusicPause(AaSound *s);
 void AaSound_MusicResume(AaSound *s);

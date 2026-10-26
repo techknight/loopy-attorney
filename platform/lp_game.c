@@ -22,6 +22,13 @@
 //   sub_0201F110   the scene's frame: the pan          (AaFrame_Scroll)
 //   sub_02017ADC   the fade                            (AaFrame_Fade)
 //   sub_02016F04   the palette effect                  (AaFrame_PaletteFx)
+//   sub_02017818   the second screen's fade            (AaFrame_Fade2)
+//   sub_02025438   the music's fade and ramp ending    (AaSound_Frame)
+//
+// The rest of the tail is the touch screen's object pass (sub_02020A64),
+// the tilemap uploads (sub_02019E44: the scene's bits 2 and 3, which
+// nothing here reads) and the sound driver's upkeep (sub_0205E2C8),
+// which the port's own drivers do.
 //
 // and one branch: **when the script has asked for a picture** (the scene's
 // +0x14, `scene->picture_changed`, set by opcodes 1B and 4D) the loop runs
@@ -1073,6 +1080,8 @@ no_auto:
 			AaAnim_LoadSweep(&g);
 			scene.picture_changed = 0;
 			AaTouch_Frame(&ctx, &g, &pad);  // sub_0203C250, always
+			AaFrame_Fade2(&g);              // sub_02017818, always
+			AaSound_Frame(g.sound);         // sub_02025438, always
 			goto loaded;
 		}
 		LP_WHERE(0x13);
@@ -1104,6 +1113,8 @@ no_auto:
 	LP_SceneSlideFrame(&ctx, &g);   // sub_0201F110's head: the strip under a slide
 		AaFrame_Fade(&g);                       // sub_02017ADC
 		AaFrame_PaletteFx(&g);                  // sub_02016F04
+		AaFrame_Fade2(&g);                      // sub_02017818 (0x02000F14)
+		AaSound_Frame(g.sound);                 // sub_02025438 (0x02000F1C)
 	}
 loaded:
 

@@ -145,6 +145,39 @@ void AaSound_MusicRamp(AaSound *s, unsigned volume, unsigned frames)
 		s->state |= AA_MUS_RAMPING;
 }
 
+// sub_02025438, every frame (the main loop's tail, 0x02000F1C): the end of
+// a fade-out or a ramp, counted on +0x9E. Nothing while the music is
+// stopping or paused. A fade-out's count run past 0 pauses the sequence
+// (sub_0205EC84(.., 1)) and leaves the music paused (state 2), so a ramp
+// or a pause asked for afterwards finds it so; a ramp's leaves it plainly
+// playing (4). The ramp does not set +0x9E itself (sub_020253D4): it
+// counts down whatever the last start or fade left there.
+void AaSound_Frame(AaSound *s)
+{
+	int16_t n;
+
+	if (s->state & (AA_MUS_STOP_PENDING | AA_MUS_PAUSED))
+		return;
+	if (s->state & AA_MUS_FADING) {
+		n = (int16_t) s->status_fade;
+		s->status_fade = (uint16_t) (n - 1);
+		if (n > 0)
+			return;
+		AaPort_MusicPause(1);
+		s->status = 1;
+		s->state = AA_MUS_PAUSED;
+		return;
+	}
+	if (!(s->state & AA_MUS_RAMPING))
+		return;
+	n = (int16_t) s->status_fade;
+	s->status_fade = (uint16_t) (n - 1);
+	if (n > 0)
+		return;
+	s->status = 1;
+	s->state = AA_MUS_PLAYING;
+}
+
 // sub_020258F4, the English branch: six effects are the voice clips'
 // sequences instead.
 void AaSound_Effect(unsigned id)

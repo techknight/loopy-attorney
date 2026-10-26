@@ -298,6 +298,50 @@ void AaFrame_Fade(AaGlobals *g)
 	}
 }
 
+// The second screen's fade -----------------------------------------------
+//
+// The DS fades its touch screen apart from the top, and much of the game
+// waits for it (globals + 0x4E back to 0) before going on. The port has
+// no second screen to show it on, but keeps its count, so those waits
+// last as long as the DS's. sub_02017AA8 starts it -- kind, period,
+// step, layers, the counter 0, the level (display + 0xA0) left as it is:
+// the title's reset, the boot and every message's start put it at 0, the
+// episode select at 0x10.
+void AaFrame_Fade2Start(AaGlobals *g, unsigned kind, unsigned period, unsigned step,
+                        unsigned layers)
+{
+	g->fade2_layers = (uint16_t) layers;
+	g->fade2_kind = (uint16_t) kind;
+	g->fade2_period = (uint8_t) period;
+	g->fade2_step = (uint8_t) step;
+	g->fade2_counter = 0;
+}
+
+// sub_02017818, every frame (the main loop's tail, 0x02000F14): kinds 1
+// and 3 step the level down to 0 (from black, from white), 2 and 4 up to
+// 0x10 (to black, to white), a step every `period` frames, five bits;
+// a step of 0 ends it at once. The blend control words it writes
+// (+0x9C, +0x9E) are the touch screen's own and are not kept.
+void AaFrame_Fade2(AaGlobals *g)
+{
+	AaDisplay *d = g->display;
+	unsigned kind = g->fade2_kind;
+	int up = kind == 2 || kind == 4;
+
+	if (kind < 1 || kind > 4)
+		return;
+	if (++g->fade2_counter >= g->fade2_period) {
+		g->fade2_counter = 0;
+		d->brightness2 = (uint16_t) (up ? d->brightness2 + g->fade2_step
+		                                : d->brightness2 - g->fade2_step);
+	}
+	d->brightness2 &= 0x1Fu;
+	if (d->brightness2 != (up ? 0x10u : 0u) && g->fade2_step != 0)
+		return;
+	d->brightness2 = up ? 0x10u : 0u;
+	g->fade2_kind = 0;
+}
+
 // The palette effect machine, sub_02016F04: kinds 4 and 8 -------------
 //
 // The answer banner darkens the scene as it rises by calling AaPort_Dim

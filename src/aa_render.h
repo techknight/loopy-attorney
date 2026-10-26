@@ -80,10 +80,9 @@ void AaPort_Background(unsigned picture);
 // sub_02017E54(kind, ...): the screen fade. **Kind 1 fades in, kind 2
 // out** (state 3 sub-state 0 against state 12).
 //
-// The second screen's fade (sub_02017AA8, counter globals + 0x4E) is NOT
-// here, because the port has one screen. **Game state 12 waits on both
-// counters before it goes on**, so its transcription must wait on this one
-// alone or hang for ever, and DIFFERENCES.md carries the entry.
+// The second screen's fade (sub_02017AA8, globals + 0x4E) has no hook:
+// nothing shows it on the one screen, and the core keeps its count
+// (AaFrame_Fade2), which is what the waits on it need.
 void AaPort_Fade(unsigned kind, unsigned layers);
 
 // sub_02018708(n): one of 37 display-register presets, each writing one or

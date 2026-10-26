@@ -607,6 +607,8 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 			RouteEvents(&route_printed, &ctx, &g);
 		AaFrame_Fade(&g);
 		AaFrame_PaletteFx(&g);          // 0x02000F08, right after it
+		AaFrame_Fade2(&g);              // 0x02000F14, the second screen's
+		AaSound_Frame(g.sound);         // 0x02000F1C, the music's count
 		// Where the banner first darkens the scene, and over what.
 		// A bring-up ROM has to be pointed at a message to show an
 		// effect, and guessing one wastes an emulator run.

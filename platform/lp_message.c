@@ -790,6 +790,8 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// `sub_02016F04` at 0x02000F08). It is what puts the scene back after
 	// the answer banner has darkened it.
 	AaFrame_PaletteFx(&g);
+	AaFrame_Fade2(&g);              // 0x02000F14, the second screen's
+	AaSound_Frame(g.sound);         // 0x02000F1C, the music's count
 	// ...and the fade the core has just stepped, put on the palette: the
 	// Loopy has no brightness register (platform/lp_fade.c). Last, after
 	// every other palette writer this frame.
