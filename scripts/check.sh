@@ -62,6 +62,10 @@ python3 tools/aa_golden.py --check
 # The sources' citations: none pointing nowhere that is not recorded
 # (needs the Ghidra export; skipped without it).
 python3 tools/aa_cited_check.py --check
+# Every call, table and global inside a cited routine accounted for: a
+# routine the port cites is followed whole, or the rest is recorded
+# (test/golden/sites_accounted.txt; skipped without the export).
+python3 tools/aa_coverage.py --check
 python3 tools/aa_pack_check.py
 echo "== the 4 MB budget"
 python3 tools/aa_budget.py --check

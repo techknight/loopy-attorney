@@ -690,6 +690,7 @@ static void ListSetup(AaCtx *ctx, AaGlobals *g)
 		c->profiles = 0;
 		Show(g);
 		c->profiles = 1;
+		AaTouch_ScreenFill1C(s);        /* 0x020960F8: the record's slots cleared */
 		s->cursor_x = 0x20;
 		s->cursor_y = 0x24;
 		s->word28 = 0xC0;       /* the table's [0x20]: the bar's x */
@@ -1236,6 +1237,7 @@ static void ListFromDetail(AaCtx *ctx, AaGlobals *g)
 		t->phase[d]++;
 		break;
 	case 4:
+		AaTouch_ScreenFill1C(s);        /* 0x02094030: the record's slots cleared */
 		s->cursor_x = 0x20;
 		s->cursor_y = 0x24;
 		s->word28 = 0xC0;

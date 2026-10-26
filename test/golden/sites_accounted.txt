@@ -29,3 +29,1036 @@ B 020CDEFC 14 the work-RAM arena's cursor (sub_02019844)
 B 020D36D4 EAC the touch block
 B 020CE0F8 A0 eight 0x14-byte list records
 B 020D2C54 A80 the object pool
+
+# -- from the routine-by-routine review of 2026-10-26 (seven batches)
+T 02015214 SDK fixed-point/float helper (int to float) used only for plate scaling
+T 02014864 SDK float multiply, plate scaling only
+T 0201535C SDK float divide, plate scaling only
+T 0201501C SDK float to int, plate scaling only
+T 02040ED0 SKIP draws one touch-screen plate as a 3D quad (texture by name)
+T 02042FE8 SKIP loads a named texture for a touch-screen plate (3D VRAM)
+T 02019844 SKIP the bump allocator (a non-goal: the port's buffers are static)
+S 02018AA8 PORTED main OAM hidden: aa_title.c AaPort_ClearOam
+S 02018AD8 SKIP sub OAM is the touch screen's
+S 02018AF0 SKIP sub palettes are the touch screen's
+S 02018B50 PORTED the touch context is the port's one context: aa_title.c
+S 02018B80 SKIP 0x020CDF3C is fifth-case state (readers 0206A29C up)
+S 02018B98 SKIP 0x020CDF54 is fifth-case state (readers 020719B8 up)
+S 02018BF8 SKIP header RAM: the port reads SRAM fresh in sub-state 2
+S 02018C10 SKIP slot RAM: the port keeps no RAM image of the slot
+S 02018C28 SKIP 0x020CDEFC is the bump allocator's and transfer queue's state
+S 02018C38 PORTED touch block cleared: aa_title.c AaTouch_Reset
+L 020CDF3C SKIP fifth-case block; only the reset and the slot copy elsewhere
+L 020CDF54 SKIP fifth-case block; only the reset and the slot copy elsewhere
+L 022735FC SKIP slot RAM; the port's save is its own SRAM block
+L 020CFF8C SKIP the touch context's OAM shadow
+L 020D4580 SKIP scene +8 canvas pointer; the port's buffers are static
+L 020D8580 SKIP scene +0x54 tilemap pointer; the port's buffers are static
+S 02018C4C SKIP sub_02097374, microphone on/off; byte_df10 has no reader here
+S 02018D30 SKIP sub_020442E4(0): touch art to the sub OAM; other values case 5
+S 02018D34 SKIP sub_020442F4: touch OAM hidden, touch art palettes/kinds loaded
+S 02018D48 SKIP sub_020436BC: touch art table's per-kind bytes reset
+S 02018D50 SKIP sub_0205A54C: touch button set 0 copied to touch +0xCA0
+S 02018D64 SKIP sub_0204250C: touch screen 3D textures and cameras reset
+S 0204C454 PORTED phase table 0x020BBC24: aa_title.c SelectPhase switch
+S 0204C46C PORTED the phase call: aa_title.c
+S 0204C478 PORTED table 0x020BBB48 has one entry, 0x0204ABF0: aa_title.c
+S 0204C484 PORTED the top-screen step call: aa_title.c TitleTop
+S 0204C100 SKIP the six plate records zeroed (touch-screen plates)
+S 0204C110 PORTED the top block 0x020CED54 zeroed: aa_title.c TopReset
+S 0204C1D8 SKIP a touch-screen plate texture name
+S 0204C1EC SKIP a touch-screen plate texture name
+S 0204C204 SKIP a touch-screen plate texture name
+S 0204C21C SKIP a touch-screen plate texture name
+S 0204C234 SKIP a touch-screen plate texture name
+S 0204C24C SKIP a touch-screen plate texture name
+S 0204C268 SKIP a touch-screen plate texture name
+S 0204C27C SKIP a touch-screen plate texture name
+S 0204C294 SKIP a touch-screen plate texture name
+S 0204C2AC SKIP a touch-screen plate texture name
+S 0204C2C4 SKIP a touch-screen plate texture name
+S 0204C2DC SKIP a touch-screen plate texture name
+S 0204BCC8 SKIP plate texture names by episode (touch-screen plates)
+S 0204BCE8 SKIP a touch-screen plate texture name
+S 0204BCF8 SKIP plate texture names by episode (touch-screen plates)
+S 0204BD10 SKIP a touch-screen plate texture name
+S 0204BD2C SKIP plate texture names by episode (touch-screen plates)
+S 0204BD48 SKIP a touch-screen plate texture name
+S 0204BD68 SKIP plate texture names by episode (touch-screen plates)
+S 0204BD84 SKIP a touch-screen plate texture name
+S 0204BD9C SKIP plate texture names by episode (touch-screen plates)
+S 0204BDB0 SKIP a touch-screen plate texture name
+S 0204BDD8 SKIP a touch-screen plate texture name
+S 0204BDF4 SKIP a touch-screen plate texture name
+S 0204BE0C SKIP a touch-screen plate texture name
+S 0204BE24 SKIP a touch-screen plate texture name
+S 0204B674 SKIP banner art table by case (0x020BBC9C row card+5) to slots 0xF/0xE
+T 0204AA94 GAP the chosen case's banner, OAM 55-57 of shadow 0x020D0054, not drawn
+S 0204B4EC SKIP a touch-screen plate texture name
+S 0204B500 SKIP a touch-screen plate texture name
+S 0204B518 SKIP a touch-screen plate texture name
+S 0204B534 SKIP a touch-screen plate texture name
+S 0204B548 SKIP a touch-screen plate texture name
+S 0204B560 SKIP a touch-screen plate texture name
+L 020EBDC0 PORTED the logo's unpack buffer; the port's logo is baked: aa_title.c
+L 02104FC0 PORTED unpacked logo palette; baked in the pack: aa_title.c
+L 021051C0 PORTED unpacked logo tiles; baked in the pack: aa_title.c
+S 0204B040 SKIP the six plate records zeroed (touch-screen plates)
+S 0204B050 PORTED the top block 0x020CED54 zeroed: aa_title.c TopReset(0)
+S 0204B110 SKIP plate texture names by episode (touch-screen plates)
+S 0204B114 SKIP a touch-screen plate texture name
+S 0204B15C SKIP a touch-screen plate texture name
+S 0204B164 SKIP plate texture names by episode (touch-screen plates)
+S 0204B190 SKIP plate texture names by episode (touch-screen plates)
+S 0204B1AC SKIP a touch-screen plate texture name
+S 0204B1C4 SKIP plate texture names by episode (touch-screen plates)
+S 0204B1D8 SKIP a touch-screen plate texture name
+S 0204B1F4 SKIP a touch-screen plate texture name
+S 0204B210 SKIP a touch-screen plate texture name
+S 0204B228 SKIP a touch-screen plate texture name
+S 0204B240 SKIP a touch-screen plate texture name
+S 0204B274 SKIP bump allocation of the 0x200-byte black buffer
+S 0204B290 PORTED the top black until the case's art comes (aa_title.c, 0x0204B254-0x0204B2CC)
+S 020207D8 PORTED the logo's map rows: the platform's baked logo, aa_title.c
+S 020207F4 SDK copy32 of a map row
+S 0202080C PORTED the logo's last six rows: aa_title.c
+L 020D5280 SKIP the canvas the map is built in; the port's logo is a picture
+S 02020828 SDK copy32 of a map row
+S 02049808 PORTED the phase call: aa_title.c RevealMode switch
+S 02048004 SKIP bump allocation for the logo unpack
+S 02048020 SKIP bump allocation for the logo unpack
+S 02048084 SKIP bump allocation for the faded palette
+S 02048D44 SKIP bump allocation for the logo unpack
+S 02048D60 SKIP bump allocation for the logo unpack
+S 02048DC4 SKIP bump allocation for the faded palette
+S 02048F48 SKIP the six plate records zeroed (touch-screen plates)
+S 020490D0 SKIP a touch-screen plate texture name
+S 020490E4 SKIP a touch-screen plate texture name
+S 020490FC SKIP a touch-screen plate texture name
+S 02049114 SKIP a touch-screen plate texture name
+S 0204912C SKIP a touch-screen plate texture name
+S 02049144 SKIP a touch-screen plate texture name
+S 02049160 SKIP a touch-screen plate texture name
+S 02049174 SKIP a touch-screen plate texture name
+S 0204918C SKIP a touch-screen plate texture name
+S 020491A4 SKIP a touch-screen plate texture name
+S 020491BC SKIP a touch-screen plate texture name
+S 020491D4 SKIP a touch-screen plate texture name
+S 020492DC SKIP plate texture names by episode (touch-screen plates)
+S 020492FC SKIP a touch-screen plate texture name
+S 0204930C SKIP plate texture names by episode (touch-screen plates)
+S 02049324 SKIP a touch-screen plate texture name
+S 0204934C SKIP plate texture names by episode (touch-screen plates)
+S 02049368 SKIP a touch-screen plate texture name
+S 0204937C SKIP a touch-screen plate texture name
+S 020493A8 SKIP plate texture names by episode (touch-screen plates)
+S 020493C4 SKIP a touch-screen plate texture name
+S 020493D8 SKIP a touch-screen plate texture name
+S 02049410 SKIP a touch-screen plate texture name
+S 0204942C SKIP a touch-screen plate texture name
+S 02049444 SKIP a touch-screen plate texture name
+S 0204945C SKIP a touch-screen plate texture name
+S 02049610 SKIP plate texture names by episode (touch-screen plates)
+S 0204962C SKIP a touch-screen plate texture name
+S 02048214 SKIP the plate records zeroed (fifth-case announcement)
+S 02048354 SKIP fifth-case announcement: a plate texture name
+S 02048368 SKIP fifth-case announcement: a plate texture name
+S 02048380 SKIP fifth-case announcement: a plate texture name
+S 02048398 SKIP fifth-case announcement: a plate texture name
+S 020483B0 SKIP fifth-case announcement: a plate texture name
+S 020483C8 SKIP fifth-case announcement: a plate texture name
+S 020483E4 SKIP fifth-case announcement: a plate texture name
+S 020483F8 SKIP fifth-case announcement: a plate texture name
+S 02048410 SKIP fifth-case announcement: a plate texture name
+S 02048428 SKIP fifth-case announcement: a plate texture name
+S 02048440 SKIP fifth-case announcement: a plate texture name
+S 02048458 SKIP fifth-case announcement: a plate texture name
+S 02048560 SKIP fifth-case announcement: plate names by episode
+S 02048580 SKIP fifth-case announcement: a plate texture name
+S 02048590 SKIP fifth-case announcement: plate names by episode
+S 020485A8 SKIP fifth-case announcement: a plate texture name
+S 020485D0 SKIP fifth-case announcement: plate names by episode
+S 020485EC SKIP fifth-case announcement: a plate texture name
+S 02048600 SKIP fifth-case announcement: a plate texture name
+S 0204862C SKIP fifth-case announcement: plate names by episode
+S 02048648 SKIP fifth-case announcement: a plate texture name
+S 0204865C SKIP fifth-case announcement: a plate texture name
+S 02048694 SKIP fifth-case announcement: a plate texture name
+S 020486B0 SKIP fifth-case announcement: a plate texture name
+S 020486C8 SKIP fifth-case announcement: a plate texture name
+S 020486E0 SKIP fifth-case announcement: a plate texture name
+S 020488D8 SKIP fifth-case announcement: plate names by episode
+S 020488F4 SKIP fifth-case announcement: a plate texture name
+L 0227388C PORTED the slot's places; the resume image carries the globals (lp_game.c)
+S 0204A378 SKIP a touch-screen plate texture name
+S 0204A38C SKIP a touch-screen plate texture name
+S 0204A3A4 SKIP a touch-screen plate texture name
+S 0204A3C0 SKIP a touch-screen plate texture name
+S 0204A3D4 SKIP a touch-screen plate texture name
+S 0204A3EC SKIP a touch-screen plate texture name
+S 0204A410 SKIP the plate records zeroed (touch-screen plates)
+S 0204A418 SKIP Continue's plate rectangles 0x020BBBA4 (touch-screen y)
+S 0204A220 SKIP the plates' tap rectangles; no pointer
+S 02049CF8 SKIP a touch-screen plate texture name
+S 02049D0C SKIP a touch-screen plate texture name
+S 02049D24 SKIP a touch-screen plate texture name
+S 02049D40 SKIP a touch-screen plate texture name
+S 02049D54 SKIP a touch-screen plate texture name
+S 02049D6C SKIP a touch-screen plate texture name
+S 0204A894 PORTED the phase call: aa_title.c ContinueMode switch
+S 0204DA3C PORTED mode table 0x020BBC54: aa_title.c switch
+S 0204D4A0 SKIP the three plate records zeroed (touch-screen plates)
+S 0204D230 SKIP the plates' tap rectangles 0x020BBC3C; no pointer
+L 02279FA4 PORTED section 36's descriptor; the port packs section 36 resident
+L 02279FA8 PORTED section 36's size; the port packs section 36 resident
+S 020251B0 PORTED file name "mes_all.bin": the port's script pack (aa_script_gen.py)
+S 020251B4 SDK file read (FS) into the staging buffer
+S 02028390 SKIP sub_020287D0, the language's slot index; English only
+S 02028398 SKIP slot offsets by language 0x020AAAB0; the port has one block
+S 020283A8 SDK sub_02068788, the backup read (card SPI)
+S 020283E8 PORTED sub_02028240, the slot's checksum: lp_port.c SaveSum
+S 02028474 SDK sub_02068788, the backup read (card SPI)
+S 020284A8 PORTED sub_02028818 zeroes the header RAM: progress set fresh, aa_title.c
+S 020284C0 PORTED signature 0x020AAAB8; the port's block is checked by its sum
+S 020284D8 PORTED sub_02028818 zeroes the header RAM: progress set fresh, aa_title.c
+S 02025AE0 SKIP read-failure screen; the port's SRAM read cannot fail
+L 0217FFB8 SKIP read-failure screen's art buffer
+L 02182158 SKIP read-failure screen's art buffer
+S 02025B28 SDK fill16 of the failure screen's map
+S 02025BE8 SKIP read-failure screen; the port's SRAM read cannot fail
+S 02025BEC SKIP read-failure screen; the port's SRAM read cannot fail
+L 020CE198 PORTED the other sound block's +0x9C status: aa_sound.c s->status
+S 0201A86C SKIP sub_020685A4, the GBA cartridge check (no GBA slot)
+S 02027C70 PORTED sub-state table 0x020B41FC: aa_save.c switch
+S 02027B3C PORTED window map put by: the platform's own (AaPort_RestoreState)
+S 02027B44 PORTED text canvas put by: LP_TextKeptBuffer, lp_game.c
+S 02027B64 PORTED main context put by: aa_save.c sv.ctx
+S 02027B74 PORTED touch context put by: the port's one context, aa_save.c
+S 02027B94 PORTED display record put by: aa_save.c sv.display
+S 0202797C PORTED BG map 0x020D2454 put by: platform suspend image / MenuScreen
+S 0202798C PORTED record block 0x020CDF88 into the slot: lp_game.c screen
+L 0227421C PORTED slot copy of the investigation block: in AaGlobals, lp_game.c
+S 0202799C PORTED investigation block 0x020CDF24: in AaGlobals, lp_game.c
+L 02274214 PORTED slot copy of the cross-examination block: in AaGlobals
+S 020279AC PORTED cross-examination block 0x020CDEC4: in AaGlobals, lp_game.c
+L 022741A4 PORTED slot copy of the slide block: lp_game.c slide
+S 020279BC PORTED slide block 0x020CDECC into the slot: lp_game.c
+L 022741B4 SKIP slot copy of the fifth-case block 0x020CDF3C
+S 020279CC SKIP fifth-case block 0x020CDF3C into the slot
+L 022741CC SKIP slot copy of the fifth-case block 0x020CDF54
+S 020279DC SKIP fifth-case block 0x020CDF54 into the slot
+L 02274200 PORTED slot copy of 0x020CDF10 (byte_df10 is in AaGlobals)
+S 020279EC PORTED the 0x020CDF10 block: byte_df10 in AaGlobals, lp_game.c
+L 02274234 PORTED slot copy of hotspots 0x020CE888: AaGlobals.spot_table names it
+S 020279FC PORTED hotspots 0x020CE888: AaGlobals.spot_table, saved with the globals
+S 02027A0C PORTED Talk table 0x020CE608 into the slot: lp_game.c scene (talk)
+S 02027A1C PORTED touch block into the slot: lp_game.c touch
+L 02278400 PORTED slot copy of the element pool 0x020CE3E4: lp_game.c
+S 02027A2C PORTED element pool 0x020CE3E4 into the slot: lp_game.c
+S 02027A34 SKIP sub_02042724: the touch screen's texture registry into the slot
+L 020D2454 PORTED BG map cleared: AaPort_MenuScreen(1), aa_save.c
+S 02027A78 PORTED BG map cleared: AaPort_MenuScreen(1), aa_save.c
+S 02027A90 PORTED text canvas cleared: AaPort_MenuScreen(1), aa_save.c
+S 02027374 PORTED sub_0201A968(2), the text canvas back: AaPort_RestoreState
+S 02027384 PORTED main context back: aa_save.c
+S 02027394 PORTED touch context back: the port's one context, aa_save.c
+S 020273AC SKIP sub_02023D1C re-points the context's buffers; the port's are fixed
+S 020273BC PORTED display record back: aa_save.c
+S 020273DC PORTED Talk table back; the question does not change it
+S 0202742C SKIP main OAM shadow back; the port draws from its records
+L 020D0194 GAP top OAM entries 40-41 hidden while "Save failed." waits
+S 02021E2C PORTED character table 0x020A8D4E: aa_anim.c AaAnim_Rebase reloads by slot
+S 02021E3C PORTED character table 0x020A89EC: aa_anim.c AaAnim_Rebase reloads by slot
+S 02021E90 PORTED sub_020233F4, the character's object set up: AaAnim_Rebase
+L 02278BD8 PORTED the character art's file table: the port's pack by slot
+S 02021EA0 SDK sub_0203C4A8, a file lookup
+L 02278BD4 PORTED the character art's file table: the port's pack by slot
+L 02278BE0 PORTED the character art's file table: the port's pack by slot
+S 02021ED0 SDK sub_0203C4A8, a file lookup
+L 02278BDC PORTED the character art's file table: the port's pack by slot
+S 02021F4C PORTED sub_020233A4, the object's pointers rebuilt: AaAnim_Rebase
+S 02027F70 SKIP slot RAM zeroed; the port erases its SRAM block directly
+S 02027F88 SKIP header RAM zeroed; the port erases its SRAM block directly
+S 0204460C PORTED main-scene picture shown: Restore's AaPort_PictureNow, aa_save.c
+S 0204461C PORTED main-scene picture shown: Restore's AaPort_PictureNow, aa_save.c
+S 02044714 SKIP the second scene record's picture (touch screen)
+S 02044728 SKIP the second scene record's picture (touch screen)
+S 020447D0 SKIP the second scene record's picture (touch screen)
+S 020447E4 SKIP the second scene record's picture (touch screen)
+L 02316100 SDK backup size
+L 02316110 SDK backup write in progress
+S 0206871C SDK backup write start
+S 0206873C SDK backup write poll
+S 02068754 SDK backup write result
+L 023160F8 SDK backup write result
+S 02047F1C PORTED mode table 0x020BBC10: aa_save.c switch
+S 02047D70 SKIP a touch-screen plate texture name
+S 02047D84 SKIP a touch-screen plate texture name
+S 02047D9C SKIP a touch-screen plate texture name
+S 02047DB4 SKIP a touch-screen plate texture name
+S 02047DCC SKIP a touch-screen plate texture name
+S 02047DE8 SKIP a touch-screen plate texture name
+S 02047DFC SKIP a touch-screen plate texture name
+S 02047E14 SKIP a touch-screen plate texture name
+S 02047E2C SKIP a touch-screen plate texture name
+S 02047E44 SKIP a touch-screen plate texture name
+S 020478D0 SKIP the plate records zeroed (touch-screen plates)
+S 02045BCC PORTED mode table 0x020BBBE8: aa_save.c switch
+S 020459F0 SKIP a touch-screen plate texture name
+S 02045A04 SKIP a touch-screen plate texture name
+S 02045A1C SKIP a touch-screen plate texture name
+S 02045A34 SKIP a touch-screen plate texture name
+S 02045A4C SKIP a touch-screen plate texture name
+S 02045A68 SKIP a touch-screen plate texture name
+S 02045A7C SKIP a touch-screen plate texture name
+S 02045A94 SKIP a touch-screen plate texture name
+S 02045AAC SKIP a touch-screen plate texture name
+S 02045AC4 SKIP a touch-screen plate texture name
+S 020455C4 SKIP the plate records zeroed (touch-screen plates)
+L 020CF854 PORTED scratch copy of the list; the port's local old[] (src/aa_record.c)
+S 02030628 PORTED copy32 of the profiles into the scratch: src/aa_record.c
+S 02030640 PORTED fill32 0xFFFFFFFF over the profiles: src/aa_record.c
+S 0203068C PORTED copy32 of the evidence into the scratch: src/aa_record.c
+S 020306A4 PORTED fill32 0xFFFFFFFF over the evidence: src/aa_record.c
+S 020928C8 PORTED the nine-mode table 0x020CA35C as the switch, src/aa_touch_record.c
+S 0209623C PORTED the mode table 0x020CA380 as the switch, src/aa_touch_record.c
+T 02083448 SKIP the left side bar and, with arg 5, its page arrow: drawing only
+T 02083204 SKIP the right side bar and its page arrow: drawing only
+L 020CA4FC SKIP detail quad layout table (English): touch-screen drawing
+L 020CA4B4 SKIP detail quad layout table (Japanese): touch-screen drawing
+L 020CA14C SKIP detail quad layout table: touch-screen drawing
+L 020CA158 SKIP detail quad layout table: touch-screen drawing
+L 020CA140 SKIP detail quad layout table: touch-screen drawing
+L 020CA134 SKIP detail quad layout table: touch-screen drawing
+L 020CA3DC SKIP detail icon-frame quad table: touch-screen drawing
+L 020CA164 SKIP detail quad layout table: touch-screen drawing
+L 020CA1A0 SKIP detail quad layout table: touch-screen drawing
+L 020CA170 SKIP detail quad layout table: touch-screen drawing
+L 020CA338 SKIP detail quad layout table: touch-screen drawing
+L 020CA1AC SKIP detail quad layout table: touch-screen drawing
+L 020CA1D0 SKIP detail quad layout table: touch-screen drawing
+L 020CA1B8 SKIP detail quad layout table: touch-screen drawing
+L 020CA1F4 SKIP detail quad layout table: touch-screen drawing
+L 020CA1DC SKIP detail quad layout table: touch-screen drawing
+L 020CA0F8 SKIP the panel quad (English) under the description: drawing
+L 020CA0EC SKIP the panel quad (Japanese): drawing
+T 0204190C SKIP the list's shelf (one tray) quads: touch-screen drawing
+T 02041BA8 SKIP the list's shelf (the other tray) quads: touch-screen drawing
+L 020CEDD4 SKIP the shelves' x positions (+8, +0x14), read by the turn's draw only
+L 020CA17C SKIP name texture quads (tex 0x44/0x48 at bar+(0x20,2)): drawing
+L 020CA3B8 SKIP icon-frame corner quad (rec 0x24): drawn from the art, LIST_FRAME_S
+L 020CA3C4 SKIP icon-frame corner quad (rec 0x25): drawn from the art
+L 020CA3D0 SKIP icon-frame corner quad (rec 0x26): drawn from the art
+L 020CA2F0 SKIP the detail's rails/band quads as the list draws them in mode 7
+S 0206B498 SKIP the model block (0x020CDF3C) loaded for the Check's models: fifth case
+S 0206B4AC SKIP fill32 of the model's work block: fifth case
+L 020C096C SKIP the models' table: fifth case
+L 020DFD80 SKIP the model's work RAM: fifth case
+S 0206B4EC SKIP fill32 of the model's buffer: fifth case
+L 02316114 SKIP the model's state: fifth case
+S 0206B5E4 SKIP fill16 for the model's load: fifth case
+S 0206B658 SKIP fill32 for the model's load: fifth case
+L 020EC180 SKIP the model's buffer: fifth case
+S 0206B7D8 SKIP fill16 for the model's load: fifth case
+S 0206B810 SKIP fill32 for the model's load: fifth case
+S 0206B848 SKIP fill16 for the model's load: fifth case
+S 0206B88C SKIP fill16 for the model's load: fifth case
+L 020E5DC0 SKIP the model's buffer: fifth case
+S 0206B984 SKIP fill16 for the model's load: fifth case
+S 0206B9A4 SKIP fill16 for the model's load: fifth case
+S 0206BA98 SKIP fill16 for the model's load: fifth case
+S 0206A6D8 SKIP the model block (0x020CDF3C), read by the viewer: fifth case
+S 0206A718 SKIP sub_0201501C, the model's frame, in the viewer: fifth case
+S 0206A738 SKIP sub_0201501C, the model's frame, in the viewer: fifth case
+L 02319240 SKIP the guided walk's target row: fifth case
+L 02319228 SKIP the guided walk's target half-row: fifth case
+L 0231923C SKIP the guided walk's target column: fifth case
+S 02093A28 SKIP the grid rect table's y, for the guided walk: fifth case
+S 02093AEC SKIP the grid rect table's y, for the guided walk: fifth case
+S 0208FE34 SKIP sub_02042740 in the guided detail: fifth case
+S 0208FE44 SKIP the item table's +0xC, read by the guided detail: fifth case
+S 0208FEAC SKIP sub_02038DD4 in the guided detail: fifth case
+S 0208FF18 SKIP sub_02038DD4 in the guided detail: fifth case
+S 0208FF24 SKIP sub_02038DD4 in the guided detail: fifth case
+T 0203C364 SKIP 3D quad setup inside sub_020420C8: drawing only
+T 02042B04 SKIP 3D quad setup inside sub_020420C8: drawing only
+L 021F0040 SKIP the 3D texture slot base: drawing only
+T 0203EF20 SKIP 3D engine: drawing only
+T 02041E44 SKIP 3D engine: drawing only
+T 02001024 SDK the geometry engine's matrix call
+T 020013E4 SDK the geometry engine's matrix call
+T 0203EFC4 SKIP 3D engine: drawing only
+T 02001184 SDK the geometry engine's matrix call
+T 020013A4 SDK the geometry engine's matrix call
+L 02313020 SKIP the 3D engine's state: drawing only
+T 02002F7C SDK the geometry engine's call
+L 020AB04E PORTED the item's detail index (+6): tools/aa_pack_gen.py
+L 020AB04C PORTED the item's name index (+4, English): tools/aa_pack_gen.py
+L 020AB04A SKIP the item's name index (+2, Japanese): English only
+L 020AB052 PORTED the item's Check index (+0xA): aa_item_check, tools/aa_item_gen.py
+L 020B1398 PORTED the Check row's +8 (kind): aa_check_rows, tools/aa_item_gen.py
+L 020AB040 PORTED item table - 8, read at +0x12 (= +0xA): aa_item_check
+T 0206B3CC SKIP the model's sound/animation start, Check kind 0: fifth case
+L 020CA5B0 SKIP texture names for sub_0204301C (detail art): touch-screen drawing
+L 020CA5B8 SKIP texture names for sub_0204301C (detail art): touch-screen drawing
+T 02083E84 PORTED the name block's texture for a tab: AaPort_ItemArt, platform/lp_record.c
+S 02092834 SKIP sub_02038DD4(0xC, 1) before the guided detail: fifth case
+S 02092120 SKIP the item row's +0xC on A, for sections 0x11 up: fifth case
+S 02092138 SKIP sub_02042740 before the model viewer on A: fifth case
+S 02095590 PORTED the grid rect's y by column: GRID_Y0 + row * 48, src/aa_touch_record.c
+S 02095C58 SKIP sub_02038DD4(2, 1) before the guided walk: fifth case
+S 02095C64 SKIP sub_02038DD4(7, 1) before the guided walk: fifth case
+S 02095CB8 PORTED the grid rect's y: GRID_Y0 + row * 48, src/aa_touch_record.c
+L 020CA484 PORTED the name bar record's +8, word28's floor 0xC0: src/aa_touch_record.c
+S 02094078 PORTED the grid rect's y: GRID_Y0 + row * 48, src/aa_touch_record.c
+L 020AB050 PORTED the item's description index (+8): tools/aa_desc_gen.py
+L 020C9F5C SKIP texture slot names for the description: touch-screen drawing
+L 020C9FA4 SKIP texture slot names for the note: touch-screen drawing
+L 020CA004 SKIP texture slot names for the detail's icon: touch-screen drawing
+L 020CA26C SKIP texture slot names for the profiles' icons: touch-screen drawing
+L 020CA24C SKIP texture slot names for the evidence's icons: touch-screen drawing
+L 020CA20C PORTED the slots' handlers; the port's element data is the slot index
+L 020CA014 SKIP the list arrows' pen handlers (+0xE33 verdicts): no pen
+T 0203690C PORTED the plate's simulated B press: the port's B key itself
+L 02313714 SKIP the 3D texture slot cursor: touch-screen drawing
+T 0203C3E4 SKIP the texture file's load for sub_0204301C: touch-screen drawing
+T 02042EC4 SKIP the texture upload for sub_0204301C: touch-screen drawing
+L 020CA5C0 SKIP texture names for sub_0204301C (sai_11): touch-screen drawing
+L 020CA5C8 SKIP texture names for sub_0204301C (sai_13): touch-screen drawing
+S 02083720 SKIP the item row's +0xC, read for sections 0x11 up: fifth case
+S 02083738 SKIP the model block (0x020CDF3C) for Check 0x1F: fifth case
+T 02068B7C SKIP case-5 state function (table 020B3C1C entry 4); port traps on it
+S 0201C978 PORTED palette staging 02104FC0: lp_scene.c picture load (own format)
+S 0201CAA8 SDK copy16 of the palette's first 4 bytes into the grey buffer
+S 0201CBA4 PORTED frame-border map rows 020A7398: part of lp_scene.c's own map
+S 0201CBC0 SDK copy32 of the border map rows (art upload)
+S 0201CC20 PORTED frame-border map rows 020A7A3C: part of lp_scene.c's own map
+S 0201CC40 SDK copy32 of the border map rows (art upload)
+S 0201CC60 SDK VRAM slot table 020B3B84 (main screen BG slots): hardware
+S 0201CC9C SDK VRAM slot table 020B3B84: hardware
+S 0201CCCC SDK VRAM slot table 020B3B84: hardware
+S 0201CD2C SDK VRAM slot table 020B3B84: hardware
+S 0201CD6C PORTED frame-border map rows 020A7398 (layer record +8 map): lp_scene.c
+S 0201CD88 SDK copy32 of the border map rows (art upload)
+S 0201CDA0 PORTED frame-border map rows 020A7A3C (layer record +8 map): lp_scene.c
+S 0201CDC0 SDK copy32 of the border map rows (art upload)
+S 0201CDE0 SDK VRAM slot table 020B3B7C: hardware
+S 0201CE1C SDK VRAM slot table 020B3B7C: hardware
+S 0201CE48 SDK VRAM slot table 020B3B7C: hardware
+S 0201CEAC SDK VRAM slot table 020B3B7C: hardware
+L 021E155C PORTED overlay 0's art as loaded: platform/lp_layer2.c AaPack_Overlay
+L 021E3A5C PORTED overlay 1's art as loaded: platform/lp_layer2.c AaPack_Overlay
+S 0202BAFC SKIP the bump allocator (map staging buffer); static in the port
+L 021111C0 PORTED BG2 palette staging: platform/lp_layer2.c Palette()
+L 021113C0 PORTED BG2 tile staging: platform/lp_layer2.c AaPack_Overlay
+S 0202427C PORTED fill of canvas 020DCD80: platform/lp_text.c memset
+S 02024294 PORTED fill of text tile buffer: the port composites the canvas instead
+L 020D9580 PORTED text canvas as OBJ tiles; port blits the canvas (lp_text.c)
+S 02024DD4 SKIP allocator in the second-screen-only branch (touch context)
+S 02024DF0 SKIP fill32 of a 0x800 buffer, second-screen-only branch (touch ctx)
+T 020A1730 SDK string length in a text parser, not game state
+T 020A16FC SDK string compare in a text parser
+T 0209B2C4 SDK parser helper
+T 02098160 SDK parser helper
+T 020A1618 SDK memory copy in a text parser
+T 0209808C SDK parser helper
+T 0209CB34 SDK parser helper
+S 02029164 PORTED art offset: aa_sprite_art[].offset (tools/aa_sprite_gen.py)
+S 02029170 PORTED art size: aa_sprite_art[].size (tools/aa_sprite_gen.py)
+S 020291B0 PORTED attr0 from table +6: src/aa_vm.c aa_sprite_art[].attr0
+S 020291BC PORTED attr1 from table +8: src/aa_vm.c aa_sprite_art[].attr1
+S 020291F8 PORTED art size for the cursor step: src/aa_vm.c
+S 02029204 PORTED art size low bits: src/aa_vm.c
+L 020D0C54 SKIP the touch screen's window map (bottom screen not drawn)
+S 0201ACBC PORTED the right join row 020A6962: aa_tag_join (tools/aa_window_gen.py)
+S 0201ACD0 PORTED the left join row 020A695C: aa_tag_join (tools/aa_window_gen.py)
+S 0201AD28 PORTED tag row 15 020A6956: TAG_ROWS + 6 (tools/aa_window_gen.py)
+S 0202AB38 PORTED voice table 020AA98C: aa_text_voice (tools/aa_text_gen.py)
+S 02024A20 PORTED state function table call: src/aa_vm.c StateFunction
+S 02024AF4 PORTED opcode table call: src/aa_vm.c handlers[], 1884
+S 02024BB0 PORTED English speed table 020B3C48: aa_text_speed (tools/aa_text_gen.py)
+L 020CDFE0 PORTED the glyph's 0x80-byte staging copy; port reads aa_font_bits
+S 02024884 PORTED scan argument counts 020AA9C4: aa_text_scan_args (aa_text_gen.py)
+L 020D0204 PORTED OAM shadow of the arrow's entry: platform/lp_window.c
+L 020D004C PORTED second screen OAM shadow (the Check's arrow): aa_touch_record.c
+S 0202414C PORTED canvas to OBJ tiles (sub_020242F4); port blits lp_text.c
+S 0205ADCC PORTED state function through 020B3C1C: src/aa_vm.c StateFunction
+S 0205ADE8 PORTED state function through 020B3C1C: src/aa_vm.c StateFunction
+L 020D019E PORTED OAM attr1 of entry 0x29+i: src/aa_vm.c AaPort_ScriptSprite
+S 0202AFBC PORTED effect stop (veneer to SDK): src/aa_sound.c AaSound_EffectStop
+L 020D0174 PORTED OAM entries 36-40 hidden: src/aa_vm.c AaPort_HideSprite
+S 02029F70 PORTED fill of BG2 map: AaPort_Layer2Clear (lp_port.c), drawn by flag
+L 020D0454 SKIP touch-screen BG map staging buffer, DMA'd to sub VRAM
+S 0203B030 SKIP fill32 clears a freshly allocated touch tile buffer (0xC020)
+S 0203BB14 SKIP fill32 clears a freshly allocated touch palette buffer
+S 02054C00 PORTED aa_touch_inv.c PlatesStep: phase table 0x020BC53C
+S 0204E6F8 PORTED aa_touch_inv.c AaInv_PanelStep (phases 5/6 swapped)
+S 0204E760 SKIP panel rect 0x020BC274 for the touch-screen draw
+S 0204E7F8 SKIP panel rect 0x020BC274 for the touch-screen draw
+S 0204E8DC SKIP panel rect 0x020BC274 for the touch-screen draw
+S 0204E974 SKIP panel rect 0x020BC274 for the touch-screen draw
+T 02037740 SKIP draws the panel's blinking arrow on the touch screen
+S 0204E680 PORTED aa_touch_inv.c fill8 of the slot (port clears its bits)
+T 020541F4 SKIP sets a touch piece's x offset (020B990C+0xC), plate art
+S 02054750 PORTED aa_touch_inv.c fill8 of the walkers (count = 0)
+S 02054788 PORTED aa_touch_inv.c left slide table (frame count only)
+S 020547CC PORTED aa_touch_inv.c right slide table (frame count only)
+S 02054828 PORTED aa_touch_inv.c left slide table, bottom pair
+S 0205486C PORTED aa_touch_inv.c right slide table, bottom pair
+L 020CEDD6 PORTED aa_touch_inv.c walker 0's frame (count)
+L 020CEDE2 PORTED aa_touch_inv.c walker 1's frame (count)
+L 020CEDEE PORTED aa_touch_inv.c walker 2's frame (count)
+L 020CEDFA PORTED aa_touch_inv.c walker 3's frame (count)
+S 02054AE8 PORTED aa_touch_inv.c PlatesInit (fill8 of the plates block)
+T 02053F30 SKIP sets plate-label piece x offsets (020B990C), drawing only
+S 02054328 PORTED aa_touch_inv.c fill8 of the walkers (count)
+S 02054368 PORTED aa_touch_inv.c slide table 0x020BC614 (as a count)
+S 0205440C PORTED aa_touch_inv.c slide table 0x020BC5E4 (as a count)
+T 02037804 SKIP interpolates a keyframe pair into 02279FBC: positions only
+S 02059420 PORTED aa_touch_inv.c switch on t->mode[d] (table 020BC4DC)
+S 02059304 PORTED aa_touch_inv.c fill8 of the slots (phases zeroed)
+S 020584E0 SKIP copy16 building that overlay map
+S 02053888 SKIP copy16 building that overlay map
+S 02019890 SKIP bump allocator in work RAM (non-goal)
+S 020363DC PORTED aa_invest.c AaSection_Frame (table_C 0x020B44D8)
+S 020363F4 PORTED aa_invest.c the sub-state switch (entry 10 missing)
+S 02035F50 PORTED aa_invest.c fill32 of 0x020CDEC4 (ui2_*; +6/+7 kept)
+S 02035F68 PORTED aa_invest.c fill32 of 0x020CDF24 (+0..+4 kept)
+S 02035FC8 PORTED aa_invest.c AaSection_Enter (table_A 0x020B421C)
+S 02036034 PORTED aa_invest.c fill8 of flag group 0 (globals+0x70)
+S 02036308 PORTED aa_invest.c AaSection_Room (table_B 0x020B444C)
+S 02035ABC PORTED aa_invest.c AaSection_Room (table_B 0x020B444C)
+S 0201EC54 PORTED tools/aa_facts.py PICTURE_TABLE, baked by the generators
+S 0201EC74 PORTED tools/aa_facts.py VARIANT_TABLE, baked by the generators
+S 0201EC88 PORTED tools/aa_facts.py PICTURE_TABLE (size column)
+S 0201EE10 SKIP copy32 of a 4-bit picture's palette into the buffer
+S 0201EE38 SKIP copy32 of an 8-bit picture's palette into the buffer
+S 0201E16C PORTED lp_scene.c AaPort_PictureShow (sub_0201D3D4, arg 0)
+T 0201E174 SKIP re-shows the picture (half by flags22) for the touch copy
+T 0206A1F8 SKIP scene 0x73's detail (fifth case)
+T 0206A184 SKIP scene 0x73's detail (fifth case)
+T 0206A0B4 SKIP scene 0x77's detail (fifth case)
+T 0206A048 SKIP scene 0x77's detail (fifth case)
+T 02069F00 SKIP scene 0x77's detail (fifth case)
+T 02069EA0 SKIP scene 0x77's detail (fifth case)
+T 0206A004 SKIP scene 0x74's detail (fifth case)
+T 02069FA4 SKIP scene 0x72's detail (fifth case)
+T 02069F04 SKIP scene 0x75's detail (fifth case)
+T 02069D1C SKIP scene 0x9F's detail (not shown in sections 0-16)
+T 02069D00 SKIP scene 0xE1's detail (not shown in sections 0-16)
+T 02069C78 SKIP scene 0xC8's detail (not shown in sections 0-16)
+T 02069CBC SKIP scene 0xDC's detail (not shown in sections 0-16)
+S 0205DAE0 SKIP copy32 saving the tiles under the paste (never read back)
+S 0205DAF4 PORTED lp_scene.c copy32 of the paste rows into the picture
+S 0205DB84 SKIP mode bit 1's save-only path; no caller passes bit 1
+S 02067A60 PORTED aa_invest.c paste record 6 (0x020C0614)
+S 02067AC0 PORTED aa_invest.c paste record 7 (0x020C0624)
+S 02067B20 PORTED aa_invest.c paste record 2 (0x020C05D4)
+S 02067B30 PORTED aa_invest.c paste record 4 (0x020C05F4)
+S 02067BA0 PORTED aa_invest.c paste record 1 (0x020C05C4)
+S 02067BBC SKIP record 8, the Japanese branch (globals+4 != 1)
+S 02067BCC SKIP record 9, the Japanese branch (globals+4 != 1)
+S 02067C38 PORTED aa_invest.c paste record 5 (0x020C0604)
+S 02067C80 PORTED aa_invest.c paste record 3 (0x020C05E4)
+S 020250C0 PORTED aa_vm.c sub_02024FA4 through AaVm_GoTo
+S 02022330 PORTED aa_section.c AaAnim_Object (sub_020221AC(id, 0))
+S 0201D580 SDK fill32 clears a fresh palette staging buffer for VRAM
+S 0201D69C SDK map template rows (BG3 map) copied for the 0xFFF picture
+S 0201D6C4 SDK copy32 of the map template into the scene's BG map
+S 0201D6FC SDK fill32 clears palette staging for the 0xFFF picture
+S 0201D78C SDK fill32 0x22222222: blank tiles for the 0xFFF picture
+S 0201D794 SDK 020B3B7C: VRAM slot by screen, DMA queue argument
+S 0201D7CC SDK fill32 0x22222222: blank tiles for the 0xFFF picture
+S 0201D7D8 SDK 020B3B7C: VRAM slot by screen, DMA queue argument
+S 0201D94C SDK fill32 clears palette staging (4bpp picture)
+S 0201D960 SDK 020B3B7C: VRAM slot by screen
+S 0201D9A4 SDK copy16 of the palette's first entries (dimmed copy)
+S 0201DA28 SDK sub_0201C704: BGCNT colour-mode bits for the layer
+S 0201DA60 SDK sub_0201C704: BGCNT colour-mode bits (touch screen)
+S 0201DAB8 SDK fill32 clears palette staging (8bpp picture)
+S 0201DAC4 SDK 020B3B7C: VRAM slot by screen
+S 0201DAF4 SDK map template rows, bit-26 picture
+S 0201DB10 SDK copy32 of the map template, bit-26 picture
+S 0201DB28 SDK second map template (rows 26-31), bit-26 picture
+S 0201DB48 SDK copy32 of the second map template
+S 0201DB84 SDK fill32 clears tile staging, bit-26 picture
+S 0201DB8C SDK 020B3B7C: VRAM slot by screen
+S 0201DBDC SDK 020B3B7C: VRAM slot by screen
+S 0201DC7C SDK map template rows, 256x192 picture
+S 0201DC98 SDK copy32 of the map template
+S 0201DCB0 SDK second map template rows
+S 0201DCD0 SDK copy32 of the second map template
+S 0201DCE8 SDK 020B3B7C: VRAM slot by screen
+S 0201DD40 SDK 020B3B7C: VRAM slot by screen
+S 0201DD80 SDK 020B3B7C: VRAM slot by screen
+S 0201DDBC SDK 020B3B7C: VRAM slot by screen
+S 0201DF94 SDK 020B3B7C: VRAM slot by screen
+S 0201E0DC SKIP sub_0201B910 under +0x54 = 0xFFFC; no writer of 0xFFFC: dead
+S 0201E10C SKIP sub_0201B7A8 under +0x54 = 0xFFFC (pictures 3-5); dead likewise
+S 0201F368 SDK BG map template rows rewritten after the strip (c < 0x31)
+S 0201F38C SDK copy32 of the map template into the BG map
+S 0201F740 SDK sub_020203D0: streams a tile column (left pan); snaps at end
+S 0201F81C SDK sub_0201FF94: streams a tile column (right pan); snaps at end
+S 0201F8EC SDK sub_0201FD5C: streams a tile row (up pan); snaps at end
+S 0201FA14 SDK sub_0201FB28: streams a tile row (down pan); snaps at end
+S 02017348 SKIP palfx kind 9/0xB; only kind 4 starts (5B/5C unused, 1-4)
+S 02017354 SKIP palfx kind 9/0xB; never started in cases 1-4
+S 02017378 SKIP palfx kind 9/0xB; never started in cases 1-4
+S 02017384 SKIP palfx kind 9/0xB; never started in cases 1-4
+S 020173E8 SKIP palfx kind 0xA/0xC; never started in cases 1-4
+S 020173F4 SKIP palfx kind 0xA/0xC; never started in cases 1-4
+S 02017418 SKIP palfx kind 0xA/0xC; never started in cases 1-4
+S 02017424 SKIP palfx kind 0xA/0xC; never started in cases 1-4
+S 02017474 SKIP palfx kind 0xD/0xF; never started in cases 1-4
+S 0201749C SKIP palfx kind 0xD/0xF; never started in cases 1-4
+S 020174C4 SKIP palfx kind 0xD/0xF; never started in cases 1-4
+S 0201751C SKIP palfx kind 0xE/0x10; never started in cases 1-4
+S 02017544 SKIP palfx kind 0xE/0x10; never started in cases 1-4
+S 0201756C SKIP palfx kind 0xE/0x10; never started in cases 1-4
+S 020175C8 SKIP palfx kind 0x11; never started in cases 1-4
+S 020175E0 SKIP palfx kind 0x11; never started in cases 1-4
+S 02017634 SKIP palfx kind 0x12; never started in cases 1-4
+S 0201764C SKIP palfx kind 0x12; never started in cases 1-4
+S 0201EEC4 PORTED picture -> variant index; baked, tools/aa_pack_util.py
+S 0201EEE4 PORTED English variant (offset, size); tools/aa_pack_util.py
+S 0201EEF8 PORTED picture record (offset, size); tools/aa_gfx.py
+S 0201F090 SDK copy32 of the 4bpp palette into staging
+S 0201F0B8 SDK copy32 of the 8bpp palette into staging
+S 02040B18 SDK sub_0203C364: texture lookup for the G3 engine
+S 02040B24 SDK sub_0204291C: texture parameters (repeat off)
+S 02040B30 SDK sub_0203C364: texture lookup (static records)
+S 02040B3C SDK sub_0204291C: texture parameters with repeat (0xC6-0xC8)
+S 02040B64 SDK sub_0203EF20: G3 state
+S 02040BA8 SDK sub_0203F0B8: G3 texture coordinates
+S 02040BF8 SDK sub_02001024: G3 matrix
+S 02040C14 SDK sub_020013E4: G3 matrix
+S 02040C2C SDK sub_020013E4: G3 matrix
+S 02040C40 SDK sub_0203EFC4: G3 state
+S 02040C50 SDK sub_02001184: G3 matrix
+S 02040C68 SDK sub_020013A4: G3 matrix
+S 02040C84 SDK sub_020013A4: G3 matrix
+S 02040C94 SDK sub_02001184: G3 matrix
+S 02040CA8 SDK sub_02002F7C: G3 vertex submission
+S 020442D4 SDK sub_02044094: puts the OBJ in the OAM shadow (drawn by lp_menu)
+S 02025234 PORTED canvas clear: AaPort_TextLayer runs first, lp_port.c
+L 02279D64 PORTED mes_all.bin's section table, kept in ROM: aa_script_data.c
+S 0202529C PORTED table read: the section table is in ROM (aa_script_data.c)
+S 020252CC PORTED section 0 read: resident in ROM (aa_script_data.c)
+L 02279D68 PORTED the part's section descriptor: aa_script_data.c
+S 02025300 PORTED the part's section read: AaScript_Open, lp_port.c
+S 0201EB24 SDK fill16 0x320 over BG0's map
+S 0201EB3C SDK fill16 0x320 over a fresh buffer
+S 0201EB44 PORTED the picture's rows 19-23: the band at line 152, lp_game.c
+S 0201EB6C SDK copy16 of those rows into BG0's map
+S 0201EBEC SDK fill16 clears BG0's map (band off)
+S 02020F2C SDK fill16 of the tile staging buffer
+S 02020F4C SDK copy16 of the object's tiles to staging
+S 02021118 SDK fill32 of the palette staging buffer
+L 021E663C PORTED the gavel's map, baked into the pack (AaPack_Gavel)
+S 0205D69C SDK fill32: the blank tile that map entry 0x300 names
+L 0210AFE0 SDK the gavel palette's staging buffer
+L 021E661C PORTED the gavel's 16 colours: lp_layer2.c (Palette)
+L 021E6C3C PORTED the gavel's tiles, baked: AaPack_Gavel, lp_layer2.c
+S 020555B4 SDK 020BC4CC: label texture slots for sub_02042FE8's upload
+S 020555D8 SDK 020BC4CC: label texture slots, Japanese art branch
+S 02055628 PORTED slot fields reset in TalkSlots, src/aa_touch_menu.c
+S 020557D0 PORTED slide state reset: sl->frame = 0, src/aa_touch_menu.c
+S 02056500 SDK 020BC4CC: label texture slots on mode 6's reload
+S 02056524 SDK 020BC4CC: label texture slots, Japanese branch
+S 020285BC SKIP sub_0202829C: the DS's whole-game snapshot (D24, DIFFERENCES)
+S 020285D0 PORTED sub_020287D0, the language: English only, fixed
+S 020285D8 SKIP 020AAAB0: the DS's slot offsets by language (D24 block)
+S 02028654 SKIP 020AAAB8: the DS's signature; the D24 block has a version
+S 02028660 SDK copy32 of the signature into the header buffer
+S 0202867C PORTED sub_02028340, the sum + 0x927: lp_port.c (SaveSum)
+S 020286F4 SKIP 020AAAB0: the DS's slot offsets (D24: no separate slots)
+S 020688B4 SDK sub_0200C990: card lock availability
+S 020688CC SDK sub_020049E4: lock ID allocated
+L 0231610C SDK the card lock ID
+S 02068900 SDK sub_0200C878: card bus locked
+S 02068874 SDK sub_0200C868: card bus unlocked
+S 02068888 SDK sub_02004A3C: lock ID freed
+S 02037288 SDK sub_02040ED0: textured quad, corner 0x71 (drawn by lp_cursor)
+S 020372E0 SDK sub_02040ED0: textured quad, corner 0x72
+S 0203733C SDK sub_02040ED0: textured quad, corner 0x73
+S 020373A0 SDK sub_02040ED0: textured quad, corner 0x74
+S 020435C8 SDK sub_02044094: the box's OBJ into the shadow (lp_cursor draws)
+S 02043624 SDK sub_02044094: the vertical line's OBJs
+S 0204368C SDK sub_02044094: the horizontal line's OBJs (a BG0 row here)
+S 020258E8 PORTED tail call to sub_0205ED40: AaPort_EffectsStop, lp_sound.c
+S 0205EC30 PORTED sub_02061D30's ramp, as two levels: lp_sound.c (D: Sound)
+S 0205EC8C PORTED tail call to the pause: AaPort_MusicPause, lp_sound.c
+L 0231479C SDK the sound engine's 16 player records
+S 0205ED1C PORTED the stop: LPS_SfxSilence / BigEnd, lp_sound.c
+S 0205ED48 PORTED tail call to the stop: lp_sound.c, :466
+S 02060BCC SDK sub_0205F8D8: the SDAT's sequence record; baked tables here
+S 02060BFC SDK sub_02060AAC: the sequence player's start; LPS start here
+L 020D0254 PORTED OAM entry 64's shadow: AaPort_SpriteOam(64, ..), aa_vm.c
+S 0202BCAC SKIP sub_02097374: the shout recogniser on (microphone)
+S 0202CBB0 SDK sub_0202CA7C: attr0 mosaic bit on OAM 30-33; mosaic never on
+S 0202CCE4 SDK sub_0202CA7C: attr0 mosaic bit on OAM 30-33; mosaic never on
+S 02043008 SKIP sub_02042EC4: a touch-screen interface file loaded
+S 0204EC20 SKIP 020BC30C: touch-screen file groups by part (touch-screen art)
+S 0204EC24 SKIP 020BC250: touch-screen VRAM destinations (touch-screen art)
+S 02056A8C PORTED fill16 of the list 0x0231473C: AaMove_List, aa_move.c
+S 02057964 PORTED mode 5's list clear and rebuild: AaMove_List, touch_menu.c
+S 02056AB0 SDK 020BC894: plate piece 0's texture name (sub_02042FE8 load)
+S 02056AC4 SDK 020BC89C: plate piece 1's texture name
+S 02056ADC SDK 020BC8A4: plate piece 2's texture name
+S 02056B2C SDK 020BC4AC: label texture slots, English; art is AaPack_MoveLabel
+S 02056B58 SDK 020BC4AC: label texture slots, Japanese branch
+S 02056D88 SDK 020BC4BC: thumbnail texture slots, English; art is LP_MenuThumb
+S 02056DB8 SDK 020BC4BC: thumbnail texture slots, Japanese branch
+S 02056DF0 PORTED fill8 of slots 0-5: MoveSlots sets 0-3 (touch_menu.c)
+S 02056FC4 PORTED fill8 of the slide curve state: sl->frame = 0, touch_menu.c
+S 0205958C PORTED panel slot cleared: aa_touch_inv.c, PanelStep init :172
+S 02059BEC SKIP mode 3's panel slot clear; the next mode 0 sets it again: no effect
+S 02094A58 PORTED the cursor frame's y table = GRID_Y0 + row * 48, touch_record.c
+S 02094B2C SKIP touch-screen tap test (sub_02036F98); the strip's A label stands in
+S 0203A87C PORTED answers - 2 per record: the baked count, aa_pack_gen.py
+S 0203A888 SKIP the Japanese answer-image table; English only (0x020B52B4 baked)
+S 0203A8E4 SDK the touch-screen OBJ VRAM slot per answer for sub_02042F78
+S 0203A900 PORTED the answer image loaded: LP_ChoiceOpen, lp_choice.c
+S 0203A930 PORTED plate slots cleared; plate_y = -100, aa_touch_choice.c
+S 0203A974 PORTED the plates' rest y table 0x020B4848: aa_touch_choice.c
+S 0201BE68 PORTED sub_0201C820, the picture's colours: lp_fade.c base[] snapshot
+S 0201BCE0 PORTED sub_02022EA8's test: aa_fx.c, aa_frame.c (LIVE|0x01000000)
+S 0202FC14 SKIP sub_0202FB00(0): opcode 7B's banner hidden; 7B unused in 1-4
+S 0202FC74 SKIP sub_0202FB00(1): opcode 7B's banner drawn; 7B unused in 1-4
+L 020CFF84 SKIP the second context's OAM entry (touch-screen icon window)
+S 020366A0 SKIP fill32 of the sub engine's OBJ palette (touch screen)
+S 020366B8 SKIP fill32 of the sub engine's BG palette (touch screen)
+S 0201976C PORTED the game-state dispatch on globals +8 (0x020B3B2C): aa_state.c
+S 0203C278 PORTED the touch-state dispatch (0x020B48E0): AaTouch_Frame, aa_touch.c
+S 0205B21C PORTED signed divide, src/aa_fx.c (COUNT / word8a)
+T 0205D72C PORTED sub-command finisher = Finish + mode_hi nibble, src/aa_fx.c
+S 0205B3E4 SKIP case 10 (sub_0205D554), not used by cases 1-4
+S 0205BF90 SKIP case 3C fill16, sub-command not used by cases 1-4
+S 0205C020 SKIP case 3C allocation, not used by cases 1-4
+L 020CFF54 SKIP second (touch-screen) context's upload word; port has no 2nd screen
+S 0205C4C4 SKIP case 64 fill32, not used by cases 1-4
+S 0205C4DC SKIP case 64 fill32, not used by cases 1-4
+S 0205CA84 SKIP case 67 allocation, not used by cases 1-4
+S 0205CAA0 SKIP case 67 fill32, not used by cases 1-4
+S 0205CABC SKIP case 67 allocation, not used by cases 1-4
+S 0205CAD8 SKIP case 67 fill32, not used by cases 1-4
+S 0205CBB0 SKIP sub-command 6C (02071B9C), not used by cases 1-4
+S 0205CBB8 SKIP sub-command 6C (020719B0), not used by cases 1-4
+S 0205CBC4 SKIP sub-command 6C (02015214), not used by cases 1-4
+S 0205CBCC SKIP sub-command 6C (02014864), not used by cases 1-4
+S 0205CBD8 SKIP sub-command 6C (0201535C), not used by cases 1-4
+S 0205CBDC SKIP sub-command 6C (02014F54), not used by cases 1-4
+S 0205CBE8 SKIP sub-command 6C (020162A0), not used by cases 1-4
+S 0205CBEC SKIP sub-command 6C (0201292C), not used by cases 1-4
+S 0205CBFC SKIP sub-command 6C (02071B7C), not used by cases 1-4
+S 0205CC08 SKIP sub-command 6C (02015214), not used by cases 1-4
+S 0205CC10 SKIP sub-command 6C (02014864), not used by cases 1-4
+S 0205CC1C SKIP sub-command 6C (0201535C), not used by cases 1-4
+S 0205CC20 SKIP sub-command 6C (02014F54), not used by cases 1-4
+S 0205CC2C SKIP sub-command 6C (020162A0), not used by cases 1-4
+S 0205CC30 SKIP sub-command 6C (0201292C), not used by cases 1-4
+S 0205CC40 SKIP sub-command 6C (02071B5C), not used by cases 1-4
+S 0205CC4C SKIP sub-command 6C (02015214), not used by cases 1-4
+S 0205CC54 SKIP sub-command 6C (02014864), not used by cases 1-4
+S 0205CC60 SKIP sub-command 6C (0201535C), not used by cases 1-4
+S 0205CC64 SKIP sub-command 6C (02014F54), not used by cases 1-4
+S 0205CC70 SKIP sub-command 6C (020162A0), not used by cases 1-4
+S 0205CC74 SKIP sub-command 6C (0201292C), not used by cases 1-4
+S 0205CC84 SKIP sub-command 6C (02071B5C), not used by cases 1-4
+S 0205CDD0 SKIP sub-command 6D's 384-wide load (0201CF0C), not used by cases 1-4
+S 0205CE08 SKIP sub-command 6D's 384-wide load (0201CF0C), not used by cases 1-4
+S 0205D134 SKIP case 75 allocation, not used by cases 1-4
+S 0205D150 SKIP case 75 fill32, not used by cases 1-4
+L 021C935C SKIP case 75 buffer, not used by cases 1-4
+L 021C933C SKIP case 75 buffer, not used by cases 1-4
+L 021C995C SKIP case 75 buffer, not used by cases 1-4
+S 0205CA04 PORTED table 020C05E4 = sub-command 66's block, AaPort_PictureBlock aa_fx.c
+S 02067F6C SKIP fifth case's room entry (section 17+), out of scope
+T 0206845C SKIP called only from the fifth case's room entry
+S 02068090 SKIP fifth case's hotspot table
+S 0206809C SKIP fifth case's hotspot copy
+S 02068110 SKIP fifth case's hotspot table
+S 0206811C SKIP fifth case's hotspot copy
+S 02068204 SKIP fifth case's hotspot table
+S 02068210 SKIP fifth case's hotspot copy
+S 020682F8 SKIP fifth case's hotspot table
+S 02068304 SKIP fifth case's hotspot copy
+S 02068314 SKIP fifth case's hotspot table
+S 02068320 SKIP fifth case's hotspot copy
+S 02068330 SKIP fifth case's hotspot table
+S 0206833C SKIP fifth case's hotspot copy
+S 020683AC SKIP fifth case's hotspot table
+S 020683B8 SKIP fifth case's hotspot copy
+S 020683C8 SKIP fifth case's hotspot table
+S 020683D4 SKIP fifth case's hotspot copy
+S 020683E4 SKIP fifth case's hotspot table
+S 020683F0 SKIP fifth case's hotspot copy
+S 02068400 SKIP fifth case's hotspot table
+S 0206840C SKIP fifth case's hotspot copy
+T 0200AEA0 SDK touch-panel read (TP)
+T 0200AE48 SDK touch-panel read (TP)
+T 0200AAA8 SDK touch-panel calibrated position (TP)
+L 020CE5E4 SKIP pen jitter filter and flick velocity; port has no pen (pointer unfed)
+S 02036D88 SKIP pen velocity sampling divide; port has no pen
+S 02036E74 SKIP the element pool's pen handlers: no pen; the screens test their own rects
+T 020368E0 SKIP +0x220 bit 0x400 deferred press: likewise
+T 020368B4 SKIP +0x220 bit 0x800 deferred press: likewise
+T 02036888 SKIP +0x220 bit 0x100 deferred press: likewise
+T 0203685C SKIP +0x220 bit 0x200 deferred press: its one pad-reachable user is the shout, entered by request 0x49, which cases 1-4 never raise
+S 020390E0 SKIP piece drawing (02043BD0, sprite with scale), touch screen
+S 020393DC SKIP piece drawing (02043BD0), touch screen
+S 02039488 SKIP piece drawing (02043BD0), touch screen
+S 020394C0 SKIP piece drawing (02043BD0), touch screen
+S 020394F8 SKIP piece drawing (02043BD0), touch screen
+S 02039598 SKIP piece drawing (02043BD0), touch screen
+S 02039608 SKIP piece drawing (02043BD0), touch screen
+S 020396C0 SKIP piece drawing (02043BD0), touch screen
+S 02039774 SKIP piece drawing (02043BD0), touch screen
+S 02039574 SKIP table 020B47B8, the arrow pieces' bob offsets (drawing)
+S 020395DC SKIP table 020B47B8, the arrow pieces' bob offsets (drawing)
+S 02022B6C PORTED table 020A8D4E = aa_anim_slot[slot][1] (tools/aa_anim_gen.py), aa_anim.c
+T 020233F4 SKIP frees/re-marks the pair blobs' heap; the platform owns pair buffers
+T 0203C4A8 SKIP heap allocation for the pair's blobs
+T 020233A4 SKIP heap mark kept in globals +0x14/+0x18/+0x1C
+S 02022438 PORTED table 020A8D4E = aa_anim_slot (generator), via Load aa_anim.c
+S 02022450 SKIP table 020A89EC, the character's OAM palette byte +0x35 (drawing)
+S 0202249C PORTED fill8 of the character = flags rewrite; see missing (not all fields)
+S 02020B50 PORTED table 020B3BEC per-ID routines = Jitter/Drift, aa_anim.c
+S 02020CAC PORTED indirect per-ID call, aa_anim.c
+S 0202319C PORTED fill8 0x54 = `*obj = blank`, aa_anim.c
+S 02023200 PORTED fill8 0x54 = `*obj = blank`, aa_anim.c
+L 020CE2E4 SKIP OBJ palette slot 6-9 save/restore; platform/lp_anim.c owns the banks
+T 02023240 SKIP companion object of character 0x32, not in cases 1-4
+L 02104FE0 SKIP palette staging; platform
+S 0201FCA8 SKIP copy16 of the tile ring's map rows (renderer)
+S 0201FCCC SKIP table 020B3B7C, the ring's VRAM targets by layer (renderer)
+S 0201FEE0 SKIP copy16 of the tile ring's map rows (renderer)
+S 0201FF10 SKIP table 020B3B7C, ring VRAM targets (renderer)
+S 020202B8 SKIP copy16 of the tile ring's map columns (renderer)
+S 020202D8 SKIP table 020B3B7C, ring VRAM targets (renderer)
+S 020206DC SKIP copy16 of the tile ring's map columns (renderer)
+S 020206FC SKIP table 020B3B7C, ring VRAM targets (renderer)
+S 02022CC0 PORTED tail call to sub_02022AD0 with force 0 = AaAnim_Set(.., 0)
+S 0202C19C PORTED indirect kind dispatch = AaAnim_Slide's way[] + SlideBenches switch
+T 0202CD94 SKIP an empty routine (bx lr) called before the bench art
+T 0202CA7C SKIP sets the mosaic bit in the four bench entries' attr0 (drawing)
+L 020D7580 SDK the vblank VRAM transfer queue's records
+S 02023500 PORTED aa_anim.c AaAnim_ClearPool (cited as 0x020234F4)
+L 02202224 SKIP the index's file offset, read by sub_020209F8; not ported
+L 02202220 SKIP the index's base, added to each pair; not ported
+T 020235A0 PORTED aa_anim.c draw-list head reset; the port sorts the pool instead
+S 0201ADB8 PORTED aa_state.c slide dispatch; kinds 1/2 should run sub_0201B04C (see above)
+S 0201ADF8 SKIP bump allocation for the second screen's tilemap copy
+S 0201AE08 SKIP second-screen tilemap pack (rec+0xB set): touch-screen drawing
+S 0201AF04 PORTED aa_state.c row shift (AaPort_TilemapScroll; panel drawn at rec->x)
+S 0201AF14 PORTED aa_state.c row shift, second half
+S 0201AFDC PORTED aa_state.c row shift back (AaPort_TilemapScroll)
+S 0201AFEC PORTED aa_state.c row shift back, second half
+L 020D6582 PORTED aa_state.c the row buffer + 2 the shift copies from
+S 02025980 PORTED aa_sound.c tail call to sub_02060BB8: AaPort_EffectStart
+S 02025D24 PORTED aa_state.c every place unlocked (0x3C)
+S 02025D40 PORTED aa_state.c the fifth case's 0x15 places unlocked
+S 02025F24 PORTED aa_state.c the tail call to sub_02025CE4 (AaState_PartReached)
+S 0204F044 SKIP copy16 into the touch map, fifth-case floor-plan path
+S 0204F324 PORTED aa_touch_xexam.c AaSprite_Find (sub_02028EFC: ID to index)
+L 020AFFEC SKIP frame table of the four corner sprites; corners not drawn (DIFFERENCES)
+S 020290F4 PORTED sprite 0x1F made (aa_vm.c AaVm_SpriteShow; aa_touch_xexam.c CursorSprite)
+S 02050188 SKIP copy16 building the touch-screen picture map
+S 0201B448 SKIP palette builder, cited only on the fifth-case floor-plan path
+S 0201B45C SKIP bump allocator (non-goal)
+S 0201B554 SKIP palette entry step, fifth-case path; picture palettes are the platform's
+S 0201B5B0 SKIP palette entry step, fifth-case path; picture palettes are the platform's
+S 0201B5EC SKIP bump allocator (non-goal)
+S 0201B6E4 SKIP palette entry step, fifth-case path; picture palettes are the platform's
+S 0201B740 SKIP palette entry step, fifth-case path; picture palettes are the platform's
+T 02044094 SKIP touch-screen OAM builder for the cursor/box (sub-screen OBJ)
+L 020CDEEC SKIP OAM-builder cursor (entry count, screen select): sprite drawing
+L 020BAAA0 SKIP OBJ shape/size table for the corner sprites (drawing)
+L 020BAA6C SKIP OBJ tile table for the corner sprites (drawing)
+L 020BAA0C SKIP OBJ attribute table for the corner sprites (drawing)
+L 020BAA0E SKIP OBJ attribute table +2 for the corner sprites (drawing)
+T 02000F54 SDK affine matrix build (OAM rot/scale)
+S 02050530 PORTED aa_touch_xexam.c mode switch (table 020BC2EC)
+L 020BC210 SKIP clip rectangle for the touch cursor (sub_020432FC drawing)
+L 020B484A PORTED aa_touch_choice.c plate_rest (the y column of 020B4848)
+S 0202D230 SKIP r4 = 020D0254 is used only by the Japanese body (English only)
+S 0202D2A0 SKIP Japanese body of state 9 (English only, DIFFERENCES)
+S 0202D2BC SKIP Japanese body of state 9
+S 0202D348 SKIP Japanese body of state 9 (fill8)
+S 0202D368 SKIP Japanese body of state 9
+S 0202D384 SKIP Japanese body of state 9
+S 0202D400 SKIP Japanese body of state 9 (touch element anim)
+S 0202D414 SKIP Japanese body of state 9 (touch element anim)
+S 0202D458 SKIP Japanese body of state 9
+S 0202D474 SKIP Japanese body of state 9
+S 0202D508 SKIP Japanese body of state 9
+S 0202D524 SKIP Japanese body of state 9
+S 0202D5BC SKIP Japanese body of state 9 (fill8)
+S 0202D5DC SKIP Japanese body of state 9
+S 0202D5F8 SKIP Japanese body of state 9
+S 0202D674 SKIP Japanese body of state 9 (touch element anim)
+S 0202D688 SKIP Japanese body of state 9 (touch element anim)
+S 0202D71C SKIP Japanese body of state 9
+S 0202D738 SKIP Japanese body of state 9
+S 0202D848 SKIP fill8 touch rec+0x1C 0x1A: bottom-screen element's state (touch drawing)
+S 0202D858 PORTED fill8 020CED54 0x24 = letter counters, aa_state.c Verdict0
+S 0202D860 PORTED OAM 72..64 hidden = AaPort_VerdictClear, aa_state.c
+S 0202D8B0 PORTED letters' OAM = verdict_delay/step seeding, aa_state.c
+S 0202D9CC PORTED letters' final OAM = AaPort_VerdictLetter, aa_state.c
+S 0202DA54 PORTED sine table for affine matrix 0; port scales directly, lp_sprite.c
+S 0202DA70 PORTED sine table for the affine matrix; lp_sprite.c
+S 0202DB00 PORTED letters' OAM while arriving = AaPort_VerdictLetter, aa_state.c
+S 0202DB08 PORTED sine table for per-letter affine matrices; lp_sprite.c
+S 0202DE24 SKIP sub_0204EB9C: bottom-screen element slide (touch-screen drawing)
+S 0202DE38 SKIP sub_0204EB9C: bottom-screen element slide (touch-screen drawing)
+S 0202DE58 SKIP sub_0204EB9C: bottom-screen element slide (touch-screen drawing)
+S 0202DE6C SKIP sub_0204EB9C: bottom-screen element slide (touch-screen drawing)
+S 0202DE88 PORTED OAM 72..64 hidden after the hold = AaPort_VerdictClear, aa_state.c
+T 02097374 SKIP microphone: shout recogniser switch (0x020CDF10), no microphone
+S 0202F7B4 PORTED fill8 globals+0x70 0x20 = flags0 loop, aa_state.c
+S 0202FA60 PORTED dispatch through 020B457C = State3 switch, aa_state.c
+T 02030884 SKIP record's top-screen sprite group OAM 51-54, under whole-view record (DIFF)
+T 02030788 SKIP record's top-screen sprite group OAM 51-54, under whole-view record (DIFF)
+S 02031A98 PORTED dispatch through 020B4718 = State8 switch, aa_state.c
+S 02031AD4 PORTED dispatch through 020B4764 = State7 switch, aa_state.c
+T 02015E98 SDK signed divide runtime
+L 020A8D4E PORTED tools/aa_rom.py the +2 half of slot table 0x020A8D4C's 4-byte rows
+S 02022128 PORTED platform/lp_anim.c OBJ pal 6-9 save/restore; port gives each obj a bank
+S 020221A4 PORTED aa_trial.c tail call sub_02022038(id,x,y,0): XeObjectAt/ObjectAt
+S 02025C44 PORTED platform/lp_port.c OAM shadow put-by: port redraws sprites each frame
+S 02025C54 PORTED platform/lp_port.c globals put-by: port's core records persist
+S 02025C64 PORTED platform/lp_port.c scene block put-by: core records persist
+S 02025C74 PORTED platform/lp_port.c 0x020CE0AC put-by: core records persist
+L 022739C0 PORTED platform/lp_port.c destination of the 0x020CE0AC put-by (reduced)
+S 0202EA00 PORTED aa_trial.c dispatch over 0x020B4598's six sub-states
+S 0202EEF0 PORTED aa_trial.c dispatch over 0x020B4588's four sub-states
+L 020AB038 PORTED aa_trial.c {0,4,8,4} frame_a
+L 020AB03C PORTED aa_trial.c {0xC,0x10,0x14,0x10} frame_b
+S 020527A8 SKIP touch screen's own drawing: the portrait (sub_02040ED0)
+S 02052B60 SKIP case 5: code 0xB's fill8 of 0x020CED54 (0x40) before pushing state 16
+S 020532A4 PORTED aa_touch_trial.c slot 0 (record+0x1C)
+S 020532B4 PORTED aa_touch_trial.c slot 1 (record+0x36)
+S 020532C4 PORTED aa_touch_trial.c slot 3 (record+0x6A)
+S 020532D4 PORTED slot 4 cleared (aa_touch_trial.c ClearSlots, the five fills)
+S 02053360 PORTED aa_touch_trial.c phase-1 path, slot 0
+S 02053370 PORTED aa_touch_trial.c phase-1 path, slot 1
+S 02053380 PORTED aa_touch_trial.c phase-1 path, slot 3
+S 02053390 PORTED slot 4 cleared on the phase-1 path (ClearSlots)
+S 0205341C PORTED aa_touch_trial.c mode dispatch; modes 8-15 trap (state 04's table)
+S 0201B144 PORTED aa_part.c panel map row shift is drawing (AaState_CardPanel)
+S 0201B154 PORTED aa_part.c panel map row shift is drawing (AaState_CardPanel)
+S 0201B298 PORTED aa_part.c panel map row shift is drawing (AaState_CardPanel)
+S 0201B2A8 PORTED aa_part.c panel map row shift is drawing (AaState_CardPanel)
+S 02020894 PORTED lp_port.c fill32 0x020D2454 0x800: the blank upload (TextClear)
+S 020208B8 SKIP bump allocator (brief non-goal)
+S 020208D4 PORTED lp_port.c fill32 of the 0x800 blank buffer uploaded to slot 0x17
+S 02020900 PORTED lp_port.c fill32 0x020D5580 0x1000: text tilemap cleared (TextClear)
+L 02278B90 SDK /data.bin file handle
+T 0200A184 SDK FS seek
+T 0200A1F0 SDK FS read
+S 02025FC4 PORTED aa_part.c 13[1]'s slot copy of the part: g->section stands for it
+S 020263E4 PORTED lp_game.c globals back from the slot (D24 B snapshot)
+S 020263F8 PORTED lp_game.c 0x020CE608 Talk table is in the scene record
+S 02026410 PORTED lp_game.c touch block 0xEAC
+S 02026570 PORTED lp_game.c context 0x020CF4B4
+S 02026580 SKIP second context 0x020CF114 is the touch screen's
+T 02023D1C PORTED lp_game.c the context's message and pc found again
+S 020265A8 PORTED lp_game.c display record 0xA8
+S 02026660 PORTED lp_game.c court record screen record 0x58 (AaScreen)
+S 02026670 PORTED lp_game.c 0x020CDF24 block is AaGlobals' ui_byte* fields
+S 02026680 PORTED lp_game.c 0x020CDEC4 block is AaGlobals' ui2_* fields
+S 02026690 PORTED lp_game.c slide block 0x020CDECC (AaSlide)
+S 020266A0 SKIP 0x020CDF3C: opcode 75's sequence state, fifth case only
+T 0206A46C SKIP resumes opcode 75's sequence, fifth case only (archive.md)
+S 020266B4 SKIP 0x020CDF54: read only by reset/save/resume and case-5 code
+S 020266C4 SKIP microphone record 0x020CDF10 (byte 0 kept as byte_df10)
+T 02097324 SKIP microphone record reset on resume
+S 020266D8 PORTED aa_section.c spot table: g->spot_table in the globals
+S 020266E8 PORTED lp_game.c 0x020CE3E4 pointer and pool are AaElements
+S 020266F8 PORTED lp_game.c script sprites 0x020CE0F8 are in the scene record
+T 0201A968 PORTED lp_game.c window maps back (WindowShow / RestoreState)
+S 02026734 PORTED lp_game.c scene record 0x4C
+S 02026744 SKIP second scene record 0x020CE0AC is the touch screen's
+S 020267D0 PORTED lp_game.c OAM shadow back (LP_SpritePut)
+S 02026EBC SKIP bump allocator (brief non-goal)
+S 02026EC8 SKIP bump allocator (brief non-goal)
+S 02026EE8 SKIP bump allocator (brief non-goal)
+S 02026EF4 SKIP bump allocator (brief non-goal)
+S 02027CF0 SKIP bump allocator (brief non-goal)
+S 02027E34 GAP backdrop/BG3 blank for picture 0xFFF, part of the missing reload
+T 0202894C PORTED lp_sprite.c script sprite art source; regions replayed
+T 020288F8 PORTED lp_sprite.c script sprite art size; regions replayed
+S 0202F168 PORTED aa_part.c globals put by at 0x02273600 (AaPort_SaveGlobals)
+S 0202F4A8 SKIP bump allocator (brief non-goal)
+S 0202F4C4 PORTED aa_part.c fill32 of the 0x200 black buffer (static black)
+T 0202FAA8 PORTED lp_sprite.c g[0x5D]'s art transfers replayed by LP_SpritePut
+L 02313710 SKIP touch-screen resource queue index
+L 023141D4 SKIP touch-screen resource queue (count)
+L 023141D8 SKIP touch-screen resource queue entries (0x1C each)
+T 02042FB0 SKIP touch-screen resource load (kind 1)
+T 02042F78 SKIP touch-screen resource load (kind 2)
+S 020437EC SKIP table 0x020BAAF8: touch art sets
+S 02043818 SKIP table 0x020BAA6C: touch art lookup
+T 02043714 SKIP touch-screen art load
+S 020373C4 PORTED aa_touch.c switch on t->highlight (table 020B47E4)
+S 02038CD8 SKIP touch-screen OBJ build (sub_02044094) for the button set
+S 02038D30 SKIP touch-screen draw (sub_02043BD0) for the button set
+S 02038D60 SKIP touch-screen OBJ build (sub_02044094)
+S 02038D98 SKIP touch-screen OBJ build (sub_02044094)
+S 0203F4B4 SKIP touch-screen 3D quad: texture lookup (sub_0203C364)
+S 0203F4BC SKIP touch-screen 3D quad: texture setup (sub_02042B04)
+S 0203F4EC SKIP touch-screen 3D quad: table 020A2468
+S 0203F4FC SDK G3 helper (sub_0200361C)
+S 0203F548 SDK G3 helper (sub_02003320)
+S 0204DB5C PORTED aa_touch_xe.c the plates' rectangles (table 020BC240)
+S 0204DCD4 PORTED aa_touch_xe.c the plates' rectangles (table 020BC240)
+S 0204DEB8 PORTED aa_touch_xe.c fill8 of 0x34 bytes, slots 4 and 5
+S 0204DEBC PORTED aa_touch_xe.c the plates' start positions (table 020BC240)
+S 0204DF44 PORTED aa_touch_xe.c dispatch on slot 4's phase (table 020BC260)
+S 0204DF6C SDK soft-float: plate scale for the touch-screen draw
+S 0204DF74 SDK soft-float: plate scale for the touch-screen draw
+S 0204DF80 SDK soft-float: plate scale for the touch-screen draw
+S 0204DF84 SDK soft-float: plate scale for the touch-screen draw
+S 0204DFA4 SKIP touch-screen draw: plate rectangle (table 020BC240)
+S 0204DFE0 SKIP touch-screen draw of plate 4 (sub_02040ED0)
+S 0204E020 SKIP touch-screen bobbing arrow (sub_02037698)
+S 0204E034 SDK soft-float: plate scale for the touch-screen draw
+S 0204E03C SDK soft-float: plate scale for the touch-screen draw
+S 0204E048 SDK soft-float: plate scale for the touch-screen draw
+S 0204E04C SDK soft-float: plate scale for the touch-screen draw
+S 0204E06C SKIP touch-screen draw: plate rectangle (table 020BC240)
+S 0204E0A8 SKIP touch-screen draw of plate 5 (sub_02040ED0)
+S 0204E100 SKIP touch-screen bobbing arrow (sub_020375F0)
+S 02050494 PORTED aa_touch_xexam.c fill8 slot 0 (aliased byte1d-2f fields not cleared)
+S 02051AC0 PORTED aa_touch_xe.c slots 0-3 (port also clears the plates)
+S 02051E64 SKIP piece name for a touch-screen title draw (020BC3CC)
+S 02051EA8 SKIP piece name for a touch-screen title draw (020BC3D4)
+S 02051EEC SKIP piece name for a touch-screen title draw (020BC3DC)
+S 02051F30 SKIP piece name for a touch-screen title draw (020BC3E4)
+S 02051F84 SKIP piece name for a touch-screen title draw (020BC3EC)
+S 02051FC8 SKIP piece name for a touch-screen title draw (020BC3F4)
+S 0205202C SKIP piece name for a touch-screen title draw (020BC3FC)
+S 02052070 SKIP piece name for a touch-screen title draw (020BC404)
+S 020521C0 PORTED aa_touch_xe.c ClearRecord (misses the aliased non-slot fields)
+S 0205223C SKIP label art name for a touch-screen label (020BC414)
+S 02052260 SKIP label art name for a touch-screen label (020BC41C)
+S 0205228C SKIP label art name for a touch-screen label (020BC424)
+S 020522A8 SKIP label art name for a touch-screen label (020BC42C)
+S 020522C0 SKIP label art name for a touch-screen label (020BC434)
+S 020522D8 SKIP label art name for a touch-screen label (020BC43C)
+S 02052388 PORTED aa_touch_xe.c dispatch on the mode (table 020BC2CC)
+
+# -- routines first cited after the review, and its leftovers
+R 02068B7C SKIP opcode 69's per-run state 4: the fifth case's (aa_vm.c names it)
+R 02076D80 SKIP touch state 1A: the fifth case's (a writer of touch +0xE98)
+R 020801F0 SKIP touch state 11: the fifth case's (a writer of touch +0xE98)
+R 0205E2C8 SDK the sound driver's per-frame upkeep at the frame's end
+R 02083204 SKIP the right side bar and its arrow, drawn on the touch screen; the port draws the arrows itself
+R 02083448 SKIP the left side bar and its arrow, likewise
+R 02019E44 SKIP the frame's tilemap uploads; the scene bits it clears have no reader here
+R 02020A64 SKIP the touch screen's object pass
+S 0203AAA8 PORTED state 03's dispatch on the mode, a switch in aa_touch_choice.c
+L 020B4824 PORTED state 03's mode table, the same switch
+L 020AABA4 PORTED the sprite table's attr1 column (aa_vm.c Op39, cited as 0x020AABA2/A4)
+S 0208FE68 SKIP the fifth case's guided detail: an item's model number
+S 02092144 SKIP an item's model number, only for parts 0x11 and up (0x02092100): the fifth case's

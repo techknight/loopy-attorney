@@ -1482,10 +1482,14 @@ static int Op43(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
-// 44, 0x0202BC78: the testimony banner. Its graphics go up, the game state
-// to come back to is kept, and game state 9 takes over; arg1 zero is the
-// pair of blocks, anything else the single one, which in English is already
-// loaded. The banner's own sprite is entry 64, the one after it hidden.
+// 44, 0x0202BC78: **the verdict**. The game state to come back to is
+// kept and game state 9 takes over, its b3 the word: arg1 zero is "Not
+// Guilty" (b3 1; the pair of blocks 0x01A97DD4 / 0x01A98DD4 and palette
+// 0x01AB0FF4, loaded in every language), anything else "Guilty" (b3 0;
+// 0x01A985D4 in Japanese, nothing in English). Entry 64 is set to
+// (0x3EF, 0xC1EF, 0x507C), an affine sprite parked at y 0xEF, and 65
+// hidden. Cases 1-4 run it 15 times: five "Not Guilty"s, ten game overs.
+// (Until 2026-10-26 this called it the testimony banner.)
 static int Op44(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	(void) pad;
