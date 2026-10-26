@@ -1154,7 +1154,6 @@ void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		}
 		ExamineCursorClamp(s, t);
 		ExamineEase(g, s);
-		AaPort_ExamineCursor(g->ex_x, g->ex_y, e->examinable, !s->flag21);
 		// The cursor's art and piece 0xD by what is under it, and the
 		// button set by the room.
 		// sub_02037A0C(sl, 0x0D, ...): piece 0x0D, the "Examine" plate
@@ -1346,8 +1345,13 @@ void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		g->state_trap = 1;
 		break;
 	}
-	/* sub_02043550: the cursor drawn unless +0x21 hides it (the port's
-	   AaPort_ExamineCursor above carries the flag). */
+	// sub_02043550 after the mode, whatever the mode (0x02059424-
+	// 0x0205944C): the cursor drawn every frame the record's +0x21 is
+	// clear -- gliding in from the corner (mode 1), through a pan (3) and
+	// while leaving (4) as well. Drawn in mode 2 alone until 2026-10-26:
+	// it appeared at the middle, and went during a pan and Back.
+	if (!s->flag21)
+		AaPort_ExamineCursor(g->ex_x, g->ex_y, e->examinable, 1);
 }
 
 // =========================================================================
@@ -1388,6 +1392,9 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		s->panel_phase = 0;
 		s->panel_sub = 0;
 		s->panel_bits = 0;
+		// sub_0204E6B0(sl, 2) once here too (0x02050698): the panel's
+		// init runs this frame, and it lands a frame sooner.
+		AaInv_PanelStep(s);
 		t->busy_byte = 0x3C;
 		AaPort_TouchArt(0);
 		t->mode[d] = 1;
@@ -1512,9 +1519,13 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				AaInv_SetGameWord(g, RECORD_AGAIN_WORD);
 			}
 		} else {
+			// 0x0000F00A (0x02051098): mode 0xF0, the panel's wait --
+			// not mode 0, which laid out 10 again a frame later and,
+			// with the script halted, parked busy where the DS goes on.
 			AaTouch_Layout(t, 10);
-			t->state[d] = AA_TS_DIALOGUE;   /* 0x0000000A: from the top */
-			t->mode[d] = t->phase[d] = t->state_b3[d] = 0;
+			t->state[d] = AA_TS_DIALOGUE;
+			t->mode[d] = 0xF0;
+			t->phase[d] = t->state_b3[d] = 0;
 		}
 		if (t->byte_ea8 != 1)
 			return;
@@ -1524,16 +1535,20 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		t->byte_ea8 = 0;
 		return;
 	case 5: case 7:
+		// Back from the choice screen, the record or Start's menu:
+		// 0x0000F00A (0x020510EC, 0x02051290), mode 0xF0.
 		AaTouch_Layout(t, 10);
 		t->busy_byte = 0x3C;
 		t->state[d] = AA_TS_DIALOGUE;
-		t->mode[d] = t->phase[d] = t->state_b3[d] = 0;
+		t->mode[d] = 0xF0;
+		t->phase[d] = t->state_b3[d] = 0;
 		return;
 	case 8:
 		AaTouch_Layout(t, 10);
 		t->busy_byte = 0x3C;
 		t->state[d] = AA_TS_DIALOGUE;
-		t->mode[d] = t->phase[d] = t->state_b3[d] = 0;
+		t->mode[d] = 0xF0;              /* 0x0000F00A, 0x020512B4 */
+		t->phase[d] = t->state_b3[d] = 0;
 		if (t->state[0] == AA_TS_PANEL)
 			AaInv_SetGameWord(g, g->return_state);
 		return;
@@ -1597,8 +1612,12 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		AaInv_FreeElements(g, s);
 		AaInv_Busy3(t);
 		AaTouch_Layout(t, 0x23);
-		t->state[d] = AA_TS_DIALOGUE;   /* 0x0000020A */
-		t->mode[d] = 2;
+		// 0x0000070A (0x02050890): parked at mode 7, which on the
+		// menu's pop lays out 10 again and brings the panel back in.
+		// Read as 0x020A (mode 2) until 2026-10-26: after Start and back
+		// inside a dialogue the panel stayed off until its message ended.
+		t->state[d] = AA_TS_DIALOGUE;
+		t->mode[d] = 7;
 		t->phase[d] = 0;
 		t->state_b3[d] = 0;
 		AaTouch_Push(t, AA_TS_MENU);

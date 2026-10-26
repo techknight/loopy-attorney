@@ -32,7 +32,7 @@
 #define TALK_HIGHLIGHT_H 0x1E
 #define TALK_RISE      0x800    /* mode 3: the others rise 0x800 a frame to 0x8000 */
 #define TALK_CHOSEN_STEP 0x14   /* the chosen one's counter runs to 0x14 */
-#define TALK_SLIDE_OUT 8        /* mode 3 phase 2: the chosen slides left by 8 to -0x30 */
+#define TALK_SLIDE_OUT 8        /* mode 3 phase 2: the chosen slides up by 8 to -0x30 */
 #define TALK_SLIDE_END (-0x30)
 #define TALK_FALL      0x400    /* mode 4: the labels fall 0x400 a frame to 0xBFFF */
 #define TALK_LEAVE_END 0xBFFF
@@ -272,14 +272,24 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			}
 			break;
 		}
-		case 2:
+		case 2: {
+			// The chosen plate's **y** (0x02055F94: the slot's +0xA) up by
+			// 8 a frame until it would reach -0x30 -- 10 to 22 frames by
+			// its row. The port moved x from the screen's left, 7 frames
+			// always, until 2026-10-26: each topic's message started 3 to
+			// 15 frames early. (The plates are drawn at their places;
+			// the slide is the timing alone.)
+			int y = s->slot[*cursor].y - TALK_SLIDE_OUT;
+
 			t->leaving = 1;
-			s->slot[*cursor].x = (int16_t) (s->slot[*cursor].x - TALK_SLIDE_OUT);
-			if (s->slot[*cursor].x < TALK_SLIDE_END) {
-				s->slot[*cursor].x = TALK_SLIDE_END;
+			if (y > TALK_SLIDE_END) {
+				s->slot[*cursor].y = (int16_t) y;
+			} else {
+				s->slot[*cursor].y = TALK_SLIDE_END;
 				t->phase[d]++;
 			}
 			break;
+		}
 		case 3:
 			if (record >= 0) {
 				unsigned mark = g->scene->talk[record][8 + *cursor];
@@ -378,7 +388,10 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				AaPort_TouchArt(4);
 				s->byte1e = 1;
 			}
-			if (s->slot[3].angle == 0 && s->byte1e == 1) {
+			// Slot 0's angle, the last plate back (delays (3 - i) * 3;
+			// 0x02056314); slot 3's, which this tested, moved on nine
+			// frames early.
+			if (s->slot[0].angle == 0 && s->byte1e == 1) {
 				s->byte1e = 0;
 				t->phase[d]++;
 			}
@@ -432,7 +445,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				}
 				sl->angle = (uint16_t) (sl->angle > TALK_RETURN ? sl->angle - TALK_RETURN : 0);
 			}
-			if (s->slot[3].angle == 0) {
+			if (s->slot[0].angle == 0) {    /* slot 0's, 0x02056644 */
 				*cursor = 0;
 				t->highlight = 0;
 				TalkHighlight(t, s, 0, 0);
@@ -816,12 +829,18 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				sl->angle = (uint16_t) (sl->angle + MOVE_RETURN < 0xFFFFu
 				                        ? sl->angle + MOVE_RETURN : 0xFFFF);
 			}
-			s->word8c = (uint16_t) (s->word8c > MOVE_RETURN ? s->word8c - MOVE_RETURN : 0);
+			// The thumbnail's **turn** back, +0x94 (0x02057B1C), not its x
+			// (+0x8C): stepping x, which this did until 2026-10-26, left
+			// the thumbnail 4 px left after every return from Start or
+			// the record. And slot 0's angle, the last plate back
+			// (0x02057B60), not slot 3's: nine frames early.
+			s->panel_angle = (uint16_t) (s->panel_angle > MOVE_RETURN
+			                             ? s->panel_angle - MOVE_RETURN : 0);
 			if (s->byte1e == 0 && AaPiece_Cleared(&t->pieces)) {
 				AaPort_TouchArt(3);
 				s->byte1e = 1;
 			}
-			if (s->slot[3].angle == 0xFFFF && s->word8c == 0 && s->byte1e == 1) {
+			if (s->slot[0].angle == 0xFFFF && s->panel_angle == 0 && s->byte1e == 1) {
 				s->byte1e = 0;
 				t->phase[d]++;
 			}
@@ -904,7 +923,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				s->slot[i].angle = 0xFFFF;
 				s->slot[i].delay = (uint8_t) (i * 3);
 			}
-			s->word8c = 0;
+			s->panel_angle = 0;             /* the thumbnail's turn, +0x94 */
 			t->phase[d]++;
 			break;
 		case 1:
@@ -922,9 +941,9 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 					sl->angle = (uint16_t) (sl->angle - MOVE_RETURN);
 				}
 			}
-			s->word8c = (uint16_t) (s->word8c + MOVE_RETURN < WORD_ANGLE_UP
-			                        ? s->word8c + MOVE_RETURN : WORD_ANGLE_UP);
-			if (s->word8c == WORD_ANGLE_UP)
+			s->panel_angle = (uint16_t) (s->panel_angle + MOVE_RETURN < WORD_ANGLE_UP
+			                             ? s->panel_angle + MOVE_RETURN : WORD_ANGLE_UP);
+			if (s->panel_angle == WORD_ANGLE_UP)
 				s->byte89 = 1;
 			if (s->slot[3].angle == MOVE_LEAVE_END)
 				t->phase[d]++;
