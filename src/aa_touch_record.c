@@ -167,6 +167,18 @@ static void Choose(AaGlobals *g, const AaListCursor *c)
 	g->screen->selected = (uint8_t) AaList_Selected(c);
 }
 
+// Whether the present routine (sub_02031514) runs this frame: always,
+// unless the script is asking for a present (flags1 bit 8, opcode 21) --
+// then only once the answer banner is up, the main context's +0x82 at
+// 0xFFFC (src/aa_fx.c). The list and the detail both test it
+// (0x02095968, 0x02092390); without it X presented before the banner
+// had risen (the routine review, 2026-10-26).
+#define CTX_WORD_82 7u                  // +0x82, mode word 7
+static int PresentOpen(const AaCtx *ctx, const AaGlobals *g)
+{
+	return !(g->flags1 & AA_GF1_BIT8) || ctx->mode_words[CTX_WORD_82] == 0xFFFCu;
+}
+
 // sub_02083868(col): the cursor's column, and the textures for the item
 // now under it (sub_02083C70, sub_02083CB4). The port's textures are
 // the item's three blocks, which AaPort_ItemArt loads.
@@ -847,6 +859,8 @@ static void ListInput(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	// present routine (sub_02031514) -- for b3 2, X presents from the
 	// investigation: effect 0x2B, the game word 0x104, request 0x1B.
 	Choose(g, c);
+	if (!PresentOpen(ctx, g))       /* 0x02095968-0x02095990 */
+		return;
 	if (g->state_b3 == 2) {
 		if (pad->pressed & AA_KEY_X) {
 			AaSound_Effect(EFFECT_CHOOSE);
@@ -1568,6 +1582,8 @@ static void DetailInput(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		return;
 	}
 	Choose(g, c);
+	if (!PresentOpen(ctx, g))       /* 0x02092390-0x020923B8 */
+		return;
 	if (g->state_b3 == 2) {
 		if (pad->pressed & AA_KEY_X) {
 			AaSound_Effect(EFFECT_CHOOSE);

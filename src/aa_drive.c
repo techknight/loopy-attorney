@@ -15,14 +15,15 @@ int AaDrive_SpotPoint(const AaGlobals *g, const AaSpot *s, int *sx_out, int *sy_
 {
 	int cx = (s->x[0] + s->x[1] + s->x[2] + s->x[3]) / 4;
 	int cy = (s->y[0] + s->y[1] + s->y[2] + s->y[3]) / 4;
-	int scroll = g->scene->scroll_x;
+	// The view's scroll both ways, as sub_020353D8 adds it.
+	int scroll = g->scene->scroll_x, scroll_y = g->scene->scroll_y;
 	int seen_on_screen = 0;
 	unsigned k;
 
 	for (k = 0; k < 5u; ++k) {
 		int px = k == 0 ? cx : cx + (s->x[k - 1] - cx) / 2;
 		int py = k == 0 ? cy : cy + (s->y[k - 1] - cy) / 2;
-		int sx = px - scroll, sy = py;
+		int sx = px - scroll, sy = py - scroll_y;
 
 		if (sx < AA_DRIVE_CUR_MIN_X || sx > AA_DRIVE_CUR_MAX_X
 		    || sy < AA_DRIVE_CUR_MIN_Y || sy > AA_DRIVE_CUR_MAX_Y)
@@ -33,7 +34,7 @@ int AaDrive_SpotPoint(const AaGlobals *g, const AaSpot *s, int *sx_out, int *sy_
 		// 0xFD) win over the plain ones whatever the table order,
 		// so a small hotspot inside a large one is reachable when
 		// its condition holds (sub_020353D8's two passes).
-		if (AaSpot_Message(g, scroll, 0, sx, sy) == s->message) {
+		if (AaSpot_Message(g, scroll, scroll_y, sx, sy) == s->message) {
 			*sx_out = sx;
 			*sy_out = sy;
 			return 1;

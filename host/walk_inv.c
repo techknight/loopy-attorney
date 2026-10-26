@@ -68,6 +68,7 @@ typedef struct Tried {
 
 static struct {
 	unsigned section;
+	int aim_index, aim_x, aim_y;    // the hotspot Examine's cursor is easing to; -1 none
 	Tried tried[TRIED_MAX];
 	unsigned tried_n, overflow;
 	unsigned visits[ROOMS_MAX];
@@ -200,6 +201,7 @@ void WalkInvest_Begin(unsigned section)
 
 	memset(&inv, 0, sizeof inv);
 	inv.section = section;
+	inv.aim_index = -1;
 	inv.last_room = 0xFF;
 	for (i = 0; i < ROOMS_MAX; ++i)
 		inv.room_char[i] = ROOM_NO_CHARACTER;
@@ -277,7 +279,7 @@ static int NextSpot(AaGlobals *g, int *sx, int *sy, unsigned *index, unsigned *m
 		// Keyed by the message the examine plays: a hotspot is tried
 		// again only when the story has changed its answer (the
 		// conditional records), not on every flag that moves.
-		*msg = AaSpot_Message(g, g->scene->scroll_x, 0, *sx, *sy);
+		*msg = AaSpot_Message(g, g->scene->scroll_x, g->scene->scroll_y, *sx, *sy);
 		if (WasTried(KIND_EXAMINE, room, table, i, *msg))
 			continue;
 		if (*msg == MSG_NOTHING || (g->section == 1 && *msg == MSG_FIRST)) {
@@ -333,7 +335,8 @@ static int AnySpotUntried(const AaGlobals *g)
 				return 1;
 			continue;
 		}
-		key = r == 1 ? AaSpot_Message(g, g->scene->scroll_x, 0, sx, sy) : SPOT_HIDDEN;
+		key = r == 1 ? AaSpot_Message(g, g->scene->scroll_x, g->scene->scroll_y, sx, sy)
+		             : SPOT_HIDDEN;
 		if (!WasTried(KIND_EXAMINE, room, table, i, key))
 			return 1;
 	}
@@ -585,13 +588,17 @@ unsigned WalkInvest_Pad(AaCtx *ctx, AaGlobals *g, unsigned frame)
 		return mode == 2 ? AA_KEY_A : 0;
 	}
 
+	if (kind != AA_TS_EXAMINE)
+		inv.aim_index = -1;             // an aim does not outlive the screen
 	if (kind == AA_TS_EXAMINE) {
 		AaTouchScreen *s = &t->scr[d];
 		int sx, sy, r;
 		unsigned index, msg;
 
-		if (mode != 2 || busy)
+		if (mode != 2 || busy) {
+			inv.aim_index = -1;
 			return 0;
+		}
 		{
 			// A present due here or next door comes before the next
 			// hotspot (the menu's order), so an item just picked up
@@ -605,8 +612,23 @@ unsigned WalkInvest_Pad(AaCtx *ctx, AaGlobals *g, unsigned frame)
 		}
 		r = NextSpot(g, &sx, &sy, &index, &msg);
 		if (r == 1) {
-			s->cursor_x = (int16_t) sx;
-			s->cursor_y = (int16_t) sy;
+			// A tests the cursor the player sees (sub_020353D8 on the
+			// eased one), so the walk puts the target there once and
+			// presses when the eased cursor has caught up with it --
+			// with the target as the game's clamp left it, which near
+			// an edge is not the point asked for. NextSpot finds the
+			// same hotspot each frame meanwhile.
+			if (inv.aim_index != (int) index || inv.aim_x != sx || inv.aim_y != sy) {
+				inv.aim_index = (int) index;
+				inv.aim_x = sx;
+				inv.aim_y = sy;
+				s->cursor_x = (int16_t) sx;
+				s->cursor_y = (int16_t) sy;
+				return 0;
+			}
+			if (g->ex_x != s->cursor_x || g->ex_y != s->cursor_y)
+				return 0;
+			inv.aim_index = -1;
 			printf("walk: room %u: examine hotspot %u of table %u at (%d,%d), "
 			       "message 0x%X\n", room, index, g->spot_table,
 			       sx + g->scene->scroll_x, sy, msg);

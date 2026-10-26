@@ -3185,7 +3185,7 @@ static void test_touch_flow(void)
 	static const AaPad hold_right = { AA_KEY_RIGHT, 0 };
 	AaCtx ctx;
 	AaGlobals g;
-	unsigned touch_last = 0, menu_frames;
+	unsigned touch_last = 0, menu_frames, n_ease;
 
 	StartBig(&ctx, &g);
 	g.section = 1;
@@ -3294,6 +3294,21 @@ static void test_touch_flow(void)
 	// message 0x8D is what the hit test answers, and that is "nothing"
 	// in section 1.
 	CHECK(port_trace.examinable == 0);
+	// A jump of the target (the mouse puts it at the pointer): the eased
+	// cursor goes a quarter of the way, rounded toward zero
+	// (0x02058BB8): 0xF9 + (0x40 - 0xF9) / 4 = 0xCB, not floor's 0xCA.
+	// The hit test reads this one, the cursor drawn (sub_020353D8).
+	CHECK(g.ex_x == 0xF9);
+	touch.scr[1].cursor_x = 0x40;
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(touch.scr[1].cursor_x == 0x40 && g.ex_x == 0xCB);
+	for (n_ease = 0; n_ease < 40 && g.ex_x != 0x40; ++n_ease)
+		TouchFrame(&ctx, &g, &idle);
+	CHECK(g.ex_x == 0x40);
+	touch.scr[1].cursor_x = 0xF9;
+	for (n_ease = 0; n_ease < 40 && g.ex_x != 0xF9; ++n_ease)
+		TouchFrame(&ctx, &g, &idle);
+	CHECK(g.ex_x == 0xF9);
 
 	// A: the wipe (25 frames of scroll, then the character's 16-frame
 	// blend), the go-to, and the dialogue screen above.
@@ -3588,6 +3603,13 @@ static void test_record_flow(void)
 		TouchFrame(&ctx, &g, &right_key);
 	TouchFrame(&ctx, &g, &down_key);
 	CHECK(touch.cursor.row == 0 && touch.cursor.col == 7 && port_trace.item_art == 27);
+	// While the script asks for a present (flags1 bit 8) X waits for the
+	// answer banner, +0x82 = 0xFFFC (0x02095968): no banner, no present.
+	g.flags1 |= AA_GF1_BIT8;
+	ctx.mode_words[7] = 0;
+	TouchFrame(&ctx, &g, &x_key);
+	CHECK(g.state == 7 && touch.request != 0x1B);
+	g.flags1 &= ~AA_GF1_BIT8;
 	TouchFrame(&ctx, &g, &x_key);
 	CHECK(g.state == 4 && g.sub_state == 1 && touch.request == 0x1B);
 	TouchFrame(&ctx, &g, &idle);

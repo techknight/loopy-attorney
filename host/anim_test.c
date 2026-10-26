@@ -100,8 +100,12 @@ static void test_step(void)
 	Lay(slot_a, loop, 3);
 	AaAnim_Character(&obj, &g, 0x0002, slot_a);
 	CHECK((obj.flags & AA_OF_LIVE) && (obj.flags & AA_OF_PLAYING) && obj.layout == At(slot_a, 0x40));
-	CHECK(obj.x == 0x80 && obj.y == 0x60 && obj.id == 0xFF && obj.timer == 0);
-	// The first frame holds for its 3 frames: the step moves on at the third.
+	// The timer at 0xFFFF, as sub_0202315C leaves every object it makes
+	// (0x020231A8; the character is found there by its id 0xFF): the
+	// first frame holds one step longer than its 3, the step moves on
+	// at the fourth.
+	CHECK(obj.x == 0x80 && obj.y == 0x60 && obj.id == 0xFF && obj.timer == -1);
+	CHECK(AaAnim_Step(&obj, &g) == AA_STEP_HOLD);
 	CHECK(AaAnim_Step(&obj, &g) == AA_STEP_HOLD);
 	CHECK(AaAnim_Step(&obj, &g) == AA_STEP_HOLD);
 	obj.flags &= ~AA_OF_NEW_FRAME;
@@ -125,6 +129,7 @@ static void test_step(void)
 	Fresh(&g, &obj);
 	Lay(slot_a, stop, 2);
 	AaAnim_Character(&obj, &g, 0x0002, slot_a);
+	CHECK(AaAnim_Step(&obj, &g) == AA_STEP_HOLD);
 	CHECK(AaAnim_Step(&obj, &g) == AA_STEP_GONE);
 	CHECK((obj.flags & AA_OF_LIVE) && !(obj.flags & AA_OF_PLAYING));
 	CHECK(obj.layout == At(slot_a, 0x40));
@@ -133,6 +138,7 @@ static void test_step(void)
 	Fresh(&g, &obj);
 	Lay(slot_a, gone, 2);
 	AaAnim_Character(&obj, &g, 0x0002, slot_a);
+	CHECK(AaAnim_Step(&obj, &g) == AA_STEP_HOLD);
 	CHECK(AaAnim_Step(&obj, &g) == AA_STEP_GONE && !(obj.flags & AA_OF_LIVE));
 }
 
@@ -150,7 +156,7 @@ static void test_set(void)
 	AaAnim_Character(&obj, &g, 0x0002, slot_a);
 	AaAnim_Step(&obj, &g);
 	AaAnim_Set(&obj, slot_a, 0);            // the same slot: nothing
-	CHECK(obj.timer == 1);
+	CHECK(obj.timer == 0);                  // 0xFFFF, stepped once
 	AaAnim_Set(&obj, slot_b, 0);
 	CHECK(obj.slot == slot_b && obj.layout == At(slot_b, 0x60) && obj.timer == -1);
 	CHECK(port_trace.effects == 0);         // a set-animation does not fire the first frame's cue
@@ -210,6 +216,8 @@ static void test_cues(void)
 	Fresh(&g, &obj);
 	Lay(slot_a, a, 4);
 	AaAnim_Character(&obj, &g, 0x0002, slot_a);
+	AaAnim_Step(&obj, &g);                  // the first frame's one extra step
+	CHECK(!(g.flags1 & AA_GF1_SHAKING));
 	AaAnim_Step(&obj, &g);
 	// Cue 1: a 30-frame shake of size 1.
 	CHECK((g.flags1 & AA_GF1_SHAKING) && g.shake_frames == 30 && g.shake_size == 1);

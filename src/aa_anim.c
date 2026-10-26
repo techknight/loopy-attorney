@@ -576,6 +576,12 @@ void AaAnim_CharacterAt(AaObject *obj, AaGlobals *g, unsigned character, unsigne
 		obj->flags &= ~OF_DRAWN;
 	if (character & 0x2000)
 		obj->flags |= AA_OF_MIRRORED;
+	// sub_0202315C's zeroing of the 0x54 bytes (0x0202319C): what the
+	// fields below do not set goes too -- kept, a character set while
+	// the pass is not running was drawn at once on the old one's word.
+	obj->jitter = 0;
+	obj->aux = 0;
+	obj->passed = 0;
 	obj->id = 0xFF;
 	obj->prio = 1;                          // the character's descriptor byte, 0x31:
 	obj->hw = 3;                            // the key 1, under the box
@@ -593,7 +599,13 @@ void AaAnim_CharacterAt(AaObject *obj, AaGlobals *g, unsigned character, unsigne
 		AaAnim_Remove(obj);
 		return;
 	}
-	obj->timer = 0;
+	// 0xFFFF, as every object made afresh: sub_02021BA8 finds the
+	// character this routine has just made live (id 0xFF), and
+	// sub_0202315C's found path writes +0x38 = 0xFFFF (0x020231A8);
+	// nothing after writes it. The port set 0, so every character's
+	// first frame was a frame short and each cue after it a frame early
+	// (the routine review, 2026-10-26).
+	obj->timer = -1;
 	Cues(obj, g);                           // the first frame's
 }
 

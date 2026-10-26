@@ -862,7 +862,9 @@ static void ExamineCursorClamp(AaTouchScreen *s, const AaTouch *t)
 }
 
 // The smoothed cursor at the investigation block's +0/+2: a quarter of
-// the way each frame, and snapped within five.
+// the way each frame, and snapped within five. The quarter rounds
+// toward zero (0x02058BB8-0x02058BC0: `asr`, `add ... lsr #30`, `asr
+// #2`), so a move left or up steps no further than one right or down.
 static void ExamineEase(AaGlobals *g, const AaTouchScreen *s)
 {
 	int d;
@@ -871,12 +873,22 @@ static void ExamineEase(AaGlobals *g, const AaTouchScreen *s)
 	if (d > -5 && d < 5)
 		g->ex_x = s->cursor_x;
 	else if (d != 0)
-		g->ex_x = (int16_t) (g->ex_x + (d >> 2));
+		g->ex_x = (int16_t) (g->ex_x + d / 4);
 	d = (int) s->cursor_y - g->ex_y;
 	if (d > -5 && d < 5)
 		g->ex_y = s->cursor_y;
 	else if (d != 0)
-		g->ex_y = (int16_t) (g->ex_y + (d >> 2));
+		g->ex_y = (int16_t) (g->ex_y + d / 4);
+}
+
+// sub_020353D8(0x020CDF24): what is under the cursor the player sees --
+// the eased one at the block's +0/+2, not the target it eases toward,
+// over the view's scroll both ways (scene +0x1C, +0x1E). The port
+// tested the target with no vertical scroll until 2026-10-26: while
+// the cursor moved the two were ~12 px apart.
+static unsigned UnderCursor(const AaGlobals *g)
+{
+	return AaSpot_Message(g, g->scene->scroll_x, g->scene->scroll_y, g->ex_x, g->ex_y);
 }
 
 // sub_020535C4(&block[0xE00]): the examine block's machine, as far as the
@@ -1062,7 +1074,7 @@ void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		int on_arrows;
 
 		e->examinable = 0;
-		message = AaSpot_Message(g, g->scene->scroll_x, 0, s->cursor_x, s->cursor_y);
+		message = UnderCursor(g);
 		if (message != EX_MSG_NOTHING
 		    && !(g->section == 1 && message == EX_MSG_FIRST)
 		    && !(g->section == SECTION_BARRED && message == EX_MSG_S12))
@@ -1099,7 +1111,10 @@ void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		// sub_02037A0C(sl, 0x0D, ...): piece 0x0D, the "Examine" plate
 		// (its handler 0x02036938 presses A), is up while something is
 		// under the cursor (+0xE0C, set at 0x02058924-0x02058970).
-		AaPiece_Bits(&t->pieces, 0x0D, AA_PIECE_WANTED, e->examinable != 0);
+		// Set when something is under it (0x02058C44, r3 = 0), cleared when
+	// not (0x02058CD8, r3 = 1): the last argument is "clear", and the
+	// port had it the other way round until 2026-10-26.
+	AaPiece_Bits(&t->pieces, 0x0D, AA_PIECE_WANTED, e->examinable == 0);
 		t->busy_byte = (uint8_t) (e->examinable ? (AaInv_RoomPans(g) ? 0x26 : 0x24)
 		                          : (AaInv_RoomPans(g) ? 0x2A : 0x28));
 		if (g->state == STATE_MENU) {
@@ -1232,7 +1247,7 @@ void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			t->phase[d]++;
 			break;
 		case 4:
-			message = AaSpot_Message(g, g->scene->scroll_x, 0, s->cursor_x, s->cursor_y);
+			message = UnderCursor(g);       /* 0x02058718 */
 			AaVm_GoTo(ctx, g, message);
 			g->ui_byte6 = 1;            /* [0x020CDF24 + 6] = 1 */
 			t->state[d] = AA_TS_EXAMINE;    /* 0x01000006 */

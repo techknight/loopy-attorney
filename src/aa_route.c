@@ -59,6 +59,7 @@ static struct {
 	unsigned taken, skipped, penalties;
 	unsigned stuck, last_cursor;    // a list's cursor that would not move
 	unsigned pans_left;
+	unsigned aim;                   // the examine step whose cursor is easing in, or NO_STEP
 	unsigned travel;                // the room a Move is heading for, or NO_ROOM
 	unsigned pending, advanced;     // a trial step and the statements passed waiting for it
 	unsigned unmet, unmet_step;     // frames the first step has sat on a screen it cannot use
@@ -314,6 +315,7 @@ void AaRoute_Begin(const AaRouteCase *c, unsigned case_index, unsigned flags,
 	rt.pending = NO_STEP;
 	rt.unmet_step = NO_STEP;
 	rt.confirm = NO_STEP;
+	rt.aim = NO_STEP;
 	rt.xx_target = -1;
 	rt.last_picture = 0xFFFFu;
 	rt.last_state = 0xFFu;
@@ -507,7 +509,7 @@ static void Examine(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 		return;
 	}
 	sx = s->x - g->scene->scroll_x;
-	sy = s->y;
+	sy = s->y - g->scene->scroll_y;
 	if (sx < AA_DRIVE_CUR_MIN_X || sx > AA_DRIVE_CUR_MAX_X) {
 		if (AaInv_RoomPans(g) && rt.pans_left) {
 			rt.pans_left--;
@@ -520,9 +522,19 @@ static void Examine(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 		rt.gap = GAP;
 		return;
 	}
-	scr->cursor_x = (int16_t) sx;
-	scr->cursor_y = (int16_t) sy;
-	if (AaSpot_Message(g, g->scene->scroll_x, 0, sx, sy) != s->key)
+	// A tests the cursor the player sees, the eased one (sub_020353D8):
+	// the target is put there once, and A goes when the eased cursor has
+	// caught up with it as the game's clamp left it.
+	if (rt.aim != i) {
+		rt.aim = i;
+		scr->cursor_x = (int16_t) sx;
+		scr->cursor_y = (int16_t) sy;
+		return;
+	}
+	if (g->ex_x != scr->cursor_x || g->ex_y != scr->cursor_y)
+		return;
+	rt.aim = NO_STEP;
+	if (AaSpot_Message(g, g->scene->scroll_x, g->scene->scroll_y, sx, sy) != s->key)
 		Note(AA_RK_MISMATCH, i);
 	pad->pressed = AA_KEY_A;
 	rt.gap = GAP;
@@ -920,6 +932,8 @@ void AaRoute_Pad(AaCtx *ctx, AaGlobals *g, AaPad *pad, unsigned *situation)
 		rt.gap--;
 		return;
 	}
+	if (sit != AA_RS_EXAMINE)
+		rt.aim = NO_STEP;               // an aim does not outlive the screen
 	switch (sit) {
 	case AA_RS_TEXT:
 	case AA_RS_CARD:
