@@ -198,9 +198,34 @@ static void test_shake(void)
 	CHECK(g.layers_saved[2] == 0x20);
 }
 
+// sub_0201C288, worked by hand from the listing: white is 248 in eight
+// bits, its luminance 248 << 10; the sepia 94, 85, 73 (>> 17 of 0x31,
+// 0x2C, 0x26 times it); and the mix >> 8.
+static void test_sepia(void)
+{
+	unsigned c[3];
+
+	c[0] = c[1] = c[2] = 31;
+	AaFrame_Sepia(c, 0);
+	CHECK(c[0] == 30 && c[1] == 30 && c[2] == 30);        // 248 * 31 >> 8
+	c[0] = c[1] = c[2] = 31;
+	AaFrame_Sepia(c, 0x20);                                 // held to 0x1F
+	CHECK(c[0] == 11 && c[1] == 10 && c[2] == 8);
+	c[0] = c[1] = c[2] = 31;
+	AaFrame_Sepia(c, 0x10);
+	CHECK(c[0] == 20 && c[1] == 19 && c[2] == 19);
+	c[0] = 31; c[1] = 0; c[2] = 0;
+	AaFrame_Sepia(c, 0x1F);
+	CHECK(c[0] == 3 && c[1] == 3 && c[2] == 2);
+	c[0] = c[1] = c[2] = 0;
+	AaFrame_Sepia(c, 0x1F);
+	CHECK(c[0] == 0 && c[1] == 0 && c[2] == 0);
+}
+
 void test_frame(void)
 {
 	test_random();
 	test_fade();
 	test_shake();
+	test_sepia();
 }

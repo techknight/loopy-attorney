@@ -4139,9 +4139,13 @@ static void test_save(void)
 		/* Every case offered: no walk and no message; the logo held
 		   three seconds, then the question. g[0x34] is phase 0's 1, so
 		   the answer leaves the music playing. */
+		port_trace.logo_levels = 0;
 		SAVE_UNTIL(g.state == 10, 600, &idle);
 		CHECK(g.reveal == 1 && ctx.message != 5);
 		CHECK(touch_last > 170);
+		// The logo from sepia to colour: levels 0x20 down to 0, one a
+		// frame, the phase moving on at 0 (0x02048DB0-0x02048E34).
+		CHECK(port_trace.logo_levels == 33 && port_trace.logo_level == 0);
 	} else {
 	SAVE_UNTIL(ctx.message == 5, 400, &idle);
 	CHECK(ctx.message == 5 && g.reveal == 1);
@@ -5118,6 +5122,8 @@ static void test_case_closing(void)
 	CHECK(g.sub_state == 1 && g.script_on == 0 && ctx.window_shown == 0);
 	AaState_Run(&ctx, &g, &idle);
 	CHECK(g.sub_state == 2 && port_trace.closing_cards == 1);
+	// Its colours at sub_0201C288's level 0x20: full sepia (0x02026F34).
+	CHECK(port_trace.logo_levels == 1 && port_trace.logo_level == 0x20);
 	CHECK(g.display->flags == (0x00211910u | AA_DF_LAYER_2) && g.scene->flags == 9);
 	CHECK(g.fade_kind == 1 && g.fade_period == 0 && g.fade_step == 1);
 	AaState_Run(&ctx, &g, &idle);

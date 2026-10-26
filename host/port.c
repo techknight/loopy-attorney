@@ -348,6 +348,11 @@ void AaPort_MenuScreen(unsigned on) { port_save.menu_screen = on; }
 void AaPort_RestoreState(void) { port_save.restores++; }
 int AaPort_SaveLoaded(void) { return !port_trace.save_missing; }
 void AaPort_ClosingCard(void) { Census("closing-card", 0, 0); port_trace.closing_cards++; }
+void AaPort_LogoLevel(unsigned level)
+{
+	port_trace.logo_levels++;
+	port_trace.logo_level = level;
+}
 int AaPort_SaveSuspended(void) { return port_trace.save_suspended != 0; }
 // The host keeps no records to read back: a suspended game starts its
 // part over here (state 13's sub-state 8 falls back to 5).

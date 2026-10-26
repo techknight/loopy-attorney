@@ -52,6 +52,10 @@ void AaState_CaseClosing(AaCtx *ctx, AaGlobals *g);
 // otherwise) unpacked to 0xC200 bytes -- a palette of 256 and 256 x
 // 192 -- and put up whole. Not in the asset pack yet (Phase B.3).
 void AaPort_ClosingCard(void);
+// The logo's 256 colours through sub_0201C288 at `level` (AaFrame_Sepia),
+// from the colours it was loaded with: the closing card at 0x20, the
+// reveal's fade from 0x20 down to 0 (0x02026F34, 0x02048DF4).
+void AaPort_LogoLevel(unsigned level);
 // The backup's two per-language bytes the part's start reads
 // (sub_020287E0: 0x022735F8[lang], sub_02028798: 0x022735FA[lang]):
 // whether the backup loaded, and whether a suspended game is in it. The

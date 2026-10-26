@@ -885,6 +885,10 @@ void AaFrame_Fade(AaGlobals *g);
 void AaFrame_Fade2Start(AaGlobals *g, unsigned kind, unsigned period, unsigned step,
                         unsigned layers);
 void AaFrame_Fade2(AaGlobals *g);
+// sub_0201C288(c, level, 0): one colour toward sepia, rgb[] its red, green
+// and blue in 0..31, in place. Level 0 is the colour (each channel times
+// 31/32 in eight bits: 31 comes out 30), 0x1F and up is full sepia.
+void AaFrame_Sepia(unsigned rgb[3], unsigned level);
 // sub_02016F04's kinds 4 and 8: the banner's dim stepped back off, a level
 // every `palfx_period` frames. In the frame beside the fade.
 void AaFrame_PaletteFx(AaGlobals *g);

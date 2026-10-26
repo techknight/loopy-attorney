@@ -16,6 +16,8 @@
 unsigned LP_SceneLoads(void);
 // The closing card into the backdrop (game state 11; AaPort_ClosingCard).
 void LP_SceneCard(void);
+// The picture's colours through sub_0201C288 at `level` (AaPort_LogoLevel).
+void LP_SceneLogoLevel(unsigned level);
 // Whether a question has the top screen blank (AaPort_MenuScreen).
 int LP_MenuBlank(void);
 // The courtroom's slide strip under a character slide: once a frame,

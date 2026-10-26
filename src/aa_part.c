@@ -525,8 +525,8 @@ void AaState_PartStart(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 // is Phase E's. Three sub-states:
 //   0  (0x02026FFC) the script off, the window down; 1.
 //   1  (0x02026EA0) the card: the picture by language unpacked
-//      (sub_020209F8, sub_020076B8), its 256 colours converted
-//      (sub_0201C288) and sent to slot 0x1A at 0x6400, the bitmap to
+//      (sub_020209F8, sub_020076B8), its 256 colours converted to
+//      full sepia (sub_0201C288 at level 0x20) and sent to slot 0x1A at 0x6400, the bitmap to
 //      slot 0x15, DISPCNT 0x00211910, the scene's byte 0 = 9, the OAM
 //      shadow hidden, effect 0x31, a fade in (kind 1, period 0, step 1,
 //      all layers); then layer 2 on and the second screen's fade in
@@ -535,6 +535,7 @@ void AaState_PartStart(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 #define CLOSING_DISPLAY_FLAGS 0x00211910u
 #define CLOSING_SCENE_FLAGS   9u
 #define CLOSING_EFFECT        0x31u
+#define CLOSING_LOGO_LEVEL    0x20u     // sub_0201C288's full sepia: the card is brown
 
 void AaState_CaseClosing(AaCtx *ctx, AaGlobals *g)
 {
@@ -546,6 +547,7 @@ void AaState_CaseClosing(AaCtx *ctx, AaGlobals *g)
 		return;
 	case 1:                         /* 0x02026EA0 */
 		AaPort_ClosingCard();
+		AaPort_LogoLevel(CLOSING_LOGO_LEVEL);  /* sub_0201C288, 0x02026F34 */
 		g->display->flags = CLOSING_DISPLAY_FLAGS;
 		g->scene->flags = CLOSING_SCENE_FLAGS;
 		AaPort_ClearOam();

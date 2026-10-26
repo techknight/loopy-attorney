@@ -1305,14 +1305,17 @@ static void RevealLeave(AaCtx *ctx, AaGlobals *g, const AaPad *pad, AaTouch *t)
 		t->state_b3[d] = 1;
 		return;
 	case 1:         /* the logo's palette, 32 steps; the window away */
-		/* sub_0201C288(c, +0xB9, 0) to slot 0x1A: the port's logo is
-		   up already */
-		if (rv.fade)
-			rv.fade--;
+		// 0x02048D98: the window slides while it is up, and with it
+		// gone and +0xB9 at 0 the phase moves on; either way the logo
+		// takes +0xB9's level and +0xB9 then steps down -- sepia to
+		// colour in 33 frames, the last at level 0.
 		if (g->screen->step != 0)
 			AaScreen_Step(g, g->screen);
-		if (g->screen->step == 0 && rv.fade == 0)
+		else if (rv.fade == 0)
 			t->state_b3[d] = 2;
+		AaPort_LogoLevel(rv.fade);              /* sub_0201C288, 0x02048DF4 */
+		if (rv.fade)
+			rv.fade--;
 		return;
 	case 2:
 		t->state_b3[d] = 3;

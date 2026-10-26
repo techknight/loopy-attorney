@@ -141,6 +141,9 @@ void LP_SceneShake(int dx, int dy)
 // the picture's colours have to go in again, and the buffer's copy is
 // gone by then (the tail is cleared after the pixels).
 static uint16_t scene_pal[256];
+// The level LP_SceneLogoLevel put the picture's colours at, or none.
+#define LOGO_LEVEL_NONE 0xFFu
+static uint8_t scene_level = LOGO_LEVEL_NONE;
 static unsigned scene_colours, scene_base;
 
 // The first palette entry above the picture's own colours: what a
@@ -165,6 +168,22 @@ static void Palette(const uint8_t *at, unsigned colours, unsigned base)
 	}
 	scene_colours = colours;
 	scene_base = base;
+	scene_level = LOGO_LEVEL_NONE;
+}
+
+// A colour of the picture's, at the logo's level if one is set.
+static uint16_t SceneColour(unsigned i)
+{
+	unsigned rgb[3];
+	uint16_t c = scene_pal[i];
+
+	if (scene_level == LOGO_LEVEL_NONE)
+		return c;
+	rgb[0] = (c >> 10) & 0x1Fu;
+	rgb[1] = (c >> 5) & 0x1Fu;
+	rgb[2] = c & 0x1Fu;
+	AaFrame_Sepia(rgb, scene_level);
+	return (uint16_t) (rgb[0] << 10 | rgb[1] << 5 | rgb[2]);
 }
 
 void LP_SceneRepalette(void)
@@ -172,7 +191,16 @@ void LP_SceneRepalette(void)
 	unsigned i;
 
 	for (i = 0; i < scene_colours; ++i)
-		LP_PalSetFaded(scene_base + i, scene_pal[i]);
+		LP_PalSetFaded(scene_base + i, SceneColour(i));
+}
+
+// The closing card's logo through sub_0201C288 (AaPort_LogoLevel): from
+// the colours it was loaded with, as the DS converts its kept copy
+// (0x020EBDC0) each time. The level stays with the picture until the next.
+void LP_SceneLogoLevel(unsigned level)
+{
+	scene_level = (uint8_t) level;
+	LP_SceneRepalette();
 }
 
 // A 4bpp byte's two pixels as one halfword, the low nibble (the left

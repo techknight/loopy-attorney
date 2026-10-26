@@ -599,6 +599,7 @@ int AaPort_SaveLoaded(void) { return 1; }
 // A case's closing card (game state 11): the title logo card the pack
 // carries (tools/aa_pack_util.py, bake_card), platform/lp_scene.c.
 void AaPort_ClosingCard(void) { LP_SceneCard(); }
+void AaPort_LogoLevel(unsigned level) { LP_SceneLogoLevel(level); }
 // sub_02007580(globals, 0x02273600, 0x2CC): the globals put by for the
 // slot to copy. The port's slot takes what it keeps (decision D24)
 // straight from the globals when it is written, so there is nothing to

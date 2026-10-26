@@ -298,6 +298,28 @@ void AaFrame_Fade(AaGlobals *g)
 	}
 }
 
+// sub_0201C288: the channels widened to eight bits, the luminance weighed
+// 0x132 : 0x259 : 0x75 (of 0x400), a sepia of it at 0x31, 0x2C and 0x26
+// (>> 17, held to 0xFF), and the two mixed `level` : 31 - level, >> 8.
+void AaFrame_Sepia(unsigned rgb[3], unsigned level)
+{
+	static const unsigned tint[3] = { 0x31u, 0x2Cu, 0x26u };
+	uint32_t y;
+	unsigned i;
+
+	if (level > 0x1Fu)
+		level = 0x1Fu;          /* 0x0201C300 */
+	y = (uint32_t) (rgb[0] << 3) * 0x132u + (uint32_t) (rgb[1] << 3) * 0x259u
+	    + (uint32_t) (rgb[2] << 3) * 0x75u;
+	for (i = 0; i < 3; ++i) {
+		uint32_t s = y * tint[i] >> 17;
+
+		if (s > 0xFFu)
+			s = 0xFFu;
+		rgb[i] = (unsigned) (((rgb[i] << 3) * (0x1Fu - level) + s * level) >> 8) & 0x1Fu;
+	}
+}
+
 // The second screen's fade -----------------------------------------------
 //
 // The DS fades its touch screen apart from the top, and much of the game

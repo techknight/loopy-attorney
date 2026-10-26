@@ -397,9 +397,11 @@ def bake(rom, data, record, colours_out=None, picture=None):
 # language's at 0x01A77D1C -- that unpacks to 0x200 bytes of palette and
 # 0xC000 of 8bpp tiles, 256 x 192: the game's title logo over black,
 # which the case's end fades in over the ending's music. The DS runs
-# each colour through sub_0201C288(c, 0x20, 0) on the way to VRAM; at
-# level 0x20 of 0x20 that is the colour itself, and the card is baked
-# as it is stored.
+# each colour through sub_0201C288(c, 0x20, 0) on the way to VRAM, and
+# level 0x20 is full sepia (0 is the colour): the card is brown, and the
+# reveal after it fades the logo back to colour. The card is baked in
+# its stored colours and the port converts them at run time
+# (AaFrame_Sepia, AaPort_LogoLevel), as the DS converts its kept copy.
 CARD_AT, CARD_LEN = 0x01A7C1CC, 0x3DE7
 
 
