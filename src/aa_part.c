@@ -71,21 +71,49 @@ static void EndWord(AaGlobals *g, uint32_t word)
 	g->state_b3 = (uint8_t) (word >> 24);
 }
 
-// sub_02028098: the case a part belongs to -- 1 for part 0, 2 for 1-4,
-// 3 for 5-10, 4 for 0xB-0x10, 5 for 0x11-0x22 -- and 0 past the table.
-static unsigned PartCase(unsigned part)
+// sub_02028098: the progress a part reaches, (case << 4) | index -- part
+// 0 is (1, 1), 1-4 (2, part), 5-10 (3, part - 4), 0xB-0x10 (4, part -
+// 0xA), and the fifth case's by its own list -- and **whether it is new**:
+// 0 when the progress byte is already past it, its case nibble above
+// the case or its index nibble above the index (0x020281F4-0x02028218,
+// the two tested apart, as there), or the part is past the table; else
+// the byte is set to it (0x0202821C, the header's +0x34 and +0x6A
+// together) and 1. The port had only the case, and wrote nothing: the
+// index never moved within a case, so the parts beaten were not marked
+// read on a replay (src/aa_state.c), the interludes' tests on bits 1-3
+// (src/aa_invest.c) saw none, and a part replayed saved over the
+// progress (the routine review, 2026-10-26).
+static int PartProgress(AaGlobals *g)
 {
-	if (part == 0)
-		return 1;
-	if (part <= 4u)
-		return 2;
-	if (part <= 10u)
-		return 3;
-	if (part <= 0x10u)
-		return 4;
-	if (part <= 0x22u)
-		return 5;
-	return 0;
+	static const uint8_t case5[0x12] = {
+		0, 0, 2, 2, 2, 3, 3, 3, 4, 5, 5, 6, 6, 6, 7, 8, 9, 9,
+	};                                      // parts 0x11-0x22 (0x02028180-0x020281E4)
+	unsigned part = g->section, which, index;
+
+	if (part == 0) {
+		which = 1;
+		index = 1;
+	} else if (part <= 4u) {
+		which = 2;
+		index = part;
+	} else if (part <= 10u) {
+		which = 3;
+		index = part - 4u;
+	} else if (part <= 0x10u) {
+		which = 4;
+		index = part - 0x0Au;
+	} else if (part <= 0x22u) {
+		which = 5;
+		index = case5[part - 0x11u];
+	} else {
+		return 0;
+	}
+	if ((unsigned) (g->progress >> 4) > which)
+		return 0;
+	if ((unsigned) (g->progress & 0x0Fu) > index)
+		return 0;
+	g->progress = (uint8_t) (which << 4 | index);
+	return 1;
 }
 
 void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g)
@@ -189,7 +217,7 @@ void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g)
 		g->state_b3 = (uint8_t) (i + 1u);
 		return;
 	}
-	if (PartCase(g->section) == 0) {
+	if (!PartProgress(g)) {         /* 0x0202F318: a part already passed */
 		EndWord(g, END_STATE_MENU);
 		AaSound_MusicStart(g->sound, END_TRACK);
 		return;

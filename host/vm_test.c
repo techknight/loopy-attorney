@@ -2076,6 +2076,14 @@ static void test_fx(void)
 		CHECK(ctx.text_y == 0x86 && display.text_scroll_y == 0 && (display.flags & AA_DF_WINDOW));
 		CHECK(!(the_character.flags & AA_OF_PAUSED));
 		CHECK(g.palfx_kind == 4 && g.palfx_level == 1 && g.palfx_period == 1 && g.palfx_mode == 3);
+		// Its one step (level 1, a period of 1) clears the **character's**
+		// flag 0x400 (0x0201716C) and leaves BG2 -- the gavel's picture,
+		// opcode 46's overlay -- as it was.
+		display.flags |= AA_DF_LAYER_2;
+		the_character.flags |= AA_OF_LIVE | 0x400u;
+		AaFrame_PaletteFx(&g);
+		CHECK(g.palfx_kind == 0 && (display.flags & AA_DF_LAYER_2));
+		CHECK(!(the_character.flags & 0x400u));
 	}
 
 	// After the gavel: its picture's weight runs down over 24 frames, then a
@@ -3802,10 +3810,29 @@ static void test_section_end(void)
 	g.state_b3 = 0;
 	saves = port_trace.save_locks;
 	TouchFrame(&ctx, &g, &idle);
-	CHECK(g.progress == 0x20 && port_trace.save_locks == saves + 1);
+	// sub_02028098: part 2 is case 2's index 2, and the progress is not
+	// past it, so the byte becomes 0x22 (0x0202821C) and the backup is
+	// written.
+	CHECK(g.progress == 0x22 && port_trace.save_locks == saves + 1);
 	CHECK(g.state_b2 == 1 && g.state_b3 == 0xFF);
 	TouchFrame(&ctx, &g, &idle);
 	CHECK(g.state == 10 && g.sub_state == 0 && g.state_b2 == 1 && g.state_b3 == 1);
+
+	// The same end in a replay, the progress already at part 4: nothing
+	// written and no backup, straight to the question's state with its
+	// track (0x0202F348).
+	StartBig(&ctx, &g);
+	g.section = 2;
+	g.progress = 0x24;
+	g.state = 3;
+	g.sub_state = 2;
+	g.state_b2 = 0;
+	g.state_b3 = 0;
+	saves = port_trace.save_locks;
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(g.progress == 0x24 && port_trace.save_locks == saves);
+	CHECK(g.state == 10 && g.sub_state == 0 && g.state_b2 == 1 && g.state_b3 == 1);
+	CHECK(sound.track == 0x10);
 	// What follows is the save question's (test_save).
 	(void) touch_last;
 	(void) i;

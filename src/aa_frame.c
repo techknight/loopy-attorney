@@ -183,6 +183,10 @@ void AaFrame_ShakeStop(AaGlobals *g)
 #define BLEND_CONTROL_IDLE 0x1D42u
 #define BLEND_ALPHA_IDLE   0x071Fu
 #define COUNTER_FADED_OUT  0xFFFFu
+// The character object's flag 0x400: set as the banner dims it (kinds 3
+// and 7, 0x020170B0), cleared as it comes up again (kind 4, 0x0201716C).
+// Nothing the port draws reads it.
+#define OF_BANNER_DIMMED   0x00000400u
 
 // One step of a fade in (kinds 1, 3) or out (2, 4). The end tests are
 // equalities on the 5-bit value, as in the original: the white flash (kind
@@ -253,8 +257,8 @@ void AaFrame_Fade(AaGlobals *g)
 //         counter = 0;  level -= 1
 //         the picture's palette re-dimmed at the new level
 //         (kind 4 only, and only while the character is live) the
-//             display's AA_DF_LAYER_2 cleared and the character's
-//             palette re-dimmed
+//             character object's flag 0x400 cleared and its palette
+//             re-dimmed
 //         (pictures 3, 4 and 5 only) the fixed sixteen re-dimmed
 //     if level == 0: the machine stops
 //
@@ -293,9 +297,15 @@ void AaFrame_PaletteFx(AaGlobals *g)
 
 	// The same three targets AaPort_Dim names, under the same tests.
 	what |= AA_DIM_PICTURE;
+	// The bit cleared is the **character object's** 0x400 (0x0201716C:
+	// [0x020D2C54 + 0x54], the pool's object 1, its flags word), not the
+	// display's layer bit of the same value: read as the display's, the
+	// banner's tear-down turned BG2 off -- the gavel's picture or
+	// opcode 46's overlay -- under a live character (the routine review,
+	// 2026-10-26).
 	if (g->palfx_kind == 4 &&
 	    (g->character->flags & (AA_OF_LIVE | 0x01000000u))) {
-		g->display->flags &= ~AA_DF_LAYER_2;
+		g->character->flags &= ~OF_BANNER_DIMMED;
 		what |= AA_DIM_CHARACTER;
 	}
 	if (g->scene->picture >= 3 && g->scene->picture <= 5)
