@@ -221,15 +221,20 @@ def record_marks(rom):
 #
 # Nine distinct pieces between the two words -- the nine-record table's
 # last six are the six-record table's -- 12,288 bytes, at 4bpp in the
-# DS's 1D sprite order. The **palette is 0x01AB1034**: four sixteen-colour
-# sets that land at palette 5, and the letters draw in the first of them
-# (the OAM constant 0x507C has palette 5). Rendered, that first one is
-# **white**, and the other three -- magenta, green, cyan -- are the
-# confetti's, which picks `(rng & 3) + 5`.
+# DS's 1D sprite order. The **palettes start at 0x01AB1034**: six
+# sixteen-colour sets one after the other. The letters draw in palette 5
+# (the OAM constant 0x507C), which the verdict's first frame fills with
+# the word's own set (0x0202D91C-0x0202D950): set 4 (0x01AB10B4) for
+# Guilty, dark letters edged in white; set 5 (0x01AB10D4) for Not
+# Guilty, white ones edged in grey. Sets 0-3 are the confetti's, which
+# Not Guilty's step 5 sends over palettes 5-8 (white, then magenta,
+# green, cyan; it picks `(rng & 3) + 5`), so its letters turn to set 0's
+# white edged in black from there. Until 2026-10-26 the port drew both
+# words in set 0 throughout.
 VERDICT_COUNTS = (6, 9)         # VERDICT_TABLES in tools/aa_facts.py
 VERDICT_STRIDE = 0x18
 VERDICT_PAL = 0x01AB1034
-VERDICT_PALS = 4
+VERDICT_PALS = 6
 
 
 def verdict_word(rom):

@@ -5579,6 +5579,9 @@ static void test_game_state(void)
 		AaState_Run(&ctx, &g, &idle);
 		CHECK(g.sub_state == 1 && g.verdict_count == 6);
 		CHECK(port_trace.verdict_clears == 1);
+		// and the flash from white the word comes up through (0x0202D964)
+		CHECK(g.fade_kind == 3 && g.fade_period == 1 && g.fade_step == 8);
+		CHECK(g.fade_layers == 0x1F && g.fade_counter == 0);
 		// The first letter's delay is ten, so nothing is drawn until
 		// the frame it is due.
 		for (frames = 0; frames < 10; ++frames) {

@@ -102,6 +102,8 @@ static const uint8_t *BlockFind(uint32_t source, unsigned len)
 	return 0;
 }
 
+static int VerdictPaletteTransfer(uint32_t source, unsigned dest, unsigned len);
+
 int LP_SpriteTransfer(uint32_t source, unsigned dest, unsigned len, unsigned slot)
 {
 	const uint8_t *bytes;
@@ -109,6 +111,8 @@ int LP_SpriteTransfer(uint32_t source, unsigned dest, unsigned len, unsigned slo
 
 	if (slot != 0x0Fu && slot != 0x0Eu)
 		return 0;
+	if (slot == 0x0Eu && VerdictPaletteTransfer(source, dest, len))
+		return 1;
 	bytes = BlockFind(source, len);
 	if (!bytes)
 		return 0;
@@ -726,7 +730,7 @@ void LP_SpriteDrawMid(void)
 // is still to be seen on the DS**; the timing is the
 // core's either way.
 //
-// The pieces are the pack's, white in the confetti's first palette,
+// The pieces are the pack's, in the set palette 5 holds (below),
 // unpacked once into the record's idle panel buffer (LP_RecordBorrow:
 // 11 KB the RAM has not got twice) and drawn in the live palette's
 // nearest colours like the sprites above.
@@ -745,8 +749,44 @@ static unsigned verdict_arena_size;
 static uint16_t verdict_at[VERDICT_PIECES];     // each piece's offset in the arena, +1
 static uint8_t verdict_map[16];
 static unsigned verdict_map_made;
+static unsigned verdict_pal;            // the pack's set the letters are in (below)
 
 static void VerdictLetGo(int gone);
+
+// What palette 5 holds for the letters: the word's own set, sent by its
+// first frame (0x0202D950: 0x01AB10B4 Guilty, 0x01AB10D4 Not Guilty), or
+// the confetti's four from 0x01AB1034 over it (Not Guilty's [5]). The
+// pack carries the six sets as they lie, one after the other.
+#define VERDICT_PAL_BASE 0x01AB1034u
+static int VerdictPaletteTransfer(uint32_t source, unsigned dest, unsigned len)
+{
+	unsigned set;
+
+	if (dest != 0xA0u || source < VERDICT_PAL_BASE || (source - VERDICT_PAL_BASE) % 0x20u
+	    || len == 0 || len % 0x20u)
+		return 0;
+	set = (source - VERDICT_PAL_BASE) / 0x20u;
+	if (set + len / 0x20u > AaPack_VerdictPalettes())
+		return 0;
+	verdict_pal = set;
+	verdict_map_made = 0;
+	// And as OBJ palettes 5 up, for the sprites drawn in them (the
+	// confetti's pieces in 5 to 8): the pack keeps the sets as the
+	// Loopy's words already.
+	{
+		unsigned p, c, first = dest / 0x20u;
+
+		for (p = 0; p < len / 0x20u && first + p < PALETTES; ++p) {
+			const uint16_t *src = AaPack_VerdictPalette(set + p);
+
+			for (c = 0; c < 16u; ++c)
+				obj_pal[first + p][c] = src[c];
+			obj_pal_have[first + p] = 1;
+			map_made[first + p] = 0;
+		}
+	}
+	return 1;
+}
 
 // **Each game frame hands the letters over afresh**, as each rewrites its
 // OAM entries on the DS; the drawing shows the last. The catch-up runs up
@@ -813,7 +853,7 @@ static const uint8_t *VerdictPiece(unsigned piece, unsigned *w, unsigned *h)
 
 static void VerdictMap(unsigned gen)
 {
-	const uint16_t *pal = AaPack_VerdictPalette(0);
+	const uint16_t *pal = AaPack_VerdictPalette(verdict_pal);
 	unsigned c;
 
 	verdict_map[0] = 0;

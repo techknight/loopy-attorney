@@ -705,6 +705,8 @@ static void Screen7Load(AaGlobals *g)
 // this state that has to step the RNG in exactly the original's places
 // (`docs\frame.md`), and it wants doing deliberately.
 #define VERDICT_HOLD    0x3Cu           // frames [2] counts down at the end
+#define VERDICT_PAL_GUILTY      0x01AB10B4u     // the words' own palettes,
+#define VERDICT_PAL_NOT_GUILTY  0x01AB10D4u     //   right after the confetti's four
 #define VERDICT_SLAM_STEP   9u          // 0x0202DD58: cmp r0, #9
 #define VERDICT_SLAM_SHAKE  4u          // [sp+0x30] -> globals + 0x20
 #define VERDICT_SLAM_SIZE   1u          // [sp+0x34] -> globals + 0x22
@@ -737,6 +739,21 @@ static void Verdict0(AaGlobals *g)
 	g->verdict_count = (uint8_t) n;
 	g->sub_state = 1;
 	g->state_b2 = 0;
+	// The word's own colours to OBJ palette 5 (0x0202D91C-0x0202D950):
+	// Guilty dark letters edged in white, Not Guilty white ones edged in
+	// grey. The confetti's sets go over them later, Not Guilty's alone
+	// (Confetti5). The port drew both in the confetti's until 2026-10-26.
+	AaPort_Transfer(g->state_b3 != 0 ? VERDICT_PAL_NOT_GUILTY : VERDICT_PAL_GUILTY,
+	                0xA0, 0x20, 0x0E);
+	// sub_02017E54(3, 1, 8, 0x1F) (0x0202D954-0x0202D964): the word comes
+	// up through a flash from white over every layer, Guilty and Not
+	// Guilty alike -- missing until 2026-10-26 (the routine review).
+	g->fade_kind = 3;
+	g->fade_period = 1;
+	g->fade_step = 8;
+	g->fade_counter = 0;
+	g->fade_layers = 0x1F;
+	AaPort_Fade(3, 0x1F);
 }
 
 // `[1]`: each letter counts its delay down, then steps its zoom. When
