@@ -491,9 +491,7 @@ static void Invest5(AaCtx *ctx, AaGlobals *g)
 	}
 	/* sub_02035690: bx lr */
 	InvFade(g);                                     /* sub_02017E54(1, 1, 1, 0x1F) */
-	// sub_02017AA8(1, 1, 1, 0x0D): the second screen's fade. The port
-	// has one screen and never steps the second's fields (State12,
-	// DIFFERENCES.md), so [6] below does not wait on it either.
+	AaFrame_Fade2Start(g, 1, 1, 1, 0x0D);   /* sub_02017AA8: the second screen's (0x02035AF0) */
 	SetStateWord(g, 0x104);
 }
 
@@ -503,9 +501,8 @@ static void Invest6(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	int open = ctx->halt == 1 || KEY_WAITING(ctx);
 
-	if (g->fade_kind != 0)
+	if (g->fade_kind != 0 || g->fade2_kind != 0)    /* 0x02035848 the second's */
 		return;
-	/* [globals + 0x4E], the second screen's fade: not stepped here. */
 	if (AaTouch_Busy(g->touch))
 		return;
 	if (g->byte244) {

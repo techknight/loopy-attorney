@@ -96,7 +96,7 @@ void AaState_Boot(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			return;
 		}
 		Fade(g, 2, 1, BOOT_FADE_LAYERS);
-		/* sub_02017AA8(2, 1, 1, 0x1F): the second screen's, none here */
+		AaFrame_Fade2Start(g, 2, 1, 1, 0x1F);   /* 0x0201A844 */
 		g->sub_state = 9;
 		return;
 	case 9:         /* 0x0201A930: faded out, the title */
@@ -250,6 +250,8 @@ void AaState_Title(AaCtx *ctx, AaGlobals *g)
 		AaPort_DisplayPreset(0x13);
 		AaPort_DisplayPreset(0x14);
 		AaPort_DisplayPreset(0x15);
+		if (g->display)
+			g->display->brightness2 = 0;    /* 0x02018CE4 */
 		// sub_02018A84 clears all 128 OAM entries, not the objects'
 		// alone: the benches and the witness stand (AaPort_Control's
 		// entries, OAM 30-33) stood on the title after a suspend from a
@@ -277,6 +279,7 @@ void AaState_Title(AaCtx *ctx, AaGlobals *g)
 		AaPort_TitleArt(AA_TITLE_ART_LOGO);
 		g->card_option = 0;
 		Fade(g, 1, 1, BOOT_FADE_LAYERS);
+		AaFrame_Fade2Start(g, 1, 1, 1, 0x1F);   /* 0x0201A558 */
 		g->sub_state = 4;
 		return;
 	case 4:         /* nothing: touch state 01 drives from here */
@@ -392,6 +395,8 @@ static void MenuMode(AaGlobals *g, const AaPad *pad)
 		tm.count = 0;
 		return;
 	case 1:         /* 0x0204D318: they turn in */
+		if (g->fade2_kind != 0)         /* 0x0204D338: the second screen's fade first */
+			return;
 		if (++tm.count < MENU_TURN_IN)
 			return;
 		g->card_option = (uint8_t) (save ? 1 : 0);
@@ -474,6 +479,7 @@ static void ChooseStep(AaCtx *ctx, AaGlobals *g, AaTouch *t)
 	switch (t->state_b3[d]) {
 	case 0:
 		Fade(g, 2, 2, SELECT_FADE_LAYERS);
+		AaFrame_Fade2Start(g, 2, 1, 2, 8);      /* 0x0204B708 */
 		SelectShow(g, 0);
 		t->state_b3[d] = 1;
 		tm.count = 0;
@@ -505,6 +511,7 @@ static void ChooseStep(AaCtx *ctx, AaGlobals *g, AaTouch *t)
 		AaPort_TitleMenu(AA_TITLE_MENU_OFF, 0, 0);
 		AaPort_TitleArt(AA_TITLE_ART_NONE);             /* sub_0201E164(.., 0xFFF) */
 		Fade(g, 1, 1, BOOT_FADE_LAYERS);
+		AaFrame_Fade2Start(g, 1, 1, 1, 0x1F);   /* 0x0204BA1C */
 		StartPart(g, episode_part[g->card_option < AA_TITLE_EPISODES
 		                          ? g->card_option : 0u]);
 		return;
@@ -614,6 +621,7 @@ static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			g->script_on = 0;
 			ctx->window_shown = 1;
 			FadeP(g, 2, 0, 1, BOOT_FADE_LAYERS);
+			AaFrame_Fade2Start(g, 2, 0, 1, 0x1F);   /* 0x0204A7D4 */
 			t->state_b3[d] = 5;
 		}
 		return;
@@ -634,8 +642,10 @@ static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		if (tm.count <= CONTINUE_BLINK) {
 			AaPort_TitleMenu(AA_TITLE_MENU_CONTINUE | ((tm.count - 1u) % 10u < 6u
 			                 ? AA_TITLE_MENU_BLINK : 0u), 0, 1);
-			if (tm.count == CONTINUE_BLINK)
+			if (tm.count == CONTINUE_BLINK) {
 				Fade(g, 2, 1, BOOT_FADE_LAYERS);
+				AaFrame_Fade2Start(g, 2, 1, 1, 0x1F);   /* 0x02049F34 */
+			}
 			return;
 		}
 		if (g->fade_kind != 0)
@@ -654,7 +664,11 @@ static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			return;
 		}
 		AaPort_SavePlaces(g);                       /* 0x022738AA -> +0x28C, +0x2AA */
+		// The DS starts the second screen's fade alone here
+		// (0x02049F98); the port's top screen is the one the part
+		// shows, so it fades that in too.
 		Fade(g, 1, 1, BOOT_FADE_LAYERS);
+		AaFrame_Fade2Start(g, 1, 1, 1, 0x1F);
 		StartPart(g, g->section);
 		t->state[0] = AA_TS_REST;                   /* touch record 0 */
 		return;
@@ -787,6 +801,7 @@ static void TitleTop(AaGlobals *g)
 			return;
 		top.shown = (int16_t) want;
 		Fade(g, 2, 2, TOP_FADE_LAYERS);
+		AaFrame_Fade2Start(g, 2, 1, 2, 8);      /* 0x0204AC94 */
 		// 0 unpacks the logo (the port's is the closing card, already
 		// in the pack); 1-6 load their picture.
 		if (want != 0)
@@ -824,6 +839,7 @@ static void TitleTop(AaGlobals *g)
 			g->scene->scroll_dy = (int8_t) TOP_SLIDE;
 		}
 		Fade(g, 1, 2, TOP_FADE_LAYERS);
+		AaFrame_Fade2Start(g, 1, 1, 2, 8);      /* 0x0204AE90 */
 		top.step = 0;
 		return;
 	case 3:         /* the logo back (sub_020207D0, its two transfers) */
@@ -833,6 +849,7 @@ static void TitleTop(AaGlobals *g)
 		AaPort_TouchVram(0);
 		AaPort_TouchVram(0xD);
 		Fade(g, 1, 2, TOP_FADE_LAYERS);
+		AaFrame_Fade2Start(g, 1, 1, 2, 8);      /* 0x0204AF30 */
 		top.step = t->phase[t->depth] == 4 ? 4 : 0;
 		return;
 	default:        /* 4: stays */
@@ -877,6 +894,8 @@ static void SelectPhase(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		SelectShow(g, 0);
 		return;
 	case 1:         /* 0x0204BEB8: the input */
+		if (g->fade2_kind != 0)         /* 0x0204BED8 */
+			return;
 		// The port's scroll of the art (AA_SELECT_SCROLL_BY_HAND): a
 		// jump on the press, then lines while held, between the
 		// picture's top (0) and its bottom (AA_SCROLL_REST_Y).
@@ -949,7 +968,9 @@ static void SelectPhase(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			// 4, 0x1F) (0x0204B2E8). The port put the logo up and faded
 			// a step a frame until 2026-10-26.
 			AaPort_TitleArt(AA_TITLE_ART_NONE);
+			g->display->brightness2 = 0x10;         /* 0x0204B31C */
 			FadeP(g, 1, 0, 4, BOOT_FADE_LAYERS);
+			AaFrame_Fade2Start(g, 1, 0, 4, 0x1F);   /* 0x0204B334 */
 			t->state_b3[d] = 1;
 			return;
 		}
@@ -957,9 +978,12 @@ static void SelectPhase(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		// the object pass on and the display's blend and brightness.
 		if (g->fade_kind != 0)
 			return;
+		g->fade_kind = 0;                       /* 0x0204B37C: both screens' kinds 0 */
+		g->fade2_kind = 0;
 		g->byte37 |= 3;
 		g->display->blend_control = 0xC8;
 		g->display->brightness = 0x10;
+		g->display->brightness2 = 0x10;         /* 0x0204B394 */
 		// g[0x34] back to 0 (0x0204B3A4): the reveal is over. Kept, the
 		// next case's every answer to the save question stopped the
 		// music (src/aa_save.c, sub_02025788) until the power went off.
@@ -1237,7 +1261,7 @@ static void RevealLast(AaCtx *ctx, AaGlobals *g, AaTouch *t)
 	case 6:
 		if (!RevealTurn())
 			break;
-		/* sub_02017AA8(3, 1, 8, 0x1F): the second screen's */
+		AaFrame_Fade2Start(g, 3, 1, 8, 0x1F);   /* 0x02048944 */
 		AaSound_Effect(REVEAL_EFFECT_TURNED);
 		AaSound_Music(g->sound, 0, REVEAL_TRACK_LAST);  /* sub_020254E4(0, 0xC) */
 		rv.count = REVEAL_HOLD;

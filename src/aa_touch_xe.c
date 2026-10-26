@@ -337,16 +337,19 @@ static void Mode1(AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsigned d)
 	case 0:
 		break;
 	case 1:
-		/* sub_02017AA8(4, 1, 1, 0xD): the second screen's fade */
+		AaFrame_Fade2Start(g, 4, 1, 1, 0xD);  /* sub_02017AA8: the second screen's fade */
 		t->phase[d]++;
 		return;
 	case 2:
-		/* the second screen's fade done: at once here */
+		if (g->fade2_kind != 0)         /* 0x020520B8: the second screen's fade done */
+			return;
 		AaPort_TouchVram(0);
-		/* sub_02017AA8(3, 1, 1, 0xD) */
+		AaFrame_Fade2Start(g, 3, 1, 1, 0xD);  /* sub_02017AA8 */
 		t->phase[d]++;
 		return;
 	case 3:
+		if (g->fade2_kind != 0)         /* 0x02052100 */
+			return;
 		if (AaPiece_Settled(&t->pieces)) {
 			t->mode[d] = 3;
 			t->phase[d] = 0;
@@ -522,7 +525,8 @@ static void Mode3(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s,
 		t->phase[d] = 0;
 		break;
 	case 5:
-		/* the second screen's fade done: at once here */
+		if (g->fade2_kind != 0)         /* 0x020519DC: the second screen's fade done */
+			break;
 		s->panel_phase = 0;
 		AaInv_PanelStep(s);
 		t->request = 0;

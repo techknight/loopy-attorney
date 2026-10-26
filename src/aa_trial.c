@@ -642,11 +642,10 @@ static void Xe3(AaGlobals *g)
 		right->flags |= AA_OF_DRAWN;
 		if (left->x < XE_CARD_MIDDLE)
 			return;
-		// sub_02017E54(3, 1, 8, 0x1F). The original's second call is
-		// sub_02017AA8, the **second screen's** fade, which this port
-		// has not got (src\aa_render.h, DIFFERENCES.md); and
-		// sub_0203ADD0(7) sets the touch screen's VRAM up, which the
-		// status strip stands in for.
+		// sub_02017E54(3, 1, 8, 0x1F), and the same for the second
+		// screen (sub_02017AA8, 0x0202EB18); sub_0203ADD0(7) sets the
+		// touch screen's VRAM up, which the status strip stands in for.
+		AaFrame_Fade2Start(g, 3, 1, 8, 0x1F);
 		g->fade_kind = XE_FADE_WHITE;
 		g->fade_period = 1;
 		g->fade_step = 8;
@@ -1064,7 +1063,7 @@ void AaState_RecordPresent(AaCtx *ctx, AaGlobals *g)
 		g->fade_counter = 0;
 		g->fade_layers = RP_FADE_LAYERS;
 		AaPort_Fade(RP_FADE_WHITE, RP_FADE_LAYERS);
-		/* sub_02017AA8(3, 1, 6, 0x1F): the second screen's, not ported */
+		AaFrame_Fade2Start(g, 3, 1, 6, 0x1F);  /* sub_02017AA8: the second screen's, not ported */
 		g->byte245 = 0;
 		g->state_b2++;
 		g->state_b3 = 0;

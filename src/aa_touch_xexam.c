@@ -265,11 +265,12 @@ static void Mode1(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 	switch (t->phase[d]) {
 	case 0:
 		t->picture = g->scene->picture;
-		/* sub_02017AA8(2, 1, 2, 9): the second screen's fade out */
+		AaFrame_Fade2Start(g, 2, 1, 2, 9);  /* sub_02017AA8: the second screen's fade out */
 		t->phase[d]++;
 		break;
 	case 1:
-		/* the second screen's fade done: at once here */
+		if (g->fade2_kind != 0)         /* 0x02050050: the second screen's fade done */
+			break;
 		t->byte_698 = 0;
 		AaPort_TouchArt(XX_ART);
 		AaTouch_Layout(t, XX_LAYOUT);
@@ -295,7 +296,7 @@ static void Mode1(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 		AaPort_PictureNow(t->picture);
 		AaInvest_RoomDetail(g, t->picture);       /* sub_0205D77C(picture, 0) */
 		AaScene_PictureShow(g, t->picture);
-		/* sub_02017AA8(1, 1, 0, 9) */
+		AaFrame_Fade2Start(g, 1, 1, 0, 9);  /* sub_02017AA8 */
 		ctx->sprite_dy = (int16_t) (ctx->sprite_dy + XX_SLIDE_STEP);
 		t->phase[d]++;
 		break;
@@ -465,7 +466,7 @@ static void Mode4(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 			s->slot[3].y = (int16_t) (g->ex_y - 8);
 			s->word8c = (int16_t) (g->ex_x + 8);
 			s->word8e = (int16_t) (g->ex_y + 8);
-			/* sub_02017AA8(3, 1, 8, 0x1F): the second screen's flash */
+			AaFrame_Fade2Start(g, 3, 1, 8, 0x1F);  /* sub_02017AA8: the second screen's flash */
 			s->byte1f = XX_FLASH_FRAMES;
 			t->phase[d]++;
 		} else {
@@ -579,7 +580,7 @@ static void Mode5(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 		Answer(ctx, g);
 		g->script_on = 1;
 		CursorSprite(ctx, g);
-		/* sub_02017AA8(1, 1, 1, 8): the second screen fades in */
+		AaFrame_Fade2Start(g, 1, 1, 1, 8);  /* sub_02017AA8: the second screen fades in */
 		AaTouch_Pop(t);
 		break;
 	case 3:

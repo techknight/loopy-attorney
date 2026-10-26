@@ -128,6 +128,11 @@ static void MessageStart(AaCtx *ctx, AaGlobals *g)
 	int current;
 
 	AaPort_TextClear();                     // sub_0202424C
+	// The touch screen's context (+0x2C) puts that screen's level at 0
+	// (0x02024E1C). The port types that context's messages in its one
+	// context with g[0x25] at 1 (src/aa_save.c, Say).
+	if ((ctx->second_screen || g->second_ctx == 1) && g->display)
+		g->display->brightness2 = 0;
 	ctx->margin = 9;                        // the English values
 	ctx->text_y = 0x86;
 	AaPort_TextPlace((unsigned) ctx->margin, ctx->text_y);  // sub_020244D0

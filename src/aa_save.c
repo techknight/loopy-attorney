@@ -131,11 +131,13 @@ static void Fade(AaGlobals *g, unsigned kind)
 
 // sub_02017AA8(kind, 1, 1, 0x1F), the second screen's. What it fades
 // is what the port shows in the box and the strip while these screens
-// are up, so it runs on the one screen; its five words at +0x4C are not
-// kept, since nothing would step them back to 0.
+// are up, so it runs on the one screen as well -- the waits here are on
+// that fade, which runs as long -- and its own count is kept too
+// (AaFrame_Fade2) for whatever waits on it later.
 static void Fade2(AaGlobals *g, unsigned kind)
 {
 	Fade(g, kind);
+	AaFrame_Fade2Start(g, kind, 1, 1, 0x1F);
 }
 
 static void Word(AaGlobals *g, uint32_t word)
@@ -330,7 +332,8 @@ static void Q_Load(AaGlobals *g)           /* mode 0, 0x02047D38 */
 {
 	AaTouch *t = g->touch;
 
-	// g[0x4E], the second screen's fade: the port keeps none (Fade2).
+	if (g->fade2_kind != 0)                 /* 0x02047D50 */
+		return;
 	/* the five containers: the strip's words */
 	t->busy_byte = 2;
 	AaTouch_Layout(t, 0x23);
@@ -371,6 +374,8 @@ static void Q_In(AaCtx *ctx, AaGlobals *g, int hint)   /* mode 1 */
 		return;
 	}
 	case 2:         /* 0x02047A38: the question, on the touch context */
+		if (g->fade2_kind != 0)         /* 0x02047A08 */
+			return;
 		Say(ctx, g, g->state_b3 ? MSG_SAVE_STAGE : MSG_SAVE_SUSPEND);
 		t->phase[d] = 3;
 		return;
@@ -683,8 +688,7 @@ static void Restore(AaCtx *ctx, AaGlobals *g)
 	g->state_b2 = (uint8_t) (g->return_state >> 16);
 	g->state_b3 = (uint8_t) (g->return_state >> 24);
 	AaSound_Music(g->sound, MUSIC_BACK_FADE, AA_NO_TRACK);
-	Fade(g, 1);
-	/* sub_02017AA8(1, 1, 1, 0x1F): the same fade (Fade2) */
+	Fade2(g, 1);            /* and sub_02017AA8(1, 1, 1, 0x1F), 0x0202758C */
 	g->scene->flags |= SCENE_RESTORED;
 	AaTouch_Request(g->touch, REQ_POP, g->lives);
 	g->second_ctx = 0;                      /* sub_020250F0(0) */
@@ -807,7 +811,7 @@ void AaSave_Resume(AaCtx *ctx, AaGlobals *g)
 	// whatever +0x32 named, so a faded-out song came back at the resume
 	// (the user, perf20: the cross-examination's music early).
 	AaSound_Music(g->sound, MUSIC_RESUME, track);
-	Fade(g, 1);
+	Fade2(g, 1);            /* and the second screen's, 0x02026998 */
 	g->scene->flags |= SCENE_RESUMED;
 }
 
@@ -837,8 +841,7 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		memcpy(sv.objects, g->objects, sizeof sv.objects);  /* 0x02027BC8 */
 		g->script_on = 0;
 		if (g->state_b2 != 1 && g->state_b2 != 2) {
-			Fade(g, 2);
-			/* sub_02017AA8(2, 1, 1, 0x1F): the same fade */
+			Fade2(g, 2);    /* and sub_02017AA8(2, 1, 1, 0x1F), 0x02027C10 */
 		}
 		AaTouch_Request(g->touch, REQ_OPEN, g->lives);
 		g->sub_state = 1;
@@ -967,6 +970,8 @@ static void E_Load(AaGlobals *g)           /* mode 0, 0x020459B8 */
 {
 	AaTouch *t = g->touch;
 
+	if (g->fade2_kind != 0)                 /* 0x020459D0 */
+		return;
 	/* the same containers as 0F's but sai_20, 0x0257FD94 in English:
 	   "Deleting..." (AA_SAVE_SHOW_DELETING) */
 	t->busy_byte = 2;
@@ -1196,12 +1201,12 @@ void AaState_Erase(AaCtx *ctx, AaGlobals *g)
 
 	(void) ctx;
 	switch (g->sub_state) {
-	case 0:                 /* both screens out */
-		Fade(g, 2);
+	case 0:                 /* both screens out (0x02027ECC the second's) */
+		Fade2(g, 2);
 		g->sub_state = 1;
 		return;
 	case 1:
-		if (g->fade_kind != 0)
+		if (g->fade_kind != 0 || g->fade2_kind != 0)   /* 0x02027EFC the second's */
 			return;
 		AaPort_MenuScreen(AA_MENU_SCREEN_BLANK);        /* nothing is up yet; as state 10's */
 		g->sub_state = 2;

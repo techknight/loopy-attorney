@@ -92,7 +92,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			*cursor = 0;
 			t->highlight = 0;
 			TalkHighlight(t, s, 0, 0);
-			/* sub_02017AA8(2, 1, 1, 0x0C) */
+			AaFrame_Fade2Start(g, 2, 1, 1, 0x0C);  /* sub_02017AA8 */
 			AaTouch_Layout(t, 8);
 			t->phase[d]++;
 			break;
@@ -106,6 +106,8 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			}
 			break;
 		case 2:
+			if (g->fade2_kind != 0) /* 0x0205575C */
+				break;
 			/* sub_02018708(0x15); sub_0203ADD0(9) */
 			AaPort_TouchVram(9);
 			t->phase[d] = 0;
@@ -118,7 +120,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case 1:
 		switch (t->phase[d]) {
 		case 0:
-			/* sub_02017AA8(1, 1, 1, 0x0C) */
+			AaFrame_Fade2Start(g, 1, 1, 1, 0x0C);  /* sub_02017AA8 */
 			t->phase[d]++;
 			break;
 		case 1:
@@ -129,7 +131,8 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->phase[d]++;
 			break;
 		case 2:
-			if (AaPiece_Settled(&t->pieces) && t->busy_byte == 0) {
+			if (g->fade2_kind == 0  /* 0x0205586C */
+			    && AaPiece_Settled(&t->pieces) && t->busy_byte == 0) {
 				t->busy_word = 0;
 				t->request = 0;
 				AaInv_FreeElements(g, s);
@@ -319,7 +322,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				s->slot[i].angle = 0xFFFF;
 				s->slot[i].delay = (uint8_t) (i * 3);
 			}
-			/* sub_02017AA8(2, 1, 1, 0x0D) */
+			AaFrame_Fade2Start(g, 2, 1, 1, 0x0D);  /* sub_02017AA8 */
 			t->phase[d]++;
 			break;
 		case 1:
@@ -341,13 +344,17 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->phase[d]++;
 			break;
 		case 2:
+			if (g->fade2_kind != 0) /* 0x0205615C */
+				break;
 			AaPort_TouchVram(0);
 			if (t->byteea4 == 1)
 				t->byteea4 = 0;
-			/* sub_02017AA8(1, 1, 1, 0x0D) */
+			AaFrame_Fade2Start(g, 1, 1, 1, 0x0D);  /* sub_02017AA8 */
 			t->phase[d]++;
 			break;
 		case 3:
+			if (g->fade2_kind != 0) /* 0x020561B0 */
+				break;
 			AaInv_SetGameWord(g, IDLE_WORD);
 			AaTouch_Pop(t);
 			break;
@@ -395,7 +402,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			}
 			break;
 		case 2:
-			if (g->fade_kind == 0) {
+			if (g->fade_kind == 0 && g->fade2_kind == 0) {  /* 0x02056358 the second's */
 				t->state[d] = AA_TS_TALK;   /* count << 24 | 0x208 */
 				t->mode[d] = 2;
 				t->phase[d] = 0;
@@ -432,7 +439,7 @@ void AaTouch_State08(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			}
 			break;
 		case 1:
-			if (g->fade_kind != 0)
+			if (g->fade2_kind != 0)         /* 0x020565F0: the second screen's alone */
 				break;
 			for (i = 0; i < TALK_ROWS; ++i) {
 				AaTouchSlot *sl = &s->slot[i];
@@ -595,7 +602,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			}
 			t->highlight = 0;
 			MoveHighlight(t, s, 0, 0);
-			/* sub_02017AA8(2, 1, 1, 0x0C) */
+			AaFrame_Fade2Start(g, 2, 1, 1, 0x0C);  /* sub_02017AA8 */
 			AaTouch_Layout(t, 7);
 			t->phase[d]++;
 			break;
@@ -607,6 +614,8 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			}
 			break;
 		case 2:
+			if (g->fade2_kind != 0) /* 0x02056F50 */
+				break;
 			AaPort_TouchVram(8);
 			t->phase[d] = 0;
 			t->mode[d]++;
@@ -618,7 +627,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case 1:
 		switch (t->phase[d]) {
 		case 0:
-			/* sub_02017AA8(1, 1, 1, 0x0C) */
+			AaFrame_Fade2Start(g, 1, 1, 1, 0x0C);  /* sub_02017AA8 */
 			t->phase[d]++;
 			break;
 		case 1:
@@ -633,7 +642,8 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->phase[d]++;
 			break;
 		case 2:
-			if (g->fade_kind == 0 && AaPiece_Settled(&t->pieces) && t->busy_byte == 0) {
+			if (g->fade2_kind == 0  /* 0x02057088: the second screen's alone */
+			    && AaPiece_Settled(&t->pieces) && t->busy_byte == 0) {
 				t->busy_word = 0;
 				t->request = 0;
 				AaInv_FreeElements(g, s);
@@ -765,6 +775,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 							g->fade_counter = 0;
 							g->fade_layers = 0x1F;
 							AaPort_Fade(2, 0x1F);
+							AaFrame_Fade2Start(g, 2, 1, 1, 0x0D);   /* 0x020577F0 */
 						}
 					} else {
 						sl->angle = (uint16_t) (sl->angle - MOVE_FALL);
@@ -842,7 +853,7 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			}
 			break;
 		case 2:
-			if (g->fade_kind == 0) {
+			if (g->fade_kind == 0 && g->fade2_kind == 0) {  /* 0x02057BBC the second's */
 				t->busy_word = 0;
 				t->request = 0;
 				AaInv_FreeElements(g, s);
@@ -873,6 +884,8 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				s->word8c = (uint16_t) (s->word8c + MOVE_THUMB_STEP_IN < MOVE_THUMB_X_IN
 				                        ? s->word8c + MOVE_THUMB_STEP_IN : MOVE_THUMB_X_IN);
 			} else {
+				if (s->byte87 == 1)     /* 0x02057D08 */
+					AaFrame_Fade2Start(g, 2, 1, 1, 0x0D);
 				s->byte87--;
 			}
 			for (i = 0; i < 4; ++i) {
@@ -894,15 +907,15 @@ void AaTouch_State07(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			if (s->word8c == MOVE_THUMB_X_IN && s->slot[3].angle == MOVE_RISE_END)
 				t->phase[d]++;
 			break;
-		case 2:
-			if (g->fade_kind == 0) {
+		case 2:                 /* the second screen's fade alone (0x02057DBC) */
+			if (g->fade2_kind == 0) {
 				AaPort_TouchVram(0);
-				/* sub_02017AA8(1, 1, 1, 0x0D) */
+				AaFrame_Fade2Start(g, 1, 1, 1, 0x0D);  /* sub_02017AA8 */
 				t->phase[d]++;
 			}
 			break;
-		case 3:
-			if (g->fade_kind == 0) {
+		case 3:                 /* 0x02057DF8 */
+			if (g->fade2_kind == 0) {
 				AaInv_SetGameWord(g, IDLE_WORD);
 				AaTouch_Pop(t);
 			}

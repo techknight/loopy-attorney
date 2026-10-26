@@ -177,7 +177,7 @@ void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g)
 		g->fade_counter = 0;
 		g->fade_layers = 0x1F;
 		AaPort_Fade(2, 0x1F);
-		/* sub_02017AA8(2, 4, 1, 0x1F): the second screen's */
+		AaFrame_Fade2Start(g, 2, 4, 1, 0x1F);  /* sub_02017AA8: the second screen's */
 		AaPort_TransferRam(black, 0x6400, 0x200, END_PAL_SLOT_A);
 		AaPort_TransferRam(black, 0x40, 0x20, END_PAL_SLOT_B);
 		g->state_b3 = END_HOLD;
@@ -552,7 +552,7 @@ void AaState_CaseClosing(AaCtx *ctx, AaGlobals *g)
 		AaSound_Effect(CLOSING_EFFECT);
 		CardFade(g, CARD_FADE_IN);
 		g->display->flags |= AA_DF_LAYER_2;
-		/* sub_02017AA8(1, 0, 1, 0x1F): the second screen's fade */
+		AaFrame_Fade2Start(g, 1, 0, 1, 0x1F);  /* sub_02017AA8: the second screen's fade */
 		g->sub_state++;
 		return;
 	default:

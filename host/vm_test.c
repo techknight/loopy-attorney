@@ -3181,6 +3181,14 @@ static void test_investigation(void)
 // state words.
 static unsigned touch_frames;
 
+// The touch machine's frame and the second screen's fade after it, as
+// the frame's tail has them, for tests that step the machine alone.
+static void TouchFade2(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
+{
+	AaTouch_Frame(ctx, g, pad);
+	AaFrame_Fade2(g);
+}
+
 static void TouchFrame(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	AaState_Run(ctx, g, pad);
@@ -3357,7 +3365,10 @@ static void test_touch_flow(void)
 	// re-entry without the blend.
 	CHECK(touch.depth == 1 && touch.mode[1] == 0 && touch.state_b3[1] == 1);
 	TOUCH_UNTIL(touch.mode[1] == 2, 80, &idle);
-	CHECK(touch.mode[1] == 2 && touch_last < 60);   // the zoom's 24 frames, no blend
+	// The zoom's 24 frames, no blend -- and the second screen's fade in
+	// (1, 1, 8, 8) from level 0 (0x02053AA8), four steps phase 3 waits
+	// for (0x02053AC0).
+	CHECK(touch.mode[1] == 2 && touch_last < 66);
 
 	// B: leaving over the fade, back to the panel and the idle
 	// sub-state, and the menu comes back.
@@ -4296,13 +4307,17 @@ static void test_choice_screen(void)
 	touch.request = 0;
 	g.state = 3;
 	g.fade_kind = 1;
-	// A second screen's fade some script started and the port never
-	// steps (it has one screen): the return must not wait on it.
+	// A second screen's fade running as well: the return waits for
+	// both (0x02039C9C).
 	g.fade2_kind = 2;
 	for (n = 0; n < 20; ++n)
 		AaTouch_Frame(&ctx, &g, &idle);
 	CHECK(touch.mode[1] == 6 && touch.busy_word == 3);  /* the fade holds it */
 	g.fade_kind = 0;
+	for (n = 0; n < 5; ++n)
+		AaTouch_Frame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 6 && touch.busy_word == 3);  /* and the second's */
+	g.fade2_kind = 0;
 	n = ChoiceFrames(&ctx, &g, 2, 100);
 	CHECK(touch.mode[1] == 2 && touch.busy_word == 0 && touch.request == 0);
 	CHECK(!AaTouch_Busy(&touch) && touch.byte_e2a == 1);
@@ -4781,12 +4796,14 @@ static void test_xe_screen(void)
 		AaTouch_Frame(&ctx, &g, &idle);
 	CHECK(touch.state_b3[1] == 3 && n == 81);
 	CHECK(s->slot[1].size == 0x100);
-	// The game's words rise (b2 4): the phase steps, the fades pass,
-	// and the pieces of layout 0xF0 settle at once: mode 3.
+	// The game's words rise (b2 4): the phase steps, the second
+	// screen's fade to white and back (4, 1, 1 then 3, 1, 1: sixteen
+	// levels each, 0x020520B8 and 0x02052100 wait), and the pieces of
+	// layout 0xF0 settle at once: mode 3.
 	g.state_b2 = 4;
-	for (n = 0; n < 8 && touch.mode[1] == 1; ++n)
-		AaTouch_Frame(&ctx, &g, &idle);
-	CHECK(touch.mode[1] == 3 && touch.phase[1] == 0);
+	for (n = 0; n < 60 && touch.mode[1] == 1; ++n)
+		TouchFade2(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 3 && touch.phase[1] == 0 && n > 32 && n < 40);
 	// The tap panel comes in; arrived, the busy word clears.
 	touch.busy_word = 1;
 	for (n = 0; n < 60 && touch.phase[1] < 2; ++n)
@@ -5023,7 +5040,12 @@ static void test_xexam_screen(void)
 	CHECK(touch.mode[1] == 1 && s->cursor_x == 0x80 && s->cursor_y == 0x60 && s->flag21 == 1);
 	AaTouch_Frame(&ctx, &g, &idle);
 	CHECK(touch.picture == 3 && touch.phase[1] == 1);
-	AaTouch_Frame(&ctx, &g, &idle);
+	// Phase 1 waits for the second screen's fade out (2, 1, 2, 9) from
+	// level 0: eight steps (0x02050050), then goes on the ninth frame.
+	AaFrame_Fade2(&g);
+	for (n = 1; n < 20 && touch.phase[1] == 1; ++n)
+		TouchFade2(&ctx, &g, &idle);
+	CHECK(n == 9);
 	/* The DS's top screen shows the bench (0x70) here; the port's one
 	   view keeps the examined picture (XX_TOUCH_PROMPT 0). */
 	CHECK(touch.phase[1] == 2 && port_trace.picture_show != 0x70 && (g.display->flags & AA_DF_LAYER_2));
@@ -5208,6 +5230,9 @@ static void test_record_check(void)
 	CHECK(port_trace.pictures_now == 1 && port_trace.picture_now == 45);
 	CHECK(port_trace.picture_show == 45 && port_trace.touch_layout == 0x1C);
 	CHECK(touch.scr[2].taken == 1);         // the page element
+	// Phase 3 waits for the second screen's fade in (0x02090A2C).
+	TOUCH_UNTIL(g.fade2_kind == 0, 40, &idle);
+	CHECK(g.fade2_kind == 0 && touch_last > 0);
 	TouchFrame(&ctx, &g, &idle);
 	CHECK(port_trace.arrows >= 1 && port_trace.arrow_y == 0xA0);
 	// Right: page 2, picture 46; Right: 48; Right wraps to 45; Left
@@ -5282,6 +5307,14 @@ static void test_game_state(void)
 	for (frames = 0; g.fade_kind != 0 && frames < 200; ++frames)
 		AaFrame_Fade(&g);
 	CHECK(frames > 0 && frames < 200 && display.brightness == 0x10);
+	// ... and the second screen's (2, 0, 1, 0x1F) beside it, from 0 up
+	// to 0x10: it waits for that one too (0x02026E00).
+	CHECK(g.fade2_kind == 2);
+	AaState_Run(&ctx, &g, &idle);
+	CHECK(touch.request == 0);
+	for (frames = 0; g.fade2_kind != 0 && frames < 200; ++frames)
+		AaFrame_Fade2(&g);
+	CHECK(frames == 16 && display.brightness2 == 0x10);
 	AaState_Run(&ctx, &g, &idle);
 	CHECK(touch.request == 0x36);           // REQUEST_AFTER
 

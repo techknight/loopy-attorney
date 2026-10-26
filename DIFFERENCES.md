@@ -100,14 +100,16 @@ it stands. What has not been measured on the original yet is under
   highlighted label's gold), so the character gets none and is not
   drawn until Move closes; the Talk screen keeps one bank for it. (No
   switch.)
-- **One fade, not two.** The DS fades its two screens separately, and
-  parts of the game wait for both to finish before going on (game state 12
-  does exactly that, and so does the choice screen coming back from the
-  Start question). The port has one screen and one fade, so it waits for
-  the one; the second screen's fade is not kept. Nothing is visible in
-  this: the wait is the same length, because the two ran together.
-  The status strip shares the view's palette, so it fades and flashes
-  with the view: a white flash whitens the strip too.
+- **The second screen's fade is counted, not shown.** The DS fades its
+  two screens separately, and much of the game waits for the second
+  screen's fade before going on: the menus' plates, the court record's
+  Check, the cross-examination's card, game state 12. The port has one
+  screen, so nothing shows that fade, but it keeps its count frame for
+  frame and every one of those waits lasts as long as the DS's. Where
+  the save screens fade the DS's touch screen, the port fades its own
+  view with it, since that is where those screens are. The status
+  strip shares the view's palette, so it fades and flashes with the
+  view: a white flash whitens the strip too.
 - **The touch screen's functions** -- advancing text, the court record,
   choices, press and present, the investigation menu, examining a scene --
   are overlaid on the view and driven from the pad, the way the Game Boy

@@ -319,7 +319,10 @@ void AaTouch_State1B(AaGlobals *g)
 	}
 	switch (t->request) {
 	case 0x02: kind = AA_TS_TITLE; break;
-	case 0x05: kind = AA_TS_TEXT; /* sub_02017AA8(1, 0, 1, 0x1F) */ break;
+	case 0x05:
+		kind = AA_TS_TEXT;
+		AaFrame_Fade2Start(g, 1, 0, 1, 0x1F);   /* sub_02017AA8, 0x0203AC40 */
+		break;
 	case 0x0D: kind = AA_TS_PANEL; break;
 	default: return;
 	}

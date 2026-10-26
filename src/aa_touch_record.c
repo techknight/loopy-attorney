@@ -1485,7 +1485,8 @@ static void DetailInput(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	if (t->phase[d] == 1) {
 		// A Check was asked for: once the second screen's fade is
 		// done (+0x4E, always 0 here), the Check screen above.
-		/* [globals + 0x4E] == 0: see DetailCheck */
+		if (g->fade2_kind != 0)         /* 0x020924CC */
+			return;
 		t->mode[d] = 6;
 		t->phase[d] = 0;
 		AaTouch_Push(t, AA_TS_CHECK);   /* with +4, and its +0xB8 cleared */
@@ -1831,14 +1832,14 @@ static void DetailFromCheck(AaCtx *ctx, AaGlobals *g)
 		if (!AaPiece_Cleared(&t->pieces))
 			break;
 		AaPort_TouchArt((g->state_b3 == 1 || g->state_b3 == 2) ? 5 : 8);
+		AaFrame_Fade2Start(g, 1, 1, 1, 0x1F);   /* 0x02090230 */
 		t->phase[d]++;
 		break;
 	case 2:
 		if (!AaPiece_Settled(&t->pieces) || t->busy_byte != 0)
 			break;
-		/* [globals + 0x4E] == 0: the second screen's fade, which the
-		   port sets from the script and never steps (aa_state.c), so
-		   this wait would never end; it passes at once. */
+		if (g->fade2_kind != 0)         /* 0x02090268: the second screen's fade */
+			return;
 		t->busy_word = 0;
 		t->request = 0;
 		TakeElements(g, s, AA_TS_DETAIL);
@@ -1956,15 +1957,14 @@ static void DetailCheck(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	switch (t->phase[d]) {
 	case 0:
 		s->byte52 = 0;
-		/* sub_02017AA8(2, 1, 1, 0xD): the second screen fades out */
+		AaFrame_Fade2Start(g, 2, 1, 1, 0xD);  /* sub_02017AA8: the second screen fades out */
 		AaTouch_Layout(t, LAYOUT_EMPTY);
 		s->byte55 = 1;
 		t->phase[d]++;
 		break;
 	case 1:
-		/* [globals + 0x4E] == 0: the second screen's fade, which the
-		   port sets from the script and never steps (aa_state.c), so
-		   this wait would never end; it passes at once. */
+		if (g->fade2_kind != 0)         /* 0x0209069C: the second screen's fade */
+			return;
 		if (row->pages == 0xFFu) {
 			// The fifth case's models (0x020906D4, sub_0206B480): not
 			// ported. They keep the room's picture too and clear +0x698.
@@ -1993,13 +1993,12 @@ static void DetailCheck(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				s->element[s->taken++] = (uint8_t) e;
 			/* sub_020239B4(1): the second screen's arrow set up */
 		}
-		/* sub_02017AA8(1, 1, 1, 0xD): and fades in */
+		AaFrame_Fade2Start(g, 1, 1, 1, 0xD);  /* sub_02017AA8: and fades in */
 		t->phase[d]++;
 		break;
 	case 3:
-		/* [globals + 0x4E] == 0: the second screen's fade, which the
-		   port sets from the script and never steps (aa_state.c), so
-		   this wait would never end; it passes at once. */
+		if (g->fade2_kind != 0)         /* 0x02090A2C: the second screen's fade */
+			return;
 		t->busy_word = 0;
 		if (row->pages) {
 			static const uint8_t bob[6] = { 0, 1, 2, 3, 2, 1 };
@@ -2024,13 +2023,12 @@ static void DetailCheck(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		/* sub_0202396C: the arrow off */
 		AaInv_FreeElements(g, s);
 		AaInv_Busy3(t);
-		/* sub_02017AA8(2, 1, 1, 0xD) */
+		AaFrame_Fade2Start(g, 2, 1, 1, 0xD);  /* sub_02017AA8 */
 		t->phase[d]++;
 		break;
 	case 4:
-		/* [globals + 0x4E] == 0: the second screen's fade, which the
-		   port sets from the script and never steps (aa_state.c), so
-		   this wait would never end; it passes at once. */
+		if (g->fade2_kind != 0)         /* 0x02090CA4: the second screen's fade */
+			return;
 		AaTouch_Layout(t, (g->state_b3 == 1 || g->state_b3 == 2) ? LAYOUT_TRIAL
 		                                                          : LAYOUT_RECORD);
 		if ((g->flags1 & AA_GF1_BIT8) || t->by_present)
@@ -2045,16 +2043,15 @@ static void DetailCheck(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		if (!AaPiece_Cleared(&t->pieces))
 			break;
 		AaPort_TouchArt((g->state_b3 == 1 || g->state_b3 == 2) ? 5 : 8);
-		/* sub_02017AA8(1, 1, 1, 0xD) */
+		AaFrame_Fade2Start(g, 1, 1, 1, 0xD);  /* sub_02017AA8 */
 		s->byte6f = 0;
 		t->phase[d]++;
 		break;
 	case 6:
 		if (!AaPiece_Settled(&t->pieces) || t->busy_byte != 0)
 			break;
-		/* [globals + 0x4E] == 0: the second screen's fade, which the
-		   port sets from the script and never steps (aa_state.c), so
-		   this wait would never end; it passes at once. */
+		if (g->fade2_kind != 0)         /* 0x020910FC: the second screen's fade */
+			return;
 		/* sub_0201EC30(display, [scene + 0xC]), sub_0205D77C: the room again */
 		AaPort_PictureNow(g->scene->picture);
 		AaInvest_RoomDetail(g, g->scene->picture);

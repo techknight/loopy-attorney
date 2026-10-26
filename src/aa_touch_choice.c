@@ -269,12 +269,10 @@ static void Mode6(AaCtx *ctx, AaGlobals *g, AaTouch *t, unsigned d)
 		t->phase[d]++;
 		return;
 	default:
-		// The DS waits for both screens' fades (+0x46, +0x4E). The
-		// port has one screen and waits for its one fade, as game
-		// state 12 does (DIFFERENCES.md, "One fade, not two"): the
-		// second's kind is kept and never stepped, so a wait on it
-		// never ends once any script has faded that screen.
-		if (!AaPiece_Settled(&t->pieces) || t->busy_byte != 0 || g->fade_kind != 0)
+		// The DS waits for both screens' fades (+0x46, +0x4E at
+		// 0x02039C9C); the port keeps the second's count too.
+		if (!AaPiece_Settled(&t->pieces) || t->busy_byte != 0 || g->fade_kind != 0
+		    || g->fade2_kind != 0)
 			return;
 		t->busy_word = 0;
 		t->request = 0;

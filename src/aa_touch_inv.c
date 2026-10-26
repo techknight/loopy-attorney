@@ -524,7 +524,7 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->state_b3[d] = 0;
 				break;
 			case REQ_FADE2:
-				/* sub_02017AA8(1, 1, 1, 0x1F): the second screen's fade */
+				AaFrame_Fade2Start(g, 1, 1, 1, 0x1F);  /* sub_02017AA8: the second screen's fade */
 				break;
 			default:
 				break;
@@ -768,7 +768,7 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 					g->fade_counter = 0;
 					g->fade_layers = 0x1F;
 					AaPort_Fade(2, 0x1F);
-					/* sub_02017AA8(2, 0, 2, 0x0D): the second screen's */
+					AaFrame_Fade2Start(g, 2, 0, 2, 0x0D);  /* sub_02017AA8: the second screen's */
 					AaInv_SetGameWord(g, ENTER_ROOM_WORD);
 					t->phase[d]++;
 				}
@@ -976,7 +976,7 @@ static int ExamineFx(AaGlobals *g)
 		} else {
 			if (g->character_shown)
 				AaAnim_Fade(g, 0x0C, 1);
-			/* sub_02017AA8(2, 1, 2, 8): the second screen's fade */
+			AaFrame_Fade2Start(g, 2, 1, 2, 8);  /* sub_02017AA8: the second screen's fade */
 			e->x = EX_BLEND_FRAMES;
 			e->phase++;
 		}
@@ -989,11 +989,16 @@ static int ExamineFx(AaGlobals *g)
 		e->phase++;
 		break;
 	case 2:
-		/* fade2 done: the room shown on the touch screen */
+		if (g->fade2_kind != 0)         /* 0x02053994 */
+			break;
+		/* the room shown on the touch screen */
 		AaInvest_RoomDetail(g, g->scene->picture);
+		AaFrame_Fade2Start(g, 1, 1, 8, 8);      /* 0x02053AA8 */
 		e->phase++;
 		break;
 	case 3:
+		if (g->fade2_kind != 0)         /* 0x02053AC0 */
+			break;
 		d->layer2_y = (uint16_t) ((d->layer2_y - EX_WIPE_STEP) & EX_WIPE_LIMIT);
 		if ((int16_t) d->layer2_y <= EX_WIPE_FROM) {
 			d->layer2_y = 0;
@@ -1039,7 +1044,7 @@ static int ExamineFx(AaGlobals *g)
 		}
 		break;
 	case 0x1E:
-		/* sub_02017AA8(2, 1, 1, 8): the second screen fades out */
+		AaFrame_Fade2Start(g, 2, 1, 1, 8);  /* sub_02017AA8: the second screen fades out */
 		e->x = EX_LEAVE_FADE;
 		e->phase++;
 		break;
@@ -1048,7 +1053,10 @@ static int ExamineFx(AaGlobals *g)
 			e->phase++;
 		break;
 	case 0x20:
+		if (g->fade2_kind != 0)         /* 0x02053EB4 */
+			break;
 		AaPort_TouchVram(0);
+		AaFrame_Fade2Start(g, 1, 1, 1, 8);      /* 0x02053ED8 */
 		e->phase = 0;
 		return 0;
 	default:
@@ -1473,9 +1481,9 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			// Back to the panel's screen at the bottom, with the
 			// parent's own tidying: Talk's reload flag, Examine's
 			// display words.
-			if (g->fade_kind != 0)
+			if (g->fade2_kind != 0)         /* 0x02050D28: the second screen's alone */
 				return;
-			/* sub_02017AA8(1, 1, 1, 0x1F) */
+			AaFrame_Fade2Start(g, 1, 1, 1, 0x1F);  /* sub_02017AA8 */
 			AaPort_TouchVram(0);
 			t->restore_cursor = 0;
 			if (d >= 1 && t->state[d - 1] == AA_TS_TALK)
@@ -1574,9 +1582,11 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			g->fade_counter = 0;
 			g->fade_layers = 0x1F;
 			AaPort_Fade(2, 0x1F);
+			AaFrame_Fade2Start(g, 2, 0, 2, 0x0F);   /* 0x020511A4 */
 			AaInv_SetGameWord(g, ENTER_ROOM_WORD);
 			t->phase[d]++;
-		} else if (t->phase[d] == 1 && g->state_b2 == 1 && g->fade_kind == 0) {
+		} else if (t->phase[d] == 1 && g->state_b2 == 1 && g->fade_kind == 0
+		           && g->fade2_kind == 0) {     /* 0x020511F4 */
 			t->depth = 0;
 			t->state[0] = AA_TS_PANEL;
 			t->mode[0] = t->phase[0] = t->state_b3[0] = 0;
@@ -1584,7 +1594,7 @@ void AaTouch_State0A(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			AaPort_TouchVram(0);
 			if (t->byteea4 == 1)
 				t->byteea4 = 0;
-			/* sub_02017AA8(1, 0, 2, 0x0F) */
+			AaFrame_Fade2Start(g, 1, 0, 2, 0x0F);  /* sub_02017AA8 */
 		}
 		return;
 	default:

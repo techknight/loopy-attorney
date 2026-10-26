@@ -458,11 +458,9 @@ static void State3(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 // state_12 (0x02026D90): fade both screens out, then ask the touch screen
 // for request 0x36. Two sub-states and that is the whole of it.
 //
-// **The original waits for two fades and this waits for one.** It reads
-// globals + 0x46 (the main screen) and globals + 0x4E (the second), and
-// the port has no second screen: aa_vm.h keeps fade2_kind without ever
-// stepping it, so waiting on it here would hang for ever. DIFFERENCES.md
-// carries the entry; notes/docs/render.md has the reading.
+// It waits for both fades: globals + 0x46 (the main screen) and + 0x4E
+// (the second, whose count the port keeps though nothing shows it:
+// AaFrame_Fade2).
 //
 // Kind 2 is the fade out, against the kind 1 a scene starts with.
 #define FADE_OUT        2
@@ -490,12 +488,12 @@ static void State12(AaGlobals *g)
 		g->fade_counter = 0;
 		g->fade_layers = FADE_LAYERS;
 		AaPort_Fade(FADE_OUT, FADE_LAYERS);
+		AaFrame_Fade2Start(g, FADE_OUT, 0, 1, FADE_LAYERS);     /* 0x02026DD8 */
 		g->sub_state++;
 		break;
 	case 1:
-		// sub_02017E54's counter. The original tests the second
-		// screen's here too; see above for why this does not.
-		if (g->fade_kind != 0)
+		// Both screens' fades (0x02026E00 the second's).
+		if (g->fade_kind != 0 || g->fade2_kind != 0)
 			return;
 		// Once (read 0x02026D90-0x02026E28): sub-state 2 has no arm.
 		AaTouch_Request(g->touch, REQUEST_AFTER, g->lives);
@@ -1529,7 +1527,7 @@ static void State2(AaGlobals *g)
 		g->fade_counter = 0;
 		g->fade_layers = S2_FADE_LAYERS;
 		AaPort_Fade(S2_FADE_OUT, S2_FADE_LAYERS);
-		/* sub_02017AA8(2, 3, 1, 0x1F): the second screen's (aa_render.h) */
+		AaFrame_Fade2Start(g, 2, 3, 1, 0x1F);  /* sub_02017AA8: the second screen's (aa_render.h) */
 		g->sub_state++;
 		return;
 	case 3:

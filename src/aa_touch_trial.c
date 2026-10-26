@@ -368,7 +368,7 @@ void AaTouch_State02(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case 6:                                 /* 0x020525EC: the portrait */
 		switch (t->phase[d]) {
 		case 0:
-			/* sub_02017AA8(3, 1, 4, 0x1F): the second screen's fade */
+			AaFrame_Fade2Start(g, 3, 1, 4, 0x1F);  /* sub_02017AA8: the second screen's fade */
 			AaTouch_Layout(t, TRIAL_LAYOUT_LEAVE);
 			t->busy_byte = TRIAL_BUSY_LEAVE;
 			AaPort_TouchVram(1);
@@ -386,18 +386,21 @@ void AaTouch_State02(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			else
 				s->word3e = 0;
 			if (!AaAnim_Find(g, 2)) {
-				/* sub_02017AA8(2, 1, 2, 0xD) */
+				AaFrame_Fade2Start(g, 2, 1, 2, 0xD);  /* sub_02017AA8 */
 				t->phase[d]++;
 			}
 			break;
 		case 2:
-			/* the second screen's fade done: at once here */
+			if (g->fade2_kind != 0) /* 0x020526EC: the second screen's fade done */
+				break;
 			s->byte3b = 1;
 			AaPort_TouchVram(0);
-			/* sub_02017AA8(1, 1, 2, 0xD) */
+			AaFrame_Fade2Start(g, 1, 1, 2, 0xD);  /* sub_02017AA8 */
 			t->phase[d]++;
 			break;
 		case 3:
+			if (g->fade2_kind != 0) /* 0x0205272C */
+				break;
 			/* [display + 0x9C] = 0xB44 */
 			t->mode[d] = 4;
 			t->phase[d] = 0;
