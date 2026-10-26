@@ -182,7 +182,8 @@ static int SceneViewY(const AaScene *s)
 // 0xFFFE its verdict, 0xFFFD case 2's visitor room with Maya, 0xFFFC the
 // penalty bar, 0xFFFB the game over, 0xFFFA case 2's plan examine, 0xFFF9 the guilty verdict,
 // 0xFFF8 case 3's visitor room with Maya and Will turning about, from game state 4,
-// 0xFFF7 Sahwit's breakdown, the box cleared before the line).
+// 0xFFF7 Sahwit's breakdown, the box cleared before the line, 0xFFF6 the
+// "Witness Testimony" card).
 // LP_XEXAM_HIDE_AUTO: B every two seconds while the evidence examine
 // waits for a point, for a capture of its prompt hidden and shown.
 // 0, the default, never.
@@ -874,6 +875,10 @@ static void Logic(unsigned held, unsigned pressed)
 			0x0032, 0x000B, 0x00FF, 0x002E, 0x000C, 0x0050,
 			0x0C, 0x7FFF, 0x0C, 0x7FFF
 		};
+		// 0xFFF6: the "Witness Testimony" card ({28 0001}: game state 5).
+		static const uint16_t testimony[] = {
+			0x28, 0x0001, 0x0C, 0x7FFF, 0x0C, 0x7FFF
+		};
 
 		// (An investigation's section opens in game state 4.)
 		if ((g.state == 3 || (LP_GAME_GOTO == 0xFFF8 && g.state == 4))
@@ -897,6 +902,8 @@ static void Logic(unsigned held, unsigned pressed)
 				ctx.pc = visitor3;
 			else if (LP_GAME_GOTO == 0xFFF7)
 				ctx.pc = breakdown;
+			else if (LP_GAME_GOTO == 0xFFF6)
+				ctx.pc = testimony;
 			else
 				AaVm_GoTo(&ctx, &g, LP_GAME_GOTO);
 		}
