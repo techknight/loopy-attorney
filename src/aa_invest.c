@@ -213,6 +213,8 @@ static void Invest0(AaCtx *ctx, AaGlobals *g)
 
 	AaPort_ClearOam();              /* sub_02018694 */
 	AaPort_TextLayer();             /* sub_02020878 */
+	d->layer2_y = 0;                /* and its 0x02020910-0x02020914: layer 2 at (8, 0) */
+	d->layer2_x = 8;
 	/* sub_020234E4: the sound bank's set-up, not ported (state3_sub0),
 	   but for its head, the game's: the pool zeroed, the object pass
 	   switched on. */

@@ -2435,6 +2435,11 @@ static void test_slide(void)
 	the_character.flags = AA_OF_LIVE;
 	the_character.x = 0x80;
 	x0 = the_character.x;
+	// An opcode 3E armed through the slide, and the strip's bits of the
+	// context's second word set: the end clears the second word's alone
+	// (0x02017EC4), and 3F stays armed.
+	ctx.flags |= AA_CF_BITS79;
+	ctx.flags4 |= AA_CF4_STRIP_BLACK | AA_CF4_STRIP_WHITE;
 	for (frames = 0; slide.running && frames < 200; ++frames) {
 		int before = slide.counter;
 
@@ -2447,7 +2452,8 @@ static void test_slide(void)
 	// Both directions land the character on the default x, 0x80: the drop
 	// and the profile's remaining steps add up to it.
 	CHECK(the_character.x == 0x80 && x0 == 0x80);
-	CHECK(!(ctx.flags & AA_CF_BITS79) && !(ctx.flags & AA_CF_BIT12));
+	CHECK((ctx.flags & AA_CF_BITS79) == AA_CF_BITS79 && ctx.flags4 == 0);
+	ctx.flags &= ~AA_CF_BITS79;
 
 	// Kind 0 counts up to the limit instead.
 	Start(&ctx, &g, t);

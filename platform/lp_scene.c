@@ -546,11 +546,11 @@ void LP_SceneScroll(int x, int y)
 // moves, the whole 256 x 192 of it, and the picture that was there is
 // gone as it is on the DS (the script loads the next one after the
 // slide). The palette it sends is the strip's own, unless the script
-// context in use (sub_020250CC) has bit 10 of its flags set, when all
-// sixteen go black, or bit 9 (AA_CF_EFFECT_DUE), when each colour goes
-// through sub_0201C088(c, 0x20, 0) -- which clamps its level at 0x1F
-// and so leaves nothing of it: black as well -- or, failing both, bit 12,
-// when all sixteen go white.
+// context in use (sub_020250CC) has bit 10 of its **second** word set
+// (+4, AA_CF4_*), when all sixteen go black, or bit 9, when each colour
+// goes through sub_0201C088(c, 0x20, 0) -- which clamps its level at
+// 0x1F and so leaves nothing of it: black as well -- or, failing both,
+// bit 12, when all sixteen go white. Only the fifth case sets them.
 static int strip_running, strip_column = -1;
 
 // The strip's column for screen column k at position c, and whether it is
@@ -665,12 +665,16 @@ void LP_SceneSlideFrame(const AaCtx *ctx, const AaGlobals *g)
 	if ((int) c == strip_column)
 		return;
 	strip_column = (int) c;
-	if (ctx->flags & (AA_CF_BIT10 | AA_CF_EFFECT_DUE)) {
+	// The context's second word (0x0201F208: `ldr r1, [r7, #4]`), which
+	// only the fifth case sets; the port read the first until 2026-10-26,
+	// whose bits 9 and 10 are opcode 3E's and 40's -- a slide under an
+	// armed 3E went black.
+	if (ctx->flags4 & (AA_CF4_STRIP_BLACK | AA_CF4_STRIP_FADED)) {
 		for (k = 0; k < 16u; ++k) {
 			scene_pal[k] = 0;
 			LP_PalSetFaded(base + k, 0);
 		}
-	} else if (ctx->flags & AA_CF_BIT12) {
+	} else if (ctx->flags4 & AA_CF4_STRIP_WHITE) {
 		// 0x0201F2C0: bit 12 turns all sixteen white (0xFFFF there,
 		// the Loopy's 0x7FFF here).
 		for (k = 0; k < 16u; ++k) {

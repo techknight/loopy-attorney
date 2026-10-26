@@ -302,6 +302,11 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	AaPort_DisplayPreset(0x14);
 	AaPort_DisplayPreset(0x15);
 	AaPort_TextLayer();             /* sub_02020878 */
+	// and the routine's 0x02020910-0x02020914: layer 2's scroll back at
+	// (8, 0), which a part's start left as the last overlay or drift had
+	// it until 2026-10-26.
+	d->layer2_y = 0;
+	d->layer2_x = 8;
 
 	AaPort_Transfer(SCENE_ART_1, 0x3800, 0x800, 0x12);
 	AaPort_Transfer(SCENE_ART_2, 0, 0x1000, 0x12);

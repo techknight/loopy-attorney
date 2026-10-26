@@ -173,10 +173,13 @@ int AaInv_SlideIn(AaTouchSlot *s)
 		return 0;
 	}
 	s->hidden = 0;                  /* +5 = 0 once the delay is out */
+	// Frames 0..8 each a call that returns 0, and the end marker met on
+	// the tenth (0x02037950); the port answered 1 on the ninth until
+	// 2026-10-26, and Talk's and Move's plates came in a frame early.
 	if (s->frame >= SLIDE_FRAMES)
 		return 1;
 	s->frame++;
-	return s->frame >= SLIDE_FRAMES;
+	return 0;
 }
 
 // Start (sub_02025C24(0), effect 0x31) and R (effect 0x31, the record),
@@ -264,15 +267,22 @@ void AaInv_PanelStep(AaTouchScreen *s)
 // port's A key is the tap; the plates' own phase machine (0x020BC53C)
 // is modelled here by its counts.
 
-// The plates' flip when one is chosen (sub_02054210's phases): the
-// chosen plate shrinks from 100 to 90 by 4, grows back by 8, slides
-// over a nine-frame table, holds 31 frames, then turns by 0x5B0 a frame
-// until 0x3C71. Frame counts, not the drawing.
-#define FLIP_SHRINK    3
-#define FLIP_GROW      2
-#define FLIP_HOLD      31
+// The plates' flip when one is chosen (sub_02054210's four subs): the
+// chosen plate shrinks from 100 by 4 to 0x5A (4 frames), grows back by 8
+// (3), then the other three walk their table -- 0x020BC614 for Examine
+// and Talk (keys 0, 0xF, 0x1E: 32 calls), 0x020BC5E4 for Move and
+// Present (keys 0, 0xC, 0x18: 26) -- while the chosen one closes in; then
+// 8 frames held and 11 turns of 0x5B0 to 0x3C71. 58 or 52 frames: the
+// port had 56 for all four until 2026-10-26. Frame counts, not drawing.
+#define FLIP_SHRINK    4
+#define FLIP_GROW      3
+#define FLIP_WALK_02   32
+#define FLIP_WALK_13   26
+#define FLIP_HOLD      8
 #define FLIP_TURN      11       /* ceil(0x3C71 / 0x5B0) */
-#define FLIP_FRAMES    (FLIP_SHRINK + FLIP_GROW + SLIDE_FRAMES + FLIP_HOLD + FLIP_TURN)
+#define FLIP_FRAMES(cursor) (FLIP_SHRINK + FLIP_GROW \
+                             + (((cursor) & 1u) ? FLIP_WALK_13 : FLIP_WALK_02) \
+                             + FLIP_HOLD + FLIP_TURN)
 // The plates come in through the table's phase 1 (0x02054920): every
 // frame the outer plates' x moves 8 toward its rest, the size 4 toward
 // 100 and the angle 0x400 toward its end -- 0x4000 down to 0 for two of
@@ -307,10 +317,13 @@ static void PlateHighlight(AaTouch *t, unsigned cursor, unsigned kind)
 // on the record's request) and it was a gap until the record's screens
 // were transcribed (2026-09-23): one frame to set the slide up
 // (sub_020540D8(0), the bottom pair's delay of four at +0x37), then
-// each plate walks the nine-frame slide table through sub_02037924,
-// the top pair at once and the bottom pair four frames later; when all
-// four have walked it, bit 1 goes on and the block is at phase 8.
+// each plate walks its slide table through sub_02037924 -- 0x020BC5B4 or
+// 0x020BC644, keys 0, 0xA, 0xB: the end met on the 12th call -- the top
+// pair at once and the bottom pair four frames later; when all four
+// have walked it, bit 1 goes on and the block is at phase 8. 16 frames
+// (13 until 2026-10-26: the record opened three frames early).
 #define PLATES_OUT_DELAY 4
+#define PLATES_OUT_CALLS 12
 static void PlatesInit(AaGlobals *g, AaTouchScreen *s)
 {
 	unsigned i;
@@ -328,7 +341,7 @@ static void PlatesInit(AaGlobals *g, AaTouchScreen *s)
 	s->count = 0;
 }
 
-static void PlatesStep(AaTouchScreen *s)
+static void PlatesStep(const AaGlobals *g, AaTouchScreen *s)
 {
 	switch (s->byte1d) {            /* the block's phase */
 	case 0:                         /* init, once more: sub_02054ABC */
@@ -347,14 +360,14 @@ static void PlatesStep(AaTouchScreen *s)
 		if (s->byte1e == 0) {
 			s->count = 0;
 			s->byte1e = 1;
-		} else if (++s->count >= PLATES_OUT_DELAY + SLIDE_FRAMES) {
+		} else if (++s->count >= PLATES_OUT_DELAY + PLATES_OUT_CALLS) {
 			s->flags22 |= 2;
 			s->byte1d = 8;
 			s->byte1e = 0;
 		}
 		break;
 	case 7:                         /* the chosen one flips */
-		if (++s->count >= FLIP_FRAMES) {
+		if (++s->count >= FLIP_FRAMES(g->ui_bytea)) {
 			s->flags22 |= 2;
 			s->byte1d = 8;
 		}
@@ -583,9 +596,9 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			break;
 		case 2:
 			if (!(s->flags22 & 1)) {
-				PlatesStep(s);
+				PlatesStep(g, s);
 			} else if (AaPiece_Settled(&t->pieces) && t->busy_byte == 0) {
-				PlatesStep(s);
+				PlatesStep(g, s);
 				t->busy_word = 0;
 				if (t->request != REQ_AWAY && t->request != REQ_RECORD)
 					t->request = 0;
@@ -602,7 +615,7 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		break;
 	case 4:
 		// The menu's input.
-		PlatesStep(s);
+		PlatesStep(g, s);
 		AaInv_PanArrows(g);
 		AaPort_CommandMenu(g->ui_bytea, g->character_shown ? 4 : 2, 1);
 		if (g->state == STATE_RECORD) {
@@ -688,10 +701,13 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		// -- cursor + 6 for both the touch screen and the game.
 		switch (t->phase[d]) {
 		case 0:
-			PlatesStep(s);
+			PlatesStep(g, s);
 			if (t->highlight == 2) {
+				// The flip restarted whole (0x0205A1A4-0x0205A1B0),
+				// its count with it.
 				s->byte1d = 7;
 				s->byte1e = 0;
+				s->count = 0;
 				t->hold = MENU_HOLD;
 				t->phase[d]++;
 			}
@@ -701,7 +717,7 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				t->leaving = 1;
 			else
 				t->hold--;
-			PlatesStep(s);
+			PlatesStep(g, s);
 			if (s->flags22 & 2) {
 				g->sub_state = (uint8_t) (g->ui_bytea + 6);
 				g->state_b3 = 0;
@@ -772,7 +788,7 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case 8:
 		// After a present from the record: the plates gone, then the
 		// record again.
-		PlatesStep(s);
+		PlatesStep(g, s);
 		if (s->flags22 & 2) {
 			t->state[d] = AA_TS_PANEL;
 			t->mode[d] = t->phase[d] = t->state_b3[d] = 0;

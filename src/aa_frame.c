@@ -213,7 +213,11 @@ void AaFrame_SlideStep(AaCtx *ctx, AaGlobals *g)
 			return;
 	}
 	slide->running = 0;
-	ctx->flags &= ~(AA_CF_BITS79 | AA_CF_BIT12);
+	// The context's **second** word's three strip bits
+	// (0x02017EC4-0x02017EE4). Until 2026-10-26 this cleared the first
+	// word's 0x80, 0x200 and 0x1000 -- opcode 3E/3F's armed and due bits
+	// among them, so a slide ending under an armed 3F disarmed it.
+	ctx->flags4 &= ~(AA_CF4_STRIP_FADED | AA_CF4_STRIP_BLACK | AA_CF4_STRIP_WHITE);
 }
 
 // sub_020193A8.

@@ -31,7 +31,13 @@
 #define AA_CF_EFFECT_DUE   0x00000200u
 #define AA_CF_BITS79       0x00000280u  // opcode 3E sets both of the two above
 #define AA_CF_BIT10        0x00000400u  // cleared by opcode 40; likewise
-#define AA_CF_BIT12        0x00001000u  // cleared when a slide ends; likewise
+// The context's second word (+0x04): the slide strip's colours. Only the
+// fifth case's sub-commands 0x35, 0x36 and 0x48 set them (0x0205BCA8,
+// 0x0205BCC4, 0x0205C1F8), so in cases 1-4 the strip keeps its own; a
+// slide's end clears all three (0x02017EC4-0x02017EE4).
+#define AA_CF4_STRIP_FADED 0x00000200u  // each colour through sub_0201C088(c, 0x20, 0)
+#define AA_CF4_STRIP_BLACK 0x00000400u
+#define AA_CF4_STRIP_WHITE 0x00001000u
 #define AA_CF_SKIP_OK      0x00000800u  // fast-forward allowed: the message was read before
 #define AA_CF_SKIPPING     0x00002000u  // fast-forward is being held
 #define AA_CF_ADVANCE_2    0x00004000u  // the same as AA_CF_ADVANCE, set elsewhere (not yet read)
@@ -66,6 +72,7 @@ typedef struct AaPad {
 
 typedef struct AaCtx {
 	uint32_t flags;                 // +0x00
+	uint32_t flags4;                // +0x04  AA_CF4_*
 	const uint16_t *pc;             // +0x0C  the script pointer
 	const uint16_t *msg;            // +0x10  start of the current message
 	uint16_t token;                 // +0x14  current token; the glyph number once 0x80 is taken off
