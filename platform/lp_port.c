@@ -48,6 +48,8 @@
 #include "lp_menu.h"
 #include "lp_choice.h"
 #include "lp_game.h"
+#include "lp_mouse.h"
+#include "lp_statecrc.h"
 #include "lp_save.h"
 #include "lp_strip.h"
 #include "lp_text.h"
@@ -301,6 +303,9 @@ void LP_PortSectionLoaded(unsigned section)
 
 void AaPort_SceneText(unsigned part)
 {
+	// A part's start (both callers, src/aa_state.c and src/aa_invest.c),
+	// or a resume, whose own tag replaces this one.
+	LP_StateCrcLater("part");
 	LP_WindowTextPalette();         /* its transfer to OBJ palette 0 */
 	if (part == section_loaded)
 		return;
@@ -681,10 +686,18 @@ void AaPort_TitleReset(void)
 {
 	LP_ChoiceClose();
 	AaPort_Dim(0, 0);
+	// And from the statics audit (2026-10-26): the question's blank,
+	// which the logo's load would take away a few frames on anyway, and
+	// a mouse click's choice still pressing its keys.
+	AaPort_MenuScreen(0);
+	LP_MouseCancel();
+	LP_StateCrcArm("title");
 }
 
 void AaPort_TitleMenu(unsigned what, unsigned cursor, unsigned count)
 {
+	if (what != AA_TITLE_MENU_OFF)
+		LP_StateCrcFire("title");       /* the title at rest, its menu up */
 	LP_StripTitle(what, cursor, count);
 }
 

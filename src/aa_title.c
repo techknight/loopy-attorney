@@ -27,6 +27,7 @@
 #include "aa_anim.h"
 #include "aa_element.h"
 #include "aa_render.h"
+#include "aa_section.h"
 #include "aa_sound.h"
 #include "aa_state.h"
 #include "aa_touch.h"
@@ -194,9 +195,8 @@ void AaState_Title(AaCtx *ctx, AaGlobals *g)
 		AaPort_CommandMenu(0, 0, 0);
 		AaPort_TitleReset();
 		// The part and the progress a fresh cartridge starts with. The
-		// rest of the DS's reset (the OAM, the palettes, the display
-		// defaults) is the platform's own start-up; the language byte it
-		// keeps is English here, always. After a save from Start the
+		// language byte the DS's reset keeps is English here, always.
+		// After a save from Start the
 		// game comes back here with a part behind it: the reset's
 		// touch machine (depth 0, state 00), its contexts (the box
 		// down) and its OAM (the objects hidden) are done here.
@@ -208,6 +208,42 @@ void AaState_Title(AaCtx *ctx, AaGlobals *g)
 		// corners are the platform's.
 		AaPort_IconCorners();
 		AaAnim_ClearPool(g);            /* sub_020234E4, 0x02018D28 */
+		// The rest of sub_02018A84's table that is the game's (found by
+		// the state fingerprints of 2026-10-26: after a quit these still
+		// held the quit case's): the scene record's 0x98 bytes
+		// (0x02018B20) -- its talk table further on is not in them --
+		// and its eight script sprites (0x020CE0F8, 0x02018C48; free is
+		// the port's word for the DS's zeroed slot); the slide block
+		// (0x020CDECC, 0x02018B68); the record's block with its lists
+		// (0x020CDF88, 0x02018BE0; empty, as the power-on leaves it); and
+		// the display's eight presets (sub_020186B4, 0x02018CB8).
+		if (g->scene) {
+			AaScene *s = g->scene;
+
+			s->flags = 0;
+			s->picture = s->picture_before = 0;
+			s->picture_changed = 0;
+			s->flags15 = 0;
+			s->scrolling = 0;
+			s->scroll_x = s->scroll_y = 0;
+			s->scroll_dx = s->scroll_dy = 0;
+			s->flags22 = 0;
+			AaScene_Clear(s);
+		}
+		if (g->slide)
+			memset(g->slide, 0, sizeof *g->slide);
+		if (g->screen) {
+			memset(g->screen, 0, sizeof *g->screen);
+			AaRecord_Clear(g->screen);
+		}
+		AaPort_DisplayPreset(1);
+		AaPort_DisplayPreset(2);
+		AaPort_DisplayPreset(3);
+		AaPort_DisplayPreset(4);
+		AaPort_DisplayPreset(0x12);
+		AaPort_DisplayPreset(0x13);
+		AaPort_DisplayPreset(0x14);
+		AaPort_DisplayPreset(0x15);
 		// sub_02018A84 clears all 128 OAM entries, not the objects'
 		// alone: the benches and the witness stand (AaPort_Control's
 		// entries, OAM 30-33) stood on the title after a suspend from a
@@ -394,15 +430,17 @@ static void SelectShow(const AaGlobals *g, unsigned flags)
 
 // Start the part `part` the way the episode select and Continue do: the
 // part at +0x69, the game word the part table names (0x020AAAE8: state 3
-// sub-state 0 for part 0, state 4 for the investigations), and the
-// touch record 0x1B (state 1B at mode 0), which takes the scene's own
-// request from there.
+// sub-state 0 for a trial, state 4 for an investigation), and the touch
+// record 0x1B (state 1B at mode 0), which takes the scene's own request
+// from there. The table, not "part 0 or not": a save made at an
+// investigation's end names the trial after it, and Continue ran that
+// trial as an investigation until 2026-10-26.
 static void StartPart(AaGlobals *g, unsigned part)
 {
 	AaTouch *t = g->touch;
 
 	g->section = (uint8_t) part;
-	g->state = (uint8_t) (part == 0u ? 3u : 4u);
+	g->state = (uint8_t) AaSection_PartState(part);
 	g->sub_state = 0;
 	g->state_b2 = 0;
 	g->state_b3 = 0;
@@ -864,6 +902,10 @@ static void SelectPhase(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		TopReset(0);                    /* the block zeroed, no hold */
 		AaPort_TitleArt(AA_TITLE_ART_LOGO);
 		Fade(g, 1, 1, BOOT_FADE_LAYERS);
+		// g[0x34] back to 0 (0x0204B3A4): the reveal is over. Kept, the
+		// next case's every answer to the save question stopped the
+		// music (src/aa_save.c, sub_02025788) until the power went off.
+		g->reveal = 0;
 		t->phase[d] = 1;
 		SelectShow(g, 0);
 		return;

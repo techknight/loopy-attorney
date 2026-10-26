@@ -1304,10 +1304,11 @@ static void Popup8Up(AaGlobals *g)
 
 	AaScreen_ItemArt(g->popup_item);
 
-	// Duck the music. The original passes globals.s16[0x3A] >> 1, and
+	// Duck the music. The original passes globals.s16[0x3A] >> 1 (the
+	// volume, AaSound's +0x3A: 0x7F from sub_020259A0), and
 	// AaSound_MusicRamp halves again -- that second halving is
 	// sub_020253D4's own, so both belong.
-	AaSound_MusicRamp(g->sound, (unsigned) (g->music_level >> 1),
+	AaSound_MusicRamp(g->sound, (unsigned) ((int16_t) g->sound->volume >> 1),
 	                  POPUP_DUCK_FRAMES);
 	AaSound_Effect(POPUP_EFFECT);
 

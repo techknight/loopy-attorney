@@ -1,0 +1,10 @@
+# The symbols tools/aa_statecrc.py expects to differ between two state
+# fingerprints of the same game state, and why. A name with no reason
+# here that differs is a finding: state that outlived its owner.
+
+# One line each: <source file>:<symbol> <why>.
+
+# this check's own
+lp_statecrc.c:seq LP_STATE_CRC's dump counter
+lp_statecrc.c:later LP_STATE_CRC's pending tag
+lp_statecrc.c:armed LP_STATE_CRC's armed tag

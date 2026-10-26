@@ -1,0 +1,31 @@
+# The sites inside cited DS routines that the port follows under another
+# name, or does not follow, and why: tools/aa_coverage.py reads this.
+# Addresses only. Kinds and codes are in that tool's docstring.
+
+# -- the SDK's memory primitives: each call differs by its arguments,
+# so each needs its own citation or S line
+P 020073EC fill by halfwords (value, destination, bytes)
+P 02007404 copy by halfwords (source, destination, bytes)
+P 0200744C fill by words (value, destination, bytes)
+P 02007498 copy by words (source, destination, bytes)
+P 020074EC fill by bytes (destination, value, bytes)
+
+# -- the blocks the title's reset clears (sub_02018A84; notes on its
+# table are the reader's own): an address inside counts as cited when
+# the base is
+B 020CEB08 2CC the globals
+B 020CE060 98 the top screen's scene record
+B 020CF4B4 3A0 the main script context
+B 020CF114 3A0 the touch screen's script context
+B 020CDECC 10 the slide block
+B 020CDF3C 18 a slot source
+B 020CDF54 34 a slot source
+B 020CDEC4 8 the cross-examination's block
+B 020CDF24 18 the investigation's block
+B 020CDF88 58 the record and pop-up block
+B 022735C0 3C the backup header
+B 022735FC 5588 the save slot in RAM
+B 020CDEFC 14 the work-RAM arena's cursor (sub_02019844)
+B 020D36D4 EAC the touch block
+B 020CE0F8 A0 eight 0x14-byte list records
+B 020D2C54 A80 the object pool

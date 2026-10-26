@@ -3673,11 +3673,16 @@ static void test_record_popup(void)
 	g.return_state = 0x0104;        // the investigation's [1]
 	g.popup_item = 27;
 	g.lives = 5;
+	g.sound->volume = 0x7F;         /* sub_020259A0's +0x3A */
+	g.sound->state = AA_MUS_PLAYING;        /* a part's music, playing */
 
 	// [0]: up. The slide starts from row 0 at twelve a frame with the
 	// sprites at 0x110, the request goes out with b3 3 in the game
-	// state -- the penalty count untouched -- and [3] waits.
+	// state -- the penalty count untouched -- and [3] waits. The music
+	// ducks to (0x7F >> 1) halved: 0x1F, not to nothing.
+	port_trace.volume_target = 0xFFu;
 	TouchFrame(&ctx, &g, &idle);
+	CHECK(port_trace.volume_target == 0x1F);
 	CHECK(g.sub_state == 3 && g.state_b3 == 3 && g.lives == 5);
 	CHECK(touch.request == 0x18);
 	CHECK(g.screen->slide == 1 && g.screen->step == 12 && g.screen->ring == 0);
@@ -4069,6 +4074,9 @@ static void test_save(void)
 	           300, &idle);
 	CHECK(touch.mode[0] == 3 && touch.phase[0] == 1 && g.card_option == 1);
 	CHECK(port_trace.title_art == AA_TITLE_ART_LOGO);
+	// The select at rest puts g[0x34] back (0x0204B3A4): the next case's
+	// save question leaves the music alone.
+	CHECK(g.reveal == 0);
 }
 
 // **The suspend's resume, then Start again.** The slot keeps the touch
@@ -4309,6 +4317,14 @@ static void test_title(void)
 		g.byte_df10 = 1;
 		ctx.message = 0x1A3;
 		ctx.flags2 |= AA_CF2_NO_BLIPS;
+		/* and the blocks beside them (2026-10-26): the scene record and
+		   its sprites, the slide, the record's lists */
+		g.scene->picture = 0x42;
+		g.scene->scroll_x = 0x80;
+		g.scene->sprite[2].id = 7;
+		g.slide->running = 3;
+		g.screen->evidence_count = 4;
+		g.screen->evidence[0] = 9;
 		CHECK(AaElement_TakeFirst(g.elements, 0, 0, 8, 8, 0, AA_HIT_TAP) >= 0);
 		AaPort_CommandMenu(1, 4, 1);
 		port_trace.effects_stopped_all = 0;
@@ -4327,6 +4343,9 @@ static void test_title(void)
 		CHECK(g.read_msgs[3] == 0 && g.ui_bytea == 0 && g.character_shown == 0);
 		CHECK(g.ui2_word4 == 0 && g.place[0] == 0);
 		CHECK(g.rng == AA_RNG_SEED && g.byte_df10 == 1);
+		CHECK(g.scene->picture == 0 && g.scene->scroll_x == 0);
+		CHECK(g.scene->sprite[2].id == AA_SPRITE_FREE && g.slide->running == 0);
+		CHECK(g.screen->evidence_count == 0 && g.screen->evidence[0] == AA_RECORD_EMPTY);
 		CHECK(g.touch == wired && g.scene == scene_at && g.state == 1 && g.sub_state == 1);
 		CHECK(g.progress == 0x10 && g.section == 0);
 		g.sub_state = 0;                    /* and the title from its start */
@@ -4393,6 +4412,28 @@ static void test_title(void)
 	TOUCH_UNTIL(g.state != 1, 400, &idle);
 	CHECK(g.state == 4 && g.sub_state == 0 && g.section == 5);
 	CHECK(g.place[3] == 7);
+
+	// Continue from a save at an investigation's end: it names the trial
+	// after it, part 2, and the part table (0x020AAAE8) starts a trial
+	// in game state 3, not 4.
+	StartBig(&ctx, &g);
+	memset(&port_trace, 0, sizeof port_trace);
+	AaTouch_Reset(&touch);
+	port_save.valid = 1;
+	port_save.part = 2;
+	port_save.progress = 0x11;
+	g.state = 1;
+	g.sub_state = 0;
+	g.fade_kind = 0;
+	TOUCH_UNTIL(touch.state[0] == AA_TS_TITLE && touch.mode[0] == 1
+	            && touch.phase[0] == 2, 400, &idle);
+	CHECK(g.card_option == 1);
+	TouchFrame(&ctx, &g, &a_key);
+	TOUCH_UNTIL(touch.mode[0] == 4 && touch.phase[0] == 1, 200, &idle);
+	CHECK(touch.mode[0] == 4 && g.section == 2);
+	TouchFrame(&ctx, &g, &a_key);
+	TOUCH_UNTIL(g.state != 1, 400, &idle);
+	CHECK(g.state == 3 && g.sub_state == 0 && g.section == 2);
 	memset(&port_save, 0, sizeof port_save);
 
 	// And the episode select's count: case 3 reached offers three.
@@ -5352,7 +5393,10 @@ static void test_game_state(void)
 		CHECK(g.state_b2 == 0 && g.ui2_byte1 == 0);
 		AaState_Run(&ctx, &g, &idle);
 		CHECK(g.state_b2 == 1 && g.slide->kind == 1 && g.slide->character == 2);
-		g.slide->running = 1;
+		// sub_02017F44 starts the slide itself (0x02017F7C): the test
+		// used to set running here, and so never saw that the port did
+		// not (2026-10-26).
+		CHECK(g.slide->running == 1 && g.slide->counter == 0x1E && g.slide->limit == 0x1F);
 		ctx.byte5a = 0;
 		AaState_Run(&ctx, &g, &idle);
 		CHECK(g.state_b2 == 1);         // the slide still running
@@ -5379,7 +5423,10 @@ static void test_game_state(void)
 		AaState_Run(&ctx, &g, &idle);
 		CHECK(g.state_b2 == 2 && slide.kind == 1);
 		CHECK(slide.character == 2 && slide.slot == 0x0B);
-		slide.running = 0;              // the slide block's +4, which [2] waits on
+		CHECK(slide.running == 1 && slide.counter == 0x1E);     /* sub_02017F44's */
+		AaState_Run(&ctx, &g, &idle);
+		CHECK(g.state_b2 == 2);         // [2] waits on the slide block's +4
+		slide.running = 0;              // as the frame's slide ends it
 		AaState_Run(&ctx, &g, &idle);
 		CHECK(g.state_b2 == 3 && g.ui2_byte1 == 0x14);
 		// Case 3: the panel numbers go back, the window is slid in

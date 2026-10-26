@@ -345,6 +345,21 @@ static void XeArrowsHide(void);          /* below, with the testimony */
 #define XE_PRESS_SLIDE_SLOT 1u
 #define XE_PRESS_SLIDE_CHAR 2u
 
+// The rest of sub_02017F44(art, 0x1E, 0x1F, 1): it is not only the art's
+// copy -- it starts the slide itself (0x02017F7C-0x02017F88: running =
+// 1, counter = 0x1E, limit = 0x1F, and the scene's scroll stopped).
+// Opcode 1A writes the same words after it; the cross-examination's
+// press and its end did not, so the [1] after each, which waits for the
+// slide to finish, went on at once and the court never slid across
+// (the routine review, 2026-10-26).
+static void SlideRun(AaGlobals *g)
+{
+	g->slide->running = 1;
+	g->slide->counter = 0x1E;
+	g->slide->limit = 0x1F;
+	g->scene->scrolling = 0;
+}
+
 static void Xe4(AaCtx *ctx, AaGlobals *g)
 {
 	switch (g->state_b2) {
@@ -357,6 +372,7 @@ static void Xe4(AaCtx *ctx, AaGlobals *g)
 		g->slide->character = XE_PRESS_SLIDE_CHAR;
 		g->slide->slot = XE_PRESS_SLIDE_SLOT;
 		AaPort_SlideGraphics();         // sub_02017F44(0x021F2F00, 0x1E, 0x1F, 1): opcode 1A's read
+		SlideRun(g);
 		AaFrame_WindowStart(ctx, g, 4);
 		g->state_b2++;
 		break;
@@ -734,6 +750,7 @@ static void Xe5(AaCtx *ctx, AaGlobals *g)
 		// sub_02017F44 here where [4] sends the same block through
 		// sub_02019878: two copy routines, one piece of art.
 		AaPort_SlideGraphics();         // sub_02017F44(0x021F2F00, 0x1E, 0x1F, 1), as opcode 1A
+		SlideRun(g);
 		AaFrame_WindowStart(ctx, g, 4);
 		g->state_b2++;
 		break;

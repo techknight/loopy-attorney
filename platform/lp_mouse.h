@@ -16,6 +16,8 @@
 void LP_MouseInit(void);
 // Whether a mouse is on the port (the pad is inert while one is).
 int LP_MouseOn(void);
+// Drop a click's choice still under way (the title's reset).
+void LP_MouseCancel(void);
 // One frame's input: the mouse's motion and buttons as the game's keys.
 // 0 (and no keys) when no mouse is present.
 int LP_MouseInput(unsigned *held, unsigned *pressed);

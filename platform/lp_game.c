@@ -57,6 +57,7 @@
 #include "aa_script_data.h"
 #include "aa_save.h"
 #include "lp_save.h"
+#include "lp_statecrc.h"
 #include "aa_title.h"
 #include "aa_gen/aa_script_gen.h"
 #include "aa_gen/aa_window_gen.h"
@@ -348,6 +349,8 @@ int LP_GameSuspendWrite(void)
 	int tdy;
 	uint8_t *text;
 
+	LP_StateCrcDump("susp");
+
 #ifdef LP_LOADTRACE
 	LP_TraceMark('W', AaSave_KeptDisplay()->flags, display.flags);
 #endif
@@ -521,6 +524,7 @@ int LP_GameSuspendRead(void)
 	             | (uint32_t) h.window_shown << 16 | (uint32_t) ctx.window_shown << 24);
 	resume_marks = 8;
 #endif
+	LP_StateCrcLater("resume");
 	return 1;
 }
 
@@ -1165,7 +1169,10 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	// offset) & 0xFF (0x0201D5A4-0x0201D5FC); AaFrame_Scroll moves the
 	// offset 14 a frame while opcode 46's scroll runs, and opcode 1F puts
 	// it at 8, where it stays until the next picture. The restore reads
-	// the backdrop shifted, the whole view each frame it moves.
+	// the backdrop shifted, the whole view each frame it moves. Only
+	// while 0x42 is the backdrop loaded, not only the one asked for: a
+	// quit under the lines left the scene's word at 0x42 and scrolled the
+	// title's logo instead (the statics audit, 2026-10-26).
 	{
 		static unsigned lines_x = 0xFFFFu, lines_loads;
 
@@ -1173,7 +1180,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 			lines_loads = LP_SceneLoads();  // a load put the view back at 0
 			lines_x = 0xFFFFu;
 		}
-		if (scene.picture == 0x42u && !LP_SceneLent()) {
+		if (scene.picture == 0x42u && LP_ScenePicture() == 0x42u && !LP_SceneLent()) {
 			unsigned ox = display.layer1_x & 0xFFu;
 
 			if (ox != lines_x) {
@@ -1421,6 +1428,7 @@ void LP_GameStep(unsigned held, unsigned pressed)
 			       (unsigned) ctx.message, (unsigned) g.state);
 	}
 #endif
+	LP_StateCrcFrame();
 #ifdef LP_STATS_SERIAL
 	// **A console reading** (LoopyMSE under-reports cost): once a second,
 	// one short line on the debug port -- frames drawn, game frames run,

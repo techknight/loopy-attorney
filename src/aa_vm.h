@@ -398,8 +398,10 @@ typedef struct AaGlobals {
 	uint8_t confetti_x[AA_CONFETTI_COUNT];
 	uint8_t confetti_y[AA_CONFETTI_COUNT];
 	uint8_t confetti_pal[AA_CONFETTI_COUNT];
-	int16_t music_level;            // +0x3A  **signed**; game state 8 ducks
-	                                //   the music to (music_level >> 1)
+	// +0x3A is AaSound.volume (sub_020259A0). This was a second copy of
+	// it that nothing wrote, so the pop-up ducked the music to nothing
+	// (2026-10-26); the two bytes are kept so a suspend's layout holds.
+	int16_t unused_3a;
 	uint16_t rng;                   // +0x3C  sub_0201A1C0's state
 	// The port's own: how many times the generator has been asked.
 	// Matching the original is not about stepping it every frame, it is

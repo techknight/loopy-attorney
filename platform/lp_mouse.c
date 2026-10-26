@@ -94,6 +94,14 @@ void LP_MouseInit(void)
 }
 
 int LP_MouseOn(void) { return on; }
+
+// A click's choice still pressing its keys is dropped: the title's reset
+// (a quit within the few frames a click on No takes could otherwise
+// steer the title's own menu, which reads the same cursor).
+void LP_MouseCancel(void)
+{
+	mouse.go.active = 0;
+}
 int LP_MouseX(void) { return mouse.x; }
 int LP_MouseY(void) { return mouse.y; }
 
