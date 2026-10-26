@@ -86,6 +86,12 @@
 #define ARROW_W   0x14
 #define ARROW_H   0x40
 #define ARROW_RIGHT_X 0xEC
+// The list's own pair, from 0x020B1264 (0x02084BB8): the side bars'
+// whole height, where the detail's (above) are its shorter bars'.
+#define LIST_ARROW_Y       0x38
+#define LIST_ARROW_W       0x18
+#define LIST_ARROW_H       0x60
+#define LIST_ARROW_RIGHT_X 0xE8
 
 // The slides' rests and steps.
 #define PLATE_BELOW    (-0x32)  /* the bottom plates start 50 below their rest */
@@ -263,9 +269,20 @@ static void TakeElements(AaGlobals *g, AaTouchScreen *s, unsigned kind)
 		}
 		if ((c->profiles ? c->profile_last_row : c->last_row) == 0)
 			return;
-	} else if (Count(g, c->profiles) < 2u) {
+		// The list's arrows: 0x020B1264's rectangles, press kind
+		// (0x02084BFC, 0x02084C94).
+		e = AaElement_TakeFirst(g->elements, 0, LIST_ARROW_Y, LIST_ARROW_W, LIST_ARROW_H,
+		                        0x10, AA_HIT_PRESS);
+		if (e >= 0 && s->taken < AA_TOUCH_ELEMENTS)
+			s->element[s->taken++] = (uint8_t) e;
+		e = AaElement_TakeFirst(g->elements, LIST_ARROW_RIGHT_X, LIST_ARROW_Y,
+		                        LIST_ARROW_W, LIST_ARROW_H, 0x11, AA_HIT_PRESS);
+		if (e >= 0 && s->taken < AA_TOUCH_ELEMENTS)
+			s->element[s->taken++] = (uint8_t) e;
 		return;
 	}
+	if (Count(g, c->profiles) < 2u)
+		return;
 	e = AaElement_TakeFirst(g->elements, 0, ARROW_Y, ARROW_W, ARROW_H, 0x10, AA_HIT_TAP);
 	if (e >= 0 && s->taken < AA_TOUCH_ELEMENTS)
 		s->element[s->taken++] = (uint8_t) e;

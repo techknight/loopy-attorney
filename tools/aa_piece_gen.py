@@ -15,7 +15,9 @@ What that machine reads from a record, and what this bakes:
     +0x00  u32  kind        what it draws (the art's number)
     +0x04  u16  group
     +0x06  u16  x, y        where it rests
-    +0x0A  u16  x2, y2      where it comes in from (the DS uses +0x12..)
+    +0x0A  u16  x2, y2      its element's and the hit tests' origin
+                            (0x02039050, 0x02039208, ..), 12 px below
+                            the rest for 14 pieces
     +0x0E  u16  w, h
     +0x12  u8   direction   0 up, 1 down, 2 left, 3 right, 4 none
     +0x13  s8   step        pixels a frame (always 4)
@@ -81,7 +83,7 @@ def main(argv):
             print(f'aa_piece_gen: piece {n} has handler {handler:#010x} '
                   'outside the ARM9', file=sys.stderr)
             return 1
-        rows.append((kind, group, x, y, w, h, direction, step, frames,
+        rows.append((kind, group, x, y, x2, y2, w, h, direction, step, frames,
                      1 if handler else 0, hit, bits))
     stamp = 'DO NOT' + ' COMMIT:'
     lines = [
@@ -99,6 +101,9 @@ def main(argv):
         '\tuint8_t kind;                   // the art',
         '\tuint8_t group;',
         '\tint16_t x, y;                   // where it rests',
+        '\t// +0x0A, +0x0C: the origin of its element and of the hit tests',
+        '\t// (sub_02038E88, 0x02039050), which is not always where it rests',
+        '\tint16_t hx, hy;',
         '\tuint8_t w, h;',
         '\tuint8_t direction;              // 0 up, 1 down, 2 left, 3 right, 4 none',
         '\tuint8_t step;                   // pixels a frame',
@@ -111,14 +116,14 @@ def main(argv):
         f'static const AaPieceRow aa_piece_rows[{COUNT}] = {{',
     ]
     for r in rows:
-        kind, group, x, y, w, h, d, st, fr, hd, hit, bits = r
-        lines.append(f'\t{{ {kind}u, {group}u, {x}, {y}, {w}u, {h}u, {d}u, '
+        kind, group, x, y, hx, hy, w, h, d, st, fr, hd, hit, bits = r
+        lines.append(f'\t{{ {kind}u, {group}u, {x}, {y}, {hx}, {hy}, {w}u, {h}u, {d}u, '
                      f'{st}u, {fr}u, {hd}u, {hit}u, {bits:#06x}u }},')
     lines += ['};', '', '#endif', '']
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write('\n'.join(lines))
-    with_handler = sum(1 for r in rows if r[9])
+    with_handler = sum(1 for r in rows if r[11])
     print(f'{OUT}: {COUNT} pieces, {with_handler} with a handler')
     return 0
 

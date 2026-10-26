@@ -1237,7 +1237,7 @@ void LP_RecordAway(void)
 // **The mouse** (decision D1). On the list, each item's slot: a first
 // click moves the cursor to it, a click on the item the cursor is on
 // opens it (A). The page arrows, when there is a page to turn to (their
-// elements, 0x14 x 0x40 at (0, 0x28) and (0xEC, 0x28)): the cursor to
+// elements, 0x18 x 0x60 at (0, 0x38) and (0xE8, 0x38)): the cursor to
 // the page's first or last slot, then one step past it.
 void LP_RecordTargets(const AaGlobals *g, unsigned list)
 {
@@ -1258,8 +1258,10 @@ void LP_RecordTargets(const AaGlobals *g, unsigned list)
 	c = &t->cursor;
 	last = c->profiles ? c->profile_last_row : c->last_row;
 	if (last != 0) {
-		LP_MouseTarget(0, 0x28, 0x14, 0x40, AA_MT_CHOOSE, list, 0, AA_KEY_LEFT);
-		LP_MouseTarget(0xEC, 0x28, 0x14, 0x40, AA_MT_CHOOSE, list, grid_count - 1u,
+		// The list's arrows are 0x020B1264's: the side bars' full
+		// height (0x38-0x97), not the detail's shorter pair.
+		LP_MouseTarget(0, 0x38, 0x18, 0x60, AA_MT_CHOOSE, list, 0, AA_KEY_LEFT);
+		LP_MouseTarget(0xE8, 0x38, 0x18, 0x60, AA_MT_CHOOSE, list, grid_count - 1u,
 		               AA_KEY_RIGHT);
 	}
 }

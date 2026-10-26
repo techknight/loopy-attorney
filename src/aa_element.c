@@ -360,8 +360,10 @@ void AaPiece_Frame(AaGlobals *g, const AaPad *pad, unsigned n)
 			if (!r->handler) {
 				p->phase = 4;
 			} else {
+				// The element at the row's +0x0A/+0x0C (0x02039050),
+				// not where the piece rests.
 				p->element = (int8_t) AaElement_TakeFirst(
-				        g->elements, (unsigned) r->x, (unsigned) r->y,
+				        g->elements, (unsigned) r->hx, (unsigned) r->hy,
 				        r->w, r->h, n, r->hit);
 				p->phase = 2;
 			}
@@ -391,7 +393,7 @@ void AaPiece_Frame(AaGlobals *g, const AaPad *pad, unsigned n)
 		}
 		if (p->pressed == 1) {
 			if (r->hit == AA_HIT_PRESS) {
-				if (!AaElement_Hit(g->elements, AA_HIT_PRESS, r->x, r->y, r->w, r->h)
+				if (!AaElement_Hit(g->elements, AA_HIT_PRESS, r->hx, r->hy, r->w, r->h)
 				    && !(pad->held & r->pad)) {
 					p->countdown = 0;
 					p->pressed = 0;
@@ -407,13 +409,13 @@ void AaPiece_Frame(AaGlobals *g, const AaPad *pad, unsigned n)
 		if (p->hold == 0 && AaPiece_Settled(&t->pieces) && AaPiece_Cleared(&t->pieces)
 		    && (*f & AA_PIECE_WANTED)) {
 			if (r->hit == AA_HIT_PRESS) {
-				if (AaElement_Hit(g->elements, AA_HIT_PRESS, r->x, r->y, r->w, r->h)
+				if (AaElement_Hit(g->elements, AA_HIT_PRESS, r->hx, r->hy, r->w, r->h)
 				    || (pad->held & r->pad)) {
 					p->pressed = 1;
 					p->countdown = PIECE_PRESS_FRAMES;
 				}
 			} else if (r->hit == AA_HIT_TAP
-			           && (AaElement_Hit(g->elements, AA_HIT_TAP, r->x, r->y, r->w, r->h)
+			           && (AaElement_Hit(g->elements, AA_HIT_TAP, r->hx, r->hy, r->w, r->h)
 			               || (pad->pressed & r->pad))) {
 				p->pressed = 1;
 				p->countdown = PIECE_PRESS_FRAMES;
