@@ -393,8 +393,11 @@ it stands. What has not been measured on the original yet is under
   halfway through, where the DS's character is half seen. Drawn whole
   from the fade's first frame, a character faded in and replaced before
   the blend had risen flashed up for a frame, as Will Powers did over
-  the visitor room's counter. (platform/lp_anim.c, FadedOut; no
-  switch.)
+  the visitor room's counter. And while an item's icon is up with no
+  screen fade running, the DS's window leaves its top 96 lines
+  unblended (WIN0 lines 0-95, the context's +0x39B): a character fading
+  then is whole above that line and fading below it. The port cuts the
+  whole character at once. (platform/lp_anim.c, FadedOut; no switch.)
 - **The dialogue box is opaque.** On the DS the box's layer is blended
   with what lies under it: the blend control every fade leaves behind
   (`0x1D42`, alpha `0x071F`; `sub_02016F04`) adds seven sixteenths of
