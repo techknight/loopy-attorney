@@ -52,8 +52,7 @@ static void Finish(AaCtx *ctx, unsigned word82)
 static void GavelBlow(AaCtx *ctx, AaGlobals *g)
 {
 	AaSound_Effect(ctx->word8a == 0 ? EFFECT_GAVEL : EFFECT_GAVEL_OTHER);
-	if (!(g->flags1 & AA_GF1_SHAKING))
-		AaPort_ShakeBegin();
+	AaFrame_ShakeBegin(g);
 	g->shake_frames = 10;
 	g->flags1 |= AA_GF1_SHAKING;
 	g->shake_size = 1;

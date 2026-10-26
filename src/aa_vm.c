@@ -1003,8 +1003,7 @@ static int Op26(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 static int Op27(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	(void) pad;
-	if (!(g->flags1 & AA_GF1_SHAKING))
-		AaPort_ShakeBegin();
+	AaFrame_ShakeBegin(g);          /* 0x02029C6C: the offsets kept */
 	g->shake_frames = ARG(1);
 	g->flags1 |= AA_GF1_SHAKING;
 	g->shake_size = (uint8_t) ARG(2);

@@ -795,8 +795,7 @@ static void Verdict1(AaGlobals *g)
 			// size 1 -- and sub_020258F4(0x56). The port had neither:
 			// a silent verdict (the user, perf32, case 3).
 			if (p + 1u == VERDICT_SLAM_STEP) {
-				if (!(g->flags1 & AA_GF1_SHAKING))
-					AaPort_ShakeBegin();
+				AaFrame_ShakeBegin(g);  /* 0x0202DD70 */
 				g->shake_frames = VERDICT_SLAM_SHAKE;
 				g->flags1 |= AA_GF1_SHAKING;
 				g->shake_size = VERDICT_SLAM_SIZE;

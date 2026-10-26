@@ -173,7 +173,8 @@ void AaPort_Dim(unsigned level, unsigned what)
 	// no palette of theirs to darken: a bench is drawn in the live
 	// palette's nearest colours (platform/lp_sprite.c), which dim with
 	// whichever target owns the entries they land on. So this part is
-	// counted rather than done on colours of its own.
+	// counted rather than done on colours of its own (DIFFERENCES "The
+	// benches under the answer banner").
 	if (what & AA_DIM_EXTRA)
 		LP_PortTrap(LP_TRAP_EFFECT);
 	dim_level = level > DIM_MAX ? DIM_MAX : level;

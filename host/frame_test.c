@@ -165,6 +165,37 @@ static void test_shake(void)
 	scene.picture = 0x42;
 	AaFrame_Shake(&g);
 	CHECK(g.shake_dx == 0 && g.shake_dy == -4);
+
+	// The layers stand still through a shake (0x02019554-0x02019634):
+	// the offsets kept as it starts are written back every frame, and put
+	// back at its end -- the box's slide and layer 2 moved meanwhile do
+	// not show. Under 0x42 layer 1's x is not written: the speed lines
+	// run on, and the end puts it back too.
+	Fresh(&g);
+	display.layer1_x = 0x10;
+	display.layer2_x = 0x20;
+	display.text_scroll_y = 0;
+	AaFrame_ShakeBegin(&g);
+	g.flags1 = AA_GF1_SHAKING;
+	g.shake_size = 1;
+	g.shake_frames = 3;
+	display.layer2_x = 0x30;
+	display.text_scroll_y = 0x40;
+	AaFrame_Shake(&g);
+	CHECK(display.layer2_x == 0x20 && display.text_scroll_y == 0);
+	scene.picture = 0x42;
+	display.layer1_x = 0x18;
+	AaFrame_Shake(&g);
+	CHECK(display.layer1_x == 0x18 && display.layer2_x == 0x20);
+	display.layer2_x = 0x50;
+	AaFrame_Shake(&g);                      // the third frame: over
+	CHECK(!(g.flags1 & AA_GF1_SHAKING));
+	CHECK(display.layer1_x == 0x10 && display.layer2_x == 0x20 && display.text_scroll_y == 0);
+	// A shake started while one runs keeps the first one's offsets.
+	g.flags1 = AA_GF1_SHAKING;
+	display.layer2_x = 0x60;
+	AaFrame_ShakeBegin(&g);
+	CHECK(g.layers_saved[2] == 0x20);
 }
 
 void test_frame(void)

@@ -383,7 +383,7 @@ void AaAnim_Cue(AaGlobals *g, unsigned cue)
 	if (cue == 1) {
 		if (g->flags1 & AA_GF1_SHAKING)
 			return;
-		AaPort_ShakeBegin();
+		AaFrame_ShakeBegin(g);          /* 0x020225E4: the offsets kept */
 		g->shake_frames = 0x1E;
 		g->flags1 |= AA_GF1_SHAKING;
 		g->shake_size = 1;

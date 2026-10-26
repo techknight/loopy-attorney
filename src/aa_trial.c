@@ -952,19 +952,9 @@ void AaState_TrialPresent(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		g->ui2_byte1 = TP_PANEL_COUNT;
 		g->script_on = 0;
 		ctx->window_shown = 0;
-		if (!(g->flags1 & AA_GF1_SHAKING)) {
-			/* the eight halfwords at display +0x14, +0x16, +0x10,
-			   +0x12, +0x0C, +0x0E, +0x08, +0x0A (the second screen's
-			   +0x68.. when the context is its: not ported) */
-			ctx->layers_saved[0] = d->layer1_x;
-			ctx->layers_saved[1] = d->layer1_y;
-			ctx->layers_saved[2] = d->layer2_x;
-			ctx->layers_saved[3] = d->layer2_y;
-			ctx->layers_saved[4] = 0;
-			ctx->layers_saved[5] = d->text_scroll_y;
-			ctx->layers_saved[6] = 0;
-			ctx->layers_saved[7] = 0;
-		}
+		/* 0x02031694: the eight offsets kept (the second screen's
+		   +0x68.. when the context is its: not ported) */
+		AaFrame_ShakeBegin(g);
 		g->shake_frames = TP_SHAKE_FRAMES;
 		g->shake_size = TP_SHAKE_SIZE;
 		g->flags1 |= AA_GF1_SHAKING;

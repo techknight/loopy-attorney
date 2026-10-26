@@ -77,12 +77,8 @@ typedef struct AaCtx {
 	uint16_t pen_x;                 // +0x24
 	uint16_t line;                  // +0x26
 	uint8_t second_screen;          // +0x2C  non-zero in the touch screen's context (not ported)
-	// +0x34..+0x42: eight halfwords the trial's present (sub_02031514)
-	// copies out of the display block -- layer 1's and 2's offsets,
-	// the text layer's scroll, and its two before that -- unless flags1
-	// bit 0 is set. Written here as the original does; their reader is
-	// not yet found.
-	uint16_t layers_saved[8];
+	// +0x34..+0x42, the display offsets a shake keeps: AaGlobals'
+	// layers_saved, as the port has one context.
 	uint8_t window_shown;           // +0x2D
 	uint8_t blip_hold;              // +0x32
 	uint8_t voice;                  // +0x33  0, 1, 2
@@ -398,10 +394,17 @@ typedef struct AaGlobals {
 	uint8_t confetti_x[AA_CONFETTI_COUNT];
 	uint8_t confetti_y[AA_CONFETTI_COUNT];
 	uint8_t confetti_pal[AA_CONFETTI_COUNT];
-	// +0x3A is AaSound.volume (sub_020259A0). This was a second copy of
-	// it that nothing wrote, so the pop-up ducked the music to nothing
-	// (2026-10-26); the two bytes are kept so a suspend's layout holds.
-	int16_t unused_3a;
+	// (+0x3A is AaSound.volume, sub_020259A0.)
+	// **The display's offsets a shake keeps**: on the DS the context in
+	// use's +0x34..+0x42, the port's one context's here (the cue that
+	// shakes has no context to hand). Every shake that starts when none
+	// runs copies them out of the display (AaFrame_ShakeBegin), each
+	// frame of it writes them back with the jitter on, and its end puts
+	// them back (AaFrame_Shake, AaFrame_ShakeStop): the layers stand still
+	// through a shake. In the DS's order, display +0x14, +0x16, +0x10,
+	// +0x12, +0x0C, +0x0E, +0x08, +0x0A; the port keeps no +0x0C, +0x08 or
+	// +0x0A, so 4, 6 and 7 stay 0.
+	uint16_t layers_saved[8];
 	uint16_t rng;                   // +0x3C  sub_0201A1C0's state
 	// The port's own: how many times the generator has been asked.
 	// Matching the original is not about stepping it every frame, it is
@@ -824,6 +827,9 @@ void AaFrame_SlideStep(AaCtx *ctx, AaGlobals *g);
 void AaFrame_Scroll(AaGlobals *g);
 // sub_020193A8: end a shake now, the layers back in place.
 void AaFrame_ShakeStop(AaGlobals *g);
+// Before a shake is started: the display's offsets kept, if none runs
+// (each starter's own copy, sub_02029C50 and the rest).
+void AaFrame_ShakeBegin(AaGlobals *g);
 // sub_02030290: a frame of the item icon window (opcodes 13 and 14). Call
 // once a frame, after the text window's slide and before the game state.
 void AaFrame_IconWindow(AaCtx *ctx, AaGlobals *g);

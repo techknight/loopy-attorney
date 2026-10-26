@@ -39,6 +39,15 @@ it stands. What has not been measured on the original yet is under
   matched colour by colour against the palette as the scene left it
   (`platform/lp_sprite.c`), so the arrows and the marker come out exact
   and the confetti comes out close. (No switch.)
+- **The benches under the answer banner.** When a choice's banner rises,
+  the DS darkens the scene, the character and the benches' own sixteen
+  colours (`sub_0201BC30`). The port's benches have no sixteen colours of
+  their own to darken: they are drawn in the live palette's nearest
+  colours (above), so they darken where those colours belong to the
+  picture and stay bright where they do not. Doing it the DS's way would
+  mean giving the benches a palette bank of their own, which the
+  picture, the characters and the text already share between them.
+  (No switch.)
 - **The status strip.** Lines 192-223 are a status strip that does not exist
   in the original. It shows only what the DS touch screen's functions
   expose in the current mode (button hints, the court record tab, the
@@ -78,7 +87,12 @@ it stands. What has not been measured on the original yet is under
   with the view (the DS's touch screen, which the strip stands for, does
   not shake), and the rows pushed past the bottom come round at the top:
   a few lines of strip blue over the picture's top edge for the frames
-  of a shake, in the overscan on most sets. (No switch.)
+  of a shake, in the overscan on most sets. The DS jitters each layer on
+  its own (the dialogue box's layer takes the horizontal offset as its
+  vertical one); the port's one offset moves them all together. What the
+  DS's shake also does, the port does: the layers' offsets are held where
+  they were when it began, so a box sliding or a drift under it stands
+  still and snaps on at its end. (No switch.)
 - **The character is hidden while the Move screen is up.** On the DS the
   character stays on the top screen while Move's plates and thumbnail
   are on the touch screen. The port's Move screen needs all four object

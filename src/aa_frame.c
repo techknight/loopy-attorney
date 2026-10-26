@@ -40,8 +40,43 @@ static int8_t ShakeOffset(AaGlobals *g, unsigned mask)
 // layers' remembered positions: background and the layer over it (x + dx,
 // y + dy); the next layer (x + dy, y + dx: sic); the text layer x - dx,
 // y + dy, except x + dx while picture 0x1E is shown.
+// The offsets a shake keeps (AaGlobals.layers_saved), copied out as one
+// starts with none running: sub_02029C50 (0x02029C6C-0x02029CB8) and every
+// other starter of one (the cue, 0x020225E4; the present, 0x02031694; the
+// verdict's slam, 0x0202DD70; the effects' sub-commands, 0x0205B550...).
+void AaFrame_ShakeBegin(AaGlobals *g)
+{
+	const AaDisplay *d = g->display;
+
+	if (g->flags1 & AA_GF1_SHAKING)
+		return;
+	g->layers_saved[0] = d->layer1_x;
+	g->layers_saved[1] = d->layer1_y;
+	g->layers_saved[2] = d->layer2_x;
+	g->layers_saved[3] = d->layer2_y;
+	g->layers_saved[4] = 0;
+	g->layers_saved[5] = d->text_scroll_y;
+	g->layers_saved[6] = 0;
+	g->layers_saved[7] = 0;
+	AaPort_ShakeBegin();
+}
+
+// sub_020193A8's and the count's end (0x020193E4-0x02019484,
+// 0x0201969C-0x0201973C): all of them back as they were.
+static void ShakeRestore(AaGlobals *g)
+{
+	AaDisplay *d = g->display;
+
+	d->layer1_x = g->layers_saved[0];
+	d->layer1_y = g->layers_saved[1];
+	d->layer2_x = g->layers_saved[2];
+	d->layer2_y = g->layers_saved[3];
+	d->text_scroll_y = g->layers_saved[5];
+}
+
 void AaFrame_Shake(AaGlobals *g)
 {
+	AaDisplay *d = g->display;
 	unsigned mask;
 
 	if (!(g->flags1 & AA_GF1_SHAKING)) {
@@ -54,10 +89,25 @@ void AaFrame_Shake(AaGlobals *g)
 	g->shake_dy = ShakeOffset(g, mask);
 	if (g->scene->picture == 0x42)
 		g->shake_dx = 0;
+	// 0x02019554-0x02019634: every frame of it the offsets are written
+	// from those kept, so whatever else moves them -- the box's slide,
+	// layer 2's x, the drift's y -- stands still until the shake ends and
+	// then snaps back. Under picture 0x42 layer 1's x is not written, and
+	// the speed lines run on. The jitter the DS adds to each the port
+	// draws as one offset of the whole view (DIFFERENCES, the shake), so
+	// the fields take the kept values alone. Not written until
+	// 2026-10-26: the layers went on moving through a shake.
+	d->layer1_y = g->layers_saved[1];
+	if (g->scene->picture != 0x42)
+		d->layer1_x = g->layers_saved[0];
+	d->layer2_x = g->layers_saved[2];
+	d->layer2_y = g->layers_saved[3];
+	d->text_scroll_y = g->layers_saved[5];
 	if (g->shake_frames != 0 && --g->shake_frames == 0) {
 		g->flags1 &= ~AA_GF1_SHAKING;
 		g->shake_dx = 0;
 		g->shake_dy = 0;
+		ShakeRestore(g);
 		AaPort_ShakeEnd();
 	}
 }
@@ -175,6 +225,7 @@ void AaFrame_ShakeStop(AaGlobals *g)
 	g->shake_frames = 0;
 	g->shake_dx = 0;
 	g->shake_dy = 0;
+	ShakeRestore(g);
 	AaPort_ShakeEnd();
 }
 
