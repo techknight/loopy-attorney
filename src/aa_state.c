@@ -279,6 +279,19 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	unsigned i;
 
 	AaTouch_Request(g->touch, SCENE_REQUEST, g->lives);
+	// memset(0x020CDEC4, 0, 8) and memset(0x020CDF24, 0, 0x18)
+	// (0x0202F6BC, 0x0202F6D4): the cross-examination's block and the
+	// investigation's, as game state 4's [0] clears them too. Missing
+	// until 2026-10-26: a trial's part kept the counters, the bar's state
+	// and the character's word of the part before it.
+	g->ui2_byte0 = g->ui2_byte1 = g->ui2_byte2 = g->ui2_byte3 = 0;
+	g->ui2_word4 = 0;
+	g->character_shown = 0;
+	g->ex_x = g->ex_y = 0;
+	g->menu_cursor = 0;
+	g->ui_byte6 = g->ui_byte8 = g->ui_byte9 = 0;
+	g->ui_bytea = g->ui_byteb = g->ui_bytec = 0;
+	g->ui_byted = g->ui_bytee = g->ui_bytef = 0;
 	AaPort_ClearOam();              /* sub_02018694, 128 entries */
 	AaPort_DisplayPreset(1);        /* sub_020186B4's eight */
 	AaPort_DisplayPreset(2);
@@ -324,6 +337,9 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	AaAnim_ClearPool(g);            /* sub_020234E4, 0x020234F4 */
 	g->byte37 |= 3;                 /* 0x02023504 */
 	AaPort_SceneText(g->section);
+	// sub_020251E8 also takes opcode 42's blips-off away (0x0202527C, both
+	// contexts): a part does not start silent after one that ended so.
+	ctx->flags2 &= ~AA_CF2_NO_BLIPS;
 
 	// The display record: [+0x50] = 0x40211F10, then the eight presets
 	// above. The port models the bits it uses; the rest are the DS's
@@ -369,6 +385,11 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	scene->flags = SCENE_FLAGS_0F;
 	g->script_on = 1;               /* globals[0x24] = 1 */
 	ctx->window_shown = 1;          /* [0x020CF4B4 + 0x2D] = 1 */
+	/* [0x020CF114 + 0x2D] = 0: the second context's; the port has none. */
+	g->touch->restore_cursor = 0;   /* [0x020D36D4 + 0xE9C] = 0, 0x0202F90C */
+	// ctx + 0x4A = 0xFFFF (0x0202F910): the go-to below marks no message
+	// of the part before as read.
+	ctx->message = 0xFFFF;
 
 	// sub_020250B4(0x80): every scene starts at this message.
 	AaVm_GoTo(ctx, g, SCENE_START_MSG);

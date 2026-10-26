@@ -387,7 +387,11 @@ int LP_GameSuspendWrite(void)
 	Put(&c, &ck, sizeof ck);
 	Put(&c, AaSave_KeptDisplay(), sizeof(AaDisplay));
 	Put(&c, ok, sizeof ok);
+	// The scene with the script's sprites the question put by, not the
+	// freed slots it stands on meanwhile (the DS's slot carries 0x02274734).
+	AaSave_SwapKeptSprites(scene.sprite);
 	Put(&c, &scene, sizeof scene);
+	AaSave_SwapKeptSprites(scene.sprite);
 	Put(&c, &slide, sizeof slide);
 	Put(&c, &sound, sizeof sound);
 	Put(&c, &touch, sizeof touch);

@@ -699,14 +699,17 @@ void AaAnim_Benches(AaCtx *ctx, AaGlobals *g, unsigned picture)
 		BenchesOff();
 		return;
 	}
-	if (who->character == 2u) {
+	// The character's byte (0x0201E848: `ldrb` of the object's +0x12),
+	// not the word with its flag bits -- 0x2009 in section 16 compared
+	// as itself until 2026-10-26.
+	if ((who->character & 0xFFu) == 2u) {
 		AaPort_ControlArt(1);
 		Bench(1, 0);
 		if (*w82 == 0xFFFFu && (*w80 & 0x8000u))
 			BenchesBlended();
 		return;
 	}
-	if (who->character != 9u) {
+	if ((who->character & 0xFFu) != 9u) {
 		if (*w82 == 0xFFFFu) {
 			switch (*w80 & 0xFu) {
 			case 0: AaPort_ControlArt(0); Bench(0, 0x20); break;

@@ -108,6 +108,13 @@ static struct {
 	uint8_t script_on;
 	AaDisplay display;
 	AaObject objects[AA_OBJECTS];
+	// The scene's eight script sprites (0x020CE0F8 to 0x02274734 at
+	// 0x02027BA4, each then marked free; back at 0x020273CC), and the two
+	// globals No puts back from the copy Start took (flags1 and the
+	// shake's count, 0x020273F4-0x02027400).
+	AaSprite sprites[AA_SCRIPT_SPRITES];
+	uint32_t flags1;
+	uint16_t shake_frames;
 } sv;
 
 // sub_02017E54(kind, 1, 1, 0x1F).
@@ -654,6 +661,9 @@ static void Restore(AaCtx *ctx, AaGlobals *g)
 {
 	*ctx = sv.ctx;
 	*g->display = sv.display;
+	memcpy(g->scene->sprite, sv.sprites, sizeof sv.sprites);        /* 0x020273CC */
+	g->flags1 = sv.flags1;                  /* 0x020273F8 */
+	g->shake_frames = sv.shake_frames;      /* 0x02027400 */
 	memcpy(g->objects, sv.objects, sizeof sv.objects);  /* sub_02021DE8, 0x0202740C */
 	g->script_on = sv.script_on;
 	g->byte37 |= 3;                 /* 0x02027424: the object pass back on */
@@ -661,6 +671,9 @@ static void Restore(AaCtx *ctx, AaGlobals *g)
 	AaPort_NameTag(ctx->speaker, g->tag_side);      /* with the window's map */
 	AaPort_MenuScreen(0);
 	AaPort_PictureNow(g->scene->picture);   /* sub_0201EC30 on the scene's */
+	// and the room's pasted detail, which the reload ends with on the DS
+	// (sub_0205D77C) and the resume below already does.
+	AaInvest_RoomDetail(g, g->scene->picture & 0x7FFFu);
 	/* the pop-up slide group by +0x240 and a character palette case by
 	   +0x23C: nothing in the port's records changed under the question */
 	g->state = (uint8_t) g->return_state;
@@ -681,6 +694,18 @@ const AaCtx *AaSave_KeptContext(void) { return &sv.ctx; }
 const AaDisplay *AaSave_KeptDisplay(void) { return &sv.display; }
 const AaObject *AaSave_KeptObjects(void) { return sv.objects; }
 
+void AaSave_SwapKeptSprites(AaSprite *sprites)
+{
+	unsigned i;
+
+	for (i = 0; i < AA_SCRIPT_SPRITES; ++i) {
+		AaSprite t = sprites[i];
+
+		sprites[i] = sv.sprites[i];
+		sv.sprites[i] = t;
+	}
+}
+
 // The globals as Start found them: what Restore puts back on No, applied
 // to a copy -- the game state from return_state, the script's switch as
 // put by, the object pass on.
@@ -692,6 +717,8 @@ void AaSave_KeptGlobals(const AaGlobals *g, AaGlobals *out)
 	out->state_b2 = (uint8_t) (g->return_state >> 16);
 	out->state_b3 = (uint8_t) (g->return_state >> 24);
 	out->script_on = sv.script_on;
+	out->flags1 = sv.flags1;
+	out->shake_frames = sv.shake_frames;
 	out->byte37 |= 3;
 	out->second_ctx = 0;
 }
@@ -733,6 +760,35 @@ void AaSave_Resume(AaCtx *ctx, AaGlobals *g)
 	// carry: sub_0205D77C, as the Check's return does it
 	// (src/aa_touch_record.c).
 	AaInvest_RoomDetail(g, g->scene->picture & 0x7FFFu);
+	// Opcode 46's overlay set up again when the character is its
+	// (0x02026780-0x020267A4: the character's byte 0x1D or 0x1E,
+	// sub_02027C88(0 or 1)): its scroll's speed by the scene's +0x15 bit 1,
+	// preset 7, layer 2 at (0, 0) and on, and BG3 off under picture 0xFFF.
+	// And the item icon window's art when it is up or coming (+0x395 4 to
+	// 6, sub_020300F4 at 0x02026834). Neither came back until 2026-10-26:
+	// an overlay's layer was on with nothing in it, and the icon's box
+	// empty, after a resume.
+	if (g->character) {
+		unsigned who = g->character->character & 0xFFu;
+
+		if (who == 0x1Du || who == 0x1Eu) {
+			unsigned n = who == 0x1Eu;
+			AaDisplay *d = g->display;
+
+			g->scene->scroll_dx = (int8_t) (n ? -0x0E : 0x0E);
+			if (!(g->scene->flags15 & 2))
+				g->scene->scroll_dx = 0;
+			AaPort_Overlay(n);
+			AaPort_DisplayPreset(7);
+			d->layer2_x = 0;
+			d->layer2_y = 0;
+			d->flags |= AA_DF_LAYER_2;
+			if ((g->scene->picture & 0x7FFFu) == SCENE_NO_PICTURE)
+				d->flags &= ~AA_DF_LAYER_1;
+		}
+	}
+	if (ctx->run_state >= 4 && ctx->run_state <= 6)
+		AaPort_IconLoad(ctx->icon_item, ctx->icon_style == 0 ? 0 : 1);
 	// The music: 0x02026394 resets the sound block (sub_020259A0), then
 	// the globals copied back from the backup (0x020263D8, 0x2CC bytes)
 	// put the saved block over it -- the block is the globals' own +0x30
@@ -762,6 +818,17 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		sv.ctx = *ctx;
 		sv.display = *g->display;
 		sv.script_on = g->script_on;
+		sv.flags1 = g->flags1;
+		sv.shake_frames = g->shake_frames;
+		// 0x02027B98-0x02027BC0: the script's sprites put by and every
+		// slot freed. Not kept until 2026-10-26, and the question's own
+		// message then freed them for good (the port's one context
+		// frees at a message's start where the DS's touch context does
+		// not): a sprite up at Start was gone after No and after a
+		// resume.
+		memcpy(sv.sprites, g->scene->sprite, sizeof sv.sprites);
+		for (i = 0; i < AA_SCRIPT_SPRITES; ++i)
+			g->scene->sprite[i].id = AA_SPRITE_FREE;
 		memcpy(sv.objects, g->objects, sizeof sv.objects);  /* 0x02027BC8 */
 		g->script_on = 0;
 		if (g->state_b2 != 1 && g->state_b2 != 2) {
@@ -916,6 +983,10 @@ static void E_In(AaCtx *ctx, AaGlobals *g)  /* mode 1, 0x02045574 */
 	case 2:         /* sub_020251E8(), then message 4 */
 		if (g->fade_kind != 0)
 			return;
+		// Of sub_020251E8 the port has the sections in ROM and the canvas
+		// it clears per message; what is left is the blips-off cleared
+		// (0x0202527C).
+		ctx->flags2 &= ~AA_CF2_NO_BLIPS;
 		Say(ctx, g, MSG_ERASE);
 		t->phase[d] = 3;
 		return;
@@ -1037,7 +1108,8 @@ static void E_Yes(AaCtx *ctx, AaGlobals *g, const AaPad *pad)   /* mode 4, 0x020
 		return;
 	case 6:         /* "Saving..." blinks; state 14's sub-state decides */
 		if (g->sub_state == 7) {
-			Say(ctx, g, MSG_SAVE_FAILED);   /* sub_020251E8() first */
+			ctx->flags2 &= ~AA_CF2_NO_BLIPS;        /* sub_020251E8() first */
+			Say(ctx, g, MSG_SAVE_FAILED);
 			t->phase[d] = 7;
 		} else if (g->sub_state == 6) {
 			Fade2(g, 2);

@@ -3958,10 +3958,19 @@ static void test_save(void)
 		ctx.mode = 0x63;                /* idle, as the rise ends it */
 		ctx.mode_words[7] = 0xFFFC;
 	}
+	// A script sprite up at Start is put by and comes back on No
+	// (0x02027BA4, 0x020273CC), and flags1 as Start left it (0x020273F4):
+	// a bit changed under the question goes back. (A shake running at
+	// Start is ended by Start itself, sub_02025C24, before the put-by.)
+	g.scene->sprite[0].id = 5;
+	g.scene->sprite[0].attr2 = 0x6812;
+	g.flags1 |= AA_GF1_BIT10;
 	AaState_Suspend(&ctx, &g);
 	CHECK(g.state == 10 && g.sub_state == 0 && g.state_b3 == 0);
 	SAVE_UNTIL(TOP_MODE(2), 400, &idle);
 	CHECK(g.card_option == 1 && ctx.message == 1);
+	CHECK(AaSprite_Find(&g, 5) == 0);       /* put by, the slot freed */
+	g.flags1 &= ~AA_GF1_BIT10;
 	CHECK(g.display->text_scroll_y == 0);   /* the box down for the question */
 	CHECK((g.byte37 & 3) == 0);             /* the object pass off */
 	CHECK(AaAnim_Find(&g, 0x45) != 0);      /* the question left the banner */
@@ -3973,6 +3982,8 @@ static void test_save(void)
 	CHECK(g.display->text_scroll_y == 0x78);        /* the display record back */
 	CHECK((g.byte37 & 3) == 3);                     /* and the pass on */
 	CHECK(AaAnim_Find(&g, 0x45) != 0);              /* and the objects */
+	CHECK(AaSprite_Find(&g, 5) != 0 && g.scene->sprite[0].attr2 == 0x6812);
+	CHECK((g.flags1 & AA_GF1_BIT10) && !(g.flags1 & AA_GF1_SHAKING));
 	port_pair_animations = 0;
 	// 0F, waiting since its No, pops in the frame the request is made.
 	CHECK(port_save.slot_writes == 0);
@@ -4167,8 +4178,35 @@ static void test_save_resume(void)
 	ctx = ck;
 	*g.display = dk;
 	touch = tk;
+	// The item icon window up at the write: its art comes back
+	// (0x02026834). No overlay is reloaded for this character.
+	ctx.run_state = 4;
+	ctx.icon_item = 0x25;
+	port_trace.icon_loads = 0;
+	port_trace.overlays = 0;
 	AaSave_Resume(&ctx, &g);
 	CHECK(touch.request == 0 && touch.depth == 0);
+	CHECK(port_trace.icon_loads == 1 && port_trace.icon_item == 0x25);
+	CHECK(port_trace.overlays == 0);
+	// Under opcode 46's overlay (the character 0x1D, its scroll's bit
+	// set): sub_02027C88(0) again, the scroll at 0x0E, layer 2 on at 0, 0.
+	{
+		uint16_t was = g.character->character;
+		AaGlobals gs = g;
+		AaCtx cs = ctx;
+
+		g.character->character = 0x201D;        /* the byte, under a flag bit */
+		g.scene->flags15 |= 2;
+		g.display->layer2_x = 0x33;
+		AaSave_Resume(&ctx, &g);
+		CHECK(port_trace.overlays == 1 && port_trace.overlay == 0);
+		CHECK(g.scene->scroll_dx == 0x0E && g.display->layer2_x == 0);
+		CHECK(g.display->flags & AA_DF_LAYER_2);
+		g = gs;
+		ctx = cs;
+		g.character->character = was;
+		g.scene->flags15 &= (uint8_t) ~2u;
+	}
 	for (i = 0; i < 60; ++i) {
 		if (AaTouch_Busy(&touch))
 			busy++;

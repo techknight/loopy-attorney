@@ -63,6 +63,10 @@ const AaCtx *AaSave_KeptContext(void);
 const AaDisplay *AaSave_KeptDisplay(void);
 const AaObject *AaSave_KeptObjects(void);
 void AaSave_KeptGlobals(const AaGlobals *g, AaGlobals *out);
+// The script's sprites state 10 put by, exchanged with `sprites` (the
+// scene's): the writer swaps them in around its copy of the scene and
+// back after, so the image holds them as the DS's slot does.
+void AaSave_SwapKeptSprites(AaSprite *sprites);
 // The platform's half: sub_02028388's read for a suspended game -- every
 // record read back and re-pointed, the text as it was kept. 1 done; 0
 // when there is no suspended game this build can read.

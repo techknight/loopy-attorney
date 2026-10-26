@@ -200,10 +200,13 @@ static void Invest0(AaCtx *ctx, AaGlobals *g)
 	unsigned scene_id, request, i;
 
 	// memset(0x020CDEC4, 0, 8) and memset(0x020CDF24, 0, 0x18): the
-	// cross-examination's block and this state's own.
+	// cross-examination's block and this state's own (its +0, +2 and +4,
+	// Examine's eased cursor and the list cursor, among them).
 	g->ui2_byte0 = g->ui2_byte1 = g->ui2_byte2 = g->ui2_byte3 = 0;
 	g->ui2_word4 = 0;
 	g->character_shown = 0;
+	g->ex_x = g->ex_y = 0;
+	g->menu_cursor = 0;
 	g->ui_byte6 = g->ui_byte8 = g->ui_byte9 = 0;
 	g->ui_bytea = g->ui_byteb = g->ui_bytec = 0;
 	g->ui_byted = g->ui_bytee = g->ui_bytef = 0;
@@ -216,6 +219,7 @@ static void Invest0(AaCtx *ctx, AaGlobals *g)
 	AaAnim_ClearPool(g);            /* 0x020234F4 */
 	g->byte37 |= 3;                 /* 0x02023504 */
 	AaPort_SceneText(g->section);   /* sub_020251E8 */
+	ctx->flags2 &= ~AA_CF2_NO_BLIPS;        /* and its 0x0202527C */
 	d->flags = SCENE_DISPLAY_FLAGS;
 	AaPort_DisplayPreset(1);        /* sub_020186B4's eight */
 	AaPort_DisplayPreset(2);
