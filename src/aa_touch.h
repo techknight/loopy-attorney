@@ -117,6 +117,9 @@ void AaTouch_State03(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 // 1 while the choice's plates are not at rest: another screen above it,
 // or sliding away to the record or back (the platform hides its answers).
 int AaChoice_Away(const AaTouch *t);
+// The DS's own y for answer n of a choice of `answers` (0x020B4848): what
+// the confirm's slide counts its frames from, wherever the port draws it.
+int AaChoice_RestY(unsigned answers, unsigned n);
 // Plate n's y in the DS's touch-screen rows, for the tests.
 int AaChoice_PlateY(unsigned n);
 // What the platform asks of them: either screen is the current one; the

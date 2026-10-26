@@ -25,12 +25,15 @@
 //     else in the game, so the port has none either);
 //   * **y 57 and 119** for a choice of two, which is exactly where
 //     sub_0203A7DC's table at 0x020B4848 puts them;
-//   * the leaving sequence of `sub_0203A070`, step for step: the blink
-//     over 20 frames, hidden while `counter % 10 < 6`; one frame with
-//     the others hidden and the chosen one shown; then the chosen one
-//     **sliding up 8 pixels a frame until its y is at or above -32**.
-//     From the confirming press to the jump is the same number of
-//     frames it is on the DS.
+//   * the leaving sequence of `sub_0203A070`, step for step: a frame
+//     for the highlight; the blink over 20 frames, hidden while
+//     `counter % 10 < 6`, and a frame at 20; one frame with the others
+//     hidden and the chosen one shown; then the chosen one **sliding up
+//     8 pixels a frame until its y would be at or above -32** -- counted
+//     on the DS's own y for that answer, so that from the confirming
+//     press to the jump is the same number of frames it is on the DS
+//     whatever the port's grid puts it at (two frames short, and the
+//     slide by the grid's y, until 2026-10-26).
 //
 // Changed, and in DIFFERENCES.md:
 //
@@ -81,6 +84,7 @@
 #include "aa_pack.h"
 #include "aa_inflate.h"
 #include "aa_screen.h"
+#include "aa_touch.h"
 #include "aa_vm.h"
 
 #include "lp_anim.h"
@@ -142,6 +146,7 @@
 enum {
 	PHASE_NONE = 0,
 	PHASE_UP,                       // the player is choosing
+	PHASE_WAIT,                     // step 0: a frame for the highlight to settle
 	PHASE_BLINK,
 	PHASE_HIDE,
 	PHASE_SLIDE,
@@ -154,7 +159,9 @@ static int choice = -1;
 static int phase;
 static unsigned chosen;
 static unsigned counter;
+static int blink_hidden;                // the chosen plate's +5, set from the count before its step
 static int slide_y;
+static int ds_y;                        // the DS's own y of the chosen answer, which times the slide
 static unsigned loads;
 static int last_result;
 static int drew;                        // something was on screen last frame
@@ -247,9 +254,11 @@ void LP_ChoiceConfirm(unsigned selection)
 	if (phase != PHASE_UP)
 		return;
 	chosen = selection < answers ? selection : 0;
-	phase = PHASE_BLINK;
+	phase = PHASE_WAIT;
 	counter = 0;
+	blink_hidden = 0;
 	slide_y = AaPack_ChoiceY(answers, chosen);
+	ds_y = AaChoice_RestY(answers, chosen);
 }
 
 int LP_ChoiceStep(void)
@@ -261,9 +270,21 @@ int LP_ChoiceStep(void)
 			return 0;
 		tick = 0;
 	}
+	// sub_0203A070's steps frame for frame (2026-10-26; the port's were
+	// two frames short and its slide timed by its own y):
 	switch (phase) {
+	case PHASE_WAIT:
+		// Step 0 (0x0203A0B4): the highlight settled, a frame.
+		phase = PHASE_BLINK;
+		return 0;
 	case PHASE_BLINK:
-		if (++counter >= BLINK_FRAMES) {
+		// Step 1 (0x0203A114): while the count is under 20 the plate's
+		// hidden flag from the count before its step, then the count
+		// up; at 20 a frame that only moves on, the flag as it was.
+		if (counter < BLINK_FRAMES) {
+			blink_hidden = counter % BLINK_PERIOD < BLINK_HIDDEN;
+			counter++;
+		} else {
 			phase = PHASE_HIDE;
 			counter = 0;
 		}
@@ -273,11 +294,16 @@ int LP_ChoiceStep(void)
 		phase = PHASE_SLIDE;
 		return 0;
 	case PHASE_SLIDE:
-		slide_y -= SLIDE_STEP;
-		if (slide_y <= SLIDE_END) {
+		// Step 3 (0x0203A1FC): y - 8 kept while it is above -32, the
+		// jump on the frame it would not be -- counted on the DS's own
+		// y for the answer (57/119, 44/88/132), though the port draws it
+		// from its own grid (D14), so the frames are the DS's.
+		if (ds_y - SLIDE_STEP <= SLIDE_END) {
 			phase = PHASE_DONE;
 			return 1;
 		}
+		ds_y -= SLIDE_STEP;
+		slide_y -= SLIDE_STEP;
 		return 0;
 	case PHASE_DONE:
 		return 1;
@@ -483,13 +509,13 @@ void LP_ChoiceDraw(unsigned selection)
 			// and the others in the first.
 			PlateBlit(art[i], y, i == selection, 1);
 			break;
+		case PHASE_WAIT:
 		case PHASE_BLINK:
 			// sub_0203A070 step 1: only the chosen one blinks,
 			// and the others stay where they are. The chosen one
 			// keeps its gold through the blink -- it is the one
 			// the player picked and it is still picked.
-			if (i == chosen &&
-			    counter % BLINK_PERIOD < BLINK_HIDDEN)
+			if (i == chosen && blink_hidden)
 				break;
 			PlateBlit(art[i], y, i == chosen, 1);
 			break;

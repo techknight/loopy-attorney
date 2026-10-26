@@ -728,9 +728,11 @@ typedef struct AaTouch {
 	// The court record's (src/aa_touch_record.c):
 	AaListCursor cursor;            // +0xDF0  the cursor block
 	uint8_t tap_verdict;            // +0xE33  an item element's press: 1 moved the cursor, 2 a page back, 3 a page on
-	// +0xE44 bit 0 lets A open an item's Check from the detail. It is
-	// seeded from a parsed data file (0x0209BF54, a text reader) and
-	// the port takes it as set; open in notes\docs\input.md.
+	// +0xE44 bit 0 lets the DS's pad A open an item's Check from the
+	// detail. Nothing sets it: 0x0209BF54, once cited as its seeder,
+	// writes +0x19E44 of its own block, and the detail's opening writes
+	// it 0 (seen on the DS, 2026-10-26). The Loopy's A stands for the
+	// Check *plate* instead (src/aa_touch_record.c); this stays 0.
 	uint8_t a_opens_check;
 	uint8_t byte_e4e, byte_e73;     // +0xE4E, +0xE73: no writer in the ARM9; read as 0
 	uint8_t demo;                   // +0xE9D  the fifth case's guided record; 0 in cases 1-4

@@ -122,7 +122,6 @@ int AaTouch_Request(AaTouch *t, unsigned request, int lives)
 void AaTouch_Reset(AaTouch *t)
 {
 	memset(t, 0, sizeof *t);
-	t->a_opens_check = 1;
 }
 
 // fill8(record + 0x1C, 0, 0x9C), which several screens run: every field

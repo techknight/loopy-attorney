@@ -78,6 +78,11 @@ static int Rest(const AaTouch *t, unsigned d, unsigned n)
 	return plate_rest[t->state_b3[d] ? 1 : 0][n];
 }
 
+int AaChoice_RestY(unsigned answers, unsigned n)
+{
+	return n < PLATES ? plate_rest[answers == 3u ? 1 : 0][n] : 0;
+}
+
 // sub_02037124 on the answer the cursor is at.
 static void Highlight(const AaCtx *ctx, AaTouch *t, unsigned d, unsigned kind)
 {

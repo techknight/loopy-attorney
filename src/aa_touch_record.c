@@ -1547,16 +1547,20 @@ static void DetailInput(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		}
 		return;
 	}
-	if ((pad->pressed & AA_KEY_A) && (t->a_opens_check & 1u)) {
+	// **The Check plate**, (176, 160) on the DS's touch screen, is A on
+	// the Loopy (DIFFERENCES, the court record). The DS's own pad A here
+	// is gated by +0xE44 bit 0 (0x02092040), which nothing sets: the
+	// detail's opening writes it 0, and A on a detail does nothing (seen
+	// on the DS, notes\bizhawk\e44_check.lua, 2026-10-26). So A does what
+	// a tap on the plate does, and only where the item has a Check and so
+	// the plate -- not, as this was until then, on the bit taken as set,
+	// which also played the plate's sound under items with no plate.
+	if ((pad->pressed & AA_KEY_A) && HasCheck(g)) {
 		AaSound_Effect(EFFECT_CHOOSE);
-		if (HasCheck(g)) {
-			AaInv_FreeElements(g, s);
-			AaInv_Busy3(t);
-			t->mode[d] = 4;
-			t->phase[d] = 0;
-			return;
-		}
-		// Sections 0x11 up: the fifth case's models (sub_020679A0).
+		AaInv_FreeElements(g, s);
+		AaInv_Busy3(t);
+		t->mode[d] = 4;
+		t->phase[d] = 0;
 		return;
 	}
 	if (pad->pressed & AA_KEY_B) {

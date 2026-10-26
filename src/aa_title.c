@@ -42,14 +42,20 @@
 #define BOOT_FADE_LAYERS   0x1Fu
 
 // sub_02017E54(kind, 1, 1, 0x1F): the fade every boot and title step uses.
-static void Fade(AaGlobals *g, unsigned kind, unsigned step, unsigned layers)
+// sub_02017E54(kind, period, step, layers).
+static void FadeP(AaGlobals *g, unsigned kind, unsigned period, unsigned step, unsigned layers)
 {
 	g->fade_kind = (uint16_t) kind;
-	g->fade_period = 1;
+	g->fade_period = (uint8_t) period;
 	g->fade_step = (uint8_t) step;
 	g->fade_counter = 0;
 	g->fade_layers = (uint16_t) layers;
 	AaPort_Fade(kind, layers);
+}
+
+static void Fade(AaGlobals *g, unsigned kind, unsigned step, unsigned layers)
+{
+	FadeP(g, kind, 1, step, layers);
 }
 
 void AaState_Boot(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
@@ -308,19 +314,24 @@ void AaState_Title(AaCtx *ctx, AaGlobals *g)
 #define MENU_BLINK      20u
 #define MENU_TURN_AWAY  (30u + 4u)
 
-// Mode 3's phase 0: 4 frames, then the plates slide left 8 a frame from
-// "now" at x 0x128 until x < 0x29: 32 frames. Phase 2: one plate's
-// spacing, 0xF9 - 0x28 = 0xD1, at 8 a frame: 27 frames. Phase 3: "now"
-// rises 8 a frame from y 0x38 until the banner below it (y + 0xC0) is
-// above 0x41 -- y < -0x7F, 23 frames -- then 20, 60 of the banner's
-// blink, 20, and the fade. Phase 4 (back): 20 frames.
-#define SELECT_DELAY    4u
+// Mode 3's phase 0: the plates slide left 8 a frame from "now" at x 0x128
+// until x < 0x29, from the first frame of b3 1 -- 32 frames -- and the
+// hold (the top block's +2 = 4, post-decremented) lets go with the
+// effect on the 5th (0x0204C2F0-0x0204C330). Phase 2: a frame, one
+// plate's spacing (0xF9 - 0x28) at 8 a frame, 27, and a frame: 29
+// (0x0204BB08-0x0204BE60). Phase 3: "now" rises 8 a frame from y 0x38
+// until the banner below it (y + 0xC0) is above 0x41 -- y < -0x7F, 23
+// frames -- then 20, 60 of the banner's blink, 20, and the fade. Phase 4
+// (back): a frame, four turns of 0x18, and 0x14 post-decremented: 26
+// (0x0204B448-0x0204B5C8). The port had 4 + 32, 27 and 20 until
+// 2026-10-26, against DIFFERENCES' "the same timings".
+#define SELECT_DELAY    5u
 #define SELECT_SLIDE_IN 32u
-#define SELECT_STEP     27u
+#define SELECT_STEP     29u
 #define SELECT_RISE     23u
 #define SELECT_WAIT     20u
 #define SELECT_BLINK    60u
-#define SELECT_BACK     20u
+#define SELECT_BACK     26u
 #define SELECT_FADE_LAYERS 0x08u        // sub_02017E54(2, 1, 2, 8): BG3 alone
 
 // The episodes and the parts they start (0x0204BA44), and the game state
@@ -516,6 +527,12 @@ static void ChooseStep(AaCtx *ctx, AaGlobals *g, AaTouch *t)
 #define CONTINUE_TITLE      8u          // resident message 8 + part
 #define CONTINUE_FAILED     7u          // "Load failed."
 #define CONTINUE_BLINK      20u
+// b3 3, the plates turning in: delays 10 and 0x14, then four turns of
+// 0x18 -- 24 frames before the input (0x0204A690-0x0204A768). And mode
+// 4's way back (0x02049CA8-0x02049CDC): plate 0 edge-on and the panel
+// back at 0x100, 32 frames of 8, after the first: 33.
+#define CONTINUE_TURN_IN    24u
+#define CONTINUE_BACK       33u
 
 #define CONTINUE_TEXT_X 9
 #define CONTINUE_TEXT_Y 0x36
@@ -554,6 +571,7 @@ static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 				g->section = (uint8_t) part;
 				AaTitle_Message(ctx, g, CONTINUE_TITLE + part);
 				t->state_b3[d] = 3;
+				tm.count = 0;
 			} else {
 				AaTitle_Message(ctx, g, CONTINUE_FAILED);
 				t->state_b3[d] = 4;
@@ -566,15 +584,37 @@ static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			return;
 		}
 		if (t->state_b3[d] == 3) {                  /* the plates turn in */
-			t->phase[d] = 1;
+			// Up at once on the strip; the input waits for them
+			// (CONTINUE_TURN_IN) -- taken at once until 2026-10-26.
 			AaPort_TitleMenu(AA_TITLE_MENU_CONTINUE, 0, 1);
+			if (++tm.count < CONTINUE_TURN_IN)
+				return;
+			t->phase[d] = 1;
 			return;
 		}
-		/* b3 4: "Load failed." halted, A or B back to the title */
+		if (t->state_b3[d] == 5) {
+			// "Load failed." answered (0x0204A770-0x0204A800): once the
+			// fade out is done, game word 1 -- the title from its reset
+			// -- and the touch record 01 at mode 0.
+			if (g->fade_kind != 0)
+				return;
+			g->state = 1;
+			g->sub_state = 0;
+			g->state_b2 = g->state_b3 = 0;
+			t->depth = 0;
+			t->state[0] = AA_TS_TITLE;
+			t->mode[0] = t->phase[0] = t->state_b3[0] = 0;
+			return;
+		}
+		/* b3 4: "Load failed." halted, A or B: the effect, the script off,
+		   both screens faded out (sub_02017E54(2, 0, 1, 0x1F)), b3 5 --
+		   not back to the menu at once, as this was until 2026-10-26 */
 		if ((ctx->flags & AA_CF_HALTED) && (pad->pressed & (AA_KEY_A | AA_KEY_B))) {
 			AaSound_Effect(EFFECT_OK);
-			AaTitle_Message(ctx, g, AA_TITLE_NO_MESSAGE);
-			Goto(t, T_MODE_MENU, 0);
+			g->script_on = 0;
+			ctx->window_shown = 1;
+			FadeP(g, 2, 0, 1, BOOT_FADE_LAYERS);
+			t->state_b3[d] = 5;
 		}
 		return;
 	case 1:         /* 0x0204A118: the input */
@@ -619,10 +659,13 @@ static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		t->state[0] = AA_TS_REST;                   /* touch record 0 */
 		return;
 	case 3:         /* 0x02049BD0: back, cursor 1, mode 1 */
-		if (++tm.count < MENU_TURN_AWAY)
+		// b3 0 takes the save's details down at once (0x02049C14), with
+		// the panel; the port kept them up, panel-less, to the end.
+		if (tm.count == 0)
+			AaTitle_Message(ctx, g, AA_TITLE_NO_MESSAGE);
+		if (++tm.count < CONTINUE_BACK)
 			return;
 		t->leaving = 0;
-		AaTitle_Message(ctx, g, AA_TITLE_NO_MESSAGE);
 		AaPort_TitleMenu(AA_TITLE_MENU_OFF, 0, 0);
 		Goto(t, T_MODE_MENU, 0);
 		return;
@@ -828,7 +871,7 @@ static void SelectPhase(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			top.hold = 0;           /* after 4 frames, +6 = 0 */
 			AaSound_Effect(EFFECT_ARRIVE);
 		}
-		if (tm.count < SELECT_DELAY + SELECT_SLIDE_IN)
+		if (tm.count < SELECT_SLIDE_IN)         /* the slide from b3 1's first frame */
 			return;
 		t->phase[d] = 1;
 		SelectShow(g, 0);
@@ -893,19 +936,35 @@ static void SelectPhase(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		Goto(t, T_MODE_MENU, 0);
 		return;
 	case 5:         /* 0x0204AFEC: from the end of a case, at rest */
-		g->card_option = (uint8_t) (count - 1u);
-		// With every case offered the last plate is not the new
-		// case: the one after the case just finished is.
-		if (AA_ALL_EPISODES && RevealTarget(g->section) != 0u
-		    && RevealTarget(g->section) < count)
-			g->card_option = (uint8_t) RevealTarget(g->section);
-		TopReset(0);                    /* the block zeroed, no hold */
-		AaPort_TitleArt(AA_TITLE_ART_LOGO);
-		Fade(g, 1, 1, BOOT_FADE_LAYERS);
+		if (t->state_b3[d] == 0) {
+			g->card_option = (uint8_t) (count - 1u);
+			// With every case offered the last plate is not the new
+			// case: the one after the case just finished is.
+			if (AA_ALL_EPISODES && RevealTarget(g->section) != 0u
+			    && RevealTarget(g->section) < count)
+				g->card_option = (uint8_t) RevealTarget(g->section);
+			TopReset(0);                    /* the block zeroed, no hold */
+			// The top black until the case's art comes (0x0204B254-
+			// 0x0204B2CC), and the fade in quick: sub_02017E54(1, 0,
+			// 4, 0x1F) (0x0204B2E8). The port put the logo up and faded
+			// a step a frame until 2026-10-26.
+			AaPort_TitleArt(AA_TITLE_ART_NONE);
+			FadeP(g, 1, 0, 4, BOOT_FADE_LAYERS);
+			t->state_b3[d] = 1;
+			return;
+		}
+		// b3 2 waits for the fade before the input (0x0204B350), then
+		// the object pass on and the display's blend and brightness.
+		if (g->fade_kind != 0)
+			return;
+		g->byte37 |= 3;
+		g->display->blend_control = 0xC8;
+		g->display->brightness = 0x10;
 		// g[0x34] back to 0 (0x0204B3A4): the reveal is over. Kept, the
 		// next case's every answer to the save question stopped the
 		// music (src/aa_save.c, sub_02025788) until the power went off.
 		g->reveal = 0;
+		t->state_b3[d] = 0;
 		t->phase[d] = 1;
 		SelectShow(g, 0);
 		return;

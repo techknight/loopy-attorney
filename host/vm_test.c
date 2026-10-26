@@ -4135,7 +4135,9 @@ static void test_save(void)
 	SAVE_UNTIL(touch.state[0] == AA_TS_TITLE && touch.mode[0] == 3 && touch.phase[0] == 1,
 	           300, &idle);
 	CHECK(touch.mode[0] == 3 && touch.phase[0] == 1 && g.card_option == 1);
-	CHECK(port_trace.title_art == AA_TITLE_ART_LOGO);
+	// No logo: the top black until the case's art (0x0204B254), and the
+	// input only once the quick fade in is done (0x0204B350).
+	CHECK(port_trace.title_art == AA_TITLE_ART_NONE && g.fade_kind == 0);
 	// The select at rest puts g[0x34] back (0x0204B3A4): the next case's
 	// save question leaves the music alone.
 	CHECK(g.reveal == 0);
