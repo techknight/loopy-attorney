@@ -1919,7 +1919,7 @@ static void CheckShow(AaGlobals *g, unsigned picture)
 	/* sub_0201EC30, sub_0205D77C(picture, 0), sub_0201E164, sub_0203ADD0(0xD) */
 	AaPort_PictureNow(picture);
 	AaInvest_RoomDetail(g, picture);
-	AaPort_PictureShow(picture);
+	AaScene_PictureShow(g, picture);
 	AaPort_TouchVram(0x0D);
 }
 

@@ -357,8 +357,8 @@ static void SceneStart(AaCtx *ctx, AaGlobals *g)
 	// what puts the real background up a moment later.
 	scene->picture_before = 0;
 	AaPort_PictureNow(SCENE_FIRST_PICTURE);
-	AaPort_PictureShow(SCENE_FIRST_PICTURE);
-	AaPort_PictureShow(SCENE_NO_PICTURE);
+	AaScene_PictureShow(g, SCENE_FIRST_PICTURE);
+	AaScene_PictureShow(g, SCENE_NO_PICTURE);
 	scene->picture = SCENE_NO_PICTURE;
 
 	d->text_scroll_y = 0;

@@ -2223,6 +2223,12 @@ static void test_overlay(void)
 	CHECK(!scene.scrolling);
 	AaScene_SetPicture(&scene, 0x42);
 	CHECK(scene.scrolling);
+	// 0x0201D4A4: a load puts BG3's offsets at 8 -- but not 0x4A/0x4B's.
+	display.layer1_x = display.layer1_y = 0x55;
+	AaScene_PictureShow(&g, 0x4A);
+	CHECK(display.layer1_x == 0x55 && display.layer1_y == 0x55);
+	AaScene_PictureShow(&g, 0x42);
+	CHECK(display.layer1_x == 8 && display.layer1_y == 8);
 	// 0x0201F62C: BG3's offset goes on by +0x24 a frame, nine bits.
 	{
 		unsigned k;

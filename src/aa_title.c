@@ -82,7 +82,7 @@ void AaState_Boot(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		return;
 	case 4:         /* 0x0201A784: the logo, faded in from black */
 		AaPort_PictureNow(BOOT_LOGO);
-		AaPort_PictureShow(BOOT_LOGO);
+		AaScene_PictureShow(g, BOOT_LOGO);
 		g->scene->picture = BOOT_LOGO;
 		Fade(g, 1, 1, BOOT_FADE_LAYERS);
 		g->state_b2 = BOOT_HOLD;
@@ -102,7 +102,7 @@ void AaState_Boot(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case 9:         /* 0x0201A930: faded out, the title */
 		if (g->fade_kind != 0)
 			return;
-		AaPort_PictureShow(AA_PICTURE_NONE);    /* [0x020CE060] = 0 */
+		AaScene_PictureShow(g, AA_PICTURE_NONE);    /* [0x020CE060] = 0 */
 		g->scene->picture = AA_PICTURE_NONE;
 		g->state = 1;
 		g->sub_state = 0;
@@ -808,7 +808,7 @@ static void TitleTop(AaGlobals *g)
 			return;
 		}
 		g->display->flags |= AA_DF_LAYER_1;     /* +0x50 |= 0x800 */
-		AaPort_PictureShow(TopPicture((unsigned) top.shown));   /* sub_0201E164 */
+		AaScene_PictureShow(g, TopPicture((unsigned) top.shown));   /* sub_0201E164 */
 		AaScene_SetPicture(g->scene, TopPicture((unsigned) top.shown));
 		t->byte_698 = 0;
 		top.step++;

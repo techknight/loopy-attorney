@@ -352,6 +352,10 @@ void AaScene_Clear(AaScene *scene);
 // rest when the next pan goes left or up, 0 otherwise -- measured on
 // the DS in an emulator with a probe script.
 void AaScene_SetPicture(AaScene *scene, unsigned picture);
+// sub_0201E164: a picture's load on the main screen -- BG3's offsets put
+// at 8, then AaPort_PictureShow. The core calls this, not the hook.
+struct AaGlobals;
+void AaScene_PictureShow(struct AaGlobals *g, unsigned word);
 // sub_02030730: the item's index in its list, or -1.
 int AaRecord_Find(const AaRecord *r, int profiles, unsigned item);
 // sub_020306F4: the first empty slot of a list, or -1.

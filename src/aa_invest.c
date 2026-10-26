@@ -248,8 +248,8 @@ static void Invest0(AaCtx *ctx, AaGlobals *g)
 	scene_id = g->room[g->room_index][0];
 	scene->picture_before = 0;
 	AaPort_PictureNow(scene_id);
-	AaPort_PictureShow(scene_id);
-	AaPort_PictureShow(SCENE_NO_PICTURE);
+	AaScene_PictureShow(g, scene_id);
+	AaScene_PictureShow(g, SCENE_NO_PICTURE);
 	scene->picture = SCENE_NO_PICTURE;
 	d->text_scroll_y = 0;
 
@@ -465,7 +465,7 @@ static void Invest5(AaCtx *ctx, AaGlobals *g)
 		return;
 	}
 	AaInvest_RoomDetail(g, scene_id);               /* sub_0205D77C */
-	AaPort_PictureShow(scene_id);                   /* sub_0201E164 */
+	AaScene_PictureShow(g, scene_id);                   /* sub_0201E164 */
 	AaScene_SetPicture(scene, scene_id);
 	// 0x020D0184: eight entries' first word set to 0x200, hidden;
 	// 0x020D01DC: four 64 x 64 entries laid across the top.

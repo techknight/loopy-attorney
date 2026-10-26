@@ -423,13 +423,13 @@ void AaFx_Run(AaCtx *ctx, AaGlobals *g)
 	case 0x66:                              // a background at once, by +0x8A
 		if (ctx->word8a == 1) {
 			AaPort_PictureBlock();
-			AaPort_PictureShow(0x8000);
+			AaScene_PictureShow(g, 0x8000);
 		} else if (ctx->word8a == 3) {
 			AaPort_PictureNow(0x0C);
-			AaPort_PictureShow(0x800C);
+			AaScene_PictureShow(g, 0x800C);
 		} else if (ctx->word8a == 5) {
 			AaPort_PictureNow(0x48);
-			AaPort_PictureShow(0x48);
+			AaScene_PictureShow(g, 0x48);
 		}
 		Idle(ctx);
 		break;

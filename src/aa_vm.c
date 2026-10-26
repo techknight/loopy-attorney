@@ -1147,6 +1147,19 @@ static int Op38(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 0;
 }
 
+// sub_0201E164: sub_0201D3D4(main scene, word, 0), the picture's load.
+// Every load but 0x4A and 0x4B (which leave at 0x0201D404) puts BG3's
+// offsets, display +0x14 and +0x16, at 8 (0x0201D4A4); then the
+// platform shows it.
+void AaScene_PictureShow(AaGlobals *g, unsigned word)
+{
+	if (word != 0x4Au && word != 0x4Bu) {
+		g->display->layer1_x = 8;
+		g->display->layer1_y = 8;
+	}
+	AaPort_PictureShow(word);
+}
+
 void AaScene_Clear(AaScene *scene)
 {
 	unsigned i;

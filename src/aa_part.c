@@ -382,7 +382,7 @@ void AaState_PartStart(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		// [0x02273600 + 0x69], the backup's copy of the part: the
 		// port's globals are that copy until the backup exists (M9).
 		AaPort_PictureNow(CARD_PICTURE);
-		AaPort_PictureShow(CARD_PICTURE);
+		AaScene_PictureShow(g, CARD_PICTURE);
 		g->scene->picture = CARD_PICTURE;
 		g->byte37 &= (uint8_t) ~3u;
 		AaPort_ClearOam();      /* the 128 entries' attr0 = 0x200 */

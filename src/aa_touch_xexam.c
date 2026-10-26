@@ -205,7 +205,7 @@ static void ShowPicture(AaGlobals *g, unsigned picture)
 {
 	(void) g;
 	AaPort_PictureNow(picture);
-	AaPort_PictureShow(picture);
+	AaScene_PictureShow(g, picture);
 }
 
 // sub_020290EC(0x1F, 1), then the sprite put at the spot checked less
@@ -294,7 +294,7 @@ static void Mode1(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 		t->byte_698 = 0;
 		AaPort_PictureNow(t->picture);
 		AaInvest_RoomDetail(g, t->picture);       /* sub_0205D77C(picture, 0) */
-		AaPort_PictureShow(t->picture);
+		AaScene_PictureShow(g, t->picture);
 		/* sub_02017AA8(1, 1, 0, 9) */
 		ctx->sprite_dy = (int16_t) (ctx->sprite_dy + XX_SLIDE_STEP);
 		t->phase[d]++;
@@ -574,7 +574,7 @@ static void Mode5(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 		} else {
 			AaPort_PictureNow(t->picture);
 			AaInvest_RoomDetail(g, t->picture);
-			AaPort_PictureShow(t->picture);
+			AaScene_PictureShow(g, t->picture);
 		}
 		Answer(ctx, g);
 		g->script_on = 1;
