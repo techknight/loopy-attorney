@@ -83,11 +83,6 @@ int AaAnim_Step(AaObject *obj, AaGlobals *g);
 void AaAnim_Set(AaObject *obj, unsigned slot, int force);
 // sub_02021440: remove. Nothing happens to no object, or to one not live.
 void AaAnim_Remove(AaObject *obj);
-// A suspended game's object (decision D24 B): where its frame record sits
-// in its animation (-1 with none), and the pointers rebuilt from that
-// with its pair loaded again (0, and the object gone, when it cannot be).
-int32_t AaAnim_RecordOffset(const AaObject *obj);
-int AaAnim_Rebase(AaObject *obj, int32_t record_off);
 // The benches as a picture has loaded (sub_0201D3D4's call of
 // sub_0201E790, the main loop at 0x02000E9C).
 void AaAnim_Benches(AaCtx *ctx, AaGlobals *g, unsigned picture);
@@ -110,6 +105,24 @@ void AaAnim_Shift(AaGlobals *g, int dx, int dy);
 // The pool (0x020D2C54): 32 objects, the second of them the character's.
 #define AA_OBJECTS          32
 #define AA_OBJECT_CHARACTER 1
+
+// What sub_02021D64 puts by of objects 1-31 (0x2C bytes each on the DS),
+// as far as sub_02021DE8 reads it back: no frame, no timer, no slot change
+// -- the animations start again.
+#define AA_KEPT_OBJECTS     (AA_OBJECTS - AA_OBJECT_CHARACTER)
+typedef struct AaObjectKept {
+	uint32_t flags;                 // +0x24 (the object's +0x00)
+	uint16_t id;                    // +0x00 (+0x0C)
+	uint16_t slot;                  // +0x04 (+0x10)
+	int16_t x, y;                   // +0x08, +0x0A (+0x14, +0x16)
+	uint16_t picture, room;         // +0x1C (+0x3C, +0x3E)
+	uint8_t character;              // +0x06 (+0x12's low byte)
+} AaObjectKept;
+
+// sub_02021D64: put objects 1-31 by.
+void AaAnim_Keep(const AaGlobals *g, AaObjectKept kept[AA_KEPT_OBJECTS]);
+// sub_02021DE8: the pool cleared and made again from what was put by.
+void AaAnim_Rebuild(AaGlobals *g, const AaObjectKept kept[AA_KEPT_OBJECTS]);
 
 // sub_0202327C: the live object with this ID, or 0.
 AaObject *AaAnim_Find(AaGlobals *g, unsigned id);

@@ -66,7 +66,7 @@ void AaPort_RestoreState(void);
 // the script's switch and the object pass as they were).
 const AaCtx *AaSave_KeptContext(void);
 const AaDisplay *AaSave_KeptDisplay(void);
-const AaObject *AaSave_KeptObjects(void);
+const AaObjectKept *AaSave_KeptObjects(void);
 void AaSave_KeptGlobals(const AaGlobals *g, AaGlobals *out);
 // The script's sprites state 10 put by, exchanged with `sprites` (the
 // scene's): the writer swaps them in around its copy of the scene and

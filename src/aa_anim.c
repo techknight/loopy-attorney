@@ -55,33 +55,6 @@ static int Load(AaObject *obj)
 	return 1;
 }
 
-// A suspended game's objects (decision D24 B), written position-free and
-// put back as sub_02021D64 / sub_02021DE8 do the DS's: an object keeps
-// where its frame record sits in its animation, and coming back its pair
-// is loaded again and the pointers rebuilt from its slot.
-int32_t AaAnim_RecordOffset(const AaObject *obj)
-{
-	if (!obj->anim || !obj->record)
-		return -1;
-	return (int32_t) ((const uint8_t *) (const void *) obj->record - obj->anim);
-}
-
-int AaAnim_Rebase(AaObject *obj, int32_t record_off)
-{
-	obj->anim = 0;
-	obj->record = 0;
-	obj->layout = 0;
-	if (record_off < 0)
-		return 1;               // it had no animation: nothing to point
-	if (!Load(obj)) {
-		obj->flags = 0;         // its pair cannot be had: gone
-		return 0;
-	}
-	obj->record = (const AaFrameRecord *) (const void *) (obj->anim + record_off);
-	Show(obj);
-	return 1;
-}
-
 // sub_02021440, as far as the object itself goes.
 void AaAnim_Remove(AaObject *obj)
 {
@@ -105,6 +78,72 @@ void AaAnim_ClearPool(AaGlobals *g)
 		memset(&g->objects[i], 0, sizeof g->objects[i]);
 	g->character->id = 0xFF;
 	g->character->character = 0;
+}
+
+void AaAnim_Keep(const AaGlobals *g, AaObjectKept kept[AA_KEPT_OBJECTS])
+{
+	unsigned i;
+
+	for (i = 0; i < AA_KEPT_OBJECTS; ++i) {
+		const AaObject *obj = &g->objects[AA_OBJECT_CHARACTER + i];
+		AaObjectKept *k = &kept[i];
+
+		k->flags = obj->flags;
+		k->id = obj->id;
+		k->slot = obj->slot;
+		k->character = (uint8_t) obj->character;
+		k->x = obj->x;
+		k->y = obj->y;
+		k->picture = obj->picture;
+		k->room = obj->room;
+	}
+}
+
+// After No on the save question (0x0202740C) and on a resume (0x02026400).
+// Every animation starts again from its first frame: the character's from
+// its slot, the others' from their records', as when they were made.
+void AaAnim_Rebuild(AaGlobals *g, const AaObjectKept kept[AA_KEPT_OBJECTS])
+{
+	AaObject *c = g->character;
+	unsigned i;
+
+	AaAnim_ClearPool(g);                    /* sub_020234E4, 0x02021DF8 */
+	g->byte37 |= 3;                         /* 0x02023518: the pass on */
+	// The character from a descriptor (0x02021E08-0x02021E84): its slot,
+	// its word's low byte, where it stood, and the key byte 0x31 every
+	// character gets. The timer is not in it: the cleared pool's 0, not
+	// the -1 of a character the script makes. Nor the room (+0x3E: 0).
+	if (kept[0].flags & AA_OF_LIVE) {
+		c->slot = kept[0].slot;
+		c->character = kept[0].character;
+		c->x = kept[0].x;
+		c->y = kept[0].y;
+		if (Load(c)) {
+			c->flags = kept[0].flags | AA_OF_NEW_FRAME | OF_PALETTE;     /* 0x02021F54 */
+			c->prio = 1;                    /* 0x02021FB0 */
+			c->hw = 3;                      /* sub_02022CC8, 0x02021FA0 */
+			c->picture = kept[0].picture;   /* 0x02021FB8 */
+			c->order = g->obj_order++;      /* sub_020226C8, 0x02021FBC */
+		}
+	}
+	// The others by ID at their places (sub_0202219C, 0x02021FE0): each the
+	// newest free object from the top, its flags and its picture and room
+	// put back (0x02021FEC, 0x02021FF4).
+	for (i = 1; i < AA_KEPT_OBJECTS; ++i) {
+		const AaObjectKept *k = &kept[i];
+		AaObject *obj;
+
+		if (!(k->flags & AA_OF_LIVE))
+			continue;
+		obj = AaAnim_Object(g, k->id, 0);
+		if (!obj)
+			continue;
+		obj->x = k->x;
+		obj->y = k->y;
+		obj->flags = k->flags | AA_OF_NEW_FRAME | OF_PALETTE;
+		obj->picture = k->picture;
+		obj->room = k->room;
+	}
 }
 
 // sub_020232C0: see aa_anim.h. The original walks objects 1 to 31 and,

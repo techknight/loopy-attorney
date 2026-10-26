@@ -235,6 +235,69 @@ static void test_cues(void)
 	CHECK(g.fade_kind == 2);
 }
 
+// sub_02021D64 / sub_02021DE8: after No (and a resume) every object is made
+// again from what was put by, its animation from the first frame.
+static void test_rebuild(void)
+{
+	static const uint16_t a[][5] = { { 0x40, 1, 0, 0, 0 }, { 0x48, 1, 0, 0, 0 },
+	                                 { 0, AA_FRAME_LOOP, 0, 0, 0 } };
+	static AaObject pool[AA_OBJECTS];
+	static AaObjectKept kept[AA_KEPT_OBJECTS];
+	AaGlobals g;
+	AaObject *c = &pool[AA_OBJECT_CHARACTER], *o;
+	unsigned id, sa = aa_anim_slot[slot_a][1];
+
+	// An object whose animation lies clear of slot_a's.
+	for (id = 0; id < AA_ANIM_RECORDS; ++id) {
+		unsigned off = aa_anim_slot[aa_anim_record[id].slot][1];
+
+		if (off + ROOM <= BLOB_BYTES && !(off & 1) && (off >= sa + ROOM || sa >= off + ROOM))
+			break;
+	}
+	if (id == AA_ANIM_RECORDS) {
+		CHECK(!"an object animation clear of the test's");
+		return;
+	}
+	Fresh(&g, c);
+	memset(pool, 0, sizeof pool);
+	g.objects = pool;
+	g.character = c;
+	Lay(slot_a, a, 3);
+	AaAnim_ClearPool(&g);
+	scene.picture = 0x21;
+	g.room_index = 4;
+	AaAnim_Character(c, &g, 0x2102, slot_a);
+	o = AaAnim_Object(&g, id, 0);
+	CHECK(o == &pool[AA_OBJECTS - 1]);
+	// Both moved on a frame, placed, and the scene changed under them.
+	AaAnim_Step(c, &g);
+	AaAnim_Step(c, &g);
+	CHECK(c->layout == At(slot_a, 0x48));
+	c->x = 0x30;
+	o->x = 0x11;
+	o->y = 0x22;
+	o->record = (const AaFrameRecord *) (const void *) (o->anim + 16);
+	scene.picture = 0x55;
+	g.room_index = 9;
+	AaAnim_Keep(&g, kept);
+	memset(pool, 0x5A, sizeof pool);
+
+	AaAnim_Rebuild(&g, kept);
+	CHECK((c->flags & AA_OF_LIVE) && (c->flags & AA_OF_NEW_FRAME) && (g.byte37 & 3) == 3);
+	CHECK(c->id == 0xFF && c->slot == slot_a && c->character == 0x02);
+	CHECK(c->x == 0x30 && c->y == 0x60 && c->picture == 0x21 && c->room == 0);
+	CHECK(c->layout == At(slot_a, 0x40) && c->timer == 0 && c->prio == 1 && c->hw == 3);
+	o = AaAnim_Find(&g, id);
+	CHECK(o == &pool[AA_OBJECTS - 1]);
+	CHECK(o && o->x == 0x11 && o->y == 0x22 && o->picture == 0x21 && o->room == 4);
+	CHECK(o && o->record == (const AaFrameRecord *) (const void *) (o->anim + 8));
+	CHECK(o && o->order > c->order);
+	// Nothing else came back.
+	for (id = 0; id < AA_OBJECTS; ++id)
+		if (&pool[id] != c && &pool[id] != o)
+			CHECK(pool[id].flags == 0);
+}
+
 void test_anim(void)
 {
 	if (!PickSlots()) {
@@ -245,4 +308,5 @@ void test_anim(void)
 	test_set();
 	test_character();
 	test_cues();
+	test_rebuild();
 }

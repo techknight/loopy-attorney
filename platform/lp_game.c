@@ -244,13 +244,12 @@ int LP_GameUnpackError(void) { return unpack_error; }
 //
 // The DS's slot copies its records whole and makes them position-free
 // first (sub_02023E34: the script's buffer off +0x0C / +0x10;
-// sub_02021D64: the objects' animation words as offsets). The port does
-// the same with its own records, block by block after the slot
-// (LP_SAVE_OFF_SUSPEND):
+// sub_02021D64: what of each object sub_02021DE8 makes it again from).
+// The port does the same with its own records, block by block after the
+// slot (LP_SAVE_OFF_SUSPEND):
 //
-//   the head          the build's shape, where the script stood at Start,
-//                     each object's frame record within its animation
-//   the globals       as Start found them (AaSave_KeptGlobals); their
+//   the head          the build's shape, where the script stood at Start
+//   the globals      as Start found them (AaSave_KeptGlobals); their
 //                     pointers are the port's wiring, set again on reading
 //   the context, the display, the objects    as state 10 put them by
 //   the scene, the slide, the sound, the touch machine, the elements,
@@ -259,7 +258,7 @@ int LP_GameUnpackError(void) { return unpack_error; }
 //
 // A build whose records have another shape reads as no suspended game,
 // and Continue then starts the part over.
-#define SUSPEND_VERSION 2u              // 2: the objects' OBJ priority (hw)
+#define SUSPEND_VERSION 3u              // 3: the objects as sub_02021D64 keeps them
 
 typedef struct {
 	uint32_t version;
@@ -277,7 +276,6 @@ typedef struct {
 	uint8_t window_shown;
 	uint8_t dim_level;
 	uint16_t dim_what;
-	int32_t record_off[AA_OBJECTS]; // each object's frame record, -1 none
 } SuspendHead;
 
 #ifdef LP_LOADTRACE
@@ -298,7 +296,8 @@ static uint32_t Shape(void)
 {
 	return (uint32_t) (SUSPEND_VERSION * 0x10000u + sizeof(SuspendHead))
 	       ^ (uint32_t) sizeof(AaGlobals) << 3 ^ (uint32_t) sizeof(AaCtx) << 5
-	       ^ (uint32_t) sizeof(AaDisplay) << 7 ^ (uint32_t) sizeof objects << 9
+	       ^ (uint32_t) sizeof(AaDisplay) << 7
+	       ^ (uint32_t) (sizeof(AaObjectKept) * AA_KEPT_OBJECTS) << 9
 	       ^ (uint32_t) sizeof(AaScene) << 11 ^ (uint32_t) sizeof(AaSlide) << 13
 	       ^ (uint32_t) sizeof(AaSound) << 15 ^ (uint32_t) sizeof(AaTouch) << 17
 	       ^ (uint32_t) sizeof(AaElements) << 19 ^ (uint32_t) sizeof(AaMove) << 21
@@ -351,8 +350,7 @@ int LP_GameSuspendWrite(void)
 	SuspendCursor c = { LP_SAVE_OFF_SUSPEND, 1 };
 	AaGlobals gk;
 	AaCtx ck = *AaSave_KeptContext();
-	AaObject ok[AA_OBJECTS];
-	unsigned i, n, tx, ty;
+	unsigned n, tx, ty;
 	int tdy;
 	uint8_t *text;
 
@@ -378,13 +376,6 @@ int LP_GameSuspendWrite(void)
 	h.window_shown = mark_window;
 	h.dim_level = mark_dim_level;
 	h.dim_what = mark_dim_what;
-	memcpy(ok, AaSave_KeptObjects(), sizeof ok);
-	for (i = 0; i < AA_OBJECTS; ++i) {
-		h.record_off[i] = AaAnim_RecordOffset(&ok[i]);
-		ok[i].anim = 0;
-		ok[i].record = 0;
-		ok[i].layout = 0;
-	}
 	AaSave_KeptGlobals(&g, &gk);
 	ck.pc = ck.msg = 0;
 	text = LP_TextKeptBuffer(&n);
@@ -393,7 +384,7 @@ int LP_GameSuspendWrite(void)
 	Put(&c, &gk, sizeof gk);
 	Put(&c, &ck, sizeof ck);
 	Put(&c, AaSave_KeptDisplay(), sizeof(AaDisplay));
-	Put(&c, ok, sizeof ok);
+	Put(&c, AaSave_KeptObjects(), sizeof(AaObjectKept) * AA_KEPT_OBJECTS);
 	// The scene with the script's sprites the question put by, not the
 	// freed slots it stands on meanwhile (the DS's slot carries 0x02274734).
 	AaSave_SwapKeptSprites(scene.sprite);
@@ -429,6 +420,7 @@ int LP_GameSuspendRead(void)
 	SuspendHead h;
 	SuspendCursor c = { LP_SAVE_OFF_SUSPEND, 1 };
 	AaGlobals live = g;
+	AaObjectKept kept[AA_KEPT_OBJECTS];
 	unsigned i, n;
 	uint8_t *text;
 	const uint8_t *body;
@@ -442,7 +434,7 @@ int LP_GameSuspendRead(void)
 	{
 		static const unsigned size[] = {
 			sizeof(AaGlobals), sizeof(AaCtx), sizeof(AaDisplay),
-			sizeof(AaObject) * AA_OBJECTS, sizeof(AaScene), sizeof(AaSlide),
+			sizeof(AaObjectKept) * AA_KEPT_OBJECTS, sizeof(AaScene), sizeof(AaSlide),
 			sizeof(AaSound), sizeof(AaTouch), sizeof(AaElements),
 			sizeof(AaMove), sizeof(AaScreen),
 		};
@@ -463,7 +455,7 @@ int LP_GameSuspendRead(void)
 	Get(&c, &g, sizeof g);
 	Get(&c, &ctx, sizeof ctx);
 	Get(&c, &display, sizeof display);
-	Get(&c, objects, sizeof objects);
+	Get(&c, kept, sizeof kept);
 	Get(&c, &scene, sizeof scene);
 	Get(&c, &slide, sizeof slide);
 	Get(&c, &sound, sizeof sound);
@@ -507,13 +499,12 @@ int LP_GameSuspendRead(void)
 	body = AaPort_ScriptBody(h.msg_current, h.msg_at);
 	ctx.msg = (const uint16_t *) (const void *) body;
 	ctx.pc = ctx.msg + h.pc_off;
-	// The characters: the arena emptied and each live object's pair
-	// loaded again, its pointers rebuilt (the set that was resident
-	// fits, so nothing is evicted on the way).
+	// The characters: the arena emptied and the pool made again from
+	// what was put by, every animation from its start (sub_02021DE8,
+	// 0x02026400; the set that was resident fits, so nothing is evicted
+	// on the way).
 	LP_AnimReset();
-	for (i = 0; i < AA_OBJECTS; ++i)
-		if (objects[i].flags & AA_OF_LIVE)
-			AaAnim_Rebase(&objects[i], h.record_off[i]);
+	AaAnim_Rebuild(&g, kept);
 	LP_AnimBackdropChanged();
 	// What only the platform kept: the box, the dim, the sprites, the
 	// text where AaPort_RestoreState will put it back.

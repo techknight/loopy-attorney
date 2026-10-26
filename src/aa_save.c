@@ -108,7 +108,7 @@ static struct {
 	AaCtx ctx;
 	uint8_t script_on;
 	AaDisplay display;
-	AaObject objects[AA_OBJECTS];
+	AaObjectKept objects[AA_KEPT_OBJECTS];
 	// The scene's eight script sprites (0x020CE0F8 to 0x02274734 at
 	// 0x02027BA4, each then marked free; back at 0x020273CC), and the two
 	// globals No puts back from the copy Start took (flags1 and the
@@ -671,7 +671,7 @@ static void Restore(AaCtx *ctx, AaGlobals *g)
 	memcpy(g->scene->sprite, sv.sprites, sizeof sv.sprites);        /* 0x020273CC */
 	g->flags1 = sv.flags1;                  /* 0x020273F8 */
 	g->shake_frames = sv.shake_frames;      /* 0x02027400 */
-	memcpy(g->objects, sv.objects, sizeof sv.objects);  /* sub_02021DE8, 0x0202740C */
+	AaAnim_Rebuild(g, sv.objects);          /* sub_02021DE8, 0x0202740C */
 	g->script_on = sv.script_on;
 	g->byte37 |= 3;                 /* 0x02027424: the object pass back on */
 	AaPort_RestoreState();
@@ -698,7 +698,7 @@ static void Restore(AaCtx *ctx, AaGlobals *g)
 
 const AaCtx *AaSave_KeptContext(void) { return &sv.ctx; }
 const AaDisplay *AaSave_KeptDisplay(void) { return &sv.display; }
-const AaObject *AaSave_KeptObjects(void) { return sv.objects; }
+const AaObjectKept *AaSave_KeptObjects(void) { return sv.objects; }
 
 void AaSave_SwapKeptSprites(AaSprite *sprites)
 {
@@ -838,7 +838,7 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		memcpy(sv.sprites, g->scene->sprite, sizeof sv.sprites);
 		for (i = 0; i < AA_SCRIPT_SPRITES; ++i)
 			g->scene->sprite[i].id = AA_SPRITE_FREE;
-		memcpy(sv.objects, g->objects, sizeof sv.objects);  /* 0x02027BC8 */
+		AaAnim_Keep(g, sv.objects);             /* sub_02021D64, 0x02027BC8 */
 		g->script_on = 0;
 		if (g->state_b2 != 1 && g->state_b2 != 2) {
 			Fade2(g, 2);    /* and sub_02017AA8(2, 1, 1, 0x1F), 0x02027C10 */
@@ -855,10 +855,8 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		AaPort_MenuScreen(g->state_b2 == 1 || g->state_b2 == 2
 		                  ? AA_MENU_SCREEN_KEEP : AA_MENU_SCREEN_BLANK);
 		// The object pass off for the question (0x02027A48, after the
-		// third put-by): the objects stay as they were, to be drawn
-		// again on No -- the DS copies them away and back
-		// (sub_02021DE8), and with the pass off the port's are simply
-		// left alone.
+		// third put-by): the objects stay as they were until No makes
+		// them again from the put-by (sub_02021DE8, in Restore).
 		g->byte37 &= (uint8_t) ~3u;
 		// The DS types the question in its second context, away from
 		// the top screen's box; the port types it in the box
