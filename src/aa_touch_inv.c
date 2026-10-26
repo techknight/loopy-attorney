@@ -77,16 +77,63 @@ void AaInv_PanArrows(AaGlobals *g)
 
 	if (!AaInv_RoomPans(g))
 		return;
-	// sub_02037A0C(sl, n, 1, v): bit 0 of piece n to v. At the left
-	// rest piece 8 (the arrow plate) is on and 10 off; at the far rest
-	// the other way round.
+	// sub_02037A0C(sl, n, 1, op): op 0 sets bit 0 of piece n, op 1
+	// clears it (0x02037A0C-0x02037A40). At the left rest piece 10 is
+	// wanted and 8 not; at the far rest the other way round
+	// (sub_02058804). Read as "bit 0 to op" until 2026-10-26, which had
+	// them the wrong way about.
 	if (g->scene->scroll_x == 0) {
-		AaPiece_Bits(&t->pieces, 10, AA_PIECE_WANTED, 1);
-		AaPiece_Bits(&t->pieces, 8, AA_PIECE_WANTED, 0);
-	} else if (g->scene->scroll_x == REST_FAR) {
 		AaPiece_Bits(&t->pieces, 10, AA_PIECE_WANTED, 0);
 		AaPiece_Bits(&t->pieces, 8, AA_PIECE_WANTED, 1);
+	} else if (g->scene->scroll_x == REST_FAR) {
+		AaPiece_Bits(&t->pieces, 10, AA_PIECE_WANTED, 1);
+		AaPiece_Bits(&t->pieces, 8, AA_PIECE_WANTED, 0);
 	}
+}
+
+// The part of sub_02037B50 that layouts 5, 6, 16 and 28 (the command
+// menu, Examine, the record's Check) and 14 (the trial's evidence
+// examine) take from the room: **one** pan arrow, by where the view
+// rests -- 10 at scroll 0, 8 at the far rest -- and none when the
+// picture does not pan (sub_0201C82C(picture) & 3 == 0). 5 and 6 also
+// make case 5's barred room (AaInv_RoomPans) a room that does not pan
+// (0x02037D5C-0x02037E40, 0x02037E78-0x02037F58, 0x0203884C-0x020388C8):
+// the arrow wanted and "wanted last frame" cleared, so it comes in
+// anew; at a scroll between the rests neither. 14 tests the picture the
+// examine shows (touch +0xE98) and wants 10 at scroll 0, 8 otherwise
+// (0x020383B4-0x02038400). The port's rows wanted both every time until
+// 2026-10-26: a room that does not pan held Examine's cursor above
+// 0xA9, and the evidence examine always took the wide clamp.
+void AaInv_LayoutPans(AaGlobals *g, unsigned layout)
+{
+	AaTouch *t = g->touch;
+	int x = g->scene->scroll_x;
+	unsigned arrow;
+
+	if (layout == 0x0Eu) {
+		unsigned pic = t->xexam_picture;
+
+		if (!((pic < AA_PICTURES ? aa_picture_flags[pic] : 0) & 3))
+			return;
+		AaPiece_Want(&t->pieces, x == 0 ? 10u : 8u);
+		return;
+	}
+	if (layout == 0x1Cu || layout == 0x10u) {
+		unsigned pic = g->scene->picture;
+
+		if (!((pic < AA_PICTURES ? aa_picture_flags[pic] : 0) & 3))
+			return;
+	} else if (!AaInv_RoomPans(g)) {
+		return;
+	}
+	if (x == 0)
+		arrow = 10;
+	else if (x == REST_FAR || x == 0x80)
+		arrow = 8;
+	else
+		return;
+	AaPiece_Bits(&t->pieces, arrow, AA_PIECE_WANTED, 0);
+	AaPiece_Bits(&t->pieces, arrow, AA_PIECE_BEFORE, 1);
 }
 
 // The pan, as game state 4's [1] starts it (src/aa_invest.c has the
@@ -503,6 +550,7 @@ void AaTouch_State05(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			// the cursor reset to Examine when no character is there.
 			AaInv_FreeElements(g, s);
 			AaTouch_Layout(t, 5);
+			AaInv_LayoutPans(g, 5);
 			t->busy_byte = AaInv_RoomPans(g) ? 0x3E : 0x3C;
 			if (g->character_shown == 0 && g->ui_bytea > 1)
 				g->ui_bytea = 0;
@@ -1024,6 +1072,7 @@ void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			e->x = e->y = 0x200;
 			e->dx = e->dy = 0;
 			AaTouch_Layout(t, 6);
+			AaInv_LayoutPans(g, 6);
 			t->busy_byte = AaInv_RoomPans(g) ? 0x2A : 0x28;
 			t->phase[d]++;
 		} else if (t->phase[d] == 1 && AaPiece_Cleared(&t->pieces)) {
@@ -1268,6 +1317,7 @@ void AaTouch_State06(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		case 0:
 			s->flag21 = 1;
 			AaTouch_Layout(t, 6);
+			AaInv_LayoutPans(g, 6);
 			t->busy_byte = 4;
 			t->phase[d]++;
 			break;

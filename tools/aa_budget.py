@@ -347,7 +347,13 @@ ZLIB_SPREAD = 1062
 # sweep, the select's scroll) took 320 KB to 99.9 %, 294 bytes spare.
 # 328 KB: the cartridge has 49,152 spare, so 8 KB of it is moved to the
 # code's line, and the window's spare reads 40 KB.
-CODE_RESERVE = 335872           # 328 KB
+#
+# **And again (2026-10-26)**: the routine-by-routine audit's fixes (the
+# title's whole reset, the progress byte's index, the verdict's palettes,
+# Examine's cursor, the pan arrows, the evidence examine's mark) took
+# 328 KB to 99.8 %, 584 bytes spare, with more of them to come. 336 KB:
+# the cartridge had 69,632 spare, and 8 KB of it moves to the code's line.
+CODE_RESERVE = 344064           # 336 KB
 
 # **The audio, baked (2026-09-24).** The two estimates that stood here --
 # 99,833 of note data at 4 bytes a note and 1,634 of maps -- are replaced

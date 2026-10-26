@@ -51,6 +51,9 @@ void AaInv_FreeElements(AaGlobals *g, AaTouchScreen *s);
 void AaInv_Busy3(AaTouch *t);
 int AaInv_RoomPans(const AaGlobals *g);
 void AaInv_PanArrows(AaGlobals *g);
+// After AaTouch_Layout of 5, 6, 0x0E, 0x10 or 0x1C: the one pan arrow the
+// room wants (sub_02037B50 asks the scene; the port's table cannot).
+void AaInv_LayoutPans(AaGlobals *g, unsigned layout);
 void AaInv_StartPan(AaGlobals *g);
 void AaInv_SetGameWord(AaGlobals *g, uint32_t word);
 int AaInv_SlideIn(AaTouchSlot *s);

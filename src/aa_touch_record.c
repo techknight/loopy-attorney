@@ -1939,6 +1939,7 @@ static void DetailCheck(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		// The 0x77 and 0x9F flag settings are the fifth case's.
 		CheckShow(g, row->picture);
 		AaTouch_Layout(t, LAYOUT_CHECK);
+		AaInv_LayoutPans(g, LAYOUT_CHECK);
 		t->busy_byte = 0x22;
 		t->phase[d]++;
 		break;

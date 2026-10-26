@@ -149,8 +149,10 @@ void AaTouch_Pop(AaTouch *t)
 
 // The 36 layouts of sub_02037B50, walked out of its branch table
 // (notes\docs\input.md, "The 36 layouts"); 0xFF ends a set. Layouts 5,
-// 6, 14, 16 and 28 also consult the room for the pan arrows (pieces 8
-// and 10), which the states set themselves.
+// 6, 14, 16 and 28 also consult the room for **one** pan arrow (piece 10
+// or 8, or none): not in these rows, which cannot see the room, but in
+// AaInv_LayoutPans, which their callers run after (src/aa_touch_inv.c).
+// The rows had both arrows until 2026-10-26.
 //
 // **Re-based by address, 2026-09-23.** The switch is `add pc, pc, r1,
 // lsl #2` at 0x02037B6C, so entry N of the table at 0x02037B74 is
@@ -167,16 +169,16 @@ static const uint8_t layouts[36][11] = {
 	[2]  = { 5, 0xFF },
 	[3]  = { 5, 0xFF },
 	[4]  = { 17, 16, 47, 51, 55, 58, 0xFF },
-	[5]  = { 5, 10, 8, 0xFF },
-	[6]  = { 21, 6, 10, 8, 0xFF },
+	[5]  = { 5, 0xFF },
+	[6]  = { 21, 6, 0xFF },
 	[7]  = { 5, 2, 0xFF },
 	[8]  = { 5, 2, 0xFF },
 	[9]  = { 2, 14, 38, 41, 46, 43, 44, 45, 0xFF },
 	[10] = { 5, 0xFF },
 	[11] = { 2, 46, 43, 44, 45, 0xFF },
 	[13] = { 21, 0xFF },
-	[14] = { 10, 8, 3, 0xFF },
-	[16] = { 21, 10, 8, 0xFF },
+	[14] = { 3, 0xFF },
+	[16] = { 21, 0xFF },
 	[17] = { 49, 0xFF },
 	[18] = { 21, 0xFF },
 	[19] = { 2, 23, 0xFF },
@@ -188,7 +190,7 @@ static const uint8_t layouts[36][11] = {
 	[25] = { 3, 0xFF },
 	[26] = { 18, 21, 26, 27, 30, 31, 28, 29, 60, 68, 0xFF },
 	[27] = { 15, 24, 25, 0xFF },
-	[28] = { 21, 10, 8, 0xFF },
+	[28] = { 21, 0xFF },
 	[29] = { 21, 0xFF },
 	[30] = { 3, 6, 19, 9, 11, 0xFF },
 	[31] = { 3, 6, 0, 35, 36, 0xFF },

@@ -273,6 +273,7 @@ static void Mode1(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 		t->byte_698 = 0;
 		AaPort_TouchArt(XX_ART);
 		AaTouch_Layout(t, XX_LAYOUT);
+		AaInv_LayoutPans(g, XX_LAYOUT);
 		flags = PictureFlags(t->xexam_picture);
 		t->busy_byte = (flags & 3u) ? XX_BUSY_WIDE : XX_BUSY_PLAIN;
 		AaPort_DisplayPreset(XX_PRESET);
@@ -597,10 +598,11 @@ static void Mode5(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 	}
 }
 
-static void Mode6(AaTouch *t, unsigned d)
+static void Mode6(AaGlobals *g, AaTouch *t, unsigned d)
 {
 	if (t->phase[d] == 0) {
 		AaTouch_Layout(t, XX_LAYOUT);
+		AaInv_LayoutPans(g, XX_LAYOUT);
 		t->busy_byte = XX_BUSY_MENU;
 		t->phase[d]++;
 	} else if (t->phase[d] == 1 && AaPiece_Cleared(&t->pieces)) {
@@ -652,7 +654,7 @@ void AaTouch_State0E(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	case 3: Mode3(ctx, g, t, s, d, pad); break;
 	case 4: Mode4(ctx, g, t, s, d); break;
 	case 5: Mode5(ctx, g, t, s, d); break;
-	case 6: Mode6(t, d); break;
+	case 6: Mode6(g, t, d); break;
 	case 7: Mode7(g, t, d); break;
 	default:
 		g->state_trap = 1;
