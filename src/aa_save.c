@@ -785,6 +785,9 @@ void AaSave_Resume(AaCtx *ctx, AaGlobals *g)
 			d->layer2_x = 0;
 			d->layer2_y = 0;
 			d->flags |= AA_DF_LAYER_2;
+			// (sub_0201C770 at 0x02027E34 then refills BG3's map
+			// from 0x020A7398's rows: a layer just turned off,
+			// whose next picture brings its own map.)
 			if ((g->scene->picture & 0x7FFFu) == SCENE_NO_PICTURE)
 				d->flags &= ~AA_DF_LAYER_1;
 		}
@@ -927,8 +930,14 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		AaTouch_Request(g->touch, REQ_NEXT, g->lives);
 		return;
 	case 6:                 /* 0x02027084: "Save failed.", then A */
-		if (!(ctx->flags & AA_CF_HALTED) || !(pad->pressed & AA_KEY_A))
+		if (!(ctx->flags & AA_CF_HALTED) || !(pad->pressed & AA_KEY_A)) {
+			// Waiting: top OAM 40 and 41 hidden every frame
+			// (0x02027160): 40 is the last penalty mark, 41 the
+			// script's first sprite (aa_vm.h, its own hook).
+			AaPort_HideSprite(40);
+			AaPort_ScriptSpriteHide(41);
 			return;
+		}
 		Say(ctx, g, g->state_b3 ? MSG_SAVE_STAGE : MSG_SAVE_SUSPEND);
 		g->card_option = 0;
 		AaTouch_Request(g->touch, REQ_OPEN, g->lives);

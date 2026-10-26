@@ -266,7 +266,7 @@ S 020273AC SKIP sub_02023D1C re-points the context's buffers; the port's are fix
 S 020273BC PORTED display record back: aa_save.c
 S 020273DC PORTED Talk table back; the question does not change it
 S 0202742C SKIP main OAM shadow back; the port draws from its records
-L 020D0194 GAP top OAM entries 40-41 hidden while "Save failed." waits
+L 020D0194 PORTED top OAM entries 40-41 hidden while "Save failed." waits (aa_save.c, 0x02027160)
 S 02021E2C PORTED character table 0x020A8D4E: aa_anim.c AaAnim_Rebase reloads by slot
 S 02021E3C PORTED character table 0x020A89EC: aa_anim.c AaAnim_Rebase reloads by slot
 S 02021E90 PORTED sub_020233F4, the character's object set up: AaAnim_Rebase
@@ -985,7 +985,6 @@ S 02026EC8 SKIP bump allocator (brief non-goal)
 S 02026EE8 SKIP bump allocator (brief non-goal)
 S 02026EF4 SKIP bump allocator (brief non-goal)
 S 02027CF0 SKIP bump allocator (brief non-goal)
-S 02027E34 GAP backdrop/BG3 blank for picture 0xFFF, part of the missing reload
 T 0202894C PORTED lp_sprite.c script sprite art source; regions replayed
 T 020288F8 PORTED lp_sprite.c script sprite art size; regions replayed
 S 0202F168 PORTED aa_part.c globals put by at 0x02273600 (AaPort_SaveGlobals)
@@ -1057,6 +1056,7 @@ R 02083204 SKIP the right side bar and its arrow, drawn on the touch screen; the
 R 02083448 SKIP the left side bar and its arrow, likewise
 R 02019E44 SKIP the frame's tilemap uploads; the scene bits it clears have no reader here
 R 02020A64 SKIP the touch screen's object pass
+R 0201C770 SKIP BG3's map refilled from 0x020A7398 under a layer just turned off (aa_save.c's resume)
 S 0203AAA8 PORTED state 03's dispatch on the mode, a switch in aa_touch_choice.c
 L 020B4824 PORTED state 03's mode table, the same switch
 L 020AABA4 PORTED the sprite table's attr1 column (aa_vm.c Op39, cited as 0x020AABA2/A4)
