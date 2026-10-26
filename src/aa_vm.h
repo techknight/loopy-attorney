@@ -858,6 +858,10 @@ void AaVm_Frame(AaCtx *ctx, AaGlobals *g, const AaPad *pad);
 void AaSprite_Pass(AaCtx *ctx, AaGlobals *g);
 // sub_02028F08: the script sprite with this ID, or 0.
 AaSprite *AaSprite_Find(AaGlobals *g, unsigned id);
+// sub_02028F38(id, 1, 0x800): the script sprite of this ID shown, made if
+// it is not up (opcode 39's, and the evidence examine's mark); 0 when the
+// eight records are full.
+AaSprite *AaVm_SpriteShow(AaCtx *ctx, AaGlobals *g, unsigned id);
 
 // aa_fx.c ------------------------------------------------------------------
 

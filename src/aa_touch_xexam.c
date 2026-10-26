@@ -208,9 +208,14 @@ static void ShowPicture(AaGlobals *g, unsigned picture)
 	AaPort_PictureShow(picture);
 }
 
-static void CursorSprite(AaGlobals *g)
+// sub_020290EC(0x1F, 1), then the sprite put at the spot checked less
+// 0x10 (0x0204EF8C, and 0x0204F31C after the go-to): the mark is **made** here when
+// it is not up -- after the go-to, which frees the script's sprites,
+// always. The port only moved one that was there, and opcode 39 never
+// made it (2026-10-26), so no mark showed.
+static void CursorSprite(AaCtx *ctx, AaGlobals *g)
 {
-	AaSprite *sp = AaSprite_Find(g, XX_CURSOR_SPRITE);
+	AaSprite *sp = AaVm_SpriteShow(ctx, g, XX_CURSOR_SPRITE);
 
 	if (!sp)
 		return;
@@ -533,7 +538,7 @@ static void Mode5(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 		/* +0xA4: 0x200 on, 0x800 off */
 		ctx->sprite_dy = (int16_t) (ctx->sprite_dy - 2 * XX_SLIDE_STEP);
 		/* sub_020290EC(0x1F, 1): the cursor sprite shown (opcode 39's worker) */
-		CursorSprite(g);
+		CursorSprite(ctx, g);
 		if (g->scene->picture == XX_FLOOR_SCENE && g->scene->scroll_x != 0) {
 			ShowPicture(g, XX_FLOOR_PLAN);
 			/* the touch screen's map of it built and uploaded */
@@ -572,7 +577,7 @@ static void Mode5(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, unsign
 		}
 		Answer(ctx, g);
 		g->script_on = 1;
-		CursorSprite(g);
+		CursorSprite(ctx, g);
 		/* sub_02017AA8(1, 1, 1, 8): the second screen fades in */
 		AaTouch_Pop(t);
 		break;

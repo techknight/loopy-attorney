@@ -1222,8 +1222,6 @@ static int Op39(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	unsigned id = ARG(1) >> 8;
 	AaSprite *sp = Sprite(g, id);
-	unsigned i, tiles;
-
 	unsigned mode = ARG(1) & 1;
 
 	(void) pad;
@@ -1233,18 +1231,34 @@ static int Op39(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		ctx->pc += 2;
 		return 0;
 	}
-	if (id >= AA_SPRITE_IDS || id == 0x1F) {
-		// ID 0x1F takes a path of its own, placing the sprite from the
-		// interface block and indexing two tables by the VRAM cursor in a
-		// way this reading cannot account for: not ported.
+	if (id >= AA_SPRITE_IDS) {
 		ctx->trap_op = (uint16_t) (0x39 + 1);
 		return 1;
 	}
 	ctx->pc += 2;
+	AaVm_SpriteShow(ctx, g, id);
+	return 0;
+}
+
+// sub_02028F38(id, 1, 0x800), which opcode 39 and the trial's evidence
+// examine (sub_020290EC(0x1F, 1)) both reach: the sprite of this ID
+// shown, its words back if it is up (0x0202905C), else made in the first
+// free record. ID 0x1F is no different: the two tables read after the
+// art are attr0 and attr1 by the ID (0x020AABA2/A4 at id * 16, here
+// aa_sprite_art), not by the VRAM cursor, as this was misread -- it
+// trapped, and the evidence examine's mark at the spot checked never
+// came (the routine review, 2026-10-26).
+AaSprite *AaVm_SpriteShow(AaCtx *ctx, AaGlobals *g, unsigned id)
+{
+	AaSprite *sp = Sprite(g, id);
+	unsigned i, tiles;
+
+	if (id >= AA_SPRITE_IDS)
+		return 0;
 	if (sp) {                               // already there: its words back
 		AaPort_ScriptSprite(sp->oam, sp->attr0, sp->attr1, sp->attr2);
 		sp->flags &= (uint8_t) ~AA_SPF_HIDDEN;
-		return 0;
+		return sp;
 	}
 	for (i = 0; i < AA_SCRIPT_SPRITES; ++i)
 		if (g->scene->sprite[i].id == AA_SPRITE_FREE)
@@ -1268,7 +1282,7 @@ static int Op39(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	if (aa_sprite_art[id].size & 0x7F)
 		tiles++;
 	ctx->vram += tiles * 0x80;
-	return 0;
+	return sp;
 }
 
 // 3A, 0x02028E30: where the sprite sits -- nine bits of x in its second OAM

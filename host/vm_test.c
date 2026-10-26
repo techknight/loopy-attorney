@@ -2652,10 +2652,12 @@ static void test_script_sprites(void)
 		CHECK(!(ctx.flags & AA_CF_BIT10) && ctx.pc == t + 1);
 	}
 
-	// Putting ID 0x1F up is the one path that is not ported.
+	// ID 0x1F (the evidence examine's mark) goes up as any other does
+	// (sub_02028F38: its attr words are the table's by ID).
 	Start(&ctx, &g, odd);
 	AaVm_Run(&ctx, &g, &idle);
-	CHECK(ctx.trap_op == 0x39 + 1 && ctx.pc == odd);
+	CHECK(ctx.trap_op != 0x39 + 1 && ctx.pc == odd + 2);   // the 0x7F stop's trap, not 39's
+	CHECK(AaSprite_Find(&g, 0x1F) != 0);
 }
 
 // Opcode 65 (the touch screen's controls) and sub-command 66 (a background
