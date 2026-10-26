@@ -568,8 +568,55 @@ void AaScreen_SlideStart(AaScreen *rec, unsigned kind, int step)
 	}
 }
 
+// sub_0201B04C, kinds 1 and 2 (0x020B3B8C's [1], [2]): the same shifts,
+// but the ring runs 0..0x21 and the travel ends at 0x21 going up and at
+// 0 coming down (0x0201B100, 0x0201B250), with the sprites' x put at 8
+// (0x0201B128, 0x0201B278); x2 moves with x. A cell more than kinds 3
+// and 4 travel: the part card's and the reveal's slide-in take 33 frames
+// at 8 a frame.
+#define SLIDE_RING_IN   0x21
+#define SLIDE_X_REST    8
+
+static void SlideIn(AaScreen *rec)
+{
+	rec->pos = (int8_t) (rec->pos + rec->step);
+	rec->x = (uint16_t) ((rec->x - (uint16_t) (int16_t) rec->step) & SLIDE_X_MASK);
+	rec->x2 = (uint16_t) ((rec->x2 - (uint16_t) (int16_t) rec->step) & SLIDE_X_MASK);
+
+	while (rec->pos >= SLIDE_STEP) {
+		rec->pos = (int8_t) (rec->pos - SLIDE_STEP);
+		rec->ring = (int8_t) (rec->ring + 1);
+		if (rec->ring > SLIDE_RING_IN)
+			rec->ring = 0;
+		if (rec->ring == SLIDE_RING_IN) {
+			rec->pos = 0;
+			rec->step = 0;
+			rec->x = SLIDE_X_REST;
+		}
+		AaPort_TilemapScroll(0, 1);
+	}
+
+	while (rec->pos <= -SLIDE_STEP) {
+		rec->pos = (int8_t) (rec->pos + SLIDE_STEP);
+		rec->ring = (int8_t) (rec->ring - 1);
+		if (rec->ring < 0)
+			rec->ring = SLIDE_RING_IN;
+		if (rec->ring == 0) {
+			rec->pos = 0;
+			rec->step = 0;
+			rec->x = SLIDE_X_REST;
+		}
+		AaPort_TilemapScroll(0, -1);
+	}
+}
+
+// sub_0201AE50, kinds 3 and 4.
 void AaScreen_Slide(AaScreen *rec)
 {
+	if (rec->slide == 1 || rec->slide == 2) {
+		SlideIn(rec);
+		return;
+	}
 	rec->pos = (int8_t) (rec->pos + rec->step);
 	rec->x = (uint16_t) ((rec->x - (uint16_t) (int16_t) rec->step)
 	                     & SLIDE_X_MASK);

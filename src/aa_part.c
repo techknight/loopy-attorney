@@ -359,7 +359,7 @@ int AaState_CardPanel(const AaGlobals *g, int *x, int *y)
 
 	if (!card_panel || g->state != 13u || !rec || rec->slide != 1)
 		return 0;
-	*x = CARD_PANEL_X + 8 * (0x20 - rec->ring);
+	*x = CARD_PANEL_X + 8 * (0x21 - rec->ring);    /* sub_0201B04C's end, 0x21 */
 	*y = CARD_PANEL_Y;
 	return 1;
 }

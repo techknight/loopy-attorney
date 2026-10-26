@@ -1131,12 +1131,13 @@ int AaTitle_Panel(const AaGlobals *g, int *x)
 	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
 	if (t->state[d] != AA_TS_TITLE || t->mode[d] != T_MODE_REVEAL || !rec->twin)
 		return 0;
-	if (rec->slide == 1) {                  /* in: rests at the ring's end */
-		*x = REVEAL_PANEL_X + 8 * (0x20 - rec->ring);
+	if (rec->slide == 1) {                  /* in: rests at the ring's end, 0x21 */
+		*x = REVEAL_PANEL_X + 8 * (0x21 - rec->ring);
 		return 1;
 	}
-	if (rec->slide == 3 && rec->step != 0) {        /* out */
-		*x = REVEAL_PANEL_X - 8 * (rec->ring == 0x20 ? 0 : rec->ring + 1);
+	// Out: from the in's 0x21 the first step wraps the ring to 0.
+	if (rec->slide == 3 && rec->step != 0) {
+		*x = REVEAL_PANEL_X - 8 * (rec->ring >= 0x20 ? 0 : rec->ring + 1);
 		return 1;
 	}
 	return 0;

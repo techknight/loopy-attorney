@@ -3738,7 +3738,8 @@ static void test_record_popup(void)
 	CHECK(touch.byte_ea8 == 1 && touch.state_b3[1] == 3);
 	CHECK(port_trace.touch_layout == 0x0B);
 	// The entry, then mode 6: forty-five frames of blink, with the
-	// slide parking meanwhile (32 rows at twelve a frame) and [1]
+	// slide parking meanwhile (33 rows at twelve a frame, to ring 0x21:
+	// sub_0201B04C) and [1]
 	// bringing the music back once it has.
 	TOUCH_UNTIL(touch.mode[1] == 6, 80, &idle);
 	CHECK(touch.mode[1] == 6 && port_trace.item_art == 27);
@@ -3748,10 +3749,10 @@ static void test_record_popup(void)
 	CHECK(!(touch.pieces.flags[7] & AA_PIECE_WANTED));
 	TOUCH_UNTIL(touch.phase[1] == 3, 80, &idle);
 	CHECK(touch.phase[1] == 3 && touch_last >= 45);
-	CHECK(g.screen->step == 0 && g.screen->ring == 0x20);
+	CHECK(g.screen->step == 0 && g.screen->ring == 0x21 && g.screen->x == 8);
 	CHECK(g.state_b2 == 1);
-	CHECK(port_trace.tilemap_scrolls == up + 32);
-	up += 32;
+	CHECK(port_trace.tilemap_scrolls == up + 33);
+	up += 33;
 	// A: the wipe on round the ring at fourteen a frame, 33 rows.
 	TouchFrame(&ctx, &g, &a_key);
 	CHECK(touch.phase[1] == 4 && g.screen->slide == 3 && g.screen->step == 14);

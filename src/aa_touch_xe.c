@@ -489,8 +489,11 @@ static void Mode3(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s,
 			AaTouch_Push(t, AA_TS_MENU);
 			return;
 		}
-		// [+0xEA7] == 1 is a tap on the panel: none on the Loopy.
-		if (!(ctx->flags & AA_CF_HALTED)) {
+		// 0x02051820: [+0xEA7] == 1 (sub_02036F98), the byte the wait
+		// opcode sets when it advances under fast-forward, sends the
+		// panel out as the halt does: B held through a testimony read
+		// before brings the plates up at its first skipped wait.
+		if (!t->skipped && !(ctx->flags & AA_CF_HALTED)) {
 			if (!(pad->pressed & AA_KEY_A))
 				return;
 			if (ctx->flags & (AA_CF_SKIPPING | AA_CF_IN_WAIT))
