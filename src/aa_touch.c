@@ -11,6 +11,7 @@
 // sub_0203C250, the machine's frame, and the states are at the end of
 // this file and in src/aa_touch_inv.c.
 
+#include <stddef.h>
 #include <string.h>
 
 #include "aa_vm.h"
@@ -124,21 +125,35 @@ void AaTouch_Reset(AaTouch *t)
 	memset(t, 0, sizeof *t);
 }
 
-// fill8(record + 0x1C, 0, 0x9C), which several screens run: every field
-// from +0x1C to +0xB7 zeroed -- the port's record is not laid out at the
-// DS's offsets, so it keeps what lies outside that span (the count, the
-// elements taken and their list, +0xB8) and zeroes the rest.
+// Every name for a byte of a record's slots sits at the DS's offset
+// (+0x1C being slot 0's first byte), so the names share the bytes as the
+// DS's code does.
+#define AT(field, off) \
+	_Static_assert(offsetof(AaTouchScreen, field) - offsetof(AaTouchScreen, slot) \
+	               == (off) - 0x1C, #field " at " #off)
+_Static_assert(sizeof(AaTouchSlot) == 0x1A, "a slot is 0x1A bytes");
+_Static_assert(offsetof(AaTouchSlot, x) == 8 && offsetof(AaTouchSlot, angle) == 0x10
+               && offsetof(AaTouchSlot, size) == 0x16 && offsetof(AaTouchSlot, byte18) == 0x18,
+               "a slot's fields");
+AT(byte1d, 0x1D); AT(byte1e, 0x1E); AT(byte1f, 0x1F);
+AT(flag21, 0x21); AT(flags22, 0x22); AT(cursor_x, 0x24); AT(cursor_y, 0x26);
+AT(word28, 0x28); AT(word2a, 0x2A); AT(byte2f, 0x2F);
+AT(dir38, 0x38); AT(byte39, 0x39); AT(byte3b, 0x3B);
+AT(word3e, 0x3E); AT(word40, 0x40); AT(word42, 0x42);
+AT(byte52, 0x52); AT(byte55, 0x55); AT(word58, 0x58); AT(word5a, 0x5A);
+AT(word5c, 0x5C); AT(word5e, 0x5E); AT(word60, 0x60);
+AT(byte6f, 0x6F); AT(word78, 0x78); AT(word7a, 0x7A);
+AT(panel_phase, 0x84); AT(panel_sub, 0x85); AT(byte87, 0x87); AT(byte89, 0x89);
+AT(panel_bits, 0x8A); AT(word8c, 0x8C); AT(word8e, 0x8E); AT(panel_angle, 0x94);
+AT(plate, 0x84); AT(bytea0, 0xA0); AT(worda6, 0xA6); AT(worda8, 0xA8); AT(wordac, 0xAC);
+_Static_assert(sizeof(((AaTouchScreen *) 0)->slot) == 0xB8 - 0x1C, "the slots end at +0xB8");
+#undef AT
+
+// fill8(record + 0x1C, 0, 0x9C), which several screens run: +0x1C to
+// +0xB7, the six slots.
 void AaTouch_ScreenFill1C(AaTouchScreen *s)
 {
-	uint8_t count = s->count, taken = s->taken, byteb8 = s->byteb8;
-	uint8_t element[AA_TOUCH_ELEMENTS];
-
-	memcpy(element, s->element, sizeof element);
-	memset(s, 0, sizeof *s);
-	s->count = count;
-	s->taken = taken;
-	s->byteb8 = byteb8;
-	memcpy(s->element, element, sizeof element);
+	memset(s->slot, 0, sizeof s->slot);
 }
 
 AaTouchScreen *AaTouch_Screen(AaTouch *t)

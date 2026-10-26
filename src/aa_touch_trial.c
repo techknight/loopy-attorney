@@ -109,34 +109,16 @@
 //
 // The five fills (0x02053298-0x020532E4, 0x02053354-0x020533A0) are the
 // record's 0x1A-byte slots at +0x1C, +0x36, +0x6A, +0x84 and +0x9E:
-// every slot but the one at +0x50. Each range under the port's names for
-// it (the fields other screens give the same bytes included):
+// every slot but the one at +0x50.
 static void ClearSlots(AaTouchScreen *s)
 {
-	memset(&s->slot[0], 0, sizeof s->slot[0]);      /* +0x1C */
-	s->byte1d = s->byte1e = s->byte1f = 0;
-	s->flag21 = s->flags22 = 0;
-	s->cursor_x = s->cursor_y = 0;
-	s->word28 = s->word2a = 0;
-	s->byte2f = 0;
-	memset(&s->slot[1], 0, sizeof s->slot[1]);      /* +0x36 */
-	s->dir38 = 0;
-	s->byte39 = s->byte3b = 0;
-	s->word42 = 0;
-	memset(&s->slot[3], 0, sizeof s->slot[3]);      /* +0x6A */
-	s->byte6f = 0;
-	s->word78 = 0;
-	s->word7a = 0;
-	memset(s->plate, 0, sizeof s->plate);           /* +0x84, +0x9E */
-	s->panel_phase = s->panel_sub = 0;
-	s->byte87 = s->byte89 = 0;
-	s->panel_bits = 0;
-	s->word8c = s->word8e = 0;
-	s->panel_angle = 0;
-	s->bytea0 = 0;
-	s->worda6 = s->worda8 = s->wordac = 0;
-	s->slot[0].hidden = s->flag21 = 1;              /* +0x21 */
-	s->slot[1].hidden = s->byte3b = 1;              /* +0x3B */
+	static const uint8_t fill[] = { 0, 1, 3, 4, 5 };
+	unsigned i;
+
+	for (i = 0; i < sizeof fill; ++i)
+		memset(&s->slot[fill[i]], 0, sizeof s->slot[0]);
+	s->slot[0].hidden = 1;          /* +0x21 */
+	s->slot[1].hidden = 1;          /* +0x3B */
 	s->word3e = TRIAL_FRAME_X0;
 	s->word40 = TRIAL_FRAME_Y0;
 }

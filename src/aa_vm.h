@@ -617,6 +617,9 @@ typedef struct AaListCursor {
 
 #define AA_TOUCH_ELEMENTS 22
 
+// One of a record's six 0x1A-byte slots (+0x1C, +0x36, +0x50, +0x6A,
+// +0x84, +0x9E), laid out byte for byte as the DS has it: the screens'
+// own names for the same bytes (AaTouchScreen) are the same storage.
 typedef struct AaTouchSlot {
 	uint8_t phase;                  // +0    the slot's own machine
 	uint8_t sub;                    // +1
@@ -625,58 +628,95 @@ typedef struct AaTouchSlot {
 	uint8_t pressed;                // +4    chosen: the label's second (gold) palette
 	uint8_t hidden;                 // +5    the draw skips the plate (sub_0205548C, 0x02057F98)
 	uint8_t bits;                   // +6    bit 1: this slot's animation is done
+	uint8_t frame;                  // +7    the port's: where it is in a slide table
 	int16_t x, y;                   // +8, +0xA
+	uint8_t at0c[4];                // +0xC..+0xF
 	uint16_t angle;                 // +0x10  0..0x8000, the flip or the rise
+	uint8_t at12[4];                // +0x12..+0x15
 	uint16_t size;                  // +0x16  percent
 	uint8_t byte18;                 // +0x18  a speed or a count (the cross-examination's title)
-	uint8_t frame;                  // the port's: where it is in a slide table
+	uint8_t at19;                   // +0x19
 } AaTouchSlot;
 
+#define AA_TOUCH_SLOTS 6
+
 // One screen record's fields beyond kind/mode/phase/b3 (which stay in
-// AaTouch's four arrays).
+// AaTouch's four arrays). From +0x1C to +0xB7 the record is its six
+// slots, and every name below for a byte there is that byte: until
+// 2026-10-26 they were separate fields, so a write under one name never
+// reached a reader using another (notes: F72).
 typedef struct AaTouchScreen {
 	uint8_t count;                  // +3    entries (Move, Talk), or a countdown
 	uint8_t taken;                  // +5    elements taken, and their slots
 	// +6..+0x1B: twenty-two, up to where the slots begin -- the court
 	// record's list takes eighteen (two a slot for eight, two arrows).
 	uint8_t element[AA_TOUCH_ELEMENTS];
-	uint8_t byte1d, byte1e, byte1f; // +0x1D..+0x1F  small counters
-	uint8_t flag21;                 // +0x21  Examine: the cursor is hidden
-	uint8_t flags22;                // +0x22  slot 0's bits, as the menu reads them
-	int16_t cursor_x, cursor_y;     // +0x24, +0x26  Examine's cursor
-	AaTouchSlot slot[4];            // +0x1C..: four slots of 0x1A
-	// +0x84..: the fifth slot (the panel), whose bits the machine reads
-	// as +0x8A.
-	uint8_t panel_phase;            // +0x84
-	uint8_t panel_bits;             // +0x8A  bit 0 arrived, bit 1 gone
-	// The cross-examination's two plates (src/aa_touch_xe.c) are slots
-	// 4 and 5 (+0x84.. and +0x9E..): slot 4's phase, sub and bits are
-	// the three panel bytes above, and the rest of both live here.
-	AaTouchSlot plate[2];
-	uint8_t byte87, byte89;         // +0x87, +0x89
-	uint16_t word7a;                // +0x7A  the last slot's angle, as tested
-	uint16_t word8c, word8e;        // +0x8C, +0x8E  Move: the thumbnail's x, y
-	uint16_t panel_angle;           // +0x94  the panel's own angle (slot 4's +0x10)
-	uint8_t panel_sub;              // +0x85
+	union {
+		AaTouchSlot slot[AA_TOUCH_SLOTS];
+		struct {
+			uint8_t at1c;
+			uint8_t byte1d, byte1e, byte1f; // +0x1D..+0x1F  small counters
+			uint8_t at20;
+			uint8_t flag21;         // +0x21  Examine: the cursor is hidden
+			uint8_t flags22;        // +0x22  slot 0's bits, as the menu reads them
+			uint8_t at23;
+			int16_t cursor_x, cursor_y;     // +0x24, +0x26  Examine's cursor
+			// The court record's (src/aa_touch_record.c): positions the
+			// DS's 3D engine drew, of which the port keeps the timing.
+			// +0x24 and +0x26 slide its tab plates.
+			int16_t word28, word2a; // +0x28, +0x2A  the name bar's x and the other tab's
+			uint8_t at2c[3];
+			uint8_t byte2f;         // +0x2F  the Check's page
+			uint8_t at30[8];
+			int8_t dir38;           // +0x38  the page turn's direction, 1 or -1
+			uint8_t byte39;         // +0x39  the forced show's blink countdown
+			uint8_t at3a;
+			uint8_t byte3b;         // +0x3B  the cursor frame hidden (sub_020928E0 draws it at 0)
+			uint8_t at3c[2];
+			int16_t word3e, word40, word42; // +0x3E..  the cursor frame's x, y, and its label's rise
+			uint8_t at44[0xE];
+			uint8_t byte52;         // +0x52  dragging
+			uint8_t at53[2];
+			uint8_t byte55;         // +0x55
+			uint8_t at56[2];
+			int16_t word58;         // +0x58  the chosen icon's size, 0..0x100
+			int16_t word5a, word5c, word5e, word60; // +0x5A..  the pen's drag, and a turn's angle
+			uint8_t at62[0xD];
+			uint8_t byte6f;         // +0x6F
+			uint8_t at70[8];
+			int16_t word78;         // +0x78  a countdown
+			uint16_t word7a;        // +0x7A  the last slot's angle, as tested
+			uint8_t at7c[8];
+			// +0x84..: slot 4, the panel; its bits the machine reads as
+			// +0x8A.
+			uint8_t panel_phase;    // +0x84
+			uint8_t panel_sub;      // +0x85
+			uint8_t at86;
+			uint8_t byte87;         // +0x87
+			uint8_t at88;
+			uint8_t byte89;         // +0x89
+			uint8_t panel_bits;     // +0x8A  bit 0 arrived, bit 1 gone
+			uint8_t at8b;
+			uint16_t word8c, word8e;        // +0x8C, +0x8E  Move: the thumbnail's x, y; the record's panel and Back plate
+			uint8_t at90[4];
+			uint16_t panel_angle;   // +0x94  the panel's own angle (slot 4's +0x10)
+			uint8_t at96[0xA];
+			uint8_t bytea0;         // +0xA0  the guided record's step (fifth case)
+			uint8_t ata1[5];
+			int16_t worda6;         // +0xA6  the second bottom plate's y
+			int16_t worda8;         // +0xA8  a page arrow's x
+			uint8_t ataa[2];
+			int16_t wordac;         // +0xAC  the other page arrow's x
+		};
+		struct {
+			uint8_t at1c_plates[0x84 - 0x1C];
+			// The cross-examination's two plates (src/aa_touch_xe.c):
+			// slots 4 and 5, slot 4's phase, sub and bits being the
+			// panel's bytes.
+			AaTouchSlot plate[2];
+		};
+	};
 	uint8_t byteb8;                 // +0xB8  which screen a request pushes
-	// **The court record's own** (src/aa_touch_record.c), the words its
-	// two screens slide: named by offset, because they are positions
-	// the DS's 3D engine drew and the port only keeps their timing.
-	// +0x24 and +0x26 are cursor_x and cursor_y above (the same
-	// offsets, the tab plates' slides here); +0x8C and +0x8E are word8c
-	// and word8e (the panel's and the Back plate's).
-	int16_t word28, word2a;         // the name bar's x and the other tab's
-	int16_t word3e, word40, word42; // the cursor frame's x, y, and its label's rise
-	int16_t word58;                 // the chosen icon's size, 0..0x100
-	int16_t word78, worda6;         // a countdown, the second bottom plate's y
-	int16_t worda8, wordac;         // the page arrows' x
-	int16_t word5a, word5c, word5e, word60; // the pen's drag, and a turn's angle
-	int8_t dir38;                   // +0x38  the page turn's direction, 1 or -1
-	uint8_t byte39;                 // +0x39  the forced show's blink countdown
-	uint8_t byte3b;                 // +0x3B  the cursor frame hidden (sub_020928E0 draws it at 0)
-	uint8_t byte52, byte55, byte6f; // +0x52 dragging, +0x55, +0x6F
-	uint8_t bytea0;                 // +0xA0  the guided record's step (fifth case)
-	uint8_t byte2f;                 // +0x2F  the Check's page
 } AaTouchScreen;
 
 // The examine block at +0xE00: the cursor's press timing.
