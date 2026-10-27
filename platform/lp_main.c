@@ -331,6 +331,35 @@ static void Poison(void)
 }
 #endif
 
+#ifdef LP_COST_DUMP
+#include "serial.h"
+
+// CFLAGS_EXTRA=-DLP_COST_DUMP=<frame>: at the top of that frame of the
+// main loop, work RAM and the CPU's on-chip RAM go out over the serial
+// port as they are, for tools/lp_cost.py's `frame`, which runs the frame's
+// own calls from them in its model of the console. Each block is a line
+// "COSTDUMP <address> <bytes>" and then the bytes, and a dump ends
+// "COSTEND". -DLP_COST_DUMPS=<n> dumps n frames running from there (the
+// game does not move while it sends). Best with LP_SERIAL_BAUD=500000
+// (the SCI's fastest at 16 MHz).
+#ifndef LP_COST_DUMPS
+#define LP_COST_DUMPS 1
+#endif
+static void CostBlock(const volatile uint8_t *p, unsigned n)
+{
+	printf("COSTDUMP %lx %u\n", (unsigned long) p, n);
+	while (n--)
+		serial_write((char) *p++);
+}
+
+static void CostDump(void)
+{
+	CostBlock((const volatile uint8_t *) 0x09000000u, 512u << 10);
+	CostBlock((const volatile uint8_t *) 0x0F000000u, 1u << 10);
+	printf("COSTEND\n");
+}
+#endif
+
 int main(void)
 {
 	static const uint16_t pad_bits[12] = {
@@ -428,6 +457,16 @@ int main(void)
 		uint16_t held = LP_PadHeld();
 		uint16_t edges = LP_PadEdges();
 		int x, y;
+#ifdef LP_COST_DUMP
+		{
+			static unsigned frames;
+
+			++frames;
+			if (frames >= (unsigned) (LP_COST_DUMP)
+			    && frames < (unsigned) (LP_COST_DUMP) + LP_COST_DUMPS)
+				CostDump();
+		}
+#endif
 #ifdef LP_LOADTRACE
 		uint32_t trace_t0 = LP_ClockMS(), trace_t1, trace_scene = 0, trace_strip = 0;
 #endif

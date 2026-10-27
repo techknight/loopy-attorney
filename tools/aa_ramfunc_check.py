@@ -17,8 +17,10 @@ ELF's symbol table and says so.
   * every routine the sources mark `LP_RAMFUNC` or `LP_RAMLEAF` is at a
     work-RAM address (0x09000000..0x0907FFFF), or is absent because it was inlined -- and
     then every call to it sits inside a routine that is itself marked;
-  * the shift helpers (`___ashlsi3`, `___ashrsi3`, `___lshrsi3`), where
-    linked, are in work RAM.
+  * every routine marked `LP_ONCHIP` is in the CPU's on-chip RAM
+    (0x0F000000..0x0F0003EF);
+  * the shift and multiply helpers (`___ashlsi3`, `___ashrsi3`,
+    `___lshrsi3`, `___mulsi3`), where linked, are in work RAM.
 
 Reads LoopyAttorney.elf (scripts/build.sh); skipped when there is none.
 Standard library only.
@@ -33,9 +35,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 ELF = os.path.join(REPO, 'LoopyAttorney.elf')
 RAM_LO, RAM_HI = 0x09000000, 0x09080000
-HELPERS = ('___ashlsi3', '___ashrsi3', '___lshrsi3')
+ONCHIP_LO, ONCHIP_HI = 0x0F000000, 0x0F0003F0
+HELPERS = ('___ashlsi3', '___ashrsi3', '___lshrsi3', '___mulsi3')
 
 MARKED = re.compile(r'LP_RAM(?:FUNC|LEAF)\b[^;{()]*?\b([A-Za-z_]\w*)\s*\(')
+ONCHIP = re.compile(r'LP_ONCHIP\b[^;{()]*?\b([A-Za-z_]\w*)\s*\(')
 HEADER = re.compile(r'^[A-Za-z_][^;]*\b([A-Za-z_]\w*)\s*\(')
 
 
@@ -65,15 +69,18 @@ def symbols(path):
 
 
 def marked_routines():
-    """-> ({name: file}, {file: [(line, text)]}) from the sources."""
-    names, texts = {}, {}
+    """-> ({name: file}, {file: [(line, text)]}, {on-chip name: file}) from
+    the sources."""
+    names, texts, onchip = {}, {}, {}
     for path in sorted(glob.glob(os.path.join(REPO, 'platform', '*.c'))
                        + glob.glob(os.path.join(REPO, 'src', '*.c'))):
         text = open(path, encoding='utf-8').read()
         texts[path] = text.split('\n')
         for m in MARKED.finditer(text):
             names.setdefault(m.group(1), path)
-    return names, texts
+        for m in ONCHIP.finditer(text):
+            onchip.setdefault(m.group(1), path)
+    return names, texts, onchip
 
 
 def callers_marked(name, texts):
@@ -99,8 +106,18 @@ def main(argv):
         print('aa_ramfunc_check: no LoopyAttorney.elf (scripts/build.sh); skipped')
         return 0
     syms = symbols(ELF)
-    names, texts = marked_routines()
-    problems, in_ram, inlined = [], 0, 0
+    names, texts, onchip = marked_routines()
+    problems, in_ram, inlined, on_chip = [], 0, 0, 0
+    for name, path in sorted(onchip.items()):
+        # noinline, so it is there unless nothing calls it.
+        found = [(s, at) for s, at in syms.items()
+                 if s in ('_' + name, name) or s.startswith('_' + name + '.')]
+        for s, at in found:
+            if ONCHIP_LO <= at < ONCHIP_HI:
+                on_chip += 1
+            else:
+                problems.append(f'{name} ({os.path.relpath(path, REPO)}) as {s} '
+                                f'at {at:#010x}, not in on-chip RAM')
     for name, path in sorted(names.items()):
         # The routine itself, or GCC's specialised copies of it
         # (`_Widen.constprop.0`, `.isra.0`, `.part.0`), which keep its
@@ -131,7 +148,7 @@ def main(argv):
     for p in problems:
         print(f'aa_ramfunc_check: {p}')
     print(f'aa_ramfunc_check: {in_ram} marked routines in work RAM, {inlined} inlined into '
-          f'marked ones, {helpers} shift helpers in work RAM'
+          f'marked ones, {on_chip} on-chip, {helpers} libgcc helpers in work RAM'
           + (f'; {len(problems)} problem(s)' if problems else ''))
     return 1 if problems and argv == ['--check'] else 0
 

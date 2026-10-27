@@ -96,7 +96,7 @@ static unsigned cached_n, arena_used;
 
 // A piece's tiles when they are run-length packed: the largest DS sprite
 // is 64x64, which is 2,048 bytes at 4bpp.
-static uint8_t tilebuf[2048];
+static uint8_t tilebuf[2048] __attribute__((aligned(4)));
 
 static unsigned pieces_drawn, palette_clashes, hidden_pieces;
 #define NO_UNBANKED 0xFFFFFFFFu
@@ -563,15 +563,25 @@ static const uint8_t *PairGfx(unsigned pair)
 #define SECTION_PACKED  0x80000000u
 
 // One piece's tiles, unpacking the run-length form into tilebuf if that is
-// what they are. `nbytes` comes from the shape table.
+// what they are. `nbytes` comes from the shape table. What comes back is
+// always at an even address, which CellFast reads by halfwords: plain
+// tiles at an odd one (a section's place in the arena is any byte) are
+// copied into tilebuf first.
 LP_RAMLEAF static const uint8_t *PieceTiles(const uint8_t *base, int packed,
                                             unsigned tile, unsigned nbytes)
 {
 	const uint8_t *at;
 	unsigned done = 0;
 
-	if (!packed)
-		return base + tile * 0x20u;
+	if (!packed) {
+		at = base + tile * 0x20u;
+		if (!((uintptr_t) at & 1u))
+			return at;
+		if (nbytes > sizeof tilebuf)
+			return 0;
+		LP_CopyEq(tilebuf, at, nbytes);
+		return tilebuf;
+	}
 	// Packed tiles are always numbered in nine bits, whatever the
 	// frame's wide-field flag says (sub_02020D24 masks with 0x1FF on
 	// this path; getting it wrong broke exactly two pairs).
@@ -579,6 +589,37 @@ LP_RAMLEAF static const uint8_t *PieceTiles(const uint8_t *base, int packed,
 	if (nbytes > sizeof tilebuf)
 		return 0;
 	at = base + Le32(base + tile * 4);
+	if (!((uintptr_t) at & 1u)) {
+		// The same, a halfword at a time: a run's word and every
+		// literal's go as one access each, not two (tools/lp_cost.py:
+		// each access here changes work RAM's row, the stream's and
+		// tilebuf's being apart). A halfword copied is two bytes in
+		// their order, whatever the CPU's.
+		const uint16_t *in = (const uint16_t *) (const void *) at;
+		uint16_t *out = (uint16_t *) (void *) tilebuf;
+		unsigned left = nbytes / 2u;
+
+		while (left) {
+			unsigned word = in[0];
+
+			word = ((word >> 8) | (word << 8)) & 0xFFFFu;    // Le16
+			if (word & 0x8000u) {
+				unsigned n = word & 0x7FFFu;
+				uint16_t v = in[1];
+
+				for (; n && left; --n, --left)
+					*out++ = v;
+				in += 2;
+			} else {
+				unsigned n = word;
+
+				++in;
+				for (; n && left; --n, --left)
+					*out++ = *in++;
+			}
+		}
+		return tilebuf;
+	}
 	while (done < nbytes) {
 		unsigned word = Le16(at);
 
@@ -608,53 +649,53 @@ LP_RAMLEAF static const uint8_t *PieceTiles(const uint8_t *base, int packed,
 
 // One 8x8 cell wholly inside the framebuffer: eight rows of four bytes,
 // two pixels a byte, unrolled, with no clipping and nothing in it but the
-// nibble and the store. The port's hottest loop, so from work RAM (it ran
-// from the cartridge until 2026-09-26, with PieceTiles and Blit).
-LP_RAMLEAF static void CellFast(const uint8_t *src, uint8_t *dst, unsigned base)
+// nibble and the store. The port's hottest loop, so from on-chip RAM (it
+// ran from the cartridge until 2026-09-26, with PieceTiles and Blit, and
+// from work RAM until 2026-10-26). A row is
+// read as two halfwords (`src` even: PieceTiles), not four bytes: each
+// read changes work RAM's row away from the framebuffer's and back
+// (tools/lp_cost.py), and a row wholly transparent is passed over.
+#define CELL_PAIR(v, i, j) do {                                           \
+		if ((v) & 15u) dst[i] = (uint8_t) (base + ((v) & 15u));   \
+		if ((v) >> 4)  dst[j] = (uint8_t) (base + ((v) >> 4));    \
+	} while (0)
+
+LP_ONCHIP static void CellFast(const uint8_t *src, uint8_t *dst, unsigned base)
 {
+	const uint16_t *s = (const uint16_t *) (const void *) src;
 	unsigned row;
 
-	for (row = 0; row < 8; ++row, src += 4, dst += LP_FB_W) {
-		unsigned v;
+	for (row = 0; row < 8; ++row, s += 2, dst += LP_FB_W) {
+		unsigned a = s[0], b = s[1], v;
 
-		v = src[0];
-		if (v & 15u) dst[0] = (uint8_t) (base + (v & 15u));
-		if (v >> 4)  dst[1] = (uint8_t) (base + (v >> 4));
-		v = src[1];
-		if (v & 15u) dst[2] = (uint8_t) (base + (v & 15u));
-		if (v >> 4)  dst[3] = (uint8_t) (base + (v >> 4));
-		v = src[2];
-		if (v & 15u) dst[4] = (uint8_t) (base + (v & 15u));
-		if (v >> 4)  dst[5] = (uint8_t) (base + (v >> 4));
-		v = src[3];
-		if (v & 15u) dst[6] = (uint8_t) (base + (v & 15u));
-		if (v >> 4)  dst[7] = (uint8_t) (base + (v >> 4));
+		if (!(a | b))
+			continue;
+		// Big-endian: a halfword's high byte is the first.
+		v = a >> 8;    CELL_PAIR(v, 0, 1);
+		v = a & 0xFFu; CELL_PAIR(v, 2, 3);
+		v = b >> 8;    CELL_PAIR(v, 4, 5);
+		v = b & 0xFFu; CELL_PAIR(v, 6, 7);
 	}
 }
 
 // The same cell mirrored, wholly inside: `dst` is the cell's left edge on
 // the screen, and source column j lands at 7 - j. Every witness who faces
-// the other way is drawn through this.
+// the other way is drawn through this. Read as CellFast reads.
 LP_RAMLEAF static void CellFastMirror(const uint8_t *src, uint8_t *dst,
                                       unsigned base)
 {
+	const uint16_t *s = (const uint16_t *) (const void *) src;
 	unsigned row;
 
-	for (row = 0; row < 8; ++row, src += 4, dst += LP_FB_W) {
-		unsigned v;
+	for (row = 0; row < 8; ++row, s += 2, dst += LP_FB_W) {
+		unsigned a = s[0], b = s[1], v;
 
-		v = src[0];
-		if (v & 15u) dst[7] = (uint8_t) (base + (v & 15u));
-		if (v >> 4)  dst[6] = (uint8_t) (base + (v >> 4));
-		v = src[1];
-		if (v & 15u) dst[5] = (uint8_t) (base + (v & 15u));
-		if (v >> 4)  dst[4] = (uint8_t) (base + (v >> 4));
-		v = src[2];
-		if (v & 15u) dst[3] = (uint8_t) (base + (v & 15u));
-		if (v >> 4)  dst[2] = (uint8_t) (base + (v >> 4));
-		v = src[3];
-		if (v & 15u) dst[1] = (uint8_t) (base + (v & 15u));
-		if (v >> 4)  dst[0] = (uint8_t) (base + (v >> 4));
+		if (!(a | b))
+			continue;
+		v = a >> 8;    CELL_PAIR(v, 7, 6);
+		v = a & 0xFFu; CELL_PAIR(v, 5, 4);
+		v = b >> 8;    CELL_PAIR(v, 3, 2);
+		v = b & 0xFFu; CELL_PAIR(v, 1, 0);
 	}
 }
 

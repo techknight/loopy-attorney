@@ -18,6 +18,11 @@
 // The same for a helper whose callers stay in ROM: without noinline the
 // compiler folds it into them and the loop is back in the cartridge.
 #define LP_RAMLEAF __attribute__((section(".ramfunc"), noinline))
+// The hottest leaves, in the CPU's own 1 KB instead (tools/loopy.ld,
+// .onchip; docs/perf.md), whose room the build's ONCHIP line shows.
+// Choose by tools/lp_cost.py's `frame`, which can try a routine there
+// before it is moved.
+#define LP_ONCHIP __attribute__((section(".onchip.text"), noinline))
 
 // The main line's breadcrumb, for the clock's watchdog (platform/
 // lp_clock.c) and the exception reporter (platform/lp_sys.c): a small

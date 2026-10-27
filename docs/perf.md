@@ -84,6 +84,16 @@ the open row. It is checked against the console twice:
 `lp_cost.py call <ELF> <routine> <args...>` costs any routine, with
 `--set` to put values in its statics first, as built and with its code
 on-chip, and `--profile` splits the cycles by what they were spent on.
+
+`lp_cost.py frame <ELF> <log>` costs whole frames of the game. A build
+with `CFLAGS_EXTRA=-DLP_COST_DUMP=<frame> -DLP_COST_DUMPS=<n>
+-DLP_SERIAL_BAUD=500000` sends work RAM and on-chip RAM over the serial
+port at the top of those frames (`platform/lp_main.c`); run under
+LoopyMSE with `--verbose`, the log holds them, and the model runs each
+frame's own calls from them (the clear, the step, the strip, the text,
+the blit) and lists every routine's share. `--onchip` tries routines in
+on-chip RAM before they are moved. Use the ELF of the build that made the
+dump: the RAM's layout is that build's.
 It is a cost model, not an emulator: interrupts are a flat 2.9 % and the
 VDP is memory.
 
@@ -101,7 +111,20 @@ the console found when this was first tried there (`lp_video.h`,
 `LP_CopyEq`). It also holds the DEFLATE decoder's small tables and its
 distance look-up (`src/aa_inflate.c`, about 330 bytes), so a match's
 table reads leave the decoder's own row alone; the literal look-up, 1 KB,
-does not fit.
+does not fit. And the two hottest pixel loops, marked `LP_ONCHIP`: a
+character's 8x8 cell (`CellFast`, `platform/lp_anim.c`) and the box's
+(`Cell`, `platform/lp_window.c`). That leaves it all but full; the
+build's ONCHIP line says how full, and `tools/aa_ramfunc_check.py`
+checks that what is marked is there.
+
+What moved most was not placement but the accesses themselves. Every
+access a loop in work RAM makes to another row of it costs two row
+changes, its own and the next fetch's, so the pixel loops read a row of
+a cell at once (`CellFast` by halfwords, `Cell` by longwords from the
+cartridge, which leaves work RAM's row alone), unpack tiles a halfword at
+a time, keep their pointers out of the stack (`SpriteCell`), and pass
+over what holds nothing (`LP_TextBlit` reads only the canvas's lines
+with ink).
 
 ## The SH-1 has no barrel shifter
 

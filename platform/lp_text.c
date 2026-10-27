@@ -41,6 +41,12 @@
 #define CANVAS_H 48
 
 static uint8_t canvas[CANVAS_W * CANVAS_H] __attribute__((aligned(4)));
+// Which of the canvas's three 16-row lines may hold ink (bit n, line n):
+// a glyph sets its line's bit, a clear takes them off, a restore sets all.
+// LP_TextBlit passes over the rest without reading them -- it read the
+// whole 12 KB every frame, about 3.5 ms on the console by tools/lp_cost.py
+// with no text on the screen at all.
+static unsigned line_ink;
 static unsigned glyphs_drawn, clears, dropped, painted, last_glyph, last_ink;
 // Sampled at the end of a VM step, so a readout drawn afterwards
 // through the same path cannot be mistaken for the game's own ink.
@@ -68,6 +74,7 @@ void AaPort_TextClear(void)
 {
 	clears++;
 	memset(canvas, 0, sizeof canvas);
+	line_ink = 0;
 }
 
 // sub_020243F0: where the canvas is shown from. The original moves its 24
@@ -106,6 +113,8 @@ void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line,
 		dropped++;
 		return;
 	}
+	// y0 is 0, 16 or 32 (above), and AA_FONT_H at most 16.
+	line_ink |= y0 == 0u ? 1u : y0 == 16u ? 2u : 4u;
 
 	for (row = 0; row < AA_FONT_H; ++row) {
 		uint8_t *dst = &canvas[(y0 + row) * CANVAS_W];
@@ -179,6 +188,7 @@ void LP_TextClearLine(unsigned line)
 	if (y0 + 16u > CANVAS_H)
 		return;
 	memset(&canvas[y0 * CANVAS_W], 0, 16u * CANVAS_W);
+	line_ink &= ~(line == 0u ? 1u : line == 1u ? 2u : 4u);
 }
 
 // Composite the canvas into the frame. Index 0 is transparent, so the
@@ -220,6 +230,10 @@ LP_RAMFUNC void LP_TextBlit(void)
 		uint8_t *dst;
 		unsigned k;
 
+		if (!(line_ink & (row < 16u ? 1u : row < 32u ? 2u : 4u))) {
+			row |= 15u;     // the rest of the line has no ink either
+			continue;
+		}
 		if (yy < 0)
 			continue;
 		if (yy >= AA_VIEW_H)
@@ -300,6 +314,7 @@ void LP_TextRestore(void)
 		canvas[2 * i] = (uint8_t) (kept[i] & 0x0Fu);
 		canvas[2 * i + 1] = (uint8_t) (kept[i] >> 4);
 	}
+	line_ink = 7u;
 	canvas_x = kept_x;
 	canvas_y = kept_y;
 	canvas_dy = kept_dy;

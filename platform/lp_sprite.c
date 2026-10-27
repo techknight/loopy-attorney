@@ -356,6 +356,38 @@ LP_RAMLEAF static void SpriteCell(uint8_t *fb, const uint8_t *t, int cx, int cy,
 	             && cy + 8 <= clip_y1;
 	unsigned r, k;
 
+	// Wholly inside, which is nearly every cell of the benches: a loop of
+	// its own with no test a pixel, the flips taken as where a row starts
+	// and which way it steps. The general loop below kept the row's
+	// pointer on the stack and reread it at every store, each a change of
+	// work RAM's row (tools/lp_cost.py: 20 ms of a courtroom frame).
+	if (inside) {
+		uint8_t *d = fb + (cy + (vflip ? 7 : 0)) * LP_FB_W + cx;
+		int step = vflip ? -LP_FB_W : LP_FB_W;
+
+#define SPRITE_PAIR(v, i, j) do {                          \
+		if ((v) & 15u) d[i] = m[(v) & 15u];        \
+		if ((v) >> 4)  d[j] = m[(v) >> 4];         \
+	} while (0)
+		for (r = 0; r < 8u; ++r, t += 4, d += step) {
+			unsigned v;
+
+			if (!hflip) {
+				v = t[0]; SPRITE_PAIR(v, 0, 1);
+				v = t[1]; SPRITE_PAIR(v, 2, 3);
+				v = t[2]; SPRITE_PAIR(v, 4, 5);
+				v = t[3]; SPRITE_PAIR(v, 6, 7);
+			} else {
+				v = t[0]; SPRITE_PAIR(v, 7, 6);
+				v = t[1]; SPRITE_PAIR(v, 5, 4);
+				v = t[2]; SPRITE_PAIR(v, 3, 2);
+				v = t[3]; SPRITE_PAIR(v, 1, 0);
+			}
+		}
+#undef SPRITE_PAIR
+		return;
+	}
+
 	for (r = 0; r < 8u; ++r, t += 4) {
 		int py = cy + (int) (vflip ? 7u - r : r);
 		uint8_t *d;
@@ -373,17 +405,10 @@ LP_RAMLEAF static void SpriteCell(uint8_t *fb, const uint8_t *t, int cx, int cy,
 			}
 			c0 += cx;
 			c1 += cx;
-			if (inside) {
-				if (lo)
-					d[c0] = m[lo];
-				if (hi)
-					d[c1] = m[hi];
-			} else {
-				if (lo && c0 >= clip_x0 && c0 < clip_x1)
-					d[c0] = m[lo];
-				if (hi && c1 >= clip_x0 && c1 < clip_x1)
-					d[c1] = m[hi];
-			}
+			if (lo && c0 >= clip_x0 && c0 < clip_x1)
+				d[c0] = m[lo];
+			if (hi && c1 >= clip_x0 && c1 < clip_x1)
+				d[c1] = m[hi];
 		}
 	}
 }

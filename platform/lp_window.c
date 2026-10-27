@@ -187,10 +187,21 @@ static void Flat(void)
 }
 
 // One 8x8 cell, a byte a pixel with 0 transparent. The box's frame is 76
-// of these every frame, so they run from work RAM, and a cell wholly on
-// the surface -- every one the box has when it is at rest -- is clipped
-// once, not a pixel at a time.
-LP_RAMLEAF static void Cell(const uint8_t *px, int x, int y)
+// of these every frame, so they run from on-chip RAM, and a cell wholly
+// on the surface -- every one the box has when it is at rest -- is
+// clipped once, not a pixel at a time, and read from the cartridge four
+// pixels at a time (its tiles are longword-aligned: tools/loopy.ld's
+// SUBALIGN), an empty four passed over. A cartridge read leaves work
+// RAM's row to the stores, which run on along the framebuffer's row
+// (tools/lp_cost.py: 7.4 ms of a courtroom frame byte by byte from work
+// RAM).
+#define CELL_BYTE(v, i, s) do {                                   \
+		unsigned b_ = ((v) >> (s)) & 0xFFu;               \
+		if (b_)                                           \
+			dst[i] = (uint8_t) b_;                    \
+	} while (0)
+
+LP_ONCHIP static void Cell(const uint8_t *px, int x, int y)
 {
 	uint8_t *fb = LP_Fb();
 	unsigned row, col;
@@ -198,6 +209,29 @@ LP_RAMLEAF static void Cell(const uint8_t *px, int x, int y)
 	if (x >= 0 && y >= 0 && x + 8 <= LP_FB_W && y + 8 <= LP_FB_H) {
 		uint8_t *dst = fb + (unsigned) y * LP_FB_W + (unsigned) x;
 
+		if (!((uintptr_t) px & 3u)) {
+			const uint32_t *w = (const uint32_t *) (const void *) px;
+
+			for (row = 0; row < 8; ++row, dst += LP_FB_W, w += 2) {
+				uint32_t v = w[0];
+
+				// Big-endian: the first pixel is the high byte.
+				if (v) {
+					CELL_BYTE(v, 0, 24);
+					CELL_BYTE(v, 1, 16);
+					CELL_BYTE(v, 2, 8);
+					CELL_BYTE(v, 3, 0);
+				}
+				v = w[1];
+				if (v) {
+					CELL_BYTE(v, 4, 24);
+					CELL_BYTE(v, 5, 16);
+					CELL_BYTE(v, 6, 8);
+					CELL_BYTE(v, 7, 0);
+				}
+			}
+			return;
+		}
 		for (row = 0; row < 8; ++row, dst += LP_FB_W, px += 8)
 			for (col = 0; col < 8; ++col)
 				if (px[col])

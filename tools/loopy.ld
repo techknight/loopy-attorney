@@ -39,11 +39,14 @@ SECTIONS {
   .text ALIGN(4) : SUBALIGN(4)
   {
     *(.text.startup)
-    /* libgcc's shift helpers go to work RAM instead (see .data below). */
+    /* libgcc's shift and multiply helpers go to work RAM instead (see
+       .data below). */
     *(EXCLUDE_FILE(*libgcc.a:_ashiftlt.o *libgcc.a:_lshiftrt.o
-                   *libgcc.a:_ashiftrt.o *libgcc.a:_ashiftrt_n.o) .text)
+                   *libgcc.a:_ashiftrt.o *libgcc.a:_ashiftrt_n.o
+                   *libgcc.a:_mulsi3.o) .text)
     *(EXCLUDE_FILE(*libgcc.a:_ashiftlt.o *libgcc.a:_lshiftrt.o
-                   *libgcc.a:_ashiftrt.o *libgcc.a:_ashiftrt_n.o) .text.*)
+                   *libgcc.a:_ashiftrt.o *libgcc.a:_ashiftrt_n.o
+                   *libgcc.a:_mulsi3.o) .text.*)
 
     /*
     This and the following `. = ALIGN(4)` expressions are intended to
@@ -98,6 +101,12 @@ SECTIONS {
     *libgcc.a:_lshiftrt.o(.text .text.*)
     *libgcc.a:_ashiftrt.o(.text .text.*)
     *libgcc.a:_ashiftrt_n.o(.text .text.*)
+    /*
+    The SH-1 multiplies 16 by 16 bits; a 32-bit product is a call to this,
+    and the frame's drawing makes a few hundred (tools/lp_cost.py, 1.75 ms
+    of a courtroom frame from the cartridge).
+    */
+    *libgcc.a:_mulsi3.o(.text .text.*)
 
     . = ALIGN(4);
   } >RAM AT> ROM

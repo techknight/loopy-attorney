@@ -28,6 +28,9 @@ how much": where a hot loop should live, what a change to it is worth.
                                         code on-chip
     lp_cost.py copytest ELF             LP_CopyRam (platform/lp_onchip.s)
                                         against a plain copy; check.sh
+    lp_cost.py frame ELF LOG            one frame of the game, from the
+                                        RAM an LP_COST_DUMP build sent
+                                        over serial under LoopyMSE
 
 ELF is a build of this repository; BENCH_H is src/aa_gen/aa_bench.h (made
 from the user's ROM by tools/aa_bench_gen.py).
@@ -157,6 +160,7 @@ class Cpu:
         self.acc = []
         self.split = {}             # cycles by what they were spent on
         self.by_pc = None           # a dict to count each address's runs in
+        self.bios_calls = {}        # BIOS entry points called, uncharged
         self.slot_pcrel = 0
 
     # -- memory -----------------------------------------------------------
@@ -317,10 +321,15 @@ class Cpu:
         interrupt share added."""
         if isinstance(func, str):
             func = self.elf.sym(func)[0]
-        for i, v in enumerate(args):
+        for i, v in enumerate(args[:4]):
             self.r[4 + i] = v & M32
         self.r[15] = self.elf.sym('__stack_end')[0] if '__stack_end' in self.elf.symbols \
             else DRAM_BASE + (512 << 10)
+        # The fifth argument on is on the stack, the fifth lowest.
+        extra = args[4:]
+        self.r[15] -= 4 * len(extra)
+        for i, v in enumerate(extra):
+            self.poke(self.r[15] + 4 * i, (v & M32).to_bytes(4, 'big'))
         self.pr = SENTINEL
         self.pc = func
         c0 = self.cycles
@@ -335,6 +344,12 @@ class Cpu:
             pc = self.pc
             if pc == SENTINEL and target is None:
                 return
+            if (pc >> 24) & 0xF == 0 and target is None:
+                # The console's BIOS (its own ROM at 0): not here. Its
+                # calls return at once, uncharged, and are counted.
+                self.bios_calls[pc] = self.bios_calls.get(pc, 0) + 1
+                self.pc = self.pr
+                continue
             if n >= limit:
                 raise RuntimeError('instruction limit')
             n += 1
@@ -940,6 +955,126 @@ def call(args):
     return 0
 
 
+TX = re.compile(rb'\[Serial\] port0 tx ([0-9A-Fa-f]{2})')
+
+# One frame of the game's main loop (platform/lp_main.c), less the flip,
+# which only waits for the screen.
+FRAME_CALLS = ('LP_FbClear', 'LP_GameStep', 'LP_StripDraw', 'LP_TextBlit',
+               'LP_VideoBlit')
+
+
+def dumps(log):
+    """The dumps (platform/lp_main.c, LP_COST_DUMP) out of a LoopyMSE
+    --verbose serial log: a list of {address: bytes}, one a frame."""
+    data = bytes(int(m.group(1), 16) for m in TX.finditer(open(log, 'rb').read()))
+    out = []
+    blocks = {}
+    at = 0
+    while True:
+        nxt = data.find(b'COSTDUMP ', at)
+        end = data.find(b'COSTEND\n', at)
+        if end >= 0 and (nxt < 0 or end < nxt):
+            out.append(blocks)
+            blocks = {}
+            at = end + 8
+            continue
+        if nxt < 0:
+            break
+        eol = data.index(b'\n', nxt)
+        _, addr, n = data[nxt:eol].split()
+        addr, n = int(addr, 16), int(n)
+        body = data[eol + 1:eol + 1 + n]
+        if len(body) != n:
+            raise SystemExit(f'{log}: block at {addr:08X} has {len(body)} of {n} bytes')
+        blocks[addr] = body
+        at = eol + 1 + n
+    if not out:
+        raise SystemExit(f'{log}: no whole COSTDUMP')
+    return out
+
+
+def dump_blocks(log):
+    """The first dump in a log."""
+    return dumps(log)[0]
+
+
+def frame(args):
+    elf = Elf(args.elf)
+    every = dumps(args.log)
+    if len(every) > 1:
+        totals = []
+        for i, blocks in enumerate(every):
+            totals.append(run_frame(elf, blocks, args, quiet=True))
+            print(f'dump {i}: {totals[-1] / CLOCK_HZ * 1000:6.2f} ms')
+        print(f'mean {sum(totals) / len(totals) / CLOCK_HZ * 1000:.2f} ms,'
+              f' worst {max(totals) / CLOCK_HZ * 1000:.2f}; dump {args.dump} in full:')
+    run_frame(elf, every[args.dump], args)
+    return 0
+
+
+def run_frame(elf, blocks, args, quiet=False):
+    cpu = Cpu(elf)
+    for addr, body in blocks.items():
+        cpu.poke(addr, body)
+    cpu.vdp[0x5E001] = 0 if args.slow_bitmap else 1
+    for s in [x for x in (args.onchip or '').split(',') if x]:
+        a, size = elf.sym(s)
+        cpu.onchip_code.append((a, a + size))
+    if args.counts:
+        cpu.by_pc = {}
+    total = 0.0
+    calls = []
+    for name in FRAME_CALLS:
+        before = dict(cpu.by_func)
+        if name == 'LP_StripDraw':
+            cpu.call('LP_GameCtx')
+            ctx = cpu.r[0]
+            cpu.call('LP_GameGlobals')
+            glob = cpu.r[0]
+            before = dict(cpu.by_func)
+            cyc = cpu.call(name, ctx, glob)
+        elif name == 'LP_GameStep':
+            cyc = cpu.call(name, 0, 0)
+        else:
+            cyc = cpu.call(name)
+        total += cyc
+        own = {k: (v - before.get(k, 0.0)) * OVERHEAD for k, v in cpu.by_func.items()
+               if v - before.get(k, 0.0) > 0}
+        calls.append((name, cyc, own))
+    if quiet:
+        return total
+    print(f'frame: {total:,.0f} cycles, {total / CLOCK_HZ * 1000:.2f} ms'
+          f' (a field is 16.7)')
+    for name, cyc, own in calls:
+        print(f'  {name:14} {cyc / CLOCK_HZ * 1000:7.2f} ms')
+        for k, v in sorted(own.items(), key=lambda kv: -kv[1])[:args.top]:
+            if v / CLOCK_HZ * 1000 >= 0.05:
+                print(f'      {k:30} {v / CLOCK_HZ * 1000:7.2f} ms')
+    if args.counts:
+        with open(args.counts, 'w') as f:
+            for pc in sorted(cpu.by_pc):
+                f.write(f'{pc:08x} {cpu.by_pc[pc]}\n')
+    print('spent on:')
+    tot = sum(cpu.split.values())
+    for k, v in sorted(cpu.split.items(), key=lambda kv: -kv[1]):
+        if v / tot >= 0.01:
+            print(f'  {k:26} {v / tot:6.1%}')
+    if cpu.bios_calls:
+        print('  BIOS calls, not charged:',
+              ', '.join(f'{a:08X} x{n}' for a, n in sorted(cpu.bios_calls.items())))
+    print('by routine, the whole frame:')
+    tot = {}
+    for _, _, own in calls:
+        for k, v in own.items():
+            tot[k] = tot.get(k, 0.0) + v
+    for k, v in sorted(tot.items(), key=lambda kv: -kv[1])[:args.top]:
+        a = elf.symbols.get(k, (0, 0))
+        where = {0xE: 'rom', 0x9: 'work', 0xF: 'onchip'}.get((a[0] >> 24) & 0xF, '?')
+        print(f'  {k:30} {v / CLOCK_HZ * 1000:7.2f} ms  {v / total:6.1%}'
+              f'  {where:6} {a[1]:5} B')
+    return total
+
+
 def copytest(args):
     """LP_CopyRam, run in the interpreter, against a plain copy: every even
     length to 200 and some long ones, the source and destination at four
@@ -997,9 +1132,20 @@ def main():
     k.add_argument('--profile', action='store_true')
     t = sub.add_parser('copytest')
     t.add_argument('elf')
+    f = sub.add_parser('frame')
+    f.add_argument('elf', help='the ELF of the build that made the dump')
+    f.add_argument('log', help="LoopyMSE's --verbose log with an LP_COST_DUMP in it")
+    f.add_argument('--onchip', help='routines to fetch as if from on-chip RAM')
+    f.add_argument('--slow-bitmap', action='store_true',
+                   help='the bitmap without its fast mode')
+    f.add_argument('--top', type=int, default=25)
+    f.add_argument('--counts', metavar='FILE',
+                   help='write how often each address ran to FILE')
+    f.add_argument('--dump', type=int, default=0,
+                   help='which dump to show in full, when the log has several')
     args = ap.parse_args()
     return {'check': check, 'decode': decode, 'call': call,
-            'copytest': copytest}[args.cmd](args)
+            'copytest': copytest, 'frame': frame}[args.cmd](args)
 
 
 if __name__ == '__main__':
