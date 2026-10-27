@@ -21,12 +21,15 @@ and in absolute terms on the console:
 
 | work | rate |
 |---|---|
-| DEFLATE (`src/aa_inflate.c`) | about 175 KB/s |
+| DEFLATE (`src/aa_inflate.c`) | about 175 KB/s measured; about 190 since 2026-10-26 by `tools/lp_cost.py` |
 | LZSS (`platform/lp_lz.c`) | about 510 KB/s |
 | a copy | about 2.3 MB/s |
 
-An 8-bit background picture decodes in about 283 ms on the console. The
-game hides that behind the fades the original already has between scenes.
+An 8-bit background picture decoded in about 283 ms on the console, and
+by the cost model below in about 256 since the long codes, the match
+copy and the shifts' range checks were trimmed (2.32 million instructions
+to 2.03). The game hides that behind the fades the original already has
+between scenes.
 Where a scene changes with no fade, the load is a pause;
 [DIFFERENCES.md](../DIFFERENCES.md), "Loading pauses", is where their
 lengths on the console are listed.
@@ -95,7 +98,10 @@ about 2.5 cycles a byte against the DMA's 3.9 and a plain loop's 4.3. A
 pan's restore of the whole view goes from about 15 ms a frame to 9.5.
 The same loop run from work RAM is slower than a plain one, which is what
 the console found when this was first tried there (`lp_video.h`,
-`LP_CopyEq`).
+`LP_CopyEq`). It also holds the DEFLATE decoder's small tables and its
+distance look-up (`src/aa_inflate.c`, about 330 bytes), so a match's
+table reads leave the decoder's own row alone; the literal look-up, 1 KB,
+does not fit.
 
 ## The SH-1 has no barrel shifter
 

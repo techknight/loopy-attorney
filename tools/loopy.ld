@@ -126,6 +126,7 @@ SECTIONS {
   */
   .onchip : SUBALIGN(4) {
     KEEP(*(.onchip))
+    *(.onchip.*)
 
     . = ALIGN(4);
   } >ONCHIP AT> ROM

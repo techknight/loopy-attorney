@@ -20,16 +20,22 @@
 // code copies it up. The host build has no such thing.
 #ifdef CASIO_LOOPY
 #define AA_RAMFUNC __attribute__((section(".ramfunc"), noinline))
-// The small tables the inner loop reads on every match. As const data they
-// would sit in the cartridge, where each read waits on the bus. Dropping
-// const is not enough (the compiler sees nothing writes them and makes them
-// read-only again), so they are put in a .data section by name; the linker
-// script gathers .data.* and the start-up code copies it to work RAM. About
-// 120 bytes. Nothing writes them.
-#define AA_HOT_TABLE static __attribute__((section(".data.aa_inflate")))
+// The small tables the inner loop reads on every match, and the distance
+// code's look-up table. As const data they would sit in the cartridge,
+// where each read waits on the bus; in work RAM (where they were until
+// 2026-10-26) each read moved its open row away from the loop's own code
+// and the next fetch moved it back. In the CPU's on-chip RAM neither
+// happens (docs/perf.md). Dropping const is not enough to keep them out of
+// the cartridge (the compiler sees nothing writes them and makes them
+// read-only again), so they are put in a section by name; the linker
+// script gathers .onchip.* and the start-up code copies it up. About 330
+// bytes. Nothing writes the constant ones.
+#define AA_HOT_TABLE static __attribute__((section(".onchip.aa_inflate")))
+#define AA_HOT_VAR   static __attribute__((section(".onchip.aa_inflate_var")))
 #else
 #define AA_RAMFUNC
 #define AA_HOT_TABLE static const
+#define AA_HOT_VAR   static
 #endif
 
 // Two ways of writing the inner loop. Variant 1 shifts the bit buffer with
@@ -55,10 +61,18 @@
 #define FASTL     9
 #define FASTD     6
 
+// A look-up entry: (length << 12) | symbol for a code of at most `fastbits`
+// bits. A code longer than that has LONG | its first `fastbits` bits (as a
+// number, first bit highest) at the index those bits make, so the walk can
+// carry on from there (WalkLong); 0 is no code at all.
+#define LONG 0x0800u
+
 typedef struct {
 	uint16_t count[MAXBITS + 1];    // codes of each length
 	uint16_t symbol[FIXLCODES];     // symbols in canonical order
-	uint16_t fast[1 << FASTL];      // (length << 12) | symbol; 0 = not here
+	uint16_t *fast;                 // as above: 1 << fastbits entries
+	uint16_t long_first;            // the canonical walk's first and index
+	uint16_t long_index;            // as it reaches length fastbits + 1
 	uint8_t fastbits;
 } huff_t;
 
@@ -71,6 +85,10 @@ typedef struct {
 } bits_t;
 
 static huff_t lencode, distcode;
+// Their look-up tables, apart, so the small one can go where the hot
+// tables go; the literal and length code's is too big for there (1 KB).
+static uint16_t len_fast[1 << FASTL];
+AA_HOT_VAR uint16_t dist_fast[1 << FASTD];
 
 // Base values and extra bits of the length and distance symbols (RFC 1951,
 // 3.2.5).
@@ -97,6 +115,10 @@ AA_HOT_TABLE uint16_t low_mask[14] = {
 	0x01FF, 0x03FF, 0x07FF, 0x0FFF, 0x1FFF
 };
 
+// No amount past the cases ever comes: a code is at most 15 bits (MAXBITS,
+// and Build takes no longer length), extra bits at most 13, and FILL
+// shifts only while it holds fewer than 15. Saying so lets gcc drop the
+// range check in front of each jump table, two instructions a shift.
 static inline uint32_t Shr(uint32_t v, unsigned n)
 {
 	switch (n) {
@@ -116,7 +138,7 @@ static inline uint32_t Shr(uint32_t v, unsigned n)
 	case 13: return v >> 13;
 	case 14: return v >> 14;
 	case 15: return v >> 15;
-	default: return v >> n;
+	default: __builtin_unreachable();
 	}
 }
 
@@ -138,7 +160,7 @@ static inline uint32_t Shl(uint32_t v, unsigned n)
 	case 12: return v << 12;
 	case 13: return v << 13;
 	case 14: return v << 14;
-	default: return v << n;
+	default: __builtin_unreachable();
 	}
 }
 
@@ -228,18 +250,38 @@ static int Build(huff_t *h, const uint8_t *lens, unsigned n, unsigned fastbits)
 		unsigned k;
 
 		for (k = 0; k < h->count[len]; ++k, ++i, ++code) {
-			unsigned rev = 0, c = code, j;
+			unsigned rev = 0, c = code, j, n = len;
 
-			if (len > fastbits)
-				continue;
-			for (j = 0; j < len; ++j) {
+			if (len > fastbits) {
+				// Its first fastbits bits, and where they index.
+				c = code >> (len - fastbits);
+				n = fastbits;
+			}
+			for (j = 0; j < n; ++j) {
 				rev = (rev << 1) | (c & 1);
 				c >>= 1;
+			}
+			if (len > fastbits) {
+				h->fast[rev] = (uint16_t) (LONG | (code >> (len - fastbits)));
+				continue;
 			}
 			for (j = rev; j < (1u << fastbits); j += 1u << len)
 				h->fast[j] = (uint16_t) ((len << 12) | h->symbol[i]);
 		}
 		code <<= 1;
+	}
+
+	// Where the canonical walk stands as it reaches the codes longer than
+	// the table (Decode's loop, run over the lengths the table covers).
+	{
+		unsigned first = 0, index = 0;
+
+		for (len = 1; len <= fastbits; ++len) {
+			index += h->count[len];
+			first = (first + h->count[len]) << 1;
+		}
+		h->long_first = (uint16_t) first;
+		h->long_index = (uint16_t) index;
 	}
 	return 0;
 }
@@ -252,7 +294,7 @@ AA_RAMFUNC static int Decode(bits_t *b, const huff_t *h)
 
 	Need(b, MAXBITS);
 	e = h->fast[b->bits & ((1u << h->fastbits) - 1)];
-	if (e) {
+	if (e >= 0x1000u) {
 		len = e >> 12;
 		b->bits >>= len;
 		b->nbits -= len;
@@ -280,13 +322,17 @@ AA_RAMFUNC static int Decode(bits_t *b, const huff_t *h)
 	return -1;
 }
 
-// The canonical walk, for a code too long for the look-up table: the code's
-// length in the high half and its symbol in the low, or -1.
-AA_RAMFUNC static int Walk(uint32_t bits, const huff_t *h)
+// The canonical walk, for a code too long for the look-up table, taken up
+// where the table leaves off: `e` is the table's LONG entry for the code's
+// first fastbits bits and `bits` the stream after them. The code's length
+// in the high half and its symbol in the low, or -1. (It once walked from
+// the first bit: 9.5 % of a picture's decoding, by tools/lp_cost.py.)
+AA_RAMFUNC static int WalkLong(uint32_t bits, const huff_t *h, unsigned e)
 {
-	unsigned len, code = 0, first = 0, index = 0;
+	unsigned len, code = (e & (LONG - 1u)) << 1;
+	unsigned first = h->long_first, index = h->long_index;
 
-	for (len = 1; len <= MAXBITS; ++len) {
+	for (len = h->fastbits + 1u; len <= MAXBITS; ++len) {
 		unsigned count = h->count[len];
 
 		code |= bits & 1;
@@ -346,11 +392,11 @@ AA_RAMFUNC static int Codes(bits_t *b, uint8_t *dst, unsigned cap, unsigned *pou
 
 		FILL();
 		e = lfast[bits & ((1u << FASTL) - 1)];
-		if (e) {
+		if (e >= 0x1000u) {
 			len = e >> 12;
 			sym = e & 0x0FFF;
 		} else {
-			int r = Walk(bits, &lencode);
+			int r = e ? WalkLong(bits >> FASTL, &lencode, e) : -1;
 
 			if (r < 0) {
 				err = AA_INFLATE_ERR_DATA;
@@ -385,11 +431,11 @@ AA_RAMFUNC static int Codes(bits_t *b, uint8_t *dst, unsigned cap, unsigned *pou
 
 		FILL();
 		e = dfast[bits & ((1u << FASTD) - 1)];
-		if (e) {
+		if (e >= 0x1000u) {
 			dist = e >> 12;
 			sym = e & 0x0FFF;
 		} else {
-			int r = Walk(bits, &distcode);
+			int r = e ? WalkLong(bits >> FASTD, &distcode, e) : -1;
 
 			if (r < 0) {
 				err = AA_INFLATE_ERR_DATA;
@@ -421,10 +467,23 @@ AA_RAMFUNC static int Codes(bits_t *b, uint8_t *dst, unsigned cap, unsigned *pou
 		// distance 1).
 		{
 			const uint8_t *from = to - dist;
+			uint8_t *const stop = to + len - 1;
 
-			do
-				*to++ = *from++;
-			while (--len);
+			// Two bytes a trip, each read after the write before it
+			// (a run of distance 1 reads what it has just written):
+			// gcc made the byte-at-a-time loop eight instructions a
+			// byte (tools/lp_cost.py's counts).
+			while (to < stop) {
+				uint8_t a = from[0];
+
+				to[0] = a;
+				a = from[1];
+				to[1] = a;
+				to += 2;
+				from += 2;
+			}
+			if (to == stop)
+				*to++ = *from;
 		}
 	}
 
@@ -548,6 +607,8 @@ int AA_INFLATE_FN(const uint8_t *src, unsigned src_len, uint8_t *dst,
 	unsigned out = 0;
 	int last, err;
 
+	lencode.fast = len_fast;
+	distcode.fast = dist_fast;
 	b.in = src;
 	b.in_end = src + src_len;
 	b.bits = 0;
