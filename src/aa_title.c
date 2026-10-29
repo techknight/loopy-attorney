@@ -805,9 +805,11 @@ static void TitleTop(AaGlobals *g)
 		Fade(g, 2, 2, TOP_FADE_LAYERS);
 		AaFrame_Fade2Start(g, 2, 1, 2, 8);      /* 0x0204AC94 */
 		// 0 unpacks the logo (the port's is the closing card, already
-		// in the pack); 1-6 load their picture.
+		// in the pack); 1-6 load their picture, which the old one fades
+		// out over: loaded onto the screen, the new art came up, went
+		// out and came in again (the user, perf42).
 		if (want != 0)
-			AaPort_PictureNow(TopPicture(want));    /* sub_0201EC30 */
+			AaPort_PictureLater(TopPicture(want));  /* sub_0201EC30 */
 		top.step++;
 		return;
 	case 1:

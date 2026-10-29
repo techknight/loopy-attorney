@@ -13,6 +13,9 @@ void LP_GameStep(unsigned held, unsigned pressed);
 // The next LP_GameStep runs this many of the game's frames before it draws
 // (at least one): the fields that have passed since the last step began.
 void LP_GameCatchUp(unsigned frames);
+// 1 when the step just run should not be presented: its last frame
+// loaded a picture whose figures the next frame draws. Once at a time.
+int LP_GameHoldPresent(void);
 
 unsigned LP_GameFrames(void);
 unsigned LP_GameStepMS(void);

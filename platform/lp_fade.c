@@ -45,7 +45,7 @@
 //
 // The port has one palette for everything, so a dim is a range of it:
 // D11's split puts the background at AaPack_PaletteBase() and up and the
-// character in the first of the cast's banks (platform/lp_anim.h). The
+// character in the cast's banks it was given (platform/lp_anim.h). The
 // fixed sixteen at sprite palette 4 belong to art this port does not load
 // yet, and platform/lp_port.c counts that rather than dimming something
 // else in its place.
@@ -67,7 +67,7 @@
 static uint16_t base[256];
 static unsigned applied;                // the level the palette carries
 static int white_applied;               // and which way it was going
-static unsigned dim_applied, dim_what_applied;
+static unsigned dim_applied, dim_what_applied, dim_banks_applied;
 static unsigned dim_level, dim_what;
 static unsigned resyncs, fades;
 
@@ -151,14 +151,14 @@ static unsigned DimWhat(void)
 	return dim_held ? 0u : dim_what;
 }
 
-// Which entries this frame's `what` names. The character's bank is the
-// first of the cast's, because LP_AnimDraw hands that one out first.
+// Which entries this frame's `what` names. The character's are the banks
+// its palettes 0-2 were given (LP_AnimCharacterBanks).
 static int Dimmed(unsigned idx)
 {
 	unsigned what = DimWhat();
 
-	if ((what & AA_DIM_CHARACTER) && idx >= LP_PAL_BANK_FIRST
-	    && idx < LP_PAL_BANK_FIRST + LP_PAL_BANK_SIZE)
+	if ((what & AA_DIM_CHARACTER) && idx < 256u
+	    && ((LP_AnimCharacterBanks() >> (idx >> 4)) & 1u))
 		return 1;
 	if ((what & AA_DIM_PICTURE) && idx >= AaPack_PaletteBase())
 		return 1;
@@ -278,7 +278,8 @@ void LP_FadeApply(const AaDisplay *d)
 		return;
 	}
 	if (level == applied && white == white_applied
-	    && dim_level == dim_applied && DimWhat() == dim_what_applied)
+	    && dim_level == dim_applied && DimWhat() == dim_what_applied
+	    && (!dim_level || LP_AnimCharacterBanks() == dim_banks_applied))
 		return;                         // already on the screen
 	for (i = 0; i < 256; ++i)
 		LP_PalSet(i, Compose(i, level, white));
@@ -291,4 +292,5 @@ void LP_FadeApply(const AaDisplay *d)
 	white_applied = white;
 	dim_applied = dim_level;
 	dim_what_applied = DimWhat();
+	dim_banks_applied = LP_AnimCharacterBanks();
 }

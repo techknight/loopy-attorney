@@ -416,6 +416,14 @@ void AaPort_PictureNow(unsigned picture)
 	LoadBackdrop(picture, 0);
 }
 
+// The same, with the screen's picture kept up until the show: the
+// backdrop is the only buffer, so AaPort_PictureShow, which loads a
+// picture other than the last, does the unpack.
+void AaPort_PictureLater(unsigned picture)
+{
+	(void) picture;
+}
+
 // -- the court record's loan --------------------------------------------
 //
 // **The record's art is a backdrop while it has the view** (D12): the

@@ -1023,6 +1023,11 @@ void AaPort_BannerReady(unsigned a, unsigned b);
 // which passes the word on to the display routine).
 void AaPort_PictureNow(unsigned picture);
 void AaPort_PictureShow(unsigned word);
+// sub_0201EC30 where the picture on the screen has to stay up until the
+// show: the DS reads the new one into a buffer of its own (0x020EBDC0)
+// and the old one fades out meanwhile (the episode select). A platform
+// with one buffer, the one on the screen, unpacks it at the show.
+void AaPort_PictureLater(unsigned picture);
 // Its first form pastes a fixed block of 2 x 2 tiles at cell (5, 18)
 // instead: /data.bin 0x01F49D80, 0xBF bytes packed (sub_0205D9BC).
 void AaPort_PictureBlock(void);

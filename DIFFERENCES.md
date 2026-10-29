@@ -687,7 +687,10 @@ it stands. What has not been measured on the original yet is under
   `sub_0201EE94` spreads them over several frames; `0x02000EA8`-
   `0x02000F0C`), and the port's loop does the same around its own
   unpacking (`platform/lp_game.c`) -- one long frame instead of several
-  short ones.
+  short ones. That frame is not shown: the screen before the load stays
+  up until the next frame has drawn the new picture's figures, which on
+  the DS follow it a field later and here take several to draw, so the
+  picture would otherwise stand empty for them. (No switch.)
 
 ## Saving
 
@@ -710,18 +713,20 @@ it stands. What has not been measured on the original yet is under
   episode select reach any part); and **a suspended game written by a
   build whose records had another shape is not read** -- Continue then
   starts its part over. (No switch.)
-- **The questions are typed in the dialogue box.** The DS types them on
-  its touch screen, over a panel, with Yes and No as plates and "Press
-  START at anytime during the game to save your data." along the
-  bottom, while its top screen is blank -- or, when the part ends in a
-  dialogue or after a case's reveal, keeps the scene or the title's
-  logo with every sprite hidden. The port does the same above its box
-  (blank, or the picture with nothing over it), types the question in
-  the box, and shows Yes, No and "Saving..." as the strip's words, the
-  chosen one in the key's colour; the hint has no room and is not shown.
-  The DS fades its touch screen in and out around the question; the
-  port runs those fades on its one screen. The erase prompt at power-on
-  (B and R held) is shown the same way. (No switch.)
+- **The questions are on their panel in the view.** The DS types them
+  on its touch screen, on the red "SAVE" panel, with Yes and No as
+  plates and "Press START at anytime during the game to save your
+  data." along the bottom, while its top screen is blank -- or, when
+  the part ends in a dialogue or after a case's reveal, keeps the scene
+  or the title's logo with every sprite hidden. The port shows that top
+  screen in the view (blank, or the picture with nothing over it), lays
+  the panel over it where the touch screen has it, sliding in as the
+  DS's does, types the line on it at the DS's place, and shows Yes, No
+  and "Saving..." as the strip's words, the chosen one in the key's
+  colour; the hint has no room and is not shown. The DS fades its touch
+  screen in and out around the question; the port runs those fades on
+  its one screen. The erase prompt at power-on (B and R held) is shown
+  the same way. (No switch.)
 - **The save takes as long as "Saving..." takes to come up.** The
   DS's backup is written through a routine it polls until done, and the
   save screen counts on that write outlasting the "Saving..." plate's

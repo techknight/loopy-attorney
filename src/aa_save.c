@@ -155,7 +155,18 @@ static void Word(AaGlobals *g, uint32_t word)
 // (src/aa_fx.c), which makes the next jump take the banner down.
 #define CTX_WORD_82      7u
 
-static void Say(AaCtx *ctx, AaGlobals *g, unsigned message)
+// **Where the line goes**: after each of these messages starts, the DS
+// puts the context's origin (+0x44, +0x46) on the panel and places it
+// (sub_020243F0) -- in English (9, 0x3E) for the questions (0x02047A64,
+// 0x020270F0, 0x02045748, 0x02044BC4) and (9, 0x36) for "Save failed."
+// and "Suspending game." (0x020276F0, 0x020277BC, 0x02027868,
+// 0x02044B00). Left at the message's default (9, 0x86), the question sat
+// at the bottom of the view, over the closing card (the user, perf42).
+#define SAY_X            9
+#define SAY_Y_QUESTION   0x3E
+#define SAY_Y_NOTE       0x36
+
+static void Say(AaCtx *ctx, AaGlobals *g, unsigned message, int y)
 {
 	g->second_ctx = 1;
 	ctx->message = (uint16_t) AA_TITLE_NO_MESSAGE;
@@ -167,6 +178,9 @@ static void Say(AaCtx *ctx, AaGlobals *g, unsigned message)
 	// -- the "Select your answer" bar gone and the box lowered.
 	ctx->mode_words[CTX_WORD_82] = 0;
 	AaTitle_Message(ctx, g, message);
+	ctx->margin = SAY_X;
+	ctx->text_y = (uint16_t) y;
+	AaPort_TextPlace(SAY_X, (unsigned) y);
 }
 
 static int TurnIn(Plate *p, int step)
@@ -223,6 +237,27 @@ static void Show(const AaGlobals *g, unsigned hide, int b_answers, unsigned extr
 		mask |= AA_SAVE_SHOW_B;
 	AaPort_TitleMenu(mask & 7u ? AA_TITLE_MENU_QUESTION : AA_TITLE_MENU_OFF,
 	                 g->card_option, mask);
+}
+
+// The panel's place, for the platform: plate 3 is drawn in every mode
+// 1-4 of 0F and 1C at (x, 8) (sub_02040ED0, notes\docs\menu.md), sliding
+// in from 0x100 in mode 1. Not before mode 1's phase 0 has placed the
+// plates: until then they are the last question's.
+int AaSave_PanelX(const AaGlobals *g, int *x)
+{
+	const AaTouch *t = g->touch;
+	unsigned d, state, mode;
+
+	if (!t)
+		return 0;
+	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
+	state = t->state[d];
+	mode = t->mode[d];
+	if ((state != AA_TS_MENU && state != AA_TS_ERASE) || mode < 1u || mode > 4u
+	    || (mode == 1u && t->phase[d] == 0))
+		return 0;
+	*x = sv.p[P_PANEL].x;
+	return 1;
 }
 
 static void Mode(AaTouch *t, unsigned mode)
@@ -376,7 +411,8 @@ static void Q_In(AaCtx *ctx, AaGlobals *g, int hint)   /* mode 1 */
 	case 2:         /* 0x02047A38: the question, on the touch context */
 		if (g->fade2_kind != 0)         /* 0x02047A08 */
 			return;
-		Say(ctx, g, g->state_b3 ? MSG_SAVE_STAGE : MSG_SAVE_SUSPEND);
+		Say(ctx, g, g->state_b3 ? MSG_SAVE_STAGE : MSG_SAVE_SUSPEND,
+		    SAY_Y_QUESTION);            /* 0x02047A88 */
 		t->phase[d] = 3;
 		return;
 	case 3:         /* Yes and No turn in; No square: the highlight goes */
@@ -625,7 +661,7 @@ static void Write(AaCtx *ctx, AaGlobals *g)
 			return;
 		if (r < 0) {
 			AaPort_SaveUnlock();
-			Say(ctx, g, MSG_SAVE_FAILED);
+			Say(ctx, g, MSG_SAVE_FAILED, SAY_Y_NOTE);       /* 0x02027714 */
 			g->sub_state = 6;
 			g->state_b2 = 0;
 			return;
@@ -639,7 +675,7 @@ static void Write(AaCtx *ctx, AaGlobals *g)
 			return;
 		AaPort_SaveUnlock();
 		if (r < 0) {    /* g[0xA] is left at 3 */
-			Say(ctx, g, MSG_SAVE_FAILED);
+			Say(ctx, g, MSG_SAVE_FAILED, SAY_Y_NOTE);       /* 0x020277E0 */
 			g->sub_state = 6;
 			return;
 		}
@@ -647,7 +683,7 @@ static void Write(AaCtx *ctx, AaGlobals *g)
 		return;
 	case 4:
 		if (g->state_b3 == 0)
-			Say(ctx, g, MSG_SUSPENDING);
+			Say(ctx, g, MSG_SUSPENDING, SAY_Y_NOTE);        /* 0x0202788C */
 		g->sub_state = 7;
 		g->state_b2 = 0;
 		return;
@@ -939,7 +975,8 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			AaPort_ScriptSpriteHide(41);
 			return;
 		}
-		Say(ctx, g, g->state_b3 ? MSG_SAVE_STAGE : MSG_SAVE_SUSPEND);
+		Say(ctx, g, g->state_b3 ? MSG_SAVE_STAGE : MSG_SAVE_SUSPEND,
+		    SAY_Y_QUESTION);            /* 0x02027114 */
 		g->card_option = 0;
 		AaTouch_Request(g->touch, REQ_OPEN, g->lives);
 		g->sub_state = 3;
@@ -1006,7 +1043,7 @@ static void E_In(AaCtx *ctx, AaGlobals *g)  /* mode 1, 0x02045574 */
 		// it clears per message; what is left is the blips-off cleared
 		// (0x0202527C).
 		ctx->flags2 &= ~AA_CF2_NO_BLIPS;
-		Say(ctx, g, MSG_ERASE);
+		Say(ctx, g, MSG_ERASE, SAY_Y_QUESTION);         /* 0x0204576C */
 		t->phase[d] = 3;
 		return;
 	case 3:         /* Yes and No in; no wait for the highlight */
@@ -1128,7 +1165,7 @@ static void E_Yes(AaCtx *ctx, AaGlobals *g, const AaPad *pad)   /* mode 4, 0x020
 	case 6:         /* "Saving..." blinks; state 14's sub-state decides */
 		if (g->sub_state == 7) {
 			ctx->flags2 &= ~AA_CF2_NO_BLIPS;        /* sub_020251E8() first */
-			Say(ctx, g, MSG_SAVE_FAILED);
+			Say(ctx, g, MSG_SAVE_FAILED, SAY_Y_NOTE);       /* 0x02044B24 */
 			t->phase[d] = 7;
 		} else if (g->sub_state == 6) {
 			Fade2(g, 2);
@@ -1143,7 +1180,7 @@ static void E_Yes(AaCtx *ctx, AaGlobals *g, const AaPad *pad)   /* mode 4, 0x020
 		}
 		if (!(ctx->flags & AA_CF_HALTED) || !(pad->pressed & AA_KEY_A))
 			return;
-		Say(ctx, g, MSG_ERASE);
+		Say(ctx, g, MSG_ERASE, SAY_Y_QUESTION);         /* 0x02044BE8 */
 		sv.p[P_YES].x = YES_X;
 		sv.p[P_YES].angle = EDGE_ON;
 		sv.p[P_YES].hidden = 0;

@@ -25,8 +25,9 @@ struct AaGlobals;
 //
 // and tools/aa_pack_gen.py is the other half of it. Banks are handed out
 // **character first** (LP_AnimDraw), so bank 0 is the character's whenever
-// there is one -- which is what platform/lp_fade.c dims for
-// AA_DIM_CHARACTER.
+// there is one and no overlay has the bottom bank. What platform/lp_fade.c
+// dims for AA_DIM_CHARACTER is LP_AnimCharacterBanks: every bank the
+// character's palettes landed in.
 //
 // **Four, not D11's three** (decision D15, 2026-09-22): a choice wants the
 // character, the answers' plain palette, the answers' gold one -- the
@@ -106,6 +107,12 @@ unsigned LP_AnimReservedBase(void);
 // bottom bank while it is loaded; its base.
 void LP_AnimLayer2Bank(int on);
 unsigned LP_AnimLayer2Base(void);
+
+// **The character's banks**, as the last draw gave them out: bit k for
+// palette entries 16k to 16k + 15, for its palettes 0 to 2 -- the three
+// sub_0201BCD0 dims (0x60 bytes of the art's palette). The first bank of
+// the pool when no character was drawn.
+unsigned LP_AnimCharacterBanks(void);
 
 // A background has arrived, so nothing kept is what it was.
 void LP_AnimBackdropChanged(void);

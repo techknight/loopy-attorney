@@ -514,6 +514,12 @@ void AaPort_PictureNow(unsigned picture)
 	port_trace.picture_now = picture;
 }
 
+// The host has no screen to keep: the load is counted as one.
+void AaPort_PictureLater(unsigned picture)
+{
+	AaPort_PictureNow(picture);
+}
+
 void AaPort_PictureShow(unsigned word)
 {
 	port_trace.picture_shows++;

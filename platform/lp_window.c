@@ -322,29 +322,55 @@ void LP_WindowPanel(int x, int y)
 // (the user, perf11).
 #define CONTI_BASE (16u + 32u)
 
-void LP_WindowContinue(void)
+// One of the boxes (tools/aa_conti_gen.py: runs, a row at a time) at the
+// texture's (left, top), its columns past the screen's right edge left
+// out (the save panel slides in from there).
+static void ContiPanel(const uint8_t *src, int left, int top)
 {
 	uint8_t *fb = LP_Fb();
+	int x0 = left + AA_CONTI_X, w = AA_CONTI_W;
 	unsigned i;
 	int y;
 
+	if (x0 + w > LP_FB_W)
+		w = LP_FB_W - x0;
+	if (w <= 0)
+		return;
 	for (i = 1; i < 16u; ++i)
 		LP_PalSetFaded(CONTI_BASE + i, aa_conti_palette[i]);
 	for (y = 0; y < AA_CONTI_H; ++y) {
-		const uint8_t *src = aa_conti_pixels + y * (AA_CONTI_W / 2);
-		uint8_t *dst = fb + (AA_CONTI_Y + y) * LP_FB_W + AA_CONTI_X;
-		int x;
+		uint8_t *dst = fb + (top + AA_CONTI_Y + y) * LP_FB_W + x0;
+		int x = 0;
 
-		for (x = 0; x < AA_CONTI_W; x += 2) {
+		while (x < AA_CONTI_W) {
 			unsigned b = *src++;
+			int n = (int) (b >> 4) + 1;
+			uint8_t c = (uint8_t) (CONTI_BASE + (b & 15u));
 
 			if (b & 15u)
-				dst[x] = (uint8_t) (CONTI_BASE + (b & 15u));
-			if (b >> 4)
-				dst[x + 1] = (uint8_t) (CONTI_BASE + (b >> 4));
+				for (; n > 0 && x < w; --n)
+					dst[x++] = c;
+			x += n;
 		}
 	}
-	LP_FbTouch(AA_CONTI_X, AA_CONTI_Y, AA_CONTI_W, AA_CONTI_H);
+	LP_FbTouch(x0, top + AA_CONTI_Y, w, AA_CONTI_H);
+}
+
+void LP_WindowContinue(void)
+{
+	ContiPanel(aa_conti_runs, 0, 0);
+}
+
+// **The save question's "SAVE" panel** (0F's and 1C's plate 3, their own
+// conti2 drawn at (x, 8): tools/aa_conti_gen.py), where the DS's touch
+// screen has it, the question typed on it. The port had the question bare
+// at the foot of the view, over the closing card warming back to colour
+// (the user, perf42).
+#define SAVE_PANEL_Y 8
+
+void LP_WindowSavePanel(int x)
+{
+	ContiPanel(aa_save_runs, x, SAVE_PANEL_Y);
 }
 
 // A run of `n` cells of one flat colour. The box's body is most of the

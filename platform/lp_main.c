@@ -837,6 +837,16 @@ int main(void)
 		    && !AaRecord_CheckUp(SceneGlobals()) && !LP_WindowPeeking())
 			LP_TextBlit();
 #endif
+#ifdef LP_SCENE_game
+		// The picture a load just put up waits for its figures
+		// (platform/lp_game.c, LP_GameHoldPresent): the old screen stays,
+		// and the pages, palette and registers go out with the next step,
+		// which sends what both steps drew.
+		if (LP_GameHoldPresent()) {
+			LP_ClockFrameMark();
+			continue;
+		}
+#endif
 #ifdef LP_LOADTRACE
 		{
 			uint32_t t2 = LP_ClockMS();

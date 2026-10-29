@@ -80,6 +80,10 @@ int AaPort_SuspendRead(AaCtx *ctx, AaGlobals *g);
 // records, the music back, a fade in, and the game where Start left it.
 void AaSave_Resume(AaCtx *ctx, AaGlobals *g);
 
+// The "SAVE" panel of 0F and 1C, the box their lines are typed on: 1 with
+// its x (the texture's left, 0 at rest) while it is drawn.
+int AaSave_PanelX(const AaGlobals *g, int *x);
+
 // What the strip shows of the plates (AaPort_TitleMenu, src/aa_title.h):
 // with AA_TITLE_MENU_QUESTION, `count` says which plates are up.
 #define AA_SAVE_SHOW_YES    1u

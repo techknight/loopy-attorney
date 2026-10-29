@@ -1386,6 +1386,32 @@ static unsigned Assign(AaObject **list, unsigned n, unsigned *mine,
 	return drawing;
 }
 
+// **The banner's dim on every bank of the character's** (sub_0201BCD0
+// copies its art's first three palettes, 0x60 bytes): Larry's frame under
+// case 1's "Should I?" has a second palette, which landed in a bank of its
+// own, and only the first was dimmed -- part of him stayed lit as the box
+// rose (the user, perf42). And with an overlay on layer 2 the character's
+// first bank is not the pool's first.
+static unsigned char_banks = 1u << (PAL_BANK_FIRST >> 4);
+
+unsigned LP_AnimCharacterBanks(void) { return char_banks; }
+
+static unsigned CharacterBanks(AaObject **list, unsigned n, const unsigned *mine,
+                               uint8_t (*map)[OBJ_PALS])
+{
+	unsigned m = 0, i, p;
+
+	for (i = 0; i < n; ++i) {
+		if (list[i]->id != 0xFFu || mine[i] == 0xFFFFu)
+			continue;
+		m |= 1u << (BankBase(mine[i]) >> 4);    // a piece without a bank of its own
+		for (p = 0; p < 3u; ++p)
+			if (map[i][p] != PAL_NONE)
+				m |= 1u << (BankBase(map[i][p]) >> 4);
+	}
+	return m ? m : 1u << (PAL_BANK_FIRST >> 4);
+}
+
 // The back pass: the objects at OBJ priority 3, before the interface
 // sprites at 3 and the box, with the pieces the box's flat body hides
 // skipped. LP_AnimDrawMid and LP_AnimDrawOver draw the rest.
@@ -1423,6 +1449,7 @@ void LP_AnimDraw(AaGlobals *g)
 		unsigned only = 0;
 		unsigned drawing = Assign(list, n, mine, map, &only, 1);
 
+		char_banks = CharacterBanks(list, n, mine, map);
 		MidCheck(list, n, mine, map);
 
 		unsigned back = 0;

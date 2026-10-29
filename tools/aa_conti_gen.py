@@ -2,7 +2,8 @@
 # Loopy Attorney
 # Copyright (C) 2026 Derek Quenneville
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Write src/aa_gen/aa_conti_gen.h: the Continue screen's "LOAD" panel.
+"""Write src/aa_gen/aa_conti_gen.h: the Continue screen's "LOAD" panel and
+the save question's "SAVE" one.
 
     python3 tools/aa_conti_gen.py
 
@@ -14,10 +15,20 @@ sub_02042FE8 from /data.bin 0x0257B4CC in English (0x0204A3A0), 0x4034
 bytes: a format-3 container, 4 bits a pixel, one sixteen-colour
 palette. The picture is a dark red rounded box with a bevelled border
 and "LOAD" in green letters; everything round it is colour 0, the green
-key. The port carries the box alone -- BOX_X..BOX_X + BOX_W - 1 by
+key.
+
+The save question (touch state 0F) and the erase prompt (1C) have one
+of their own, plate 3, the same piece drawn at (x, 8): slot +3 of their
+table, English (language 1) at 0x02577498 (notes\\docs\\menu.md), the
+same box saying "SAVE", in the same sixteen colours (checked here).
+
+The port carries each box alone -- BOX_X..BOX_X + BOX_W - 1 by
 BOX_Y..BOX_Y + BOX_H - 1 of the texture, checked here to hold every
-pixel that is not colour 0 -- unpacked, since it is drawn straight from
-the cartridge (the RAM has no room to unpack it into).
+pixel that is not colour 0 -- run-length coded a row at a time, since it
+is drawn straight from the cartridge (the RAM has no room to unpack it
+into) and is mostly one flat red: a byte a run, the colour in the low
+nibble and the run's length less one in the high, no run past its row's
+end.
 
 The output is the game's data: it is written under src/aa_gen/, which is
 never committed, and carries the stamp the commit guard refuses.
@@ -36,17 +47,18 @@ from aa_census import container             # noqa: E402
 OUT = os.path.join(REPO, 'src', 'aa_gen', 'aa_conti_gen.h')
 
 CONTI2 = 0x0257B4CC             # /data.bin, English (0x0204A3A0)
+SAVE2 = 0x02577498              # 0F's and 1C's slot +3, English
 CONTI2_LEN = 0x4034
 BOX_X, BOX_Y, BOX_W, BOX_H = 29, 5, 198, 86
 
 
-def box(data):
-    blob = data[CONTI2:CONTI2 + CONTI2_LEN]
+def texture(data, at, name):
+    blob = data[at:at + CONTI2_LEN]
     if len(blob) != CONTI2_LEN:
-        raise RomError('conti2 runs off the end of /data.bin')
+        raise RomError(f'{name} runs off the end of /data.bin')
     fmt, w, h, bits, texels, pals = container(blob)
     if (w, h, bits) != (256, 128, 4):
-        raise RomError(f'conti2 is {w} x {h} at {bits} bits, not 256 x 128 at 4')
+        raise RomError(f'{name} is {w} x {h} at {bits} bits, not 256 x 128 at 4')
 
     def px(x, y):
         b = texels[y * (w // 2) + x // 2]
@@ -56,20 +68,50 @@ def box(data):
         for x in range(w):
             inside = BOX_X <= x < BOX_X + BOX_W and BOX_Y <= y < BOX_Y + BOX_H
             if px(x, y) and not inside:
-                raise RomError(f'conti2 has a pixel at ({x}, {y}) outside the box')
+                raise RomError(f'{name} has a pixel at ({x}, {y}) outside the box')
+    return px, pals
+
+
+def runs(px):
     out = bytearray()
     used = set()
     for y in range(BOX_Y, BOX_Y + BOX_H):
-        for x in range(BOX_X, BOX_X + BOX_W, 2):
-            lo, hi = px(x, y), px(x + 1, y)
-            used |= {lo, hi}
-            out.append(lo | hi << 4)
+        x = BOX_X
+        while x < BOX_X + BOX_W:
+            c = px(x, y)
+            n = 1
+            while n < 16 and x + n < BOX_X + BOX_W and px(x + n, y) == c:
+                n += 1
+            out.append(c | (n - 1) << 4)
+            used.add(c)
+            x += n
+    return bytes(out), used
+
+
+def palette(pals):
     pal = []
     for c in range(16):
         v = struct.unpack_from('<H', pals, 2 * c)[0]
         r, g, b = v & 31, (v >> 5) & 31, (v >> 10) & 31
         pal.append((r << 10) | (g << 5) | b)
-    return bytes(out), pal, sorted(used - {0})
+    return pal
+
+
+def panels(data):
+    load, load_pals = texture(data, CONTI2, 'conti2')
+    save, save_pals = texture(data, SAVE2, 'the SAVE conti2')
+    if save_pals != load_pals:
+        raise RomError('the SAVE panel has colours of its own')
+    load_runs, used = runs(load)
+    save_runs, used_save = runs(save)
+    return load_runs, save_runs, palette(load_pals), sorted((used | used_save) - {0})
+
+
+def array(name, blob):
+    lines = [f'static const uint8_t {name}[{len(blob)}] = {{']
+    for i in range(0, len(blob), 24):
+        lines.append('\t' + ''.join(f'0x{b:02X},' for b in blob[i:i + 24]))
+    return lines + ['};', '']
 
 
 def main(argv):
@@ -77,7 +119,7 @@ def main(argv):
         print(__doc__.strip().split('\n\n')[1], file=sys.stderr)
         return 2
     try:
-        pixels, pal, used = box(Rom.open().file('/data.bin'))
+        load_runs, save_runs, pal, used = panels(Rom.open().file('/data.bin'))
     except RomError as e:
         print(f'aa_conti_gen: {e}', file=sys.stderr)
         return 1
@@ -91,20 +133,18 @@ def main(argv):
         '',
         '#include <stdint.h>',
         '',
-        '// The Continue panel: the box of conti2, at its place in the',
-        '// texture (the texture is drawn at (x, 0) on the DS).',
+        '// The panels: the box of conti2, at its place in the texture.',
         f'#define AA_CONTI_X {BOX_X}',
         f'#define AA_CONTI_Y {BOX_Y}',
         f'#define AA_CONTI_W {BOX_W}',
         f'#define AA_CONTI_H {BOX_H}',
         '',
-        '// 4 bits a pixel, low nibble left, 0 transparent.',
-        f'static const uint8_t aa_conti_pixels[{len(pixels)}] = {{',
+        '// A byte a run, a row at a time: the colour (0 transparent) in the',
+        '// low nibble, the length less one in the high. LOAD, then SAVE.',
     ]
-    for i in range(0, len(pixels), 24):
-        lines.append('\t' + ''.join(f'0x{b:02X},' for b in pixels[i:i + 24]))
-    lines += ['};', '',
-              f'// Its sixteen colours in the Loopy\'s order; used: {used}.',
+    lines += array('aa_conti_runs', load_runs)
+    lines += array('aa_save_runs', save_runs)
+    lines += [f'// Their sixteen colours in the Loopy\'s order; used: {used}.',
               'static const uint16_t aa_conti_palette[16] = {',
               '\t' + ' '.join(f'0x{v:04X}u,' for v in pal),
               '};', '', '#endif', '']
@@ -112,7 +152,8 @@ def main(argv):
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write('\n'.join(lines))
-    print(f'wrote {OUT}: {len(pixels)} bytes, colours {used}')
+    print(f'wrote {OUT}: LOAD {len(load_runs)} bytes, SAVE {len(save_runs)}, '
+          f'colours {used}')
     return 0
 
 

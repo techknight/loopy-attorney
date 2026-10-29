@@ -631,6 +631,7 @@ S 02040B30 SDK sub_0203C364: texture lookup (static records)
 S 02040B3C SDK sub_0204291C: texture parameters with repeat (0xC6-0xC8)
 S 02040B64 SDK sub_0203EF20: G3 state
 S 02040BA8 SDK sub_0203F0B8: G3 texture coordinates
+S 02040FD0 SDK sub_0203F0B8: G3 texture coordinates (sub_02040ED0, the flat plate draw)
 S 02040BF8 SDK sub_02001024: G3 matrix
 S 02040C14 SDK sub_020013E4: G3 matrix
 S 02040C2C SDK sub_020013E4: G3 matrix

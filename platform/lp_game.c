@@ -727,6 +727,27 @@ void LP_GameCatchUp(unsigned frames)
 	catch_up = frames ? frames : 1u;
 }
 
+// **A loaded picture is shown with its figures, not before them.** The
+// load frame runs no object pass (below), so the new character and the
+// benches get their first frame from the pass of the frame after. On the
+// DS that is one field of the picture alone; here that next frame draws
+// the figures whole, several fields on the console, and the picture
+// stood empty for them -- the judge's chair before the judge, the
+// gallery before its crowd (the user, perf42). So the step whose last
+// frame was a load is not presented, once: the old screen stays up and
+// the next step shows the picture and its figures together.
+static uint8_t load_unshown, load_held;
+
+int LP_GameHoldPresent(void)
+{
+	if (load_unshown && !load_held) {
+		load_held = 1;
+		return 1;
+	}
+	load_held = 0;
+	return 0;
+}
+
 // One frame of the game's logic, in the loop's own order.
 static int peek_held, peek_latch;
 // **The evidence examine's prompt, hidden on B** (the user, perf32:
@@ -1055,6 +1076,7 @@ no_auto:
 		// the DS's pass drops them when its load ends (src/aa_anim.c).
 		AaAnim_LoadSweep(&g);
 		scene.picture_changed = 0;
+		load_unshown = 1;
 		AaTouch_Frame(&ctx, &g, &pad);          // sub_0203C250, always
 	} else {
 		LP_WHERE(0x11);
@@ -1101,6 +1123,7 @@ no_auto:
 			AaAnim_Benches(&ctx, &g, scene.picture);
 			AaAnim_LoadSweep(&g);
 			scene.picture_changed = 0;
+			load_unshown = 1;
 			AaTouch_Frame(&ctx, &g, &pad);  // sub_0203C250, always
 			AaFrame_Fade2(&g);              // sub_02017818, always
 			AaSound_Frame(g.sound);         // sub_02025438, always
@@ -1130,6 +1153,7 @@ no_auto:
 		AaFrame_SlideStep(&ctx, &g);            // sub_02017E88, sub_02019490's tail
 		AaTouch_Frame(&ctx, &g, &pad);          // sub_0203C250
 		AaAnim_Frame(&g);                       // sub_02020B1C
+		load_unshown = 0;
 		AaFrame_Scroll(&g);                     // sub_0201F110's tail
 		LP_SceneScroll(g.scene->scroll_x, SceneViewY(g.scene));
 	LP_SceneSlideFrame(&ctx, &g);   // sub_0201F110's head: the strip under a slide
@@ -1383,6 +1407,9 @@ void LP_GameStep(unsigned held, unsigned pressed)
 			LP_WindowPanel(px, py);
 		if (AaTitle_ContinuePanel(&g))
 			LP_WindowContinue();
+		// The save question's and the erase prompt's, their line on it.
+		if (AaSave_PanelX(&g, &px))
+			LP_WindowSavePanel(px);
 	}
 	// The item icon window, on the same layer -- and not under the save
 	// question, whose sub-state 1 (0x02027958) hides every OAM entry and

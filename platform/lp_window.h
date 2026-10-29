@@ -46,6 +46,9 @@ int LP_WindowTag(void);
 void LP_WindowPanel(int x, int y);
 // The title's Continue panel (platform/lp_window.c).
 void LP_WindowContinue(void);
+// The save question's panel, the same box saying SAVE, with the texture's
+// left edge at x (AaSave_PanelX).
+void LP_WindowSavePanel(int x);
 int LP_WindowSolid(const struct AaDisplay *d, int *top, int *bottom,
                    int *left, int *right);
 
