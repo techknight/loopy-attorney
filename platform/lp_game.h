@@ -16,6 +16,12 @@ void LP_GameCatchUp(unsigned frames);
 // 1 when the step just run should not be presented: its last frame
 // loaded a picture whose figures the next frame draws. Once at a time.
 int LP_GameHoldPresent(void);
+// A sticker's frame has just been presented: print it now (the main
+// loop, after the present). The strip's word meanwhile and after a print
+// that failed, or 0.
+int LP_GamePrintDue(void);
+void LP_GamePrint(void);
+const char *LP_GamePrintWord(void);
 
 unsigned LP_GameFrames(void);
 unsigned LP_GameStepMS(void);

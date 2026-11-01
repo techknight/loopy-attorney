@@ -52,6 +52,9 @@
 //
 
 #include <stdint.h>
+#ifdef LP_DIM_TRACE
+#include <stdio.h>
+#endif
 
 #include "aa_pack.h"
 #include "aa_vm.h"
@@ -194,6 +197,9 @@ void LP_FadeDimDropCharacter(void)
 {
 	if (!(dim_what & AA_DIM_CHARACTER))
 		return;
+#ifdef LP_DIM_TRACE
+	printf("D drop l%u\n", dim_level);
+#endif
 	dim_what &= ~AA_DIM_CHARACTER;
 	if (!(dim_what & (AA_DIM_CHARACTER | AA_DIM_PICTURE)))
 		dim_level = 0;          // what is left (the fixed sixteen) is only counted
@@ -277,6 +283,17 @@ void LP_FadeApply(const AaDisplay *d)
 		LP_FadeResync();
 		return;
 	}
+#ifdef LP_DIM_TRACE
+	// For a capture: the dim as each frame leaves it, on the debug port.
+	{
+		static unsigned n;
+
+		n++;
+		if (dim_level || dim_applied)
+			printf("D %u l%u w%x b%x a%u\n", n, dim_level, DimWhat(),
+			       LP_AnimCharacterBanks(), applied);
+	}
+#endif
 	if (level == applied && white == white_applied
 	    && dim_level == dim_applied && DimWhat() == dim_what_applied
 	    && (!dim_level || LP_AnimCharacterBanks() == dim_banks_applied))

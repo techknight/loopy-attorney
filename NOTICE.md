@@ -12,6 +12,7 @@ image the user supplies (see README.md).
 |---|---|---|
 | `boot/`, `include/`, `tools/*.ld`, `tools/fixrom.py`, `platform/serial.c`, the SCI1 setup in `platform/lps/lps_port.h` | [Kasami's loopy-homebrew-template](https://github.com/kasamikona/loopy-homebrew-template), altered for this port | zlib (notice in `LICENSE-loopy-template.txt`); alterations GPL-2.0-or-later |
 | the event-stream sequencer and sounding-note bitmaps in `platform/lps/lps_seq.*` and `platform/lps/lps_midi.*` | adapted from [LoopyDOOM](https://github.com/ThroatyMumbo/LoopyDOOM)'s `platform/i_music_loopy.c` | GPL-2.0-or-later |
+| the sticker print's sequence and recovery in `platform/lp_print.c`, and the head-temperature poll's address in `tools/loopy.ld` | [LoopyDOOM](https://github.com/ThroatyMumbo/LoopyDOOM)'s printing, by way of the author's loopy-photo-cart | GPL-2.0-or-later |
 
 The Loopy backend (`platform/lp_*`), the build scripts, the capture and
 Ghidra tooling and the sound library (`platform/lps/`, `tools/lps_*.py`,

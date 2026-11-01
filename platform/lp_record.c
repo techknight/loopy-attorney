@@ -67,6 +67,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "aa_element.h"
 #include "aa_pack.h"
 #include "aa_inflate.h"
 #include "aa_state.h"
@@ -1239,17 +1240,84 @@ void LP_RecordAway(void)
 // opens it (A). The page arrows, when there is a page to turn to (their
 // elements, 0x18 x 0x60 at (0, 0x38) and (0xE8, 0x38)): the cursor to
 // the page's first or last slot, then one step past it.
+//
+// **And on both screens, the plates in the view** (the user, perf43: the
+// arrows and the "graphical" buttons did nothing): Back, the other tab's,
+// Present and Check, each over its element's rectangle while it is at
+// rest, pressing the keys its row names (src/aa_element.c, AaPiece_Hit);
+// and the detail's arrows on its side bars (0x28, 0x40 tall), Left and
+// Right, while they are drawn. Registered before the slots, which lie
+// apart from them anyway.
+static const uint8_t plate_pieces[] = { 2, 7, 0x14, 0x16, 0x0C };
+
+int LP_RecordPrintable(const AaGlobals *g, int *x, int *y, int *w, int *h)
+{
+	const AaTouch *t;
+	unsigned d, iw, ih;
+
+	if (!have || !LP_RecordUp(g) || AaRecord_CheckUp(g) || LP_PopupUp(g)
+	    || Kind(g) != AA_TS_DETAIL)
+		return 0;
+	t = g->touch;
+	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
+	if (t->mode[d] != 1)
+		return 0;
+	AaPack_ItemShape(AA_ITEM_ICON, &iw, &ih);
+	*x = DET_ICON_X;
+	*y = DET_ICON_Y;
+	*w = (int) iw;
+	*h = (int) ih;
+	return 1;
+}
+
+static void PlateTargets(const AaTouch *t)
+{
+	unsigned i;
+
+	for (i = 0; i < sizeof plate_pieces; ++i) {
+		int x, y, w, h;
+		unsigned keys;
+
+		if (AaPiece_Hit(t, plate_pieces[i], &x, &y, &w, &h, &keys) && keys)
+			LP_MouseTarget(x, y, w, h, AA_MT_KEY, 0, 0, keys & (0u - keys));
+	}
+}
+
 void LP_RecordTargets(const AaGlobals *g, unsigned list)
 {
 	const AaTouch *t;
 	const AaListCursor *c;
 	unsigned d, i, last;
 
-	if (!LP_RecordUp(g) || Kind(g) != AA_TS_RECORD || AaRecord_CheckUp(g))
+	if (!LP_RecordUp(g))
 		return;
+	if (AaRecord_CheckUp(g)) {
+		// A paged Check turns on a tap anywhere on its picture: the
+		// element sub_020905B8's phase 2 takes is (0, 8), 0xFF x 0xA0
+		// (src/aa_touch_record.c, DetailCheck).
+		if (AaRecord_CheckPaged(g))
+			LP_MouseTarget(0, 8, 0xFF, 0xA0, AA_MT_KEY, 0, 0, AA_KEY_A);
+		return;
+	}
 	t = g->touch;
 	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
-	if (t->mode[d] != 2 || grid_count == 0)
+	if (Kind(g) == AA_TS_DETAIL) {
+		unsigned count = t->cursor.profiles ? g->screen->profile_count
+		                                    : g->screen->evidence_count;
+
+		if (t->mode[d] != 1)
+			return;
+		PlateTargets(t);
+		if (count > 1u) {
+			LP_MouseTarget(0, 0x28, 0x18, 0x40, AA_MT_KEY, 0, 0, AA_KEY_LEFT);
+			LP_MouseTarget(0xE8, 0x28, 0x18, 0x40, AA_MT_KEY, 0, 0, AA_KEY_RIGHT);
+		}
+		return;
+	}
+	if (Kind(g) != AA_TS_RECORD || t->mode[d] != 2)
+		return;
+	PlateTargets(t);
+	if (grid_count == 0)
 		return;
 	for (i = 0; i < grid_count; ++i)
 		LP_MouseTarget(GRID_X0 + (int) (i & 3u) * GRID_STEP,

@@ -57,7 +57,12 @@ unsigned LP_RecordPalState(void);       // pal_mode << 8 | the scene load it was
 int LP_RecordLastResult(void);
 unsigned LP_RecordItem(void);
 
-// The list's slots and page arrows as the mouse's targets, on list `list`.
+// The list's slots and page arrows as the mouse's targets, on list `list`;
+// on both screens the plates in the view, and the detail's arrows.
 void LP_RecordTargets(const struct AaGlobals *g, unsigned list);
+
+// **The detail at rest, for a sticker** (platform/lp_game.c): 1 with the
+// item's picture's place in the view, 0 when no detail is at rest.
+int LP_RecordPrintable(const struct AaGlobals *g, int *x, int *y, int *w, int *h);
 
 #endif

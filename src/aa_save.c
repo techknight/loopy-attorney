@@ -253,6 +253,16 @@ int AaSave_PanelX(const AaGlobals *g, int *x)
 	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
 	state = t->state[d];
 	mode = t->mode[d];
+	// **And after 0F has answered**, while state 10 holds the line 60
+	// frames (sub-state 7), fades (4, 5) or shows "Save failed." (6): the
+	// DS's panel is its touch screen's picture, which stays until that
+	// screen fades with the text on it. The port took the panel down with
+	// the touch state, and the text went a second later (the user, perf43).
+	if (state != AA_TS_MENU && state != AA_TS_ERASE && g->state == 10
+	    && g->sub_state >= 4u && g->sub_state <= 7u) {
+		*x = sv.p[P_PANEL].x;
+		return 1;
+	}
 	if ((state != AA_TS_MENU && state != AA_TS_ERASE) || mode < 1u || mode > 4u
 	    || (mode == 1u && t->phase[d] == 0))
 		return 0;

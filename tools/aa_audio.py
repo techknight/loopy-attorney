@@ -71,7 +71,9 @@ GEN_DIR = os.path.join(REPO, 'src', 'aa_gen')
 OUT = os.path.join(GEN_DIR, 'aa_audio.h')
 GOLDEN = os.path.join(REPO, 'test', 'golden', 'audio_bake_sha1.txt')
 INST_TOML = os.path.join(REPO, 'assets', 'audio', 'instruments.toml')
-SFX_TOML = os.path.join(REPO, 'assets', 'audio', 'sfx.toml')
+# AA_SFX_TOML names another design file, for an audition ROM that tries
+# designs beside the committed ones (the slam's, perf44).
+SFX_TOML = os.environ.get('AA_SFX_TOML') or os.path.join(REPO, 'assets', 'audio', 'sfx.toml')
 PROGRAMS_JSON = os.path.join(HERE, 'programs.json')
 FEATURES_CACHE = os.path.join(REPO, 'build', 'audio_features.json')
 

@@ -417,14 +417,17 @@ it stands. What has not been measured on the original yet is under
   DMA bursts, leaving snow. The VDP's two-screen blend needed more tile
   uploads than a blank holds, also leaving snow, and it slowed every
   talking scene. In their place, the peek, below.
-- **Hold Down to peek under the dialogue box.** The port's own. While
+- **Hold Down to hide the dialogue box.** The port's own. While
   the box is up and nothing is open over it, holding Down hides the
   box, its name tag, its arrow and its line, and shows the scene whole:
   the floor plan's window and the shards in case 2, or a witness's
-  hands. The strip offers it as "Down Peek". A mouse click on that
-  word turns the peek on, and the next key or click turns it off. It
-  stands in for the DS's see-through box (above), whose dim view of
-  the scene the player gets on demand instead.
+  hands. The strip offers it as "Down Hide", and while the box is
+  hidden as "Down+S Print" (Start then prints the scene as a sticker,
+  below; "Menu" is not offered meanwhile). A mouse click on "Down"
+  turns the hide on, a click on "+S Print" prints, and any other key or
+  click turns it off. It stands in for the DS's see-through box
+  (above), whose dim view of the scene the player gets on demand
+  instead.
   In the trial's evidence examine ("Show the judge where the murder
   took place!") the directions move the cursor, so there **B** hides
   the prompt's box and B again brings it back; the strip offers "B
@@ -432,6 +435,16 @@ it stands. What has not been measured on the original yet is under
   picture to point at on the touch screen, so nothing covers it there.
   (platform/lp_window.c, LP_WindowPeek; platform/lp_game.c,
   XexamWaiting; no switch.)
+- **Stickers.** The port's own (the user's design): the Loopy prints
+  stickers, and the DS has nothing like it. With the box hidden (above),
+  Down and Start prints the scene's picture -- what the view shows, the
+  box, the strip and the pointer left out -- centred on the sticker
+  with a band of the background's colour above and below. On an item's
+  or a profile's page in the court record, "S Print" on the strip prints
+  its picture at three times its size, centred the same way. The strip
+  says "Printing..." for the print's seconds, and says so when there is
+  no sticker cassette in or the print fails. (platform/lp_game.c,
+  LP_GamePrint; platform/lp_print.c, the BIOS's print; no switch.)
 - **Nothing of the scene is drawn over a Check.** The DS puts an
   item's Check pages (a document, Maya's phone record) on the touch
   screen while the top screen keeps the scene, the box and the line
@@ -481,8 +494,8 @@ it stands. What has not been measured on the original yet is under
   | C | X | present the item under the record's cursor |
   | L | L | press a statement ("Hold it!") |
   | R | R | open the court record; present during a testimony; switch between Evidence and Profiles |
-  | Start | Start | the menu |
-  | the directions | the directions | move the highlight, the record's cursor and the Examine cursor; Left and Right also step through a testimony and the record's items; Down held during dialogue peeks under the box (the port's own) |
+  | Start | Start | the menu; with the box hidden, or on an item's page in the court record, print a sticker (the port's own) |
+  | the directions | the directions | move the highlight, the record's cursor and the Examine cursor; Left and Right also step through a testimony and the record's items; Down held during dialogue hides the box (the port's own) |
   | D | -- | not used |
 
   The mouse, when it is the one on the port, is described below.
@@ -514,8 +527,13 @@ it stands. What has not been measured on the original yet is under
   title's words, Yes and No -- it moves that list's own cursor there
   with its own keys and takes it; on a court-record slot it moves the
   cursor, and on the slot already chosen it opens the item; the page
-  arrows turn the page. In Examine and in the trial's evidence examine
+  arrows turn the page. The court record's own plates in the view --
+  Back, Profiles or Evidence, Present, Check -- press their keys, an
+  item's arrows step to the next item, and a click on a paged Check's
+  picture turns its page. In Examine and in the trial's evidence examine
   the cursor follows the pointer, and a click examines or checks there.
+  The arrow is moved every field from the clock's interrupt, so it stays
+  smooth while a frame of the game takes several fields to draw.
   A left click anywhere else is A; the right button is B, held as held
   (the skip). Both buttons held at power-on are the erase prompt's B
   and R. Plugged in, the mouse needs the controller scan set to the
@@ -712,7 +730,9 @@ it stands. What has not been measured on the original yet is under
   offered** (its plates are the touch screen's; New Game and the
   episode select reach any part); and **a suspended game written by a
   build whose records had another shape is not read** -- Continue then
-  starts its part over. (No switch.)
+  starts its part over. A game saved under a choice's darkened scene comes
+  back darkened, the character with it: the DS keeps that dim only in
+  its palette memory, which its slot does not hold. (No switch.)
 - **The questions are on their panel in the view.** The DS types them
   on its touch screen, on the red "SAVE" panel, with Yes and No as
   plates and "Press START at anytime during the game to save your

@@ -18,6 +18,7 @@
 
 #include "lp_platform.h"
 #include "lp_input.h"
+#include "lp_video.h"
 
 // Note the layout READ_GAMEPAD1_RAW unpacks: detect/Start/L/R arrive in bits
 // 0-3 of IO_GAMEPAD[0], but A/D/C/B are in bits 8-11 of the same register and
@@ -68,11 +69,56 @@ void LP_InputInit(void)
 	mouse_settle = 0;
 }
 
+// **Not during a sticker print** (platform/lp_print.c): the printer and
+// the controller scan share the VDP's IO expansion.
+static volatile uint8_t sampling = 1;
+
+void LP_InputPause(void)
+{
+	sampling = 0;
+}
+
+// After a print the scan comes back reading an idle image, which would
+// show as buttons held and swallow the next presses (loopy-maniac and
+// LoopyDOOM on hardware), so the scan is set up again for the device
+// that is in (platform/lp_video.c) and every latch cleared.
+void LP_InputRescan(void)
+{
+	uint32_t sr;
+
+	LP_VideoScanMouse(mouse_present);
+	sr = LP_IrqBlock();
+	pad_held = 0;
+	pad_edges = 0;
+	pad2_held = 0;
+	pad2_edges = 0;
+	mouse_dx = 0;
+	mouse_dy = 0;
+	mouse_held = 0;
+	mouse_edges = 0;
+	sampling = 1;
+	LP_IrqRestore(sr);
+}
+
+// The motion counted since the last LP_MouseTake, left in place: for
+// the arrow, which follows it every field (platform/lp_mouse.c). From
+// the clock's interrupt only, which the sampler shares. 0 while sampling
+// is stopped for a print.
+int LP_MousePeek(int32_t *dx, int32_t *dy)
+{
+	*dx = mouse_dx;
+	*dy = mouse_dy;
+	return sampling;
+}
+
 // Called from LP_ClockISR every fifth 2ms tick, i.e. at 100Hz.
 void LP_PadSample(void)
 {
 	uint16_t now;
 	int raw = !!MOUSE_DET;
+
+	if (!sampling)
+		return;
 
 	if (raw != mouse_raw_prev) {
 		mouse_raw_prev = raw;

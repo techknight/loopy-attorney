@@ -38,6 +38,7 @@
 #include "loopy.h"
 
 #include "lp_clock.h"
+#include "lp_mouse.h"
 #include "lp_platform.h"
 
 // Counter input is F_CPU/8, and the counter is cleared every TICK_COUNTS,
@@ -122,6 +123,9 @@ void LP_ClockISR(void)
 		pad_div = 0;
 		LP_PadSample();
 	}
+	// The mouse's arrow, every tick, written only in the lines below the
+	// picture (platform/lp_mouse.c).
+	LP_MouseTick();
 }
 
 void LP_ClockInit(void)
@@ -150,6 +154,24 @@ void LP_ClockInit(void)
 	sys_setInterruptMask(0xE);
 
 	ITU_TSTR |= ITU1_START;
+}
+
+// After a sticker print, which stops the timer on hardware
+// (platform/lp_print.c): the channel set up again as LP_ClockInit does,
+// the count kept.
+void LP_ClockRearm(void)
+{
+	uint32_t sr = LP_IrqBlock();
+
+	ITU_TSTR &= (uint8_t) ~ITU1_START;
+	ITU_TCR1 = TCR_CLEAR_ON_GRA | TCR_CLOCK_DIV8;
+	ITU_GRA1 = (uint16_t) (TICK_COUNTS - 1);
+	(void) ITU_TSR1;
+	ITU_TSR1 = (uint8_t) ~TSR_IMFA;
+	ITU_TIER1 = TIER_IMIEA;
+	sys_setInterruptPriority(INT_PRIO_ITU1, 0xF);
+	ITU_TSTR |= ITU1_START;
+	LP_IrqRestore(sr);
 }
 
 uint32_t LP_ClockMS(void)

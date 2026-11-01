@@ -168,5 +168,9 @@ __vbr_link_start = ADDR(.vectors);
 
 ENTRY(start);
 
+/* BIOS entry missing from the template's address_loopy.ld: the print head's
+   temperature poll (hardware-confirmed by LoopyDOOM; platform/lp_print.c). */
+_bios_checkPrintTemp = 0x1408;
+
 INCLUDE "tools/address_sh7021.ld"
 INCLUDE "tools/address_loopy.ld"

@@ -89,6 +89,7 @@
 #include "lp_text.h"
 #include "lp_window.h"
 #include "lp_port.h"
+#include "lp_print.h"
 #include "lp_route.h"
 #include "lp_video.h"
 
@@ -515,6 +516,12 @@ int LP_GameSuspendRead(void)
 	else
 		AaPort_WindowClear();
 	AaPort_Dim(h.dim_level, h.dim_what);
+	// **The dim over the whole scene.** The rebuilt character asks for
+	// its palette fresh, and that upload ends the banner's dim on it, so
+	// the judge came back lit under a dark court (the user, perf43: the
+	// camera's "press further" in case 4).
+	if (h.dim_what & AA_DIM_CHARACTER)
+		LP_AnimCharacterPaletteKept(&g);
 	{
 		LP_SpriteState s;
 
@@ -767,6 +774,119 @@ static int XexamWaiting(void)
 	       && touch.mode[d] == 3;
 }
 
+// **Stickers** (the user's design, perf43; DIFFERENCES.md, "Stickers").
+// Start while the box is hidden prints the view's picture; Start on an
+// item's detail prints its picture, three times its size. The frame the
+// request is made in says "Printing..." on the strip, and is the one
+// printed: the print runs once it has been presented (LP_GamePrint, from
+// the main loop), from the framebuffer as it was shown, composed into the
+// object pairs' arena, which is given back unpacked again. The game waits
+// meanwhile -- the BIOS print blocks for its seconds.
+#define PRINT_VIEW 1u
+#define PRINT_ITEM 2u
+#define PRINT_NOTE_FRAMES 150u
+#define PRINT_BAND ((LP_PRINT_SHOWN - AA_VIEW_H) / 2)  // 16 lines above and below
+
+static unsigned print_want, print_ready, print_note_frames;
+static int print_result;
+
+static void PrintAsk(unsigned *pressed)
+{
+	int x, y, w, h;
+
+	if (print_want || !(*pressed & AA_KEY_START))
+		return;
+	if (LP_WindowPeeking())
+		print_want = PRINT_VIEW;
+	else if (LP_RecordPrintable(&g, &x, &y, &w, &h))
+		print_want = PRINT_ITEM;
+	else
+		return;
+	*pressed &= ~(unsigned) AA_KEY_START;
+	print_note_frames = 0;
+}
+
+int LP_GamePrintDue(void)
+{
+	return print_ready != 0;
+}
+
+const char *LP_GamePrintWord(void)
+{
+	if (print_want)
+		return "Printing...";
+	if (!print_note_frames)
+		return 0;
+	print_note_frames--;
+	switch (print_result) {
+	case LP_PRINT_NO_SEAL:   return "No sticker cassette";
+	case LP_PRINT_CANCELLED: return "Print cancelled";
+	case LP_PRINT_JAM:       return "Sticker jam";
+	default:                 return "Print failed";
+	}
+}
+
+void LP_GamePrint(void)
+{
+	unsigned bytes, row, col;
+	uint8_t *buf = LP_AnimArenaLend(&bytes);
+	uint16_t *pal = (uint16_t *) (void *) (buf + LP_PRINT_W * LP_PRINT_H);
+	const uint8_t *fb = LP_Fb();
+	unsigned want = print_want;
+	int seal = LP_PrintSealType();
+	int x = 0, y = 0, w = 0, h = 0;
+
+	print_ready = 0;
+	print_want = 0;
+	if (seal == LP_SEAL_NONE || seal == LP_SEAL_VHS) {
+		print_result = LP_PRINT_NO_SEAL;
+		print_note_frames = PRINT_NOTE_FRAMES;
+		return;
+	}
+	if (bytes < LP_PRINT_W * LP_PRINT_H + 512u)
+		return;
+	if (want == PRINT_ITEM
+	    && (!LP_RecordPrintable(&g, &x, &y, &w, &h) || w <= 0 || h <= 0))
+		return;
+	// A pixel of 0 shows the backdrop's colour on the screen, and is the
+	// bands' colour too.
+	memset(buf, 0, LP_PRINT_W * LP_PRINT_H);
+	for (row = 0; row < 256u; ++row)
+		pal[row] = LP_PalGet(row);
+	pal[0] = LP_BackdropGet();
+	if (want == PRINT_VIEW) {
+		// The picture, centred on the sticker: the strip's lines are not
+		// on it.
+		for (row = 0; row < AA_VIEW_H; ++row)
+			memcpy(buf + (row + PRINT_BAND) * LP_PRINT_W, fb + row * LP_FB_W, AA_VIEW_W);
+	} else {
+		unsigned s, sw, sh, ox, oy;
+
+		// The largest whole scale that fits the sticker: 64 square is
+		// three times over, 192 square.
+		s = LP_PRINT_W / (unsigned) w;
+		if (LP_PRINT_SHOWN / (unsigned) h < s)
+			s = LP_PRINT_SHOWN / (unsigned) h;
+		if (s == 0)
+			s = 1;
+		sw = (unsigned) w * s;
+		sh = (unsigned) h * s;
+		ox = (LP_PRINT_W - sw) / 2;
+		oy = (LP_PRINT_SHOWN - sh) / 2;
+		for (row = 0; row < sh; ++row) {
+			const uint8_t *src = fb + ((unsigned) y + row / s) * LP_FB_W + (unsigned) x;
+			uint8_t *dst = buf + (oy + row) * LP_PRINT_W + ox;
+
+			for (col = 0; col < sw; ++col)
+				dst[col] = src[col / s];
+		}
+	}
+	print_result = LP_PrintSticker(buf, pal);
+	LP_AnimArenaRefill();
+	if (print_result != LP_PRINT_OK)
+		print_note_frames = PRINT_NOTE_FRAMES;
+}
+
 static void Logic(unsigned held, unsigned pressed)
 {
 	LP_VerdictFrame();              // this frame's letters replace the last's
@@ -776,6 +896,32 @@ static void Logic(unsigned held, unsigned pressed)
 	if (LP_StripTitleWhat() == AA_TITLE_MENU_NEW
 	    && (pressed & (AA_KEY_LEFT | AA_KEY_RIGHT)))
 		pressed |= AA_KEY_DOWN;
+	// A sticker asked for (above): Start is the print's, and until it is
+	// done no key reaches the game.
+#ifdef LP_PRINT_AUTO
+	// For a capture: Start, once the frame count passes the switch's
+	// value, while the box is hidden (LP_PEEK_AUTO hides it) or an item's
+	// page is up.
+	{
+		static int printed;
+		int px, py, pw, ph;
+
+		if (!printed && frames_run >= (unsigned) LP_PRINT_AUTO
+		    && (LP_WindowPeeking() || LP_RecordPrintable(&g, &px, &py, &pw, &ph))) {
+			pressed |= AA_KEY_START;
+			printed = 1;
+		}
+	}
+#endif
+#ifdef LP_RECORD_AUTO
+	// For a capture: R at the switch's frame and a second later, so
+	// LP_GAME_AUTO's A opens the record's first item.
+	if (frames_run == (unsigned) LP_RECORD_AUTO || frames_run == (unsigned) LP_RECORD_AUTO + 60u)
+		pressed |= AA_KEY_R;
+#endif
+	PrintAsk(&pressed);
+	if (print_want)
+		pressed = 0;
 	g.frames = frames_run;
 	pad.held = (uint16_t) held;
 	pad.pressed = (uint16_t) pressed;
@@ -798,6 +944,10 @@ static void Logic(unsigned held, unsigned pressed)
 		peek_latch = !peek_latch;
 	else if (pressed & ~(unsigned) AA_KEY_DOWN)
 		peek_latch = 0;
+	// The box stays hidden for the frame that is printed, whether or not
+	// Down is still held.
+	if (print_want == PRINT_VIEW)
+		peek_held = 1;
 #ifdef LP_PEEK_AUTO
 	// For a capture: the peek held for every other two seconds.
 	if ((frames_run / 120u) & 1u)
@@ -1445,6 +1595,9 @@ void LP_GameStep(unsigned held, unsigned pressed)
 
 	LP_TextStepEnd();
 	LP_TextMark();
+	// The frame asking for a sticker is drawn: it is printed once it has
+	// been presented.
+	print_ready = print_want;
 	step_ms = (unsigned) (LP_ClockMS() - began);
 	// A picture's load is one long frame (above); the peak is for what
 	// an ordinary frame costs.

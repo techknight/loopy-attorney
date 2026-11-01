@@ -133,6 +133,12 @@ int AaPiece_Cleared(const AaPieces *p);
 struct AaGlobals;
 struct AaPad;
 void AaPiece_Frame(struct AaGlobals *g, const struct AaPad *pad, unsigned n);
+// For the mouse (the port's own, decision D1): piece n at rest, as the
+// rectangle its element answers over (the row's +0x0A, +0x0E) and the pad
+// keys its row says press it. 0 while it is coming, going or away.
+struct AaTouch;
+int AaPiece_Hit(const struct AaTouch *t, unsigned n, int *x, int *y, int *w, int *h,
+                unsigned *keys);
 // The piece's plate, where it is this frame: `pressed` while the press
 // feedback runs, and the row's kind names the art.
 void AaPort_Piece(unsigned n, unsigned kind, int x, int y, int pressed);

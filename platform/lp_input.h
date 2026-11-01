@@ -47,9 +47,20 @@ int LP_Pad2Present(void);
 int LP_MousePresent(void);
 uint16_t LP_MouseHeld(void);
 void LP_MouseTake(int32_t *dx, int32_t *dy, uint16_t *edges);
+// The motion since the last take, not consumed (the clock's interrupt);
+// 0 while sampling is stopped for a print.
+int LP_MousePeek(int32_t *dx, int32_t *dy);
+
+// Sampling stopped for a sticker print, and the scan set up again after
+// it with every latch cleared (platform/lp_print.c).
+void LP_InputPause(void);
+void LP_InputRescan(void);
 
 // Sound bring-up hook, called once at startup (before LP_ClockInit starts
 // the tick that drives it).
 void LP_SoundInit(void);
+// Silent through a sticker print, and the song on again after it.
+void LP_SoundSuspend(void);
+void LP_SoundResume(void);
 
 #endif

@@ -71,6 +71,7 @@
 #include "aa_title_gen.h"
 
 #include "lp_cursor.h"
+#include "lp_game.h"
 #include "lp_menu.h"
 #include "lp_record.h"
 #include "lp_strip.h"
@@ -235,6 +236,7 @@ static unsigned GlyphOf(char c)
 	case ',': return 0xEFu;
 	case '>': return 0x106u;
 	case '-': return 0x100u;
+	case '+': return 0xF0u;
 	default:  return 0xFFu;         // the space
 	}
 }
@@ -320,15 +322,27 @@ static int Label(const char *key, const char *name, int x, int y)
 	return x + LABEL_GAP;
 }
 
-// "Down Peek" (the port's peek, platform/lp_window.c): a click on either
-// word presses Down, which a click turns into the peek's toggle.
+// "Down Hide" (the port's peek, platform/lp_window.c): a click on either
+// word presses Down, which a click turns into the peek's toggle. While
+// the box is hidden, Start prints the view (platform/lp_game.c,
+// "Stickers"), and the label says so: "Down+S Print", a click on which
+// is Start (the user, perf43). For the mouse, whose click latches the
+// hide, "Down" itself is still the toggle back.
 static int PeekLabel(int x, int y)
 {
 	int x0 = x;
 
 	x = Word("Down", x, y, C_KEY);
-	x = Word("Peek", x + KEY_GAP, y, C_LABEL);
+	if (!LP_WindowPeeking()) {
+		x = Word("Hide", x + KEY_GAP, y, C_LABEL);
+		LP_MouseTarget(x0, y, x - x0, STRIP_ROW_H, AA_MT_KEY, 0, 0, AA_KEY_DOWN);
+		return x + LABEL_GAP;
+	}
 	LP_MouseTarget(x0, y, x - x0, STRIP_ROW_H, AA_MT_KEY, 0, 0, AA_KEY_DOWN);
+	x0 = x;
+	x = Word("+S", x, y, C_KEY);
+	x = Word("Print", x + KEY_GAP, y, C_LABEL);
+	LP_MouseTarget(x0, y, x - x0, STRIP_ROW_H, AA_MT_KEY, 0, 0, AA_KEY_START);
 	return x + LABEL_GAP;
 }
 
@@ -528,6 +542,16 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		return;
 	}
 
+	// A sticker on its way, or one that could not be printed: that, and
+	// no keys (platform/lp_game.c, "Stickers").
+	{
+		const char *said = LP_GamePrintWord();
+
+		if (said) {
+			Word(said, LABEL_X, LABEL_Y, C_LABEL);
+			return;
+		}
+	}
 	if (LP_PopupUp(g)) {
 		// The pop-up: the list's forced show blinks on the touch screen
 		// until any key (sub_02094A00's phase 3, A or B); the text box
@@ -579,8 +603,13 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 
 		if (kind == AA_TS_DETAIL) {
 			int x2 = KeyWord("<", LABEL_X, LABEL2_Y, C_KEY, AA_KEY_LEFT);
+			int px, py, pw, ph;
 
 			row2 = KeyWord(">", x2 + 8, LABEL2_Y, C_KEY, AA_KEY_RIGHT) + LABEL_GAP;
+			// Start prints the item's picture as a sticker
+			// (platform/lp_game.c, "Stickers").
+			if (LP_RecordPrintable(g, &px, &py, &pw, &ph))
+				row2 = Label("S", "Print", row2, LABEL2_Y);
 		}
 		x = Label("B", "Back", x, LABEL_Y);
 		// The tab reads 1 through the record's entry and flips to 0 as
@@ -703,7 +732,8 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		if (ctx->word58 != 0)
 			x = Label("L", "Press", x, LABEL_Y);
 		x2 = Label("R", "Present", x2, LABEL2_Y);
-		if (!(g->flags1 & AA_GF1_BIT11))
+		// (Start prints while the box is hidden: "Down+S Print".)
+		if (!(g->flags1 & AA_GF1_BIT11) && !LP_WindowPeeking())
 			x2 = Label("S", "Menu", x2, LABEL2_Y);
 		if (LP_WindowPeekOffered())
 			x2 = PeekLabel(x2, LABEL2_Y);
@@ -722,7 +752,7 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		{
 			int x2 = LABEL_X;
 
-			if (KeyOffered(ctx, g, AA_GF1_BIT11)) {
+			if (KeyOffered(ctx, g, AA_GF1_BIT11) && !LP_WindowPeeking()) {
 				if (MarksUp())
 					x2 = Label("S", "Menu", LABEL_X, LABEL2_Y);
 				else

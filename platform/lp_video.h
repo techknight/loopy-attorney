@@ -131,6 +131,12 @@ void LP_VideoInit(void);
 // The controller scan: the mouse alone while one is present (its counters
 // do not count otherwise), both devices when not.
 void LP_VideoScanMouse(int mouse_only);
+// After a sticker print: the pages, maps, palette and sprites all sent
+// again at the next present, from what this side holds.
+void LP_VideoRepublish(void);
+// One OAM entry written now, from an interrupt, when the raster is below
+// the picture; 0 (nothing written) when it is in it.
+int LP_OamPokeInBlank(unsigned slot, uint32_t entry);
 
 // Publish everything staged since the last call: waits for vblank, then
 // copies dirty BG map rows, the palette, OAM and scroll registers. Palette
@@ -160,6 +166,8 @@ uint16_t LP_PalGet(unsigned idx);
 // palette uses entry 0 as an ordinary colour sets the backdrop to it.
 // Staged, like the palette.
 void LP_BackdropSet(uint16_t rgb555);
+// The colour a pixel of 0 shows, as the next present sends it.
+uint16_t LP_BackdropGet(void);
 void LP_Bg0Cell(unsigned cx, unsigned cy, uint16_t cell);
 void LP_Bg1Cell(unsigned cx, unsigned cy, uint16_t cell);
 void LP_Bg0Scroll(uint16_t x, uint16_t y);

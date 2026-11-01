@@ -39,5 +39,8 @@ int LP_MouseFindItem(unsigned index, int *x, int *y);
 // The arrow, last, above everything; `hide` while a screen draws its own
 // cursor at the pointer (Examine).
 void LP_MouseDraw(int hide);
+// From the clock's interrupt: the arrow, while shown, moved to where the
+// pointer has got to, in the lines below the picture.
+void LP_MouseTick(void);
 
 #endif

@@ -12,6 +12,8 @@
 
 // Start the hardware clock. Safe to call more than once.
 void LP_ClockInit(void);
+// The channel set up again after a sticker print, the count kept.
+void LP_ClockRearm(void);
 
 // Milliseconds since LP_ClockInit(). Counts real elapsed time whatever the
 // CPU is doing, which is the whole point -- see lp_clock.c.

@@ -859,6 +859,13 @@ int main(void)
 #else
 		Present();
 #endif
+#ifdef LP_SCENE_game
+		// A sticker's frame is on the screen now: the print (seconds).
+		if (LP_GamePrintDue()) {
+			LP_GamePrint();
+			LP_ClockFrameMark();
+		}
+#endif
 		continue;
 #endif
 

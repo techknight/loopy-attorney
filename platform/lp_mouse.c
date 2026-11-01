@@ -23,6 +23,7 @@
 #include "aa_vm.h"
 #include "lp_input.h"
 #include "lp_mouse.h"
+#include "lp_platform.h"
 #include "lp_video.h"
 
 #define MOUSE_X_SIGN  1
@@ -122,14 +123,22 @@ int LP_MouseInput(unsigned *held, unsigned *pressed)
 	}
 	if (!on)
 		return 0;
-	LP_MouseTake(&dx, &dy, &edges);
-	rem_x += MOUSE_X_SIGN * (int) dx;
-	rem_y += MOUSE_Y_SIGN * (int) dy;
-	mx = rem_x / MOUSE_DIV;
-	my = rem_y / MOUSE_DIV;
-	rem_x -= mx * MOUSE_DIV;
-	rem_y -= my * MOUSE_DIV;
-	AaMouse_Move(&mouse, mx, my);
+	// With the clock's interrupt held off, which places the arrow from
+	// the same counts (LP_MouseTick): between the take and the move it
+	// would see neither the motion nor the pointer moved by it.
+	{
+		uint32_t sr = LP_IrqBlock();
+
+		LP_MouseTake(&dx, &dy, &edges);
+		rem_x += MOUSE_X_SIGN * (int) dx;
+		rem_y += MOUSE_Y_SIGN * (int) dy;
+		mx = rem_x / MOUSE_DIV;
+		my = rem_y / MOUSE_DIV;
+		rem_x -= mx * MOUSE_DIV;
+		rem_y -= my * MOUSE_DIV;
+		AaMouse_Move(&mouse, mx, my);
+		LP_IrqRestore(sr);
+	}
 	// A click shorter than a frame is only in the edges: it counts as
 	// down for this frame, and up by the next.
 	now = LP_MouseHeld() | edges;
@@ -191,12 +200,51 @@ int LP_MouseFindItem(unsigned index, int *x, int *y)
 	return 0;
 }
 
+// **The arrow moves every field, not every frame** (the user, perf43:
+// choppy in the game, smooth on the title). A frame in the game takes
+// several fields on the console, and the arrow placed with it moved as
+// seldom. So while it is shown the clock's interrupt places it
+// (LP_MouseTick): where the pointer is plus the motion counted since the
+// frame took its counts -- where the next frame will put it -- written
+// to OAM in the lines below the picture (LP_OamPokeInBlank). The frame
+// itself only says whether it is shown.
+static volatile uint8_t arrow_live;
+
+static uint32_t ArrowEntry(int x, int y)
+{
+	return LP_OAM_ENTRY(x, y, LP_OBJ_16X16, ARROW_PALSLOT, 0, 0, ARROW_TILE);
+}
+
 void LP_MouseDraw(int hide)
 {
 	if (!on || hide) {
+		arrow_live = 0;
 		LP_OamHide(ARROW_OAM);
 		return;
 	}
-	LP_OamSet(ARROW_OAM, LP_OAM_ENTRY(mouse.x, mouse.y, LP_OBJ_16X16, ARROW_PALSLOT,
-	                                  0, 0, ARROW_TILE));
+	if (!arrow_live)
+		LP_OamSet(ARROW_OAM, ArrowEntry(mouse.x, mouse.y));
+	arrow_live = 1;
+}
+
+// From LP_ClockISR, every tick: the frame's sums done again with the
+// counts not yet taken.
+void LP_MouseTick(void)
+{
+	int32_t dx, dy;
+	int x, y;
+
+	if (!arrow_live || !LP_MousePeek(&dx, &dy))
+		return;
+	x = mouse.x + (rem_x + MOUSE_X_SIGN * (int) dx) / MOUSE_DIV;
+	y = mouse.y + (rem_y + MOUSE_Y_SIGN * (int) dy) / MOUSE_DIV;
+	if (x < 0)
+		x = 0;
+	if (x > AA_MOUSE_W - 1)
+		x = AA_MOUSE_W - 1;
+	if (y < 0)
+		y = 0;
+	if (y > AA_MOUSE_H - 1)
+		y = AA_MOUSE_H - 1;
+	(void) LP_OamPokeInBlank(ARROW_OAM, ArrowEntry(x, y));
 }

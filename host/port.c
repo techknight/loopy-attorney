@@ -145,8 +145,12 @@ void AaPort_Glyph(unsigned glyph, unsigned pen_x, unsigned line, unsigned colour
 	port_trace.glyphs++;
 }
 
+extern unsigned port_message, port_frame;
+
 void AaPort_EffectStart(unsigned id)
 {
+	if (getenv("AAHOST_EFFECTS"))
+		printf("effect: frame %u message 0x%X: %u\n", port_frame, port_message, id);
 	Census("effect", id, 0);
 	if (port_trace.effects < PORT_TRACE_MAX)
 		port_trace.effect[port_trace.effects] = id;

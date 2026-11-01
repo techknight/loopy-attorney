@@ -316,6 +316,36 @@ void LP_SoundInit(void)
 #endif
 }
 
+// **Silent through a sticker print** (platform/lp_print.c): the synth is
+// a chip of its own, and a held note would sound for the seconds the
+// print takes. A big effect is ended first (its song resumed and its
+// kept calls made), the song then paused where it is, every effect
+// stopped; after the print the song goes on if it was sounding.
+static uint8_t print_paused;
+
+void LP_SoundSuspend(void)
+{
+	if (!sound_up)
+		return;
+#ifdef AA_HAVE_AUDIO
+	SOUND_CALL(BigEnd());
+#endif
+	print_paused = (uint8_t) LPS_MusicPlaying();
+	if (print_paused)
+		SOUND_CALL(LPS_MusicPause(1));
+	SOUND_CALL(LPS_SfxSilence());
+	effect_last = 0xFFFFu;
+}
+
+void LP_SoundResume(void)
+{
+	if (!sound_up)
+		return;
+	if (print_paused)
+		SOUND_CALL(LPS_MusicPause(0));
+	print_paused = 0;
+}
+
 // Called from LP_ClockISR every 2 ms tick. Must stay O(1); the library's
 // tick drains at most one MIDI byte and steps the sequencer.
 void LP_SoundTick(void)

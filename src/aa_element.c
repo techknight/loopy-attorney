@@ -319,6 +319,26 @@ static void PieceGone(AaTouch *t, unsigned n)
 	t->pieces.flags[n] |= AA_PIECE_GONE;
 }
 
+int AaPiece_Hit(const AaTouch *t, unsigned n, int *x, int *y, int *w, int *h,
+                unsigned *keys)
+{
+	const AaPieceRow *r;
+	const AaPieceState *p;
+
+	if (n >= AA_PIECES)
+		return 0;
+	r = &aa_piece_rows[n];
+	p = &t->piece[n];
+	if ((p->phase != 2 && p->phase != 4) || !(t->pieces.flags[n] & AA_PIECE_ARRIVED))
+		return 0;
+	*x = r->hx;
+	*y = r->hy;
+	*w = r->w;
+	*h = r->h;
+	*keys = r->pad;
+	return 1;
+}
+
 void AaPiece_Frame(AaGlobals *g, const AaPad *pad, unsigned n)
 {
 	AaTouch *t = g->touch;

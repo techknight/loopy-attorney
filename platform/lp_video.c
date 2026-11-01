@@ -102,6 +102,11 @@ uint16_t LP_PalGet(unsigned idx)
 	return pal_shadow[idx & 0xFF];
 }
 
+uint16_t LP_BackdropGet(void)
+{
+	return backdrop_shadow;
+}
+
 static void BgCell(unsigned bg, unsigned cx, unsigned cy, uint16_t cell)
 {
 	cx &= LP_BG_COLS - 1;
@@ -387,6 +392,43 @@ static void BlitMarkAll(void)
 		blit_lo[b] = 0;
 		blit_hi[b] = LP_FB_W;
 	}
+}
+
+// After a sticker print (lp_print.c): everything sent again from the
+// shadows. Not BlitMarkAll: the surface is as it was.
+void LP_VideoRepublish(void)
+{
+	unsigned b;
+
+	blit_mask = BLIT_ALL;
+	page_pending[0] = BLIT_ALL;
+	page_pending[1] = BLIT_ALL;
+	for (b = 0; b < FB_BANDS; ++b) {
+		blit_lo[b] = 0;
+		blit_hi[b] = LP_FB_W;
+	}
+	bg_dirty[0] = bg_dirty[1] = 0xFFFFFFFFu;
+	pal_dirty = 1;
+	backdrop_dirty = 1;
+	oam_dirty = 1;
+	obj_dirty = 1;
+	scroll_dirty = 1;
+	aux_dirty = 1;
+}
+
+// The mouse's arrow, from the clock's interrupt (lp_mouse.c): to the VDP
+// and the shadow while the raster is below the picture (VCOUNT negative,
+// 0x1D9-0x1FF at 224 lines: the megadoc), short of the last eight lines.
+int LP_OamPokeInBlank(unsigned slot, uint32_t entry)
+{
+	unsigned v = VDP.VCOUNT & 0x1FFu;
+
+	if (v < 0x100u || v > 0x1F7u)
+		return 0;
+	slot &= 0x7F;
+	oam_shadow[slot] = entry;
+	VDP.OAM[slot] = entry;
+	return 1;
 }
 #ifdef LP_PAGETEST
 static int page_fault;

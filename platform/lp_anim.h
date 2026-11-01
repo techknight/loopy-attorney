@@ -42,6 +42,12 @@ struct AaGlobals;
 // Empty the pair cache. A scene change wants this: the arena is a bump
 // allocator, which is honest about what it is and costs nothing to reset.
 void LP_AnimReset(void);
+
+// The pairs' arena lent as scratch to a sticker print, and given back:
+// every cached pair unpacked again where it was (0 if one failed, which
+// traps).
+uint8_t *LP_AnimArenaLend(unsigned *bytes);
+int LP_AnimArenaRefill(void);
 // A game step begins: the objects are not drawn yet this frame.
 void LP_AnimFrameBegin(void);
 
@@ -113,6 +119,12 @@ unsigned LP_AnimLayer2Base(void);
 // sub_0201BCD0 dims (0x60 bytes of the art's palette). The first bank of
 // the pool when no character was drawn.
 unsigned LP_AnimCharacterBanks(void);
+
+// The character's palette taken as uploaded already: the next draw does
+// not end the banner's dim on it (LP_FadeDimDropCharacter). For a resume,
+// whose rebuilt character asks for a fresh upload (0x02021F54) under the
+// dim the suspend kept.
+void LP_AnimCharacterPaletteKept(struct AaGlobals *g);
 
 // A background has arrived, so nothing kept is what it was.
 void LP_AnimBackdropChanged(void);

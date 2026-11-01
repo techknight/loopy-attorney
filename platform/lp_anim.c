@@ -86,7 +86,7 @@
 #define ARENA_BYTES     (64u * 1024u)
 #define PAIRS_CACHED    8u
 
-static uint8_t arena[ARENA_BYTES];
+static uint8_t arena[ARENA_BYTES] __attribute__((aligned(4)));
 static struct {
 	uint16_t pair;
 	uint32_t gfx;                   // offsets into the arena
@@ -534,6 +534,36 @@ static int Load(unsigned pair)
 	cached[cached_n].anim = anim_at;
 	arena_used = anim_at + info.anim;
 	return (int) cached_n++;
+}
+
+// **The arena lent to a sticker print** (platform/lp_print.c), which
+// needs 61,696 bytes of work RAM for the BIOS to read and finds them
+// nowhere else. The objects keep pointers into the pairs, so the lender
+// gives it back through LP_AnimArenaRefill, which unpacks every cached
+// pair again at its own offset: the same bytes where they were.
+uint8_t *LP_AnimArenaLend(unsigned *bytes)
+{
+	*bytes = ARENA_BYTES;
+	return arena;
+}
+
+int LP_AnimArenaRefill(void)
+{
+	unsigned i;
+	int ok = 1;
+
+	for (i = 0; i < cached_n; ++i) {
+		AaPackPairInfo info;
+		unsigned pair = cached[i].pair;
+
+		if (!AaPack_PairInfo(pair, &info)
+		    || AaPack_PairGfx(pair, arena + cached[i].gfx, info.gfx) < 0
+		    || AaPack_PairAnim(pair, arena + cached[i].anim, info.anim) < 0)
+			ok = 0;
+	}
+	if (!ok)
+		LP_PortTrap(LP_TRAP_PAIR);
+	return ok;
 }
 
 const uint8_t *AaPort_PairAnimations(unsigned pair)
@@ -1306,6 +1336,16 @@ static const uint8_t *ObjectSection(const AaObject *obj)
 
 #define NO_TWIN 0xFFu
 
+// Bank numbers the counter steps over: the character's other palettes'
+// when Assign has put them in the extra banks (below).
+static unsigned skip_at = 0xFFFFu, skip_n;
+
+static void BankStep(unsigned *banks)
+{
+	if (*banks == skip_at)
+		*banks += skip_n;
+}
+
 // A bank for list[i]: **the one an object drawn from the same section
 // already has**, whose sixteen colours are the same ones -- the DS gives
 // each object a palette slot of its own and loads the same colours into
@@ -1326,6 +1366,7 @@ static unsigned Give(AaObject **list, unsigned i, unsigned n, unsigned *mine,
 			twin[i] = (uint8_t) j;
 			return 1;
 		}
+	BankStep(banks);
 	if (*banks >= pool)
 		return 0;
 	mine[i] = (*banks)++;
@@ -1340,7 +1381,7 @@ static unsigned Assign(AaObject **list, unsigned n, unsigned *mine,
 	uint8_t pal[AA_OBJECTS][OBJ_PALS];
 	uint8_t twin[AA_OBJECTS];
 	unsigned pal_n[AA_OBJECTS];
-	unsigned drawing = 0, pass, p, i;
+	unsigned drawing = 0, pass, p, i, early = n, early_at = 0;
 
 	for (i = 0; i < n; ++i) {
 		mine[i] = 0xFFFFu;
@@ -1349,6 +1390,49 @@ static unsigned Assign(AaObject **list, unsigned n, unsigned *mine,
 	for (i = 0; i < n; ++i)
 		if (list[i]->id == 0xFFu)
 			Give(list, i, n, mine, twin, &banks, pool);
+	// **The character's other palettes where they will stay**, in palette
+	// order: in the extra banks above the picture when the scene has
+	// enough, else straight after its own bank, so long as every other
+	// object still gets one. Handed out after everyone's first (below),
+	// they moved whenever an object came or went, and the choice's
+	// reservation of the top two banks moves whatever is in them -- with
+	// it every bank numbered past them, which is how the extras are
+	// numbered; their places in the palette do not move. The choice's
+	// arrival moved Larry's second palette from entry 0x30 to 0x60 under
+	// "Should I...?", and his face blinked as the court darkened (the
+	// user, perf43; the LP_DIM_TRACE run). Short of banks, the order
+	// below stands.
+	skip_at = 0xFFFFu;
+	skip_n = 0;
+	for (i = 0; i < n && early == n; ++i)
+		if (list[i]->id == 0xFFu && mine[i] != 0xFFFFu && twin[i] == NO_TWIN)
+			early = i;
+	if (early < n) {
+		unsigned others = 0, main_end = PAL_BANKS - reserved, a, b, k;
+
+		for (i = 0; i < n; ++i)
+			if (mine[i] == 0xFFFFu)
+				others++;
+		pal_n[early] = ObjectPalettes(list[early], pal[early]);
+		for (a = 1; a < pal_n[early]; ++a)
+			for (b = a; b > 0 && pal[early][b - 1] > pal[early][b]; --b) {
+				uint8_t t = pal[early][b];
+
+				pal[early][b] = pal[early][b - 1];
+				pal[early][b - 1] = t;
+			}
+		k = pal_n[early] > 1u ? pal_n[early] - 1u : 0u;
+		if (k == 0 || banks + k + others > pool) {
+			early = n;
+		} else if (main_end + k <= pool && banks <= main_end) {
+			early_at = main_end;            // the extras' first places
+			skip_at = main_end;
+			skip_n = k;
+		} else {
+			early_at = banks;
+			banks += k;
+		}
+	}
 	for (i = 0; i < n; ++i)
 		if (mine[i] == 0xFFFFu)
 			Give(list, i, n, mine, twin, &banks, pool);
@@ -1358,6 +1442,12 @@ static unsigned Assign(AaObject **list, unsigned n, unsigned *mine,
 	// place on screen. A twin takes its first's banks.
 	for (i = 0; i < n; ++i) {
 		memset(map[i], PAL_NONE, sizeof map[i]);
+		if (i == early) {
+			map[i][pal[i][0]] = (uint8_t) mine[i];
+			for (p = 1; p < pal_n[i]; ++p)
+				map[i][pal[i][p]] = (uint8_t) (early_at + p - 1u);
+			continue;
+		}
 		pal_n[i] = 0;
 		if (mine[i] == 0xFFFFu || twin[i] != NO_TWIN)
 			continue;
@@ -1367,9 +1457,13 @@ static unsigned Assign(AaObject **list, unsigned n, unsigned *mine,
 	}
 	for (pass = 0; pass < 2u; ++pass)
 		for (i = 0; i < n; ++i)
-			if (mine[i] != 0xFFFFu && (list[i]->id == 0xFFu) == (pass == 0u))
-				for (p = 1; p < pal_n[i] && banks < pool; ++p)
+			if (mine[i] != 0xFFFFu && i != early && (list[i]->id == 0xFFu) == (pass == 0u))
+				for (p = 1; p < pal_n[i]; ++p) {
+					BankStep(&banks);
+					if (banks >= pool)
+						break;
 					map[i][pal[i][p]] = (uint8_t) banks++;
+				}
 	for (i = 0; i < n; ++i)
 		if (twin[i] != NO_TWIN)
 			memcpy(map[i], map[twin[i]], sizeof map[i]);
@@ -1395,6 +1489,12 @@ static unsigned Assign(AaObject **list, unsigned n, unsigned *mine,
 static unsigned char_banks = 1u << (PAL_BANK_FIRST >> 4);
 
 unsigned LP_AnimCharacterBanks(void) { return char_banks; }
+
+void LP_AnimCharacterPaletteKept(AaGlobals *g)
+{
+	if (g->character)
+		g->character->flags &= ~CHARACTER_PALETTE;
+}
 
 static unsigned CharacterBanks(AaObject **list, unsigned n, const unsigned *mine,
                                uint8_t (*map)[OBJ_PALS])
