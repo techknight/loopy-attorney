@@ -195,10 +195,14 @@ void LP_CursorDraw(const AaGlobals *g)
 		LP_OamSet(OAM_VLINE + i,
 		          LP_OAM_ENTRY(bx, VLINE_Y0 + (int) i * 16, LP_OBJ_16X16,
 		                       PALSLOT, 0, 0, TILE_VLINE));
-	// The line is row AA_CURSOR_LINE of map row 0; it lands on screen
-	// row y - 8 + AA_CURSOR_LINE when the layer is scrolled up by the
-	// difference.
-	LP_Bg0Scroll(0, (uint16_t) ((AA_CURSOR_LINE - by) & 0xFF));
+	// The line is row AA_CURSOR_LINE of map row 0, and the VDP shows map
+	// row (screen row + scroll) on each line, so a scroll of -(y - 8)
+	// puts map row 0's top on the box's top and the line on screen row
+	// y - 8 + AA_CURSOR_LINE, as the DS's line sprite at (.., y - 8) has
+	// it. The scroll was AA_CURSOR_LINE - (y - 8), which put the line on
+	// the box's top edge, seven rows above the vertical line's crossing
+	// (the user's photos, perf43).
+	LP_Bg0Scroll(0, (uint16_t) ((0 - by) & 0xFF));
 }
 
 void LP_FrameShow(int x, int y, int w, int h, unsigned bank)
