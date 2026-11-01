@@ -587,8 +587,11 @@ it stands. What has not been measured on the original yet is under
   channels; a fourth part of the same family (a sustained voice, a
   struck or plucked one, a bass) plays on a kept preset's channel with
   its timbre borrowed, and the rest is dropped -- mostly a fourth drum
-  part -- and reported by `tools/aa_audio.py --report`. Over a channel's
-  polyphony the oldest note is released early. (No switch.)
+  part -- and reported by `tools/aa_audio.py --report`. In five songs
+  that rule keeps the drum kit and drops the bass; chosen by ear song by
+  song, track 07 keeps its bass instead and the other four their kit.
+  Over a channel's polyphony the oldest note is released early. (No
+  switch.)
 - **Two volumes, sounding and muted; fades thin; fade-ins do not
   exist.** The DS ramps the player's volume (opcode 47, the fade-outs
   of opcode 22, the ducks under a cross-examination's statements, and

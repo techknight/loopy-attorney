@@ -5,12 +5,10 @@
 # Candidate designs for the sound-test ROM only (tools/aa_audio.py,
 # AA_AUDIO_AUDITION=1; SCENE=audio). The game's bake never reads this
 # file. Each sits beside the design it would replace in sfx.toml, under an
-# id the game does not use, whose first hex digit names the candidate:
-# B3, C3, D3 against the desk slam's 43; B6, C6, D6 against the verdict's
-# 56. The one chosen by ear moves into sfx.toml under the game's id.
-#
-# The playlist (below) is what the sound-test ROM's screen offers,
-# question by question.
+# id the game does not use; for a replacement, its first hex digit names
+# the candidate (B7, C7, D7 against "Take that!"'s 37). The one chosen by
+# ear moves into sfx.toml under the game's id. (The first round's slams
+# went in on 2026-11-01: git has the candidates.)
 #
 # **The playlist: the sound page's questions in order** (the user: "if
 # I'm doing Q1, then all of the Q1 sound effects need to be next to each
@@ -20,173 +18,177 @@
 # it; "T*" is every one of the game's own tracks under its DS name. A
 # sound may be in more than one question. A question whose effects are
 # heard over music starts with a track to play under them. Titles and
-# names: letters, digits, spaces, ":", "," and "-" only (the jukebox's
-# glyphs), 26 characters at most.
+# names: letters, digits, spaces, ":", ",", "'" and "-" only (the
+# jukebox's glyphs), 26 characters at most.
 [[question]]
-title = "Q1 the desk slam"
-items = ["T04 music to hear it over", "E43 A: today's", "EB3 B: the boom",
-         "EC3 C: the crash", "ED3 D: the piano thump", "E3A the gavel, to compare"]
-
-[[question]]
-title = "Q2 the verdict's slam"
-items = ["T04 music to hear it over", "E56 A: today's", "EB6 B: boom and low ring",
-         "EC6 C: crash and pair", "ED6 D: two low B's"]
+title = "Q18 Take that"
+items = ["T04 music to hear it over", "E37 A: today's", "EB7 B: two stabs",
+         "EC7 C: two high stabs", "ED7 D: two rising stabs"]
 
 [[question]]
-title = "Q3 the gavel"
-items = ["T04 music to hear it over", "E3A the gavel"]
+title = "Q19 the low drone"
+items = ["E61 A: today's", "EB1 B: the pad, higher", "EC1 C: the organ",
+         "ED1 D: the bass, pulsing"]
 
 [[question]]
-title = "Q4 the shouts"
-items = ["T04 music to hear it over", "E51 Phoenix: Objection", "E47 Phoenix: Hold it",
-         "E39 Payne: Objection", "E38 Edgeworth: Objection", "E41 von Karma: Objection",
-         "E37 Take that"]
+title = "Q20 crisper text blips"
+items = ["EF0 A: today's, typing", "EF1 B: a tick, typing", "EF2 C: a square, typing",
+         "EF3 D: higher pluck, typing"]
 
 [[question]]
-title = "Q5 the penalty"
-items = ["T04 music to hear it over", "E4C the penalty"]
+title = "Q21 the new slams"
+items = ["T04 music to hear it over", "E43 the desk slam: D", "E56 the verdict's: boom",
+         "E3A the gavel, to compare"]
 
-[[question]]
-title = "Q6 the confetti"
-items = ["T04 music to hear it over", "E66 the confetti"]
+# ---- Q18: "Take that!" (the user: "two short identical phrases that mimic
+# the cadence of someone shouting take that"). Today's follows the voice
+# clip's contour, three notes over a second. Each candidate is one phrase
+# struck twice, the second a little longer, as the shout's second word.
 
-[[question]]
-title = "Q7 the gallery's murmur"
-items = ["T04 music to hear it over", "E3D the murmur"]
-
-[[question]]
-title = "Q8 the held ambiences"
-items = ["E3F the held murmur", "E61 the low drone", "T04 a track: both stop"]
-
-[[question]]
-title = "Q9 track 01: kit or bass"
-items = ["T01 A: the kit", "T21 B: the bass"]
-
-[[question]]
-title = "Q10 track 07: kit or bass"
-items = ["T07 A: the kit", "T27 B: the bass"]
-
-[[question]]
-title = "Q11 track 14: kit or bass"
-items = ["T14 A: the kit", "T34 B: the bass"]
-
-[[question]]
-title = "Q12 track 15: kit or bass"
-items = ["T15 A: the kit", "T35 B: the bass"]
-
-[[question]]
-title = "Q13 track 19: kit or bass"
-items = ["T19 A: the kit", "T39 B: the bass"]
-
-[[question]]
-title = "Q14 tempo"
-items = ["T04 the courtroom", "T02 the investigation"]
-
-[[question]]
-title = "Q15 the lead, every track"
-items = ["T*"]
-
-[[question]]
-title = "Q16 the drums"
-items = ["T02 the investigation", "T04 the courtroom"]
-
-[[question]]
-title = "Q17 the constant sounds"
-items = ["E0E the scene tone", "E2D a text blip", "E2E a text blip",
-         "E44 a text blip"]
-
-# The slams (the user, perf43: "a polite ding"; and the triple gavel's
-# "fourth blow", which was the next line's punched thud built from nearly
-# the gavel's drums): none of these uses the kit's zone 3 (45, the block)
-# or zone 5 (52), the gavel's.
-
-[big.0xB3]
-for = "candidate B for effect 43, the thud: a boom"
-why = "the kick struck three times on two channels, the low tom bent two semitones down, a short bass note at the synth's floor bent down under it"
-programs = [39, 39, 39, 87]
+[big.0xB7]
+for = "candidate B for effect 37, \"Take that!\": two stabs"
+why = "the objection's chord (brass, strings, the square lead) with a snare under it, struck twice 220 ms apart"
+programs = [64, 100, 39, 108]
 priority = "fatal"
 steps = [
-    {at = 0, ch = 0, note = 36, gate = 320},
-    {at = 0, ch = 1, note = 36, gate = 260},
-    {at = 0, ch = 2, op = "bend", msb = 0},
-    {at = 0, ch = 2, note = 43, gate = 280},
-    {at = 0, ch = 3, op = "bend", msb = 0},
-    {at = 0, ch = 3, note = 36, gate = 200},
-    {at = 6, ch = 0, op = "layer", note = 36},
-    {at = 12, ch = 1, op = "layer", note = 36},
+    {at = 0, ch = 0, note = 67, gate = 150},
+    {at = 0, ch = 1, note = 60, gate = 150},
+    {at = 0, ch = 2, note = 39, gate = 120},
+    {at = 0, ch = 3, note = 55, gate = 150},
+    {at = 220, ch = 0, note = 67, gate = 220},
+    {at = 220, ch = 1, note = 60, gate = 220},
+    {at = 220, ch = 2, note = 39, gate = 120},
+    {at = 220, ch = 3, note = 55, gate = 220},
 ]
-duration = 430
+duration = 520
 
-[big.0xC3]
-for = "candidate C for effect 43, the thud: a crash"
-why = "the kick doubled, the low tom, and the crash's noise cut short: a slam with an edge"
-programs = [39, 39, 39, 39]
+[big.0xC7]
+for = "candidate C for effect 37, \"Take that!\": two high stabs"
+why = "the chord a fourth higher with the crash under each, struck twice 180 ms apart: sharper"
+programs = [64, 100, 39, 108]
 priority = "fatal"
 steps = [
-    {at = 0, ch = 0, note = 36, gate = 300},
-    {at = 0, ch = 1, note = 43, gate = 260},
-    {at = 0, ch = 2, note = 56, gate = 220},
-    {at = 8, ch = 0, op = "layer", note = 36},
-    {at = 8, ch = 3, note = 37, gate = 260},
+    {at = 0, ch = 0, note = 72, gate = 120},
+    {at = 0, ch = 1, note = 64, gate = 120},
+    {at = 0, ch = 2, note = 56, gate = 160},
+    {at = 0, ch = 3, note = 60, gate = 120},
+    {at = 180, ch = 0, note = 72, gate = 180},
+    {at = 180, ch = 1, note = 64, gate = 180},
+    {at = 180, ch = 2, note = 56, gate = 200},
+    {at = 180, ch = 3, note = 60, gate = 180},
 ]
-duration = 430
+duration = 460
 
-[big.0xD3]
-for = "candidate D for effect 43, the thud: a low piano thump"
-why = "the kick doubled and the low tom doubled, with two piano notes at the synth's floor bent down and struck short for the desk's body"
-programs = [39, 39, 1, 1]
+[big.0xD7]
+for = "candidate D for effect 37, \"Take that!\": two rising stabs"
+why = "each word a quick rise, a grace note a fourth below into the chord's top, the same figure twice 240 ms apart"
+programs = [64, 100, 39, 108]
 priority = "fatal"
 steps = [
-    {at = 0, ch = 0, note = 36, gate = 300},
-    {at = 0, ch = 1, note = 43, gate = 260},
-    {at = 0, ch = 2, op = "bend", msb = 0},
-    {at = 0, ch = 2, note = 36, gate = 160},
-    {at = 0, ch = 3, op = "bend", msb = 0},
-    {at = 0, ch = 3, note = 40, gate = 160},
-    {at = 8, ch = 0, op = "layer", note = 36},
-    {at = 8, ch = 1, op = "layer", note = 43},
+    {at = 0, ch = 0, note = 67, gate = 40},
+    {at = 0, ch = 2, note = 39, gate = 100},
+    {at = 40, ch = 0, note = 72, gate = 120},
+    {at = 40, ch = 1, note = 64, gate = 120},
+    {at = 40, ch = 3, note = 60, gate = 120},
+    {at = 240, ch = 0, note = 67, gate = 40},
+    {at = 240, ch = 2, note = 39, gate = 100},
+    {at = 280, ch = 0, note = 72, gate = 180},
+    {at = 280, ch = 1, note = 64, gate = 180},
+    {at = 280, ch = 3, note = 60, gate = 180},
 ]
-duration = 430
+duration = 520
 
-[big.0xB6]
-for = "candidate B for effect 56, the verdict's slam: the boom with a low ring"
-why = "candidate B's thud, the crash ringing over it and a low B on the piano where the DS's sample rings at B5"
-programs = [39, 39, 39, 1]
-priority = "fatal"
-steps = [
-    {at = 0, ch = 0, note = 36, gate = 320},
-    {at = 0, ch = 1, op = "bend", msb = 0},
-    {at = 0, ch = 1, note = 43, gate = 280},
-    {at = 0, ch = 2, note = 56, gate = 700},
-    {at = 0, ch = 3, note = 47, gate = 700},
-    {at = 6, ch = 0, op = "layer", note = 36},
-]
-duration = 600
+# ---- Q19: the low drone (61), held while the court is quiet (the user:
+# "I can't hear any low hum ... a very quiet rapid fire series of clicks
+# and then nothing"). Today's is the bowed pad at 41/40, struck once and
+# never released; that low, the pad barely sounds and dies. Each candidate
+# is held the DS's 106 seconds with the music stopped (C first).
 
-[big.0xC6]
-for = "candidate C for effect 56, the verdict's slam: the crash with the DS's pair two octaves down"
-why = "candidate C's thud, then B3 and A#3 on the piano ringing, the DS sample's semitone pair (B5) where it does not ding"
-programs = [39, 39, 1, 1]
-priority = "fatal"
+[big.0xB1]
+for = "candidate B for effect 61, the low drone: the pad, higher"
+why = "the same pad a fifth and an octave up (53/52), struck again every two seconds so it never dies"
+programs = [90, -1, -1, 90]
+priority = "ambient"
+hold = 106
 steps = [
-    {at = 0, ch = 0, note = 36, gate = 300},
-    {at = 0, ch = 1, note = 56, gate = 500},
-    {at = 0, ch = 2, note = 59, gate = 700},
-    {at = 8, ch = 0, op = "layer", note = 36},
-    {at = 8, ch = 3, note = 58, gate = 700},
+    {at = 0, ch = 0, note = 53, gate = 1900},
+    {at = 16, ch = 3, note = 52, gate = 1900},
 ]
-duration = 600
+duration = 2000
 
-[big.0xD6]
-for = "candidate D for effect 56, the verdict's slam: the thump with two low B's ringing"
-why = "candidate D's kick, the crash, and B2 and B3 on the piano held"
-programs = [39, 39, 1, 1]
-priority = "fatal"
+[big.0xC1]
+for = "candidate C for effect 61, the low drone: the organ"
+why = "the organ (program 16) at 41 and 48, which sustains for as long as it is held"
+programs = [16, -1, -1, 16]
+priority = "ambient"
+hold = 106
 steps = [
-    {at = 0, ch = 0, note = 36, gate = 300},
-    {at = 0, ch = 1, note = 56, gate = 600},
-    {at = 0, ch = 2, note = 47, gate = 800},
-    {at = 0, ch = 3, note = 59, gate = 800},
-    {at = 8, ch = 0, op = "layer", note = 36},
+    {at = 0, ch = 0, note = 41, gate = 0},
+    {at = 16, ch = 3, note = 48, gate = 0},
 ]
-duration = 600
+duration = 2000
+
+[big.0xD1]
+for = "candidate D for effect 61, the low drone: the bass, pulsing"
+why = "the synth bass at 41 with the octave over it, struck again every second: a low pulse rather than a held tone"
+programs = [87, -1, -1, 87]
+priority = "ambient"
+hold = 106
+steps = [
+    {at = 0, ch = 0, note = 41, gate = 900},
+    {at = 0, ch = 3, note = 53, gate = 900},
+]
+duration = 1000
+
+# ---- Q20: crisper text blips (the user: "if you want to give me text
+# blips that sound crisper I'd give them a listen"). A blip is heard
+# typed, so each candidate here is eight of them 60 ms apart, as a line
+# types; the one chosen becomes 2D, 2E and 44 at their own pitches.
+
+[sfx.0xF0]
+for = "the text blip as it is (2D: the kalimba at D#5), typed"
+why = "today's blip eight times"
+program = 96
+priority = "beat"
+steps = [
+    {at = 0, note = 75, gate = 40}, {at = 60, note = 75, gate = 40},
+    {at = 120, note = 75, gate = 40}, {at = 180, note = 75, gate = 40},
+    {at = 240, note = 75, gate = 40}, {at = 300, note = 75, gate = 40},
+    {at = 360, note = 75, gate = 40}, {at = 420, note = 75, gate = 40},
+]
+
+[sfx.0xF1]
+for = "candidate B for the text blips: a tick, typed"
+why = "the kit's shortest sample (zone E, 248 bytes: a click), eight times"
+program = 39
+priority = "beat"
+steps = [
+    {at = 0, note = 87, gate = 30}, {at = 60, note = 87, gate = 30},
+    {at = 120, note = 87, gate = 30}, {at = 180, note = 87, gate = 30},
+    {at = 240, note = 87, gate = 30}, {at = 300, note = 87, gate = 30},
+    {at = 360, note = 87, gate = 30}, {at = 420, note = 87, gate = 30},
+]
+
+[sfx.0xF2]
+for = "candidate C for the text blips: a square, typed"
+why = "the square-wave lead (108) an octave above today's pitch, cut very short, eight times"
+program = 108
+priority = "beat"
+steps = [
+    {at = 0, note = 87, gate = 25}, {at = 60, note = 87, gate = 25},
+    {at = 120, note = 87, gate = 25}, {at = 180, note = 87, gate = 25},
+    {at = 240, note = 87, gate = 25}, {at = 300, note = 87, gate = 25},
+    {at = 360, note = 87, gate = 25}, {at = 420, note = 87, gate = 25},
+]
+
+[sfx.0xF3]
+for = "candidate D for the text blips: a higher pluck, typed"
+why = "today's kalimba an octave up and shorter, eight times"
+program = 96
+priority = "beat"
+steps = [
+    {at = 0, note = 87, gate = 25}, {at = 60, note = 87, gate = 25},
+    {at = 120, note = 87, gate = 25}, {at = 180, note = 87, gate = 25},
+    {at = 240, note = 87, gate = 25}, {at = 300, note = 87, gate = 25},
+    {at = 360, note = 87, gate = 25}, {at = 420, note = 87, gate = 25},
+]

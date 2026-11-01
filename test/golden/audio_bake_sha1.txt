@@ -1,4 +1,4 @@
-6d5d6551346af4f92936d9b9c4d238e1df8be6d3  sfx_bank  69 gestures 251 notes 13 progsets 13 big
+8ab781a3a7bb081a0fb24b572a683c3b2a2c2d16  sfx_bank  70 gestures 261 notes 15 progsets 14 big
 81b7a5fa6486ce2dc3203ace9b028da7ceb3c6e3  song00  768 events
 5e95adc21ee5b313f30b76e92d96afd17330bb24  song01  2199 events
 2f5a78a8ae53435dd893ab8982b915874d45b819  song02  3777 events
@@ -6,7 +6,7 @@
 c52bb3490f84a63d8c62631d2229bb59a5f6df50  song04  2889 events
 ee12c37ec1fad62ec71ffdc1061f13348ed17e63  song05  3243 events
 48c8faa39c3388e7abc6e09036e9a7eedb591fb8  song06  3885 events
-d03dccd95ffa39a967ce1aed52fa71fcf7d07afb  song07  2608 events
+ef74dd19ce1e8f2555ac7b7b4683066b461def39  song07  2131 events
 3709c4c473923b78580541085703746a1a7aed7c  song08  486 events
 dcc1fbee1f399dad714e7fd6dde7057a0f5952bb  song10  1529 events
 0f56c624b368a2b956d18bf2347d1a814bd8fd2e  song11  3114 events

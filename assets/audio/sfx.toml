@@ -774,16 +774,35 @@ duration = 2000
 
 [big.0x43]
 for = "the thud: the desk slam, and every other line the script punches with a flash and a shake (589 firings in cases 1-4; one sample on the DS for all of them) (added at the user's request, perf32)"
-why = "the wave's 408 ms of untuned weight as a palm on wood over a boom: the kick doubled, the snare's zone for the smack of the hand, the low tom and the zone-5 drum for the desk's body; 430 ms, the sample's length and a frame over, so the music comes back as the thud dies"
-programs = [39, 39, 39, 39]
+why = "candidate D of the sound test, the user's pick (2026-11-01): the kick doubled and the low tom doubled, with two piano notes at the synth's floor bent down and struck short for the desk's body. The first draft (kick, snare, tom and the kit's zone 5) read as \"a polite ding\" and, built from nearly the gavel's drums, as a fourth blow after a triple gavel; this uses neither of the gavel's zones (3, 5). 430 ms, the sample's length and a frame over"
+programs = [39, 39, 1, 1]
 priority = "fatal"
 steps = [
     {at = 0, ch = 0, note = 36, gate = 300},
-    {at = 0, ch = 1, note = 39, gate = 160},
+    {at = 0, ch = 1, note = 43, gate = 260},
+    {at = 0, ch = 2, op = "bend", msb = 0},
+    {at = 0, ch = 2, note = 36, gate = 160},
+    {at = 0, ch = 3, op = "bend", msb = 0},
+    {at = 0, ch = 3, note = 40, gate = 160},
     {at = 8, ch = 0, op = "layer", note = 36},
-    {at = 8, ch = 3, note = 43, gate = 260},
-    {at = 16, ch = 2, note = 52, gate = 220},
-    {at = 16, ch = 1, op = "layer", note = 39},
+    {at = 8, ch = 1, op = "layer", note = 43},
+]
+duration = 430
+
+[big.0x56]
+for = "the verdict's slam: \"Not\" and each letter of \"Guilty\" (sub_020258F4 from the verdict), and 45 script firings with animations; one sample on the DS for all"
+why = "the sound test's boom, the user's pick for the verdict (2026-11-01: \"the boom without the low ring\"): the kick struck three times on two channels, the low tom bent two semitones down, a short bass note at the synth's floor bent down under it. The one-channel design (a struck B5 pair) read as \"a polite ding\" and stays only as the fall-back"
+programs = [39, 39, 39, 87]
+priority = "fatal"
+steps = [
+    {at = 0, ch = 0, note = 36, gate = 320},
+    {at = 0, ch = 1, note = 36, gate = 260},
+    {at = 0, ch = 2, op = "bend", msb = 0},
+    {at = 0, ch = 2, note = 43, gate = 280},
+    {at = 0, ch = 3, op = "bend", msb = 0},
+    {at = 0, ch = 3, note = 36, gate = 200},
+    {at = 6, ch = 0, op = "layer", note = 36},
+    {at = 12, ch = 1, op = "layer", note = 36},
 ]
 duration = 430
 

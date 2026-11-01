@@ -106,7 +106,12 @@ SE_COUNT = 128                      # effect ids to 0x7A
 # effect 43).
 AUDITION = os.environ.get('AA_AUDIO_AUDITION') == '1'
 AUDITION_TOML = os.path.join(REPO, 'assets', 'audio', 'audition.toml')
-AUDITION_BASS_TRACKS = (0x01, 0x07, 0x14, 0x15, 0x19)
+AUDITION_BASS_TRACKS = ()          # D27 answered (below): none to compare
+# **Decision D27, answered by ear song by song** (the sound test, the user
+# 2026-11-01): of the five songs where the three channels cannot hold
+# both the kit and the bass, track 07 keeps its bass; 01, 14, 15 and 19
+# keep their kit.
+GAME_BASS_TRACKS = (0x07,)
 AUDITION_BASS_OFFSET = 0x20
 if AUDITION:
     TRACK_SLOTS = 64
@@ -1042,7 +1047,8 @@ def bake(report=None):
     imap = InstMap()
     smap = SfxMap()
     layered = load_layered()
-    songs = [make_song(seqs[n], imap, res, layered, report) for n in sorted(tracks) if n in seqs]
+    songs = [make_song(seqs[n], imap, res, layered, report, bass=n in GAME_BASS_TRACKS)
+             for n in sorted(tracks) if n in seqs]
     if AUDITION:
         for n in AUDITION_BASS_TRACKS:
             if n in seqs:
