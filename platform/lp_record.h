@@ -60,6 +60,11 @@ unsigned LP_RecordItem(void);
 // The list's slots and page arrows as the mouse's targets, on list `list`;
 // on both screens the plates in the view, and the detail's arrows.
 void LP_RecordTargets(const struct AaGlobals *g, unsigned list);
+// A click's tap on the list (LP_MouseTap: the slot's index + 1, or an
+// arrow's), handed to the list's element handlers while it is at rest.
+#define LP_RECORD_TAP_BACK 0xF0u
+#define LP_RECORD_TAP_ON   0xF1u
+void LP_RecordTap(struct AaGlobals *g, unsigned tap);
 
 // **The detail at rest, for a sticker** (platform/lp_game.c): 1 with the
 // item's picture's place in the view, 0 when no detail is at rest.

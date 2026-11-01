@@ -32,6 +32,8 @@
 #define AA_MT_KEY         0u    // press `key`
 #define AA_MT_CHOOSE      1u    // move list `list` to `index`, then press `key` (0: none)
 #define AA_MT_CHOOSE_OR   2u    // on the item already chosen press `key`; elsewhere only move
+#define AA_MT_TAP_OR      3u    // on the item already chosen press `key`; elsewhere a tap
+                                // on `index`, for the caller to hand the screen (AaMouse_Tap)
 
 // The mouse's buttons, as the platform reads them.
 #define AA_MOUSE_LEFT     1u
@@ -72,6 +74,7 @@ typedef struct AaMouse {
 		unsigned wait, age;
 	} go;
 	uint8_t held;           // the buttons last frame
+	uint8_t tapped;         // a tap this frame: its index + 1, 0 none
 } AaMouse;
 
 void AaMouse_Init(AaMouse *m);
@@ -92,5 +95,8 @@ int AaMouse_Hit(const AaMouse *m);
 // One frame: `buttons` held now (AA_MOUSE_*). -> the keys pressed this
 // frame; *held the keys held.
 unsigned AaMouse_Keys(AaMouse *m, unsigned buttons, unsigned *held);
+// The AA_MT_TAP_OR item the last AaMouse_Keys tapped, as index + 1, or 0;
+// cleared by the read.
+unsigned AaMouse_Tap(AaMouse *m);
 
 #endif

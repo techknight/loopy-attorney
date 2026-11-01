@@ -39,6 +39,9 @@ int LP_MouseFindItem(unsigned index, int *x, int *y);
 // The arrow, last, above everything; `hide` while a screen draws its own
 // cursor at the pointer (Examine).
 void LP_MouseDraw(int hide);
+// The item a click tapped (an AA_MT_TAP_OR target's index + 1), or 0;
+// cleared by the read.
+unsigned LP_MouseTap(void);
 // From the clock's interrupt: the arrow, while shown, moved to where the
 // pointer has got to, in the lines below the picture.
 void LP_MouseTick(void);

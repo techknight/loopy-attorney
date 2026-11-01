@@ -141,6 +141,14 @@ static unsigned Click(AaMouse *m)
 			return t->key;
 		Go(m, t, 0);
 		return 0;
+	case AA_MT_TAP_OR:
+		// Straight to the item, as the DS's pen goes, where walking
+		// there by keys would take another path: the court record's
+		// Right off a page's top row turns the page (the user, perf44).
+		if (m->list[t->list].current(m->list[t->list].arg) == t->index)
+			return t->key;
+		m->tapped = (uint8_t) (t->index + 1u);
+		return 0;
 	default:
 		return 0;
 	}
@@ -172,6 +180,14 @@ static unsigned Step(AaMouse *m)
 		       ? m->go.list.next_key : m->go.list.vert_key;
 	return (m->go.list.wraps || m->go.index > cur) ? m->go.list.next_key
 	                                                : m->go.list.prev_key;
+}
+
+unsigned AaMouse_Tap(AaMouse *m)
+{
+	unsigned n = m->tapped;
+
+	m->tapped = 0;
+	return n;
 }
 
 unsigned AaMouse_Keys(AaMouse *m, unsigned buttons, unsigned *held)

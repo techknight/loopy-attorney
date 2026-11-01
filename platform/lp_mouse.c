@@ -150,6 +150,11 @@ int LP_MouseInput(unsigned *held, unsigned *pressed)
 	return 1;
 }
 
+unsigned LP_MouseTap(void)
+{
+	return AaMouse_Tap(&mouse);
+}
+
 void LP_MouseBegin(void)
 {
 	AaMouse_Begin(&mouse);

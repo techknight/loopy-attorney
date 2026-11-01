@@ -146,6 +146,28 @@ void test_mouse(void)
 		CHECK(pressed == 0 && !m.go.active);     /* there, and no A */
 	}
 
+	// A tap: on the item already chosen it is the key; elsewhere no key
+	// at all, no walk, and the item's index for the screen, read once.
+	{
+		unsigned list;
+
+		fake.cursor = 1;
+		m.y = 45;
+		AaMouse_Begin(&m);
+		list = AaMouse_List(&m, FakeCurrent, 0, AA_KEY_LEFT, AA_KEY_RIGHT, 0);
+		AaMouse_Target(&m, 0, 40, 100, 30, AA_MT_TAP_OR, list, 1, AA_KEY_A);
+		AaMouse_Target(&m, 0, 80, 100, 30, AA_MT_TAP_OR, list, 5, AA_KEY_A);
+		CHECK(AaMouse_Keys(&m, AA_MOUSE_LEFT, &held) == AA_KEY_A);
+		CHECK(AaMouse_Tap(&m) == 0);
+		AaMouse_Keys(&m, 0, &held);
+		m.y = 85;
+		CHECK(AaMouse_Keys(&m, AA_MOUSE_LEFT, &held) == 0);
+		CHECK(!m.go.active);
+		CHECK(AaMouse_Tap(&m) == 6);
+		CHECK(AaMouse_Tap(&m) == 0);
+		CHECK(AaMouse_Keys(&m, 0, &held) == 0);
+	}
+
 	// A screen that never moves: the choice gives up.
 	fake.cursor = 0;
 	fake.deaf = 100000;

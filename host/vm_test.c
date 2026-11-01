@@ -3566,6 +3566,30 @@ static void test_record_flow(void)
 	TOUCH_UNTIL(touch.mode[1] == 2, 60, &idle);
 	CHECK(touch.cursor.row == 0 && touch.cursor.col == 3 && port_trace.item_art == 23);
 
+	// **A tap** (the mouse's click; 0x02083950): straight to slot 6 on
+	// the second row, the page kept -- the Right a walk would press from
+	// column 3 turns it (the user, perf44). Then the arrows' taps: a page
+	// on (+0xE33 3, 0x020839DC) and back (2, 0x02083A94).
+	AaRecord_TapSlot(&g, 6);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 2 && touch.cursor.row == 0 && touch.cursor.col == 6);
+	CHECK(port_trace.item_art == 26 && touch.tap_verdict == 0);
+	AaRecord_TapSlot(&g, 6);                    // the slot it is on: nothing
+	CHECK(touch.tap_verdict == 0);
+	AaRecord_TapArrow(&g, 1);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 4 && touch.scr[1].byteb8 == 0x20);
+	TOUCH_UNTIL(touch.mode[1] == 2, 60, &idle);
+	CHECK(touch.mode[1] == 2 && touch.cursor.row == 1);
+	AaRecord_TapArrow(&g, 0);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(touch.mode[1] == 4 && touch.scr[1].byteb8 == 0x10);
+	TOUCH_UNTIL(touch.mode[1] == 2, 60, &idle);
+	CHECK(touch.mode[1] == 2 && touch.cursor.row == 0);
+	AaRecord_TapSlot(&g, 3);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(touch.cursor.row == 0 && touch.cursor.col == 3 && port_trace.item_art == 23);
+
 	// R: the tab flips over eighteen frames and the profiles list is
 	// up, at its own cursor.
 	TouchFrame(&ctx, &g, &r_key);

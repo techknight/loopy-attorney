@@ -354,7 +354,12 @@ ZLIB_SPREAD = 1062
 # Examine's cursor, the pan arrows, the evidence examine's mark) took
 # 328 KB to 99.8 %, 584 bytes spare, with more of them to come. 336 KB:
 # the cartridge had 69,632 spare, and 8 KB of it moves to the code's line.
-CODE_RESERVE = 344064           # 336 KB
+#
+# **And again (2026-11-01)**: stickers (the BIOS print and its recovery),
+# the mouse's plates, taps and per-field arrow took 336 KB to 99.9 %, 444
+# bytes spare. 344 KB: the cartridge has 61,440 spare, and 8 KB of it
+# moves to the code's line.
+CODE_RESERVE = 352256           # 344 KB
 
 # **The audio, baked (2026-09-24).** The two estimates that stood here --
 # 99,833 of note data at 4 bytes a note and 1,634 of maps -- are replaced

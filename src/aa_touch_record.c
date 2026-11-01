@@ -502,6 +502,38 @@ static void PadWalk(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	PresentPlate(g);
 }
 
+// **The pen's handlers for the list's elements** (the mouse's way in,
+// D16). 0x02083950, a slot: on the tab's own cursor (+2, or +5 for the
+// profiles), a slot other than the one it is on becomes it, +0xE33 is 1
+// and the screen's +0x3B (the cursor frame) is set; the same slot does
+// nothing here. 0x020839DC and 0x02083A94, the arrows: on the list
+// (kind 0x0B), +0xE33 is 3 (a page on) or 2 (a page back) when the pen
+// first comes down (their [..] == 4); the held pen's repeat after 0x14
+// frames, then every 0xA, is a stylus's and is not here, and their
+// other kinds' calls (sub_020367EC, sub_02036818) are not the list's.
+// PadWalk above reads +0xE33 on the list's next frame.
+void AaRecord_TapSlot(AaGlobals *g, unsigned col)
+{
+	AaTouch *t = g->touch;
+	AaListCursor *c = Cursor(t);
+	uint8_t *at = c->profiles ? &c->profile_col : &c->col;
+
+	if (*at == col)
+		return;
+	*at = (uint8_t) col;
+	t->tap_verdict = 1;
+	AaInv_Scr(t)->byte3b = 1;
+}
+
+void AaRecord_TapArrow(AaGlobals *g, int on)
+{
+	AaTouch *t = g->touch;
+	unsigned d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
+
+	if (t->state[d] == AA_TS_RECORD)
+		t->tap_verdict = (uint8_t) (on ? 3u : 2u);
+}
+
 // The trial's present, sub_02031514 (src/aa_trial.c): b3 1 is the
 // trial's; b3 2 is answered where the list reads X below.
 static void TrialPresent(AaCtx *ctx, AaGlobals *g, const AaPad *pad)

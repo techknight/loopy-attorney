@@ -1319,17 +1319,38 @@ void LP_RecordTargets(const AaGlobals *g, unsigned list)
 	PlateTargets(t);
 	if (grid_count == 0)
 		return;
+	// A slot and the arrows are taps, as the DS's pen makes them
+	// (AaRecord_TapSlot, AaRecord_TapArrow; platform/lp_game.c hands
+	// them over): walked to by keys, a slot on the page's second row
+	// was out of reach, Right off the top row turning the page (the
+	// user, perf44).
 	for (i = 0; i < grid_count; ++i)
 		LP_MouseTarget(GRID_X0 + (int) (i & 3u) * GRID_STEP,
 		               GRID_Y0 + (int) (i >> 2) * GRID_STEP,
-		               (int) GRID_SIDE, (int) GRID_SIDE, AA_MT_CHOOSE_OR, list, i, AA_KEY_A);
+		               (int) GRID_SIDE, (int) GRID_SIDE, AA_MT_TAP_OR, list, i, AA_KEY_A);
 	c = &t->cursor;
 	last = c->profiles ? c->profile_last_row : c->last_row;
 	if (last != 0) {
 		// The list's arrows are 0x020B1264's: the side bars' full
 		// height (0x38-0x97), not the detail's shorter pair.
-		LP_MouseTarget(0, 0x38, 0x18, 0x60, AA_MT_CHOOSE, list, 0, AA_KEY_LEFT);
-		LP_MouseTarget(0xE8, 0x38, 0x18, 0x60, AA_MT_CHOOSE, list, grid_count - 1u,
-		               AA_KEY_RIGHT);
+		LP_MouseTarget(0, 0x38, 0x18, 0x60, AA_MT_TAP_OR, list, LP_RECORD_TAP_BACK, 0);
+		LP_MouseTarget(0xE8, 0x38, 0x18, 0x60, AA_MT_TAP_OR, list, LP_RECORD_TAP_ON, 0);
 	}
+}
+
+void LP_RecordTap(AaGlobals *g, unsigned tap)
+{
+	const AaTouch *t;
+	unsigned d;
+
+	if (!tap || !LP_RecordUp(g) || Kind(g) != AA_TS_RECORD)
+		return;
+	t = g->touch;
+	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
+	if (t->mode[d] != 2)
+		return;
+	if (tap - 1u == LP_RECORD_TAP_BACK || tap - 1u == LP_RECORD_TAP_ON)
+		AaRecord_TapArrow(g, tap - 1u == LP_RECORD_TAP_ON);
+	else if (tap - 1u < grid_count)
+		AaRecord_TapSlot(g, tap - 1u);
 }

@@ -428,6 +428,12 @@ L 020CA5C0 SKIP texture names for sub_0204301C (sai_11): touch-screen drawing
 L 020CA5C8 SKIP texture names for sub_0204301C (sai_13): touch-screen drawing
 S 02083720 SKIP the item row's +0xC, read for sections 0x11 up: fifth case
 S 02083738 SKIP the model block (0x020CDF3C) for Check 0x1F: fifth case
+S 02083A1C SKIP the held pen's repeat count (0x02319244): a click is one touch (AaRecord_TapArrow)
+S 02083A34 SKIP the held pen's repeat count (0x02319244): a click is one touch
+S 02083A5C SKIP the held pen's repeat count (0x02319244): a click is one touch
+S 02083AD4 SKIP the held pen's repeat count (0x02319244): a click is one touch (AaRecord_TapArrow)
+S 02083AEC SKIP the held pen's repeat count (0x02319244): a click is one touch
+S 02083B14 SKIP the held pen's repeat count (0x02319244): a click is one touch
 T 02068B7C SKIP case-5 state function (table 020B3C1C entry 4); port traps on it
 S 0201C978 PORTED palette staging 02104FC0: lp_scene.c picture load (own format)
 S 0201CAA8 SDK copy16 of the palette's first 4 bytes into the grey buffer

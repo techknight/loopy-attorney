@@ -131,6 +131,12 @@ int AaRecord_HasCheck(const AaGlobals *g);
 // and the item's Check has pages to turn.
 int AaRecord_CheckUp(const AaGlobals *g);
 int AaRecord_CheckPaged(const AaGlobals *g);
+// The list's elements touched (the DS's pen; on the Loopy, the mouse's
+// click): slot `col` of the page (0x02083950), and the page arrows
+// (0x020839DC on, 0x02083A94 back) on their first touch. The list's own
+// step reads what they leave (+0xE33) on its next frame.
+void AaRecord_TapSlot(AaGlobals *g, unsigned col);
+void AaRecord_TapArrow(AaGlobals *g, int on);
 
 // What the machine asks of its host ---------------------------------------
 

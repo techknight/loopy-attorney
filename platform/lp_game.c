@@ -922,6 +922,9 @@ static void Logic(unsigned held, unsigned pressed)
 	PrintAsk(&pressed);
 	if (print_want)
 		pressed = 0;
+	// A click's tap on the court record's list, before the list's step
+	// reads it (platform/lp_record.c).
+	LP_RecordTap(&g, LP_MouseTap());
 	g.frames = frames_run;
 	pad.held = (uint16_t) held;
 	pad.pressed = (uint16_t) pressed;
