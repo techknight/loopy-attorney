@@ -640,7 +640,10 @@ it stands. What has not been measured on the original yet is under
   the gavel, the six voice clips ("Objection!" from each of the four
   lawyers, "Hold it!", "Take that!"), the thud of a desk slam (0x43),
   the gallery's murmur (0x3D), the penalty's buzz (0x4C) and the
-  confetti after "Not Guilty" (0x66). The thud is one sample on the DS
+  confetti after "Not Guilty" (0x66). Four of them were chosen by ear on
+  the console instead of drawn from the wave: the thud, the verdict's
+  slam, "Take that!" (two stabs, for the shout's two words, rather than
+  the clip's contour) and the low drone below. The thud is one sample on the DS
   for every line the script punches with a flash and a shake, so the
   music pauses for about 0.4 seconds at each of those as well, not only
   at a slam.

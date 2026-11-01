@@ -999,6 +999,8 @@ def audition_playlist(songs, smap):
     bake carries."""
     with open(AUDITION_TOML, 'rb') as f:
         qs = tomllib.load(f).get('question', [])
+    if not qs:          # nothing to ask: the plain jukebox
+        return []
 
     def word(s, where):
         if len(s) > LABEL_MAX or not set(s) <= LABEL_CHARS:

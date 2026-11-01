@@ -693,22 +693,21 @@ steps = [
 
 [big.0x37]
 for = "\"Take that!\" (voice clip SE0B5)"
-why = "the clip's contour (67 -> 76 -> 57) in the objection's arrangement"
+why = "candidate E of the sound test's third round, the user's pick (2026-11-01): the shout's two words as two stabs of the objection's chord (brass, strings, the square lead) over a snare, the first rising from a grace note a fourth below, the second struck level and held for finality (the user: \"two short identical phrases that mimic the cadence of someone shouting take that\"). The first draft followed the clip's contour (67 -> 76 -> 57) as the other shouts do and did not read as the shout"
 programs = [64, 100, 39, 108]
 priority = "fatal"
 steps = [
-    {at = 0, ch = 0, note = 67, gate = 230},
-    {at = 0, ch = 2, note = 56, gate = 540},
-    {at = 8, ch = 1, note = 60, gate = 230},
-    {at = 16, ch = 3, note = 55, gate = 230},
-    {at = 250, ch = 0, note = 76, gate = 280},
-    {at = 258, ch = 1, note = 69, gate = 280},
-    {at = 266, ch = 3, note = 64, gate = 280},
-    {at = 550, ch = 0, note = 57, gate = 450},
-    {at = 550, ch = 2, note = 36, gate = 300},
-    {at = 558, ch = 1, note = 50, gate = 450},
-    {at = 566, ch = 3, note = 45, gate = 450},
+    {at = 0, ch = 0, note = 67, gate = 40},
+    {at = 0, ch = 2, note = 39, gate = 100},
+    {at = 40, ch = 0, note = 72, gate = 200},
+    {at = 40, ch = 1, note = 64, gate = 200},
+    {at = 40, ch = 3, note = 60, gate = 200},
+    {at = 320, ch = 0, note = 72, gate = 500},
+    {at = 320, ch = 1, note = 64, gate = 500},
+    {at = 320, ch = 2, note = 39, gate = 100},
+    {at = 320, ch = 3, note = 60, gate = 500},
 ]
+duration = 880
 
 [big.0x3D]
 for = "the gallery's murmur (137 script firings, after the gallery and the overview)"

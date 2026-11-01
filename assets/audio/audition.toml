@@ -6,9 +6,10 @@
 # AA_AUDIO_AUDITION=1; SCENE=audio). The game's bake never reads this
 # file. Each sits beside the design it would replace in sfx.toml, under an
 # id the game does not use; for a replacement, its first hex digit names
-# the candidate (D7, E7, F7 against "Take that!"'s 37). The one chosen by
-# ear moves into sfx.toml under the game's id. (The earlier rounds'
-# choices went in on 2026-11-01: git has the candidates.)
+# the candidate (B7, C7, D7 against "Take that!"'s 37). The one chosen by
+# ear moves into sfx.toml under the game's id. (Every round so far is
+# answered and in the game, the last on 2026-11-01: git has the
+# candidates.)
 #
 # **The playlist: the sound page's questions in order** (the user: "if
 # I'm doing Q1, then all of the Q1 sound effects need to be next to each
@@ -19,72 +20,14 @@
 # sound may be in more than one question. A question whose effects are
 # heard over music starts with a track to play under them. Titles and
 # names: letters, digits, spaces, ":", ",", "'" and "-" only (the
-# jukebox's glyphs), 26 characters at most.
-[[question]]
-title = "Q22 Take that, round 3"
-items = ["T04 music to hear it over", "E37 today's", "ED7 D: round two's",
-         "EE7 E: second stab level", "EF7 F: both stabs rising"]
-
-# ---- Q22: "Take that!" (the user, on round two's D: "I like the two
-# rising stabs. Each stab should last a bit longer. The final note of the
-# second stab should draw out a little bit. Maybe the second stab doesn't
-# need to rise, that way it would have more finality to it"). D is kept
-# to compare; E and F are D with each chord held 200 ms rather than 120
-# and the second one drawn out to 500, the second stab 320 ms after the
-# first. E strikes the second chord at once; F keeps its grace note.
-
-[big.0xD7]
-for = "candidate D for effect 37, \"Take that!\": two rising stabs (round two)"
-why = "each word a quick rise, a grace note a fourth below into the chord's top, the same figure twice 240 ms apart"
-programs = [64, 100, 39, 108]
-priority = "fatal"
-steps = [
-    {at = 0, ch = 0, note = 67, gate = 40},
-    {at = 0, ch = 2, note = 39, gate = 100},
-    {at = 40, ch = 0, note = 72, gate = 120},
-    {at = 40, ch = 1, note = 64, gate = 120},
-    {at = 40, ch = 3, note = 60, gate = 120},
-    {at = 240, ch = 0, note = 67, gate = 40},
-    {at = 240, ch = 2, note = 39, gate = 100},
-    {at = 280, ch = 0, note = 72, gate = 180},
-    {at = 280, ch = 1, note = 64, gate = 180},
-    {at = 280, ch = 3, note = 60, gate = 180},
-]
-duration = 520
-
-[big.0xE7]
-for = "candidate E for effect 37, \"Take that!\": a rising stab, then a level one held"
-why = "D's first word held longer (200 ms), then the chord struck at once with no rise and drawn out (500 ms), for finality"
-programs = [64, 100, 39, 108]
-priority = "fatal"
-steps = [
-    {at = 0, ch = 0, note = 67, gate = 40},
-    {at = 0, ch = 2, note = 39, gate = 100},
-    {at = 40, ch = 0, note = 72, gate = 200},
-    {at = 40, ch = 1, note = 64, gate = 200},
-    {at = 40, ch = 3, note = 60, gate = 200},
-    {at = 320, ch = 0, note = 72, gate = 500},
-    {at = 320, ch = 1, note = 64, gate = 500},
-    {at = 320, ch = 2, note = 39, gate = 100},
-    {at = 320, ch = 3, note = 60, gate = 500},
-]
-duration = 880
-
-[big.0xF7]
-for = "candidate F for effect 37, \"Take that!\": two rising stabs, the second held"
-why = "D with both words held longer (200 ms) and the second chord drawn out (500 ms), each still rising from its grace note"
-programs = [64, 100, 39, 108]
-priority = "fatal"
-steps = [
-    {at = 0, ch = 0, note = 67, gate = 40},
-    {at = 0, ch = 2, note = 39, gate = 100},
-    {at = 40, ch = 0, note = 72, gate = 200},
-    {at = 40, ch = 1, note = 64, gate = 200},
-    {at = 40, ch = 3, note = 60, gate = 200},
-    {at = 320, ch = 0, note = 67, gate = 40},
-    {at = 320, ch = 2, note = 39, gate = 100},
-    {at = 360, ch = 0, note = 72, gate = 500},
-    {at = 360, ch = 1, note = 64, gate = 500},
-    {at = 360, ch = 3, note = 60, gate = 500},
-]
-duration = 920
+# jukebox's glyphs), 26 characters at most. With no question, the sound
+# test is the plain jukebox: every track and effect by number.
+#
+# For example:
+#
+# [[question]]
+# title = "Q22 Take that, round 3"
+# items = ["T04 music to hear it over", "E37 today's", "EE7 E: second stab level"]
+#
+# [big.0xE7]
+# for = "candidate E for effect 37, ..."
