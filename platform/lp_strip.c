@@ -11,9 +11,9 @@
 // place to put whatever seems useful -- if the original would not offer a
 // control here, neither does this.
 //
-// Decision D12 (DIFFERENCES.md, "The status strip"): **labelled pad buttons on one row with the penalty bar at
-// the right-hand end.** The game teaches its controls through the touch
-// screen, and a port with no touch screen has to teach them somehow.
+// Decision D12 (DIFFERENCES.md, "The status strip"): **labelled pad
+// buttons.** The game teaches its controls through the touch screen, and
+// a port with no touch screen has to teach them somehow.
 //
 // ## What decides each label
 //
@@ -38,10 +38,9 @@
 //
 // ## The penalty bar
 //
-// The core writes it as the DS does, into OAM entries 36-40
-// (sub_0202D16C decides when: opcode 43's flag, or a cross-examination's
-// press target in the context's +0x58), and the strip draws those five
-// entries in the place the port has for them, nothing decided here.
+// Not here: the core writes it as the DS does, into OAM entries 36-40
+// (sub_0202D16C), and the view's sprite pass draws it where the DS does,
+// at the top screen's top right.
 //
 // ## Why it draws its own glyphs
 //
@@ -111,40 +110,6 @@ void AaPort_CommandMenu(unsigned cursor, unsigned count, int on)
 	cmd_cursor = cursor;
 	cmd_count = count;
 	cmd_on = on;
-}
-
-// **The penalty marks**, at the right-hand end as D12 has them, drawn
-// with the DS's own art (the user, 2026-09-27: option B, the strip with
-// the real marks): the 16x16 mark at OBJ VRAM 0xE300 (tile 0x1C6) and
-// the one being taken away at 0xE380 (tile 0x1C7, its ten frames
-// uploaded one at a time), in OBJ palette 3, sixteen pixels apart as
-// sub_0202CF70 spaces them (MARK_SPACING 0x10). Spent marks are not
-// drawn, as the DS hides them; the breaking one plays its frames but does
-// not turn (the DS spins it through an affine matrix; DIFFERENCES.md).
-#define MARK_W    16
-#define MARK_H    16
-#define MARK_STEP 16
-#define MARKS     5
-#define MARK_X    (AA_STRIP_W - MARKS * MARK_STEP - 4)
-#define MARK_TOP  (AA_STRIP_Y + 8)
-#define MARK_ART        0xE300u         // tile 0x1C6
-#define MARK_ART_BREAK  0xE380u         // tile 0x1C7
-#define MARK_PALETTE    3u
-#define MARK_FIRST_SLOT 36u             // src/aa_state.c, PENALTY_FIRST_SLOT
-#define MARK_TILE_BREAK 0x1C7u          // attr2's tile for the breaking one
-#define MARK_REST       0xB0u           // sub_0202D16C's rest x for the bar
-
-// Whether the bar is up this frame: any of its five entries shown. It is
-// the core's decision (sub_0202D16C: opcode 43's flag, or the context's
-// +0x58 in game state 6), read back rather than made again here.
-static int MarksUp(void)
-{
-	unsigned i, a0, a1, a2;
-
-	for (i = 0; i < MARKS; ++i)
-		if (LP_SpriteEntry(MARK_FIRST_SLOT + i, &a0, &a1, &a2))
-			return 1;
-	return 0;
 }
 
 // The strip's own ink: the font's four fixed entries (white 3, yellow 6,
@@ -624,15 +589,8 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 				profiles = 0;
 			x = Label("R", profiles ? "Evidence" : "Profiles", x, LABEL_Y);
 		}
-		// With the penalty marks up the first row reaches under them,
-		// so Present takes the second row, as Menu does (the user,
-		// perf21: the marks over "Present"'s end).
-		if (present) {
-			if (MarksUp())
-				Label("C", "Present", row2, LABEL2_Y);
-			else
-				x = Label("C", "Present", x, LABEL_Y);
-		}
+		if (present)
+			x = Label("C", "Present", x, LABEL_Y);
 		// The list on show is not named on the second row: the record's
 		// own tab says it, and the word under "R Profiles" read as a
 		// second, stray label (the user, perf20).
@@ -746,22 +704,11 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 			x = Label("A", "Next", x, LABEL_Y);
 		if (KeyOffered(ctx, g, AA_GF1_BIT4))
 			x = Label("R", "Record", x, LABEL_Y);
-		// With all three the row reaches past MARK_X, so while the
-		// penalty bar is up Menu takes the second row, where the other
-		// screens put it.
-		{
-			int x2 = LABEL_X;
-
-			if (KeyOffered(ctx, g, AA_GF1_BIT11) && !LP_WindowPeeking()) {
-				if (MarksUp())
-					x2 = Label("S", "Menu", LABEL_X, LABEL2_Y);
-				else
-					x = Label("S", "Menu", x, LABEL_Y);
-			}
-			// The peek, on the second row (its own; lp_window.c).
-			if (LP_WindowPeekOffered())
-				PeekLabel(x2, LABEL2_Y);
-		}
+		if (KeyOffered(ctx, g, AA_GF1_BIT11) && !LP_WindowPeeking())
+			x = Label("S", "Menu", x, LABEL_Y);
+		// The peek, on the second row (its own; lp_window.c).
+		if (LP_WindowPeekOffered())
+			PeekLabel(LABEL_X, LABEL2_Y);
 	}
 
 #ifdef LP_MOUSE_AUTOPILOT
@@ -788,62 +735,6 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		Word(n, AA_VIEW_W - 110, LABEL_Y, C_KEY);
 	}
 #endif
-	// The penalty bar: the five OAM entries 36-40 as the core left them
-	// this frame (sub_0202D16C's slide and sub_0202CF70's draw, whichever
-	// state ran them), each drawn where its x says, moved from the DS's
-	// rest position 0xB0 to the strip's: so the bar slides in from the
-	// right as the DS's does, a spent mark is hidden, and the breaking
-	// one shows its own tile until its last frame.
-	if (!MarksUp())
-		return;
-	{
-		const uint8_t *map = LP_SpriteMapOf(MARK_PALETTE);
-		const uint8_t *mark = LP_SpriteArtAt(MARK_ART, 0x80u);
-		const uint8_t *breaking = LP_SpriteArtAt(MARK_ART_BREAK, 0x80u);
-		uint8_t *fb = LP_Fb();
-
-		if (!map || !mark)
-			return;
-		for (i = 0; i < MARKS; ++i) {
-			const uint8_t *art = mark;
-			unsigned a0, a1, a2;
-			int x, mx, t;
-
-			if (!LP_SpriteEntry(MARK_FIRST_SLOT + i, &a0, &a1, &a2))
-				continue;
-			if ((a2 & 0x3FFu) == MARK_TILE_BREAK) {
-				if (!breaking)
-					continue;
-				art = breaking;
-			}
-			x = (int) (a1 & 0x1FFu);
-			if ((a0 & 0x300u) == 0x300u)
-				x += MARK_W / 2;        // double-size box: the art centred
-			// The entry's own x carries the slot's place (bar_x + 16 a
-			// slot): moved as one from the DS's rest to the strip's.
-			mx = MARK_X + x - (int) MARK_REST;
-			// 1D tiles, four 8x8 cells in a 16x16, 4 bits a pixel.
-			for (t = 0; t < 4; ++t) {
-				const uint8_t *cell = art + t * 32;
-				int cx = mx + (t & 1) * 8, cy = MARK_TOP + (t >> 1) * 8, row, b;
-
-				if (cx < 0 || cx + 8 > AA_STRIP_W)
-					continue;
-				for (row = 0; row < 8; ++row) {
-					uint8_t *d = fb + (cy + row) * LP_FB_W + cx;
-
-					for (b = 0; b < 4; ++b) {
-						unsigned v = cell[row * 4 + b];
-
-						if (v & 15u)
-							d[b * 2] = map[v & 15u];
-						if (v >> 4)
-							d[b * 2 + 1] = map[v >> 4];
-					}
-				}
-			}
-		}
-	}
 }
 
 // A bring-up readout on the second row's right half, in the game's own

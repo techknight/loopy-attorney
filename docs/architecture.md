@@ -99,8 +99,8 @@ colours and the interface sprites take the nearest live colours.
 The 32 lines below are the **status strip** (`platform/lp_strip.c`): the
 DS's touch screen has no counterpart, so the strip names the pad
 buttons the game is offering at that moment -- A Next, R Record, the
-investigation's Examine / Move / Talk / Present, a testimony's Press --
-and shows the penalty marks. Every label is the original's own test for
+investigation's Examine / Move / Talk / Present, a testimony's Press.
+Every label is the original's own test for
 that key, transcribed.
 
 ## The mouse

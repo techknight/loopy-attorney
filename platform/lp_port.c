@@ -234,14 +234,11 @@ static int SlotIsTheRecordScreens(unsigned slot)
 }
 
 // OAM entries 36 to 40 are the penalty marks (src/aa_state.c,
-// PENALTY_FIRST_SLOT). They go into the OAM store like any entry, but
-// the view's sprite pass leaves them out (platform/lp_sprite.c) and the
-// status strip draws them in its own place (D12, platform/lp_strip.c)
-// from what the core wrote. The strip used to decide for itself, on
-// opcode 43's flag alone, and so missed sub_0202D16C's other switch --
-// the context's +0x58, set by every statement's press target and by the
-// wrong-present messages' own `0F 0001` -- so a mark lost to a wrong
-// present in a cross-examination broke unseen (the user, perf20).
+// PENALTY_FIRST_SLOT): drawn by the view's sprite pass where the DS draws
+// them, at the top right. What shows them is the core's, as on the DS:
+// sub_0202D16C's two switches, opcode 43's flag and the context's +0x58
+// (set by every statement's press target and by the wrong-present
+// messages' own `0F 0001`).
 
 // Everything else is an interface sprite, drawn by platform/lp_sprite.c
 // from the art the game transferred.
@@ -555,12 +552,11 @@ void AaPort_ControlArt(unsigned which)
 // -- the penalty meter and the save -----------------------------------
 
 // The breaking mark's ten frames (uploaded one at a time on the DS) and
-// its spin (the affine words from a sine): the strip draws the mark from
-// the core's own fields (globals + 0x64, + 0x66; platform/lp_strip.c), so
-// there is nothing here to keep.
+// its spin (the affine words from a sine): the view's sprite pass draws
+// an affine entry upright, so the spin has nothing to keep.
 // One frame of the mark being taken away into the breaking mark's tile
 // (sub_0202CF70, 0x0202D080-0x0202D094): 0x80 bytes from 0x01A8D174 +
-// frame * 0x80 to OBJ VRAM 0xE380, which the strip draws it from.
+// frame * 0x80 to OBJ VRAM 0xE380, which its entry draws from.
 void AaPort_PenaltyFrame(unsigned frame)
 {
 	if (frame < 10u)

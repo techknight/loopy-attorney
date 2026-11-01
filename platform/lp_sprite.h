@@ -20,12 +20,6 @@ int LP_SpriteTransfer(uint32_t source, unsigned dest, unsigned len, unsigned slo
 void LP_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2);
 void LP_SpriteHide(unsigned slot);
 void LP_SpriteClear(void);
-// The penalty marks' five entries, OAM 36-40: not the view's, the
-// strip's. LP_SpriteEntry gives an entry's three words and says whether
-// it is shown (live and not hidden by attr0).
-int LP_SpriteIsTheStrips(unsigned slot);
-int LP_SpriteEntry(unsigned slot, unsigned *a0, unsigned *a1, unsigned *a2);
-
 // Everything the transfers and the OAM left, for a suspended game (the DS
 // keeps its OAM shadow and replays its transfers): the VRAM regions as
 // offsets into the interface's bytes, the OBJ palettes, the OAM.
@@ -59,12 +53,6 @@ void LP_SpriteDrawMid(void);
 void LP_VerdictDraw(void);
 // A game frame begins: the letters it hands over replace the last one's.
 void LP_VerdictFrame(void);
-// For a sprite drawn somewhere of the port's own (the strip's penalty
-// marks): the art at an OBJ VRAM offset, and an OBJ palette's map into the
-// live palette (made now if it is stale); 0 when either is not there.
-const uint8_t *LP_SpriteArtAt(uint32_t vram, unsigned len);
-const uint8_t *LP_SpriteMapOf(unsigned palette);
-
 unsigned LP_SpriteDrawn(void);          // entries drawn last frame
 unsigned LP_SpriteMissing(void);        // entries whose tiles no transfer covered
 

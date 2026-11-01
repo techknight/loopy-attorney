@@ -84,7 +84,7 @@ int LP_SoundUp(void);
 // **The strip's bring-up instruments** -- lamps, the frame-cost ruler,
 // the pair cache, the fade, the trap tally -- in the strip's lower half.
 // The harness keeps them; the game's strip is the interface alone (its
-// second row is the labels' and the penalty bar's). LP_INSTRUMENTS=1
+// second row is the labels'). LP_INSTRUMENTS=1
 // in CFLAGS_EXTRA puts them back on the game for a measuring capture.
 #ifndef LP_INSTRUMENTS
 #ifdef LP_SCENE_message
@@ -656,8 +656,8 @@ int main(void)
 		FbBox(AA_STRIP_X, AA_STRIP_Y, AA_STRIP_W, AA_STRIP_H, C_STRIP);
 		// **The strip itself**, which is the game's interface and not
 		// an instrument: the controls the original is offering this
-		// frame, and the penalty bar (platform/lp_strip.c, decision
-		// D12). Everything below it on this strip is a bring-up
+		// frame (platform/lp_strip.c, decision D12). Everything below
+		// it on this strip is a bring-up
 		// readout and lives in the rows the labels do not use.
 		LP_StripDraw(SceneCtx(), SceneGlobals());
 		// The mouse's arrow, above everything; hidden while Examine's

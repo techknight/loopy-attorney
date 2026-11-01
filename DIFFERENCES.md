@@ -57,9 +57,7 @@ it stands. What has not been measured on the original yet is under
 
   **What it shows:** the pad
   buttons the game is offering *at that moment*, labelled in the game's
-  own font -- `A Next`, `R Record`, `S Menu` -- with the penalty bar at
-  the right-hand end (while the bar is up, `S Menu` takes the second row,
-  clear of it). Which labels appear is decided by the original's
+  own font -- `A Next`, `R Record`, `S Menu`. Which labels appear is decided by the original's
   own tests, so the strip never offers a control the DS would not: the
   wait opcode's flag for A, and game state 3's own two tests for the
   other two. A control that is not on offer is not drawn at all rather
@@ -69,13 +67,11 @@ it stands. What has not been measured on the original yet is under
   touch screen, and a port without one has to teach them somehow. (No
   switch.)
 
-  **The penalty marks are in the strip**, not over the picture: the DS
-  draws its five at the top right of the top screen (x 176-255, y 16-31);
-  the port draws the same 16x16 marks, in the same colours as near as the
-  shared palette has them, sixteen pixels apart at the strip's right end.
-  Spent marks go, as on the DS. The one being taken away plays its ten
-  frames but does not turn, which the DS does through an affine sprite.
-  (No switch.)
+  **The penalty marks are where the DS has them**, at the top right of
+  the picture (x 176-255, y 16-31), in the same colours as near as the
+  shared palette has them. The one being taken away plays its ten frames
+  but does not turn, which the DS does through an affine sprite. (No
+  switch.)
 - **The screen shake is vertical.** Opcode 27 shudders the screen by up to
   1, 3 or 7 pixels in both axes, a fresh offset every frame. The Loopy's
   bitmap layer has a display shift register for rows, so the vertical half
@@ -643,7 +639,12 @@ it stands. What has not been measured on the original yet is under
   confetti after "Not Guilty" (0x66). Four of them were chosen by ear on
   the console instead of drawn from the wave: the thud, the verdict's
   slam, "Take that!" (two stabs, for the shout's two words, rather than
-  the clip's contour) and the low drone below. The thud is one sample on the DS
+  the clip's contour) and the low drone below. **Every desk slam is the
+  thud:** the DS has a second sample (0x46) for a desk slammed in a
+  character's own animation -- Phoenix's slam fires it from the frame
+  his hands land, as do two other characters' slams -- and the port plays the
+  thud's design for it too (the user's request: Phoenix's slam drawn
+  from that sample read as "a little ding"). The thud is one sample on the DS
   for every line the script punches with a flash and a shake, so the
   music pauses for about 0.4 seconds at each of those as well, not only
   at a slam.

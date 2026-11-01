@@ -167,24 +167,8 @@ static const uint8_t *RegionAt(uint32_t at, unsigned len)
 	return 0;
 }
 
-const uint8_t *LP_SpriteArtAt(uint32_t vram, unsigned len)
-{
-	return RegionAt(vram, len);
-}
-
 static void MapMake(unsigned p, unsigned gen);
 static unsigned Generation(void);
-
-const uint8_t *LP_SpriteMapOf(unsigned p)
-{
-	unsigned gen = Generation();
-
-	if (p >= PALETTES || !obj_pal_have[p])
-		return 0;
-	if (map_made[p] != gen + 1u)
-		MapMake(p, gen);
-	return map[p];
-}
 
 void LP_SpriteOam(unsigned slot, unsigned attr0, unsigned attr1, unsigned attr2)
 {
@@ -200,23 +184,6 @@ void LP_SpriteHide(unsigned slot)
 {
 	if (slot < OAM_SLOTS)
 		oam[slot].live = 0;
-}
-
-// The penalty marks' entries (src/aa_state.c, PENALTY_FIRST_SLOT): kept
-// here, left out of the view's passes, read by the strip.
-int LP_SpriteIsTheStrips(unsigned slot)
-{
-	return slot >= 36u && slot <= 40u;
-}
-
-int LP_SpriteEntry(unsigned slot, unsigned *a0, unsigned *a1, unsigned *a2)
-{
-	if (slot >= OAM_SLOTS || !oam[slot].live)
-		return 0;
-	*a0 = oam[slot].a0;
-	*a1 = oam[slot].a1;
-	*a2 = oam[slot].a2;
-	return (oam[slot].a0 & 0x300u) != 0x200u;
 }
 
 // sub_02018694 hides the 128 entries; the art in VRAM stays.
@@ -562,7 +529,7 @@ static void DrawPass(int under, int *box)
 	for (slot = OAM_SLOTS; slot-- > 0;) {
 		int r;
 
-		if (!oam[slot].live || LP_SpriteIsTheStrips(slot))
+		if (!oam[slot].live)
 			continue;
 		if (under == 2) {
 			if (!ScriptUnderBox(slot))

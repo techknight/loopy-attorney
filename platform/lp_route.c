@@ -109,7 +109,7 @@ void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 		if (!parked && g->section == LP_ROUTE_PARK_SECTION
 		    && ctx->message == LP_ROUTE_PARK_MSG) {
 			parked = 1;
-			printf("R park %u %#x\n", (unsigned) g->section, (unsigned) ctx->message);
+			printf("R park %u 0x%x\n", (unsigned) g->section, (unsigned) ctx->message);
 		}
 		if (parked) {
 			pad->held = 0;
@@ -121,6 +121,54 @@ void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 	AaRoute_Pad(ctx, g, pad, &sit);
 	if (!AaRoute_Holding() && AaRoute_SkipOk(g))
 		pad->held |= AA_KEY_B;
+#ifdef LP_ROUTE_SAVE_MSG
+	// For a save file to hand over (a console check that starts deep in
+	// a case): once the script reaches message LP_ROUTE_SAVE_MSG of
+	// section LP_ROUTE_SAVE_SECTION, Start, Yes to "Save game and suspend
+	// play?", and then nothing more. The suspend stays in the battery RAM
+	// (LoopyMSE's <rom>.sav), and Continue resumes at that line. Start
+	// is pressed again after five seconds with no question.
+	{
+		static unsigned save_phase, save_wait;
+
+		if (save_phase == 0 && g->section == LP_ROUTE_SAVE_SECTION
+		    && ctx->message == LP_ROUTE_SAVE_MSG && g->state == 3 && sit == AA_RS_TEXT) {
+			save_phase = 1;
+			save_wait = 300;
+			pad->held = 0;
+			pad->pressed = AA_KEY_START;
+			printf("R save start %u 0x%x\n", (unsigned) g->section, (unsigned) ctx->message);
+			return;
+		}
+		if (save_phase == 1) {
+			pad->held = 0;
+			pad->pressed = 0;
+			if (sit == AA_RS_QUESTION) {
+				pad->pressed = g->card_option != 0 ? AA_KEY_LEFT : AA_KEY_A;
+				if (g->card_option == 0)
+					save_phase = 2;
+			} else if (--save_wait == 0) {
+				save_wait = 300;
+				pad->pressed = AA_KEY_START;
+			}
+			return;
+		}
+		if (save_phase == 2) {
+			pad->held = 0;
+			pad->pressed = 0;
+			if (sit == AA_RS_TITLE_MENU) {
+				save_phase = 3;
+				printf("R saved\n");
+			}
+			return;
+		}
+		if (save_phase == 3) {
+			pad->held = 0;
+			pad->pressed = 0;
+			return;
+		}
+	}
+#endif
 	for (n = printed; n < AaRoute_Events(); ++n) {
 		AaRouteEvent e;
 
