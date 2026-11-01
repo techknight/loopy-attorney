@@ -506,23 +506,42 @@ void AaPort_EffectsStop(void)
 
 // For the audition ROM (SCENE=audio): whether the bake carries a song
 // for a track number, and a design for an effect id.
-const char *LP_SoundTrackLabel(unsigned number)
+// The sound-test ROM's playlist (tools/aa_audio.py, AA_AUDIO_AUDITION):
+// how many items, item i's question, whether it is an effect, its number
+// and name; a question's title. 0 items on any other bake.
+unsigned LP_SoundPlayCount(void)
 {
-#ifdef AA_AUDIO_LABELS
-	return number < AA_TRACK_SLOTS ? aa_track_label[number] : 0;
+#ifdef AA_AUDIO_PLAYLIST
+	return AA_PLAY_COUNT;
 #else
-	(void) number;
 	return 0;
 #endif
 }
 
-const char *LP_SoundEffectLabel(unsigned number)
+const char *LP_SoundPlayItem(unsigned i, unsigned *question, int *effect, unsigned *id)
 {
-#ifdef AA_AUDIO_LABELS
-	return number < (unsigned) (sizeof aa_effect_label / sizeof aa_effect_label[0])
-	       ? aa_effect_label[number] : 0;
+#ifdef AA_AUDIO_PLAYLIST
+	if (i < AA_PLAY_COUNT) {
+		*question = aa_playlist[i].question;
+		*effect = aa_playlist[i].effect;
+		*id = aa_playlist[i].id;
+		return aa_playlist[i].name;
+	}
 #else
-	(void) number;
+	(void) i;
+#endif
+	*question = 0;
+	*effect = 0;
+	*id = 0;
+	return 0;
+}
+
+const char *LP_SoundQuestion(unsigned q)
+{
+#ifdef AA_AUDIO_PLAYLIST
+	return q < AA_QUESTIONS ? aa_question[q] : 0;
+#else
+	(void) q;
 	return 0;
 #endif
 }

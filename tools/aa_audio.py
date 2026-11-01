@@ -984,37 +984,49 @@ def c_sfx(gestures, index, extra, progsets, bigs):
     return '\n'.join(out) + '\n'
 
 
-LABEL_CHARS = set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 :,-')
-LABEL_MAX = 21
+LABEL_CHARS = set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 :,-\'')
+LABEL_MAX = 26
 
 
-def audition_labels(songs):
-    """The sound-test ROM's words beside each number (audition.toml's
-    [label]): every track's (its DS name where it has no label) and the
-    labelled effects'."""
+def audition_playlist(songs, smap):
+    """The sound-test ROM's playlist (audition.toml's [[question]]): every
+    question's sounds side by side, each item checked against what the
+    bake carries."""
     with open(AUDITION_TOML, 'rb') as f:
-        t = tomllib.load(f).get('label', {})
-    labels = {}
-    for kind in ('track', 'effect'):
-        labels[kind] = {}
-        for k, v in t.get(kind, {}).items():
-            if len(v) > LABEL_MAX or not set(v) <= LABEL_CHARS:
-                raise BakeError(f'{AUDITION_TOML}: label.{kind}.{k}: over {LABEL_MAX} '
-                                'characters, or one the jukebox cannot draw')
-            labels[kind][parse_id(k)] = v
-    track = [None] * TRACK_SLOTS
-    for s in songs:
-        if s['index'] < TRACK_SLOTS:
-            track[s['index']] = labels['track'].get(s['index'], s['name'][:LABEL_MAX])
-    effect = [labels['effect'].get(i) for i in range(SE_COUNT)]
+        qs = tomllib.load(f).get('question', [])
 
-    def table(name, items):
-        out = [f'static const char *const {name}[{len(items)}] = {{']
-        out += [f'\t{json.dumps(v) if v else "0"},' for v in items]
-        return out + ['};']
-    return (['/* The sound-test ROM\'s words beside each number (assets/audio/audition.toml) */',
-             '#define AA_AUDIO_LABELS 1']
-            + table('aa_track_label', track) + table('aa_effect_label', effect) + [''])
+    def word(s, where):
+        if len(s) > LABEL_MAX or not set(s) <= LABEL_CHARS:
+            raise BakeError(f'{AUDITION_TOML}: {where}: {s!r} is over {LABEL_MAX} '
+                            'characters, or has one the jukebox cannot draw')
+        return s
+    tracks = {s['index']: s for s in songs}
+    titles, rows = [], []
+    for n, q in enumerate(qs):
+        titles.append(word(q['title'], f'question {n + 1}'))
+        for item in q['items']:
+            if item == 'T*':
+                for i in sorted(tracks):
+                    if i < AUDITION_BASS_OFFSET:
+                        rows.append((n, 0, i, word(tracks[i]['name'][:LABEL_MAX], 'T*')))
+                continue
+            kind, num, name = item[0], int(item[1:3], 16), word(item[4:], q['title'])
+            if kind == 'T' and num not in tracks:
+                raise BakeError(f'{AUDITION_TOML}: {q["title"]}: no track {item[:3]}')
+            if kind == 'E' and num not in smap.sfx and num not in smap.big:
+                raise BakeError(f'{AUDITION_TOML}: {q["title"]}: no effect {item[:3]}')
+            if kind not in 'TE':
+                raise BakeError(f'{AUDITION_TOML}: {q["title"]}: {item!r} is not T or E')
+            rows.append((n, 0 if kind == 'T' else 1, num, name))
+    out = ['/* The sound-test ROM\'s playlist, question by question (assets/audio/audition.toml) */',
+           '#define AA_AUDIO_PLAYLIST 1',
+           'typedef struct { uint8_t question, effect, id, pad; const char *name; } aa_play_t;',
+           f'#define AA_PLAY_COUNT {len(rows)}', f'#define AA_QUESTIONS {len(titles)}',
+           f'static const aa_play_t aa_playlist[{len(rows)}] = {{']
+    out += [f'\t{{ {n}, {e}, 0x{i:02X}, 0, {json.dumps(s)} }},' for n, e, i, s in rows]
+    out += ['};', f'static const char *const aa_question[{len(titles)}] = {{']
+    out += [f'\t{json.dumps(t)},' for t in titles]
+    return out + ['};', '']
 
 
 def bake(report=None):
@@ -1074,7 +1086,7 @@ def bake(report=None):
     h.append('};')
     h.append('')
     if AUDITION:
-        h += audition_labels(songs)
+        h += audition_playlist(songs, smap)
     sfx_text = c_sfx(gestures, index, extra, progsets, bigs)
     n_notes = sum(len(g['steps']) for g in gestures)
     # the counts tools/aa_budget.py sizes the tables from, beside the hash

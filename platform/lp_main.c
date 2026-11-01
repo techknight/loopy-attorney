@@ -104,21 +104,11 @@ int LP_SoundHasEffect(unsigned number);
 // 64 and 256 in the sound-test ROM's (AA_AUDIO_AUDITION).
 unsigned LP_SoundTrackSlots(void);
 unsigned LP_SoundEffectIds(void);
-// A number's words on the sound-test ROM, or 0.
-const char *LP_SoundTrackLabel(unsigned number);
-const char *LP_SoundEffectLabel(unsigned number);
-
-// ": " and the words after a number in `out`, when there are any.
-static unsigned Label(char *out, unsigned at, const char *s)
-{
-	if (!s)
-		return at;
-	out[at++] = ':';
-	out[at++] = ' ';
-	while (*s && at < 46u)
-		out[at++] = *s++;
-	return at;
-}
+// The sound-test ROM's playlist, question by question (0 items on the
+// game's bake: the plain jukebox then).
+unsigned LP_SoundPlayCount(void);
+const char *LP_SoundPlayItem(unsigned i, unsigned *question, int *effect, unsigned *id);
+const char *LP_SoundQuestion(unsigned q);
 #endif
 #ifdef LP_BENCH_INFLATE
 void LP_BenchInflate(void);
@@ -183,6 +173,7 @@ static unsigned GlyphOf(char c)
 	case ':': return 0xEDu;
 	case ',': return 0xEFu;
 	case '-': return 0x100u;
+	case '\'': return 0xF3u;
 	default:  return GLYPH_SPACE;
 	}
 }
@@ -942,6 +933,117 @@ int main(void)
 			unsigned n = 0;
 			int k;
 
+			// **The sound-test ROM: question by question** (the user:
+			// "if I'm doing Q1, then all of the Q1 sound effects need to
+			// be next to each other"). Left / Right the question, Up /
+			// Down its sounds, each played as it is reached; A or B plays
+			// the one on show again, C stops the music, Start pauses it.
+#ifdef LP_AUDIO_AUTO
+			// A run with no hands through the playlist, for a capture:
+			// down its first question, to the next and back, and round
+			// from the first to the last.
+			if (LP_SoundPlayCount()) {
+				static const struct {
+					uint16_t at, key;
+				} keys[] = {
+					{ 60, GAMEPAD_BTN_DOWN }, { 150, GAMEPAD_BTN_DOWN },
+					{ 240, GAMEPAD_BTN_DOWN }, { 330, GAMEPAD_BTN_UP },
+					{ 420, GAMEPAD_BTN_RIGHT }, { 510, GAMEPAD_BTN_DOWN },
+					{ 600, GAMEPAD_BTN_LEFT }, { 690, GAMEPAD_BTN_LEFT },
+				};
+				static unsigned frame, next;
+
+				if (next < sizeof keys / sizeof keys[0] && frame == keys[next].at)
+					edges |= keys[next++].key;
+				frame++;
+			}
+#endif
+			if (LP_SoundPlayCount()) {
+				static unsigned play;
+				unsigned count = LP_SoundPlayCount(), q, q2, id, i, at = 0, of = 0;
+				int is_effect, go = 0;
+				const char *name;
+
+				LP_SoundPlayItem(play, &q, &is_effect, &id);
+				if (edges & (GAMEPAD_BTN_RIGHT | GAMEPAD_BTN_LEFT)) {
+					unsigned questions = 0;
+
+					while (LP_SoundQuestion(questions))
+						questions++;
+					q = (edges & GAMEPAD_BTN_RIGHT) ? (q + 1u) % questions
+					                                 : (q + questions - 1u) % questions;
+					for (i = 0; i < count; ++i) {
+						LP_SoundPlayItem(i, &q2, &is_effect, &id);
+						if (q2 == q)
+							break;
+					}
+					play = i < count ? i : 0u;
+					go = 1;
+				} else if (edges & (GAMEPAD_BTN_UP | GAMEPAD_BTN_DOWN)) {
+					int dir = (edges & GAMEPAD_BTN_DOWN) ? 1 : -1;
+
+					// Round within the question's own items.
+					for (i = 0; i < count; ++i) {
+						play = (play + count + (unsigned) dir) % count;
+						LP_SoundPlayItem(play, &q2, &is_effect, &id);
+						if (q2 == q)
+							break;
+					}
+					go = 1;
+				} else if (edges & (GAMEPAD_BTN_A | GAMEPAD_BTN_B)) {
+					go = 1;
+				}
+				name = LP_SoundPlayItem(play, &q, &is_effect, &id);
+				if (go) {
+					if (is_effect) {
+						AaPort_EffectStart(id);
+					} else {
+						paused = 0;
+						AaPort_MusicStart(id);
+					}
+				}
+				if (edges & GAMEPAD_BTN_C) {
+					paused = 0;
+					AaPort_MusicStop();
+				}
+				if ((edges & GAMEPAD_BTN_START) && (LPS_MusicPlaying() || paused)) {
+					paused ^= 1;
+					AaPort_MusicPause(paused);
+				}
+				// "2 of 6": where the one on show stands in its question.
+				for (i = 0; i < count; ++i) {
+					LP_SoundPlayItem(i, &q2, &k, &id);
+					if (q2 != q)
+						continue;
+					of++;
+					if (i == play)
+						at = of;
+				}
+				LP_SoundPlayItem(play, &q, &is_effect, &id);
+				AaPort_TextClear();
+				AaPort_TextPlace(16, 48);
+				TextLine(LP_SoundQuestion(q), 0, 0);
+				n = Num(buf, 0, (long) at);
+				memcpy(buf + n, " of ", 4);
+				n = Num(buf, n + 4, (long) of);
+				buf[n++] = ':';
+				buf[n++] = ' ';
+				for (; *name && n < 46u; ++name)
+					buf[n++] = *name;
+				buf[n] = 0;
+				TextLine(buf, 1, 0);
+				memcpy(buf, is_effect ? "Effect " : "Track  ", 7);
+				n = Hex2(buf, 7, id);
+				strcpy(buf + n, paused ? ", music paused" : LPS_MusicPlaying() ? ", music playing"
+				                                                   : ", music stopped");
+				TextLine(buf, 2, 1);
+				FbFrame(AA_VIEW_X, AA_VIEW_Y, AA_VIEW_W, AA_VIEW_H, C_FRAME);
+				FbBox(AA_STRIP_X, AA_STRIP_Y, AA_STRIP_W, AA_STRIP_H, C_STRIP);
+				LP_TextBlit();
+				LP_VideoPresent();
+				continue;
+			}
+
 			if (edges & (GAMEPAD_BTN_RIGHT | GAMEPAD_BTN_LEFT)) {
 				int dir = (edges & GAMEPAD_BTN_RIGHT) ? 1 : -1;
 				int slots = (int) LP_SoundTrackSlots();
@@ -1022,24 +1124,20 @@ int main(void)
 
 			AaPort_TextClear();
 			AaPort_TextPlace(16, 48);
-			// Each number with what it is: on the sound-test ROM, the
-			// sound page's question and a short name (AA_AUDIO_LABELS,
-			// assets/audio/audition.toml); the music's state goes on
-			// the hint's line, the box having three.
+			// The music's state goes on the hint's line, the box having
+			// three.
 			memcpy(buf, "Track ", 6);
 			n = 6;
 			if (track >= 0)
 				n = Hex2(buf, n, (unsigned) track);
 			else
 				buf[n++] = '-', buf[n++] = '-';
-			n = Label(buf, n, track >= 0 ? LP_SoundTrackLabel((unsigned) track) : 0);
 			buf[n] = 0;
 			TextLine(buf, 0, 0);
 			memcpy(buf, "Effect ", 7);
 			n = 7;
 			if (effect >= 0)
 				n = Hex2(buf, n, (unsigned) effect);
-			n = Label(buf, n, effect >= 0 ? LP_SoundEffectLabel((unsigned) effect) : 0);
 			buf[n] = 0;
 			TextLine(buf, 1, 0);
 			TextLine(paused ? "paused     LR track UD effect"

@@ -9,50 +9,91 @@
 # B3, C3, D3 against the desk slam's 43; B6, C6, D6 against the verdict's
 # 56. The one chosen by ear moves into sfx.toml under the game's id.
 #
-# **What the screen says** beside each number: the sound page's question
-# (Q1...) it answers and a short name. A track with none shows its DS
-# name (BGM...); an effect with none, its number alone. Letters, digits,
-# spaces, ":", "," and "-" only (the jukebox's glyphs); 21 characters at
-# most, to fit the line after "Effect B3: ".
-[label.track]
-"0x01" = "Q9 A: the kit"
-"0x21" = "Q9 B: the bass"
-"0x07" = "Q10 A: the kit"
-"0x27" = "Q10 B: the bass"
-"0x14" = "Q11 A: the kit"
-"0x34" = "Q11 B: the bass"
-"0x15" = "Q12 A: the kit"
-"0x35" = "Q12 B: the bass"
-"0x19" = "Q13 A: the kit"
-"0x39" = "Q13 B: the bass"
-"0x04" = "Q14 Q16 the courtroom"
-"0x02" = "Q14 Q16 investigation"
+# The playlist (below) is what the sound-test ROM's screen offers,
+# question by question.
+#
+# **The playlist: the sound page's questions in order** (the user: "if
+# I'm doing Q1, then all of the Q1 sound effects need to be next to each
+# other"). Left / Right step the questions, Up / Down the sounds of the
+# one on show, each played as it is reached. An item is "T" (a track) or
+# "E" (an effect), its number in hex, a space and what the screen calls
+# it; "T*" is every one of the game's own tracks under its DS name. A
+# sound may be in more than one question. A question whose effects are
+# heard over music starts with a track to play under them. Titles and
+# names: letters, digits, spaces, ":", "," and "-" only (the jukebox's
+# glyphs), 26 characters at most.
+[[question]]
+title = "Q1 the desk slam"
+items = ["T04 music to hear it over", "E43 A: today's", "EB3 B: the boom",
+         "EC3 C: the crash", "ED3 D: the piano thump", "E3A the gavel, to compare"]
 
-[label.effect]
-"0x43" = "Q1 desk slam A, today"
-"0xB3" = "Q1 desk slam B"
-"0xC3" = "Q1 desk slam C"
-"0xD3" = "Q1 desk slam D"
-"0x56" = "Q2 verdict A, today"
-"0xB6" = "Q2 verdict B"
-"0xC6" = "Q2 verdict C"
-"0xD6" = "Q2 verdict D"
-"0x3A" = "Q3 gavel"
-"0x51" = "Q4 Phoenix Objection"
-"0x47" = "Q4 Hold it"
-"0x39" = "Q4 Payne"
-"0x38" = "Q4 Edgeworth"
-"0x41" = "Q4 von Karma"
-"0x37" = "Q4 Take that"
-"0x4C" = "Q5 penalty"
-"0x66" = "Q6 confetti"
-"0x3D" = "Q7 murmur"
-"0x3F" = "Q8 held murmur"
-"0x61" = "Q8 low drone"
-"0x0E" = "Q17 scene tone"
-"0x2D" = "Q17 text blip 1"
-"0x2E" = "Q17 text blip 2"
-"0x44" = "Q17 text blip 3"
+[[question]]
+title = "Q2 the verdict's slam"
+items = ["T04 music to hear it over", "E56 A: today's", "EB6 B: boom and low ring",
+         "EC6 C: crash and pair", "ED6 D: two low B's"]
+
+[[question]]
+title = "Q3 the gavel"
+items = ["T04 music to hear it over", "E3A the gavel"]
+
+[[question]]
+title = "Q4 the shouts"
+items = ["T04 music to hear it over", "E51 Phoenix: Objection", "E47 Phoenix: Hold it",
+         "E39 Payne: Objection", "E38 Edgeworth: Objection", "E41 von Karma: Objection",
+         "E37 Take that"]
+
+[[question]]
+title = "Q5 the penalty"
+items = ["T04 music to hear it over", "E4C the penalty"]
+
+[[question]]
+title = "Q6 the confetti"
+items = ["T04 music to hear it over", "E66 the confetti"]
+
+[[question]]
+title = "Q7 the gallery's murmur"
+items = ["T04 music to hear it over", "E3D the murmur"]
+
+[[question]]
+title = "Q8 the held ambiences"
+items = ["E3F the held murmur", "E61 the low drone", "T04 a track: both stop"]
+
+[[question]]
+title = "Q9 track 01: kit or bass"
+items = ["T01 A: the kit", "T21 B: the bass"]
+
+[[question]]
+title = "Q10 track 07: kit or bass"
+items = ["T07 A: the kit", "T27 B: the bass"]
+
+[[question]]
+title = "Q11 track 14: kit or bass"
+items = ["T14 A: the kit", "T34 B: the bass"]
+
+[[question]]
+title = "Q12 track 15: kit or bass"
+items = ["T15 A: the kit", "T35 B: the bass"]
+
+[[question]]
+title = "Q13 track 19: kit or bass"
+items = ["T19 A: the kit", "T39 B: the bass"]
+
+[[question]]
+title = "Q14 tempo"
+items = ["T04 the courtroom", "T02 the investigation"]
+
+[[question]]
+title = "Q15 the lead, every track"
+items = ["T*"]
+
+[[question]]
+title = "Q16 the drums"
+items = ["T02 the investigation", "T04 the courtroom"]
+
+[[question]]
+title = "Q17 the constant sounds"
+items = ["E0E the scene tone", "E2D a text blip", "E2E a text blip",
+         "E44 a text blip"]
 
 # The slams (the user, perf43: "a polite ding"; and the triple gavel's
 # "fourth blow", which was the next line's punched thud built from nearly

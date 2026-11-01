@@ -29,6 +29,7 @@
 #ifdef LP_MOUSE_AUTOPILOT
 
 #include <stdint.h>
+#include <stdio.h>
 
 #include "loopy.h"
 #include "aa_vm.h"
@@ -48,11 +49,16 @@ enum {
 	OP_RIGHT,       // the right button
 	OP_WAIT,        // until `a` holds
 	OP_PAUSE,       // `a` frames
+	OP_EXPECT,      // until the court record shows `a` (X_*) at `b`; else the run fails
 	OP_END
 };
 
+// What OP_EXPECT reads off the court record, on the tab on show.
+enum { X_COL, X_ROW, X_TAB, X_CHECK_PAGE };
+
 enum { U_NONE, U_MENU, U_EXAMINE, U_MOVE, U_RECORD, U_DETAIL, U_NOT_MENU,
-       U_QUESTION, U_SELECT, U_PLAYING, U_TITLE_MENU, U_STATEMENT };
+       U_QUESTION, U_SELECT, U_PLAYING, U_TITLE_MENU, U_STATEMENT, U_RKEY,
+       U_NO_RECORD };
 
 typedef struct {
 	uint8_t op;
@@ -97,6 +103,84 @@ static const Step script[] = {
 	{ OP_CHOICE, 0, 0 },            /* the first place */
 	{ OP_WAIT, U_NOT_MENU, 0 },
 	{ OP_ADVANCE, U_MENU, 0 },
+	{ OP_END, 0, 0 },
+};
+#elif LP_MOUSE_TOUR == 4
+// **The court record by clicks** (boot LP_GAME_PART=14: fifteen pieces
+// of evidence and eleven profiles, two pages of each; item 0x67, the
+// second page's slot 5, has a Check of three pages). Every click is
+// checked by what it should have done (OP_EXPECT), so a click that
+// lands wrong stops the run there. The user's perf44 report: a click
+// walked the cursor by keys and never reached the second row.
+#define TAP_BACK 0xF0                   /* the list's arrows' items */
+#define TAP_ON   0xF1                   /* (platform/lp_record.h) */
+static const Step script[] = {
+	{ OP_ADVANCE, U_RKEY, 0 },      /* the part's opening, until R is offered */
+	{ OP_KEY, AA_KEY_R, 0 },        /* "R Record" */
+	{ OP_WAIT, U_RECORD, 0 },
+	{ OP_EXPECT, X_TAB, 0 },
+	{ OP_EXPECT, X_ROW, 0 },
+	{ OP_CHOICE, 5, 0 },            /* a slot on the second row */
+	{ OP_EXPECT, X_COL, 5 },
+	{ OP_EXPECT, X_ROW, 0 },        /* and no page turned */
+	{ OP_CHOICE, 2, 0 },            /* back up to the first row */
+	{ OP_EXPECT, X_COL, 2 },
+	{ OP_CHOICE, TAP_ON, 0 },       /* the right arrow: the next page */
+	{ OP_EXPECT, X_ROW, 1 },
+	{ OP_CHOICE, 5, 0 },            /* item 0x67 */
+	{ OP_EXPECT, X_COL, 5 },
+	{ OP_CHOICE, 5, 0 },            /* the item chosen: it opens */
+	{ OP_WAIT, U_DETAIL, 0 },
+	{ OP_PAUSE, 30, 0 },
+	{ OP_KEY, AA_KEY_A, 0 },        /* the Check plate */
+	{ OP_EXPECT, X_CHECK_PAGE, 0 },
+	{ OP_PAUSE, 30, 0 },
+	{ OP_POINT, 128, 90 },          /* a click on the picture: the next page */
+	{ OP_EXPECT, X_CHECK_PAGE, 1 },
+	{ OP_RIGHT, 0, 0 },             /* Back to the item */
+	{ OP_WAIT, U_DETAIL, 0 },
+	{ OP_PAUSE, 30, 0 },
+	{ OP_KEY, AA_KEY_LEFT, 0 },     /* the detail's left arrow: the item before */
+	{ OP_EXPECT, X_COL, 4 },
+	{ OP_PAUSE, 30, 0 },
+	{ OP_KEY, AA_KEY_B, 0 },        /* the Back plate */
+	{ OP_WAIT, U_RECORD, 0 },
+	{ OP_CHOICE, TAP_BACK, 0 },     /* the left arrow: the first page */
+	{ OP_EXPECT, X_ROW, 0 },
+	{ OP_KEY, AA_KEY_R, 0 },        /* the Profiles plate */
+	{ OP_EXPECT, X_TAB, 1 },
+	{ OP_CHOICE, 6, 0 },            /* a profile on the second row */
+	{ OP_EXPECT, X_COL, 6 },
+	{ OP_RIGHT, 0, 0 },             /* and out */
+	{ OP_PAUSE, 60, 0 },
+	{ OP_END, 0, 0 },
+};
+#elif LP_MOUSE_TOUR == 5
+// **Presenting by clicks** (boot LP_GAME_PART=3: an investigation with
+// nine pieces of evidence): the menu's "Present", a click straight to a
+// slot on the second row, a page turn and back by the arrows, then the
+// Present plate, which hands the item over and takes the record away.
+// (Not clicked on through the reply: April's answer opens the record
+// again for a present of the game's own, which is not this tour's.)
+static const Step script[] = {
+	{ OP_ADVANCE, U_MENU, 0 },      /* the part's opening */
+	{ OP_CHOICE, 3, 0 },            /* "Present" */
+	{ OP_WAIT, U_RECORD, 0 },
+	{ OP_EXPECT, X_TAB, 0 },
+	{ OP_CHOICE, 6, 0 },            /* a slot on the second row */
+	{ OP_EXPECT, X_COL, 6 },
+	{ OP_EXPECT, X_ROW, 0 },
+	{ OP_CHOICE, 0xF1, 0 },         /* the next page: the ninth item */
+	{ OP_EXPECT, X_ROW, 1 },
+	{ OP_CHOICE, 0xF0, 0 },         /* and back */
+	{ OP_EXPECT, X_ROW, 0 },
+	{ OP_CHOICE, 6, 0 },
+	{ OP_EXPECT, X_COL, 6 },
+	{ OP_KEY, AA_KEY_X, 0 },        /* the Present plate: handed over */
+	{ OP_PAUSE, 90, 0 },            /* (past the slide, when the record's state is neither) */
+	{ OP_WAIT, U_NO_RECORD, 0 },
+	{ OP_PAUSE, 120, 0 },           /* the reply begins; that is the end */
+	{ OP_WAIT, U_NO_RECORD, 0 },
 	{ OP_END, 0, 0 },
 };
 #elif LP_MOUSE_TOUR == 3
@@ -210,6 +294,13 @@ static int Holds(unsigned u)
 		return g->state == 3 || g->state == 4;
 	case U_TITLE_MENU:
 		return top == AA_TS_TITLE && mode == 1 && t->phase[d] == 2;
+	case U_NO_RECORD:
+		return top != AA_TS_RECORD && top != AA_TS_DETAIL;
+	case U_RKEY: {
+		int x, y;
+
+		return LP_MouseFindKey(AA_KEY_R, &x, &y);
+	}
 	case U_STATEMENT: {
 		// A cross-examination's statement, halted: what the strip
 		// offers Press and Present on (platform/lp_strip.c).
@@ -222,6 +313,40 @@ static int Holds(unsigned u)
 	default:
 		return 1;
 	}
+}
+
+// OP_EXPECT's reading: the record at rest (the list's mode 2, the detail
+// settled, or the Check up), and what is asked of it.
+static int Expect(unsigned what, unsigned want, unsigned *got)
+{
+	const AaGlobals *g = LP_GameGlobals();
+	const AaTouch *t = g->touch;
+	const AaListCursor *c = &t->cursor;
+	unsigned d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
+
+	switch (what) {
+	case X_COL:
+		*got = c->profiles ? c->profile_col : c->col;
+		return (Holds(U_RECORD) || Holds(U_DETAIL)) && *got == want;
+	case X_ROW:
+		*got = c->profiles ? c->profile_row : c->row;
+		return Holds(U_RECORD) && *got == want;
+	case X_TAB:
+		*got = c->profiles;
+		return Holds(U_RECORD) && *got == want;
+	case X_CHECK_PAGE:
+		*got = t->scr[d].byte2f;
+		return AaRecord_CheckUp(g) && t->mode[d] == 4 && t->phase[d] == 3 && *got == want;
+	default:
+		*got = 0xFFu;
+		return 0;
+	}
+}
+
+static void Fail(const char *why, unsigned got)
+{
+	failed = 1;
+	printf("A FAIL step %u: %s (read %u)\n", pc, why, got);
 }
 
 static uint16_t pending_button;
@@ -254,6 +379,7 @@ static void Actuate(int x, int y, uint16_t button, int slack_x, int slack_y)
 
 static void Next(void)
 {
+	printf("A step %u done\n", pc);
 	pc++;
 	age = 0;
 	gap = STEP_GAP;
@@ -271,7 +397,7 @@ void LP_MouseAutoTick(void)
 	}
 	s = &script[pc < sizeof script / sizeof script[0] ? pc : 0];
 	if (phase != PH_IDLE && ++age > DEADLINE) {
-		failed = 1;
+		Fail("the click never landed", phase);
 		tgt_valid = 0;
 		req = 0;
 		Publish();
@@ -353,7 +479,7 @@ void LP_MouseAutoTick(void)
 		case OP_KEY:
 			if (!LP_MouseFindKey(s->a, &x, &y)) {
 				if (++age > DEADLINE)
-					failed = 1;
+					Fail("no target presses that key", s->a);
 				break;
 			}
 			Actuate(x, y, MOUSE_BTN_LEFT, 2, 4);
@@ -361,7 +487,7 @@ void LP_MouseAutoTick(void)
 		case OP_CHOICE:
 			if (!LP_MouseFindItem(s->a, &x, &y)) {
 				if (++age > DEADLINE)
-					failed = 1;
+					Fail("no target is that item", s->a);
 				break;
 			}
 			Actuate(x, y, MOUSE_BTN_LEFT, 2, 4);
@@ -377,13 +503,27 @@ void LP_MouseAutoTick(void)
 				age = 0;
 				Next();
 			} else if (++age > DEADLINE) {
-				failed = 1;
+				Fail("the screen never came", s->a);
 			}
 			break;
 		case OP_PAUSE:
 			Next();
 			gap = s->a;
 			break;
+		case OP_EXPECT: {
+			unsigned got;
+
+			if (Expect(s->a, s->b, &got)) {
+				Next();
+			} else if (++age > DEADLINE) {
+				static const char *const what[] = {
+					"column", "page", "tab", "Check page"
+				};
+
+				Fail(s->a < 4u ? what[s->a] : "?", got);
+			}
+			break;
+		}
 		default:        /* OP_END */
 			break;
 		}
