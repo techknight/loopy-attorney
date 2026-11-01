@@ -506,6 +506,45 @@ void AaPort_EffectsStop(void)
 
 // For the audition ROM (SCENE=audio): whether the bake carries a song
 // for a track number, and a design for an effect id.
+const char *LP_SoundTrackLabel(unsigned number)
+{
+#ifdef AA_AUDIO_LABELS
+	return number < AA_TRACK_SLOTS ? aa_track_label[number] : 0;
+#else
+	(void) number;
+	return 0;
+#endif
+}
+
+const char *LP_SoundEffectLabel(unsigned number)
+{
+#ifdef AA_AUDIO_LABELS
+	return number < (unsigned) (sizeof aa_effect_label / sizeof aa_effect_label[0])
+	       ? aa_effect_label[number] : 0;
+#else
+	(void) number;
+	return 0;
+#endif
+}
+
+unsigned LP_SoundTrackSlots(void)
+{
+#ifdef AA_HAVE_AUDIO
+	return AA_TRACK_SLOTS;
+#else
+	return 32;
+#endif
+}
+
+unsigned LP_SoundEffectIds(void)
+{
+#ifdef AA_HAVE_AUDIO
+	return (unsigned) (sizeof aa_sfx_index / sizeof aa_sfx_index[0]);
+#else
+	return 128;
+#endif
+}
+
 int LP_SoundHasTrack(unsigned number)
 {
 #ifdef AA_HAVE_AUDIO
@@ -520,6 +559,10 @@ int LP_SoundHasEffect(unsigned number)
 {
 	number = EffectId(number);
 #ifdef AA_HAVE_AUDIO
+	// (A big design alone counts: the sound-test ROM's candidates have
+	// no one-channel design, tools/aa_audio.py AA_AUDIO_AUDITION.)
+	if (BigOf(number))
+		return 1;
 	return number < (unsigned) (sizeof aa_sfx_index / sizeof aa_sfx_index[0])
 	       && aa_sfx_index[number] != 0xFFu;
 #else

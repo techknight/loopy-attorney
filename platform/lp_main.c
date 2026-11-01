@@ -100,6 +100,25 @@ int LP_SoundUp(void);
 #include "aa_sound.h"
 int LP_SoundHasTrack(unsigned number);
 int LP_SoundHasEffect(unsigned number);
+// How far the numbers run: 32 tracks and 128 effects in the game's bake,
+// 64 and 256 in the sound-test ROM's (AA_AUDIO_AUDITION).
+unsigned LP_SoundTrackSlots(void);
+unsigned LP_SoundEffectIds(void);
+// A number's words on the sound-test ROM, or 0.
+const char *LP_SoundTrackLabel(unsigned number);
+const char *LP_SoundEffectLabel(unsigned number);
+
+// ": " and the words after a number in `out`, when there are any.
+static unsigned Label(char *out, unsigned at, const char *s)
+{
+	if (!s)
+		return at;
+	out[at++] = ':';
+	out[at++] = ' ';
+	while (*s && at < 46u)
+		out[at++] = *s++;
+	return at;
+}
 #endif
 #ifdef LP_BENCH_INFLATE
 void LP_BenchInflate(void);
@@ -160,7 +179,12 @@ static unsigned GlyphOf(char c)
 		return 0x0Au + (unsigned) (c - 'A');
 	if (c >= 'a' && c <= 'z')
 		return 0x24u + (unsigned) (c - 'a');
-	return GLYPH_SPACE;
+	switch (c) {
+	case ':': return 0xEDu;
+	case ',': return 0xEFu;
+	case '-': return 0x100u;
+	default:  return GLYPH_SPACE;
+	}
 }
 
 // Draw a line the way the core's text path does: a glyph at the pen, then
@@ -920,9 +944,10 @@ int main(void)
 
 			if (edges & (GAMEPAD_BTN_RIGHT | GAMEPAD_BTN_LEFT)) {
 				int dir = (edges & GAMEPAD_BTN_RIGHT) ? 1 : -1;
+				int slots = (int) LP_SoundTrackSlots();
 
-				for (k = 0; k < 32; ++k) {
-					track = (track + dir + 32) % 32;
+				for (k = 0; k < slots; ++k) {
+					track = (track + dir + slots) % slots;
 					if (LP_SoundHasTrack((unsigned) track))
 						break;
 				}
@@ -931,9 +956,10 @@ int main(void)
 			}
 			if (edges & (GAMEPAD_BTN_UP | GAMEPAD_BTN_DOWN)) {
 				int dir = (edges & GAMEPAD_BTN_UP) ? 1 : -1;
+				int ids = (int) LP_SoundEffectIds();
 
-				for (k = 0; k < 128; ++k) {
-					effect = (effect + dir + 128) % 128;
+				for (k = 0; k < ids; ++k) {
+					effect = (effect + dir + ids) % ids;
 					if (LP_SoundHasEffect((unsigned) effect))
 						break;
 				}
@@ -969,6 +995,10 @@ int main(void)
 					{ 480, 'E', 0x3A }, { 502, 'E', 0x3A }, { 525, 'E', 0x3A },
 					{ 700, 'E', 0x3D }, { 900, 'S', 0 }, { 960, 'E', 0x3F },
 					{ 1260, 'M', 0x01 }, { 1500, 'E', 0x2A },
+					// The sound-test ROM's own (AA_AUDIO_AUDITION): a
+					// bass variant, and two candidates over it.
+					{ 1700, 'M', 0x21 }, { 1900, 'E', 0xB3 }, { 2000, 'E', 0xD6 },
+					{ 2100, 'E', 0x38 }, { 2300, 'E', 0x41 },
 				};
 				static unsigned frame, next;
 
@@ -979,9 +1009,9 @@ int main(void)
 					         (unsigned) plan[next].n);
 					LP_DebugPrint(m);
 					if (plan[next].op == 'M')
-						AaPort_MusicStart(plan[next].n);
+						AaPort_MusicStart((unsigned) (track = plan[next].n));
 					else if (plan[next].op == 'E')
-						AaPort_EffectStart(plan[next].n);
+						AaPort_EffectStart((unsigned) (effect = plan[next].n));
 					else
 						AaPort_MusicStop();
 					next++;
@@ -992,33 +1022,29 @@ int main(void)
 
 			AaPort_TextClear();
 			AaPort_TextPlace(16, 48);
-			memcpy(buf, "track ", 6);
+			// Each number with what it is: on the sound-test ROM, the
+			// sound page's question and a short name (AA_AUDIO_LABELS,
+			// assets/audio/audition.toml); the music's state goes on
+			// the hint's line, the box having three.
+			memcpy(buf, "Track ", 6);
 			n = 6;
 			if (track >= 0)
 				n = Hex2(buf, n, (unsigned) track);
 			else
 				buf[n++] = '-', buf[n++] = '-';
-			buf[n++] = ' ';
-			if (paused) {
-				memcpy(buf + n, "paused", 6);
-				n += 6;
-			} else if (LPS_MusicPlaying()) {
-				memcpy(buf + n, "playing", 7);
-				n += 7;
-			} else {
-				memcpy(buf + n, "stopped", 7);
-				n += 7;
-			}
+			n = Label(buf, n, track >= 0 ? LP_SoundTrackLabel((unsigned) track) : 0);
 			buf[n] = 0;
 			TextLine(buf, 0, 0);
-			n = 0;
-			memcpy(buf, "effect ", 7);
+			memcpy(buf, "Effect ", 7);
 			n = 7;
 			if (effect >= 0)
 				n = Hex2(buf, n, (unsigned) effect);
+			n = Label(buf, n, effect >= 0 ? LP_SoundEffectLabel((unsigned) effect) : 0);
 			buf[n] = 0;
 			TextLine(buf, 1, 0);
-			TextLine("LR track UD effect", 2, 1);
+			TextLine(paused ? "paused     LR track UD effect"
+			         : LPS_MusicPlaying() ? "playing    LR track UD effect"
+			         : "stopped    LR track UD effect", 2, 1);
 			FbFrame(AA_VIEW_X, AA_VIEW_Y, AA_VIEW_W, AA_VIEW_H, C_FRAME);
 			FbBox(AA_STRIP_X, AA_STRIP_Y, AA_STRIP_W, AA_STRIP_H, C_STRIP);
 			LP_TextBlit();

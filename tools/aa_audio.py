@@ -96,6 +96,21 @@ BIG_QUEUE_LIMIT = 40               # bytes it may leave in the 64-byte MIDI queu
 GESTURE_LIMIT_MS = 255 * SFX_TICK
 TRACK_SLOTS = 32                    # track numbers 0..0x1F index the song table
 SE_COUNT = 128                      # effect ids to 0x7A
+
+# **AA_AUDIO_AUDITION=1: the sound-test ROM's bake** (SCENE=audio only;
+# the game's never carries it). One ROM for every question by ear:
+# beside the game's own songs and designs, decision D27's option B of
+# the five songs it changes, as track number + AUDITION_BASS_OFFSET, and
+# the candidate designs in assets/audio/audition.toml under ids past the
+# game's (a slam candidate's first hex digit names it: B3, C3, D3 for
+# effect 43).
+AUDITION = os.environ.get('AA_AUDIO_AUDITION') == '1'
+AUDITION_TOML = os.path.join(REPO, 'assets', 'audio', 'audition.toml')
+AUDITION_BASS_TRACKS = (0x01, 0x07, 0x14, 0x15, 0x19)
+AUDITION_BASS_OFFSET = 0x20
+if AUDITION:
+    TRACK_SLOTS = 64
+    SE_COUNT = 256
 MAX_HOLD_MS = 12000
 PRIORITY = {'beat': 0, 'ambient': 1, 'ui': 2, 'pickup': 3, 'hazard': 4, 'fatal': 5}
 PRIORITY_C = {v: f'LPS_PRI_{k.upper()}' for k, v in PRIORITY.items()}
@@ -289,6 +304,18 @@ class SfxMap:
             if not (0 <= i < SE_COUNT):
                 raise BakeError(f'{path}: big.{k}: not an effect id (0..{SE_COUNT - 1})')
             self.big[i] = self.big_entry(v, f'big.{k}', path)
+
+    def merge(self, path):
+        """The audition's designs (AA_AUDIO_AUDITION) beside the game's,
+        under ids the game does not use."""
+        with open(path, 'rb') as f:
+            t = tomllib.load(f)
+        for kind, into, entry in (('sfx', self.sfx, self.entry), ('big', self.big, self.big_entry)):
+            for k, v in t.get(kind, {}).items():
+                i = parse_id(k)
+                if not (0 <= i < SE_COUNT) or i in self.sfx or i in self.big:
+                    raise BakeError(f'{path}: {kind}.{k}: not a free effect id')
+                into[i] = entry(v, f'{kind}.{k}', path)
 
     @staticmethod
     def entry(v, name, path):
@@ -535,7 +562,7 @@ def max_simultaneous(times):
     return mx
 
 
-def make_song(seq, imap, res, layered, report):
+def make_song(seq, imap, res, layered, report, bass=False):
     notes, bends, drops = song_material(seq, imap, res, report)
     count, need = {}, {}
     track_preset = {}                   # which preset each DS track mostly plays
@@ -552,7 +579,7 @@ def make_song(seq, imap, res, layered, report):
     # Only a bass that would be lost outright counts: one that borrows a
     # kept preset's channel through another family (19 is in two) plays
     # already.
-    if os.environ.get('AA_AUDIO_BASS') == '1' and KIT in kept \
+    if (bass or os.environ.get('AA_AUDIO_BASS') == '1') and KIT in kept \
             and not any(q in FAMILIES[2] for q in kept):
         basses = [p for p in order if p in FAMILIES[2] and p not in kept
                   and not any(q in fam for fam in FAMILIES if p in fam for q in kept)]
@@ -957,6 +984,39 @@ def c_sfx(gestures, index, extra, progsets, bigs):
     return '\n'.join(out) + '\n'
 
 
+LABEL_CHARS = set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 :,-')
+LABEL_MAX = 21
+
+
+def audition_labels(songs):
+    """The sound-test ROM's words beside each number (audition.toml's
+    [label]): every track's (its DS name where it has no label) and the
+    labelled effects'."""
+    with open(AUDITION_TOML, 'rb') as f:
+        t = tomllib.load(f).get('label', {})
+    labels = {}
+    for kind in ('track', 'effect'):
+        labels[kind] = {}
+        for k, v in t.get(kind, {}).items():
+            if len(v) > LABEL_MAX or not set(v) <= LABEL_CHARS:
+                raise BakeError(f'{AUDITION_TOML}: label.{kind}.{k}: over {LABEL_MAX} '
+                                'characters, or one the jukebox cannot draw')
+            labels[kind][parse_id(k)] = v
+    track = [None] * TRACK_SLOTS
+    for s in songs:
+        if s['index'] < TRACK_SLOTS:
+            track[s['index']] = labels['track'].get(s['index'], s['name'][:LABEL_MAX])
+    effect = [labels['effect'].get(i) for i in range(SE_COUNT)]
+
+    def table(name, items):
+        out = [f'static const char *const {name}[{len(items)}] = {{']
+        out += [f'\t{json.dumps(v) if v else "0"},' for v in items]
+        return out + ['};']
+    return (['/* The sound-test ROM\'s words beside each number (assets/audio/audition.toml) */',
+             '#define AA_AUDIO_LABELS 1']
+            + table('aa_track_label', track) + table('aa_effect_label', effect) + [''])
+
+
 def bake(report=None):
     """-> (header text, songs, gestures, parts, resolver)."""
     if report is None:
@@ -971,6 +1031,14 @@ def bake(report=None):
     smap = SfxMap()
     layered = load_layered()
     songs = [make_song(seqs[n], imap, res, layered, report) for n in sorted(tracks) if n in seqs]
+    if AUDITION:
+        for n in AUDITION_BASS_TRACKS:
+            if n in seqs:
+                s = make_song(seqs[n], imap, res, layered, report, bass=True)
+                s['index'] = n + AUDITION_BASS_OFFSET
+                s['name'] = s['name'] + ' (D27 B: the bass)'
+                songs.append(s)
+        smap.merge(AUDITION_TOML)
     gestures, index, extra, progsets, bigs = build_sfx(smap, layered, report)
     for g in gestures:
         if g['steps']:
@@ -1005,6 +1073,8 @@ def bake(report=None):
         h.append('\t' + ', '.join(f'0x{v:02X}' for v in slot_of[i:i + 16]) + ',')
     h.append('};')
     h.append('')
+    if AUDITION:
+        h += audition_labels(songs)
     sfx_text = c_sfx(gestures, index, extra, progsets, bigs)
     n_notes = sum(len(g['steps']) for g in gestures)
     # the counts tools/aa_budget.py sizes the tables from, beside the hash
