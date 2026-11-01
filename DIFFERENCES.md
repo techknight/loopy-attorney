@@ -654,7 +654,9 @@ it stands. What has not been measured on the original yet is under
   falls. The murmur leaves the effects channel free, so the text keeps its blips
   under it. The two long ambiences (0x3F, the courtroom's, and 0x61,
   SE037; 106 seconds each on the DS) play on the music's channels
-  while no music sounds: the murmur looped, and the low pad held. They
+  while no music sounds: the murmur looped, and a low organ chord held
+(the DS's pad, as low as it sounds there, barely sounds on the Loopy's
+synth and dies). They
   stop when the game makes music sound again or stops the effect. Over
   music they play once with the music paused, like the rest. (Decision
   D28. No switch; the one-channel designs remain as the fall-back.)

@@ -762,13 +762,13 @@ duration = 2000
 
 [big.0x61]
 for = "an ambience held (SE037, 106 s), in sections 5 and 13"
-why = "the wave's low dull pad (34-48) as a drone on two channels a semitone apart, never released while the music is silent"
-programs = [90, -1, -1, 90]
+why = "candidate C of the sound test, the user's pick (2026-11-01): the organ (program 16) at 41 with 48, a fifth over it, struck once and never released while the music is silent; the organ sustains for as long as it is held. The first draft, the wave's low dull pad (34-48) a semitone apart at 41/40, was heard on the console as \"a very quiet rapid fire series of clicks and then nothing\": that low, the pad barely sounds and dies"
+programs = [16, -1, -1, 16]
 priority = "ambient"
 hold = 106
 steps = [
     {at = 0, ch = 0, note = 41, gate = 0},
-    {at = 16, ch = 3, note = 40, gate = 0},
+    {at = 16, ch = 3, note = 48, gate = 0},
 ]
 duration = 2000
 
