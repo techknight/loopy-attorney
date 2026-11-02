@@ -548,9 +548,7 @@ static void StartPart(AaGlobals *g, unsigned part)
 // the banner shown once "now"'s y is 0 or less and at rest when its own y
 // would pass 0x41 -- y 0x40, the 23rd frame (SELECT_RISE). The DS's plates
 // leave the touch screen meanwhile, so the strip's words go off.
-#ifndef AA_CASE_BANNER
-#define AA_CASE_BANNER  1               // 0 leaves the banner out (DIFFERENCES.md)
-#endif
+// (AA_CASE_BANNER, src/aa_title.h, says whether it is drawn.)
 #define BANNER_X        (0x28 - 8)
 #define BANNER_FROM     (0x38 + 0xC0)
 #define BANNER_STEP     8

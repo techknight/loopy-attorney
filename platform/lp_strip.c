@@ -255,6 +255,7 @@ void LP_StripLoading(void)
 // which is what the first capture showed.
 #define KEY_GAP   5
 #define LABEL_GAP 14
+#define CONTINUE_KEYS_X 176     // Continue's keys, right of its two rows
 #define STRIP_ROW_H 16          // a row of the font, the mouse's target height
 
 // The key a label names, as the core's bit: what a click on the label
@@ -444,19 +445,20 @@ static void TitleDraw(const AaGlobals *g)
 		// Continue's plates (conti0, conti1): with a suspended game both,
 		// "From save point." and "From chapter start.", Up and Down
 		// between them; otherwise the second alone, the DS's one plate.
+		// Too wide for one row together, so one a row, the keys at the
+		// right.
 		static const char *const rows[2] = { "From save point.", "From chapter start." };
-		unsigned i;
+		unsigned i, first = title_count > 1u ? 0u : 1u;
 
-		for (i = title_count > 1u ? 0u : 1u; i < 2u; ++i) {
+		for (i = first; i < 2u; ++i) {
+			int y = i == first ? LABEL_Y : LABEL2_Y;
+
 			if (!(blink && title_cursor == i))
-				x = ChoiceWord(rows[i], x, LABEL_Y, title_cursor == i ? C_KEY : C_LABEL,
-				               title_list, i, AA_KEY_A);
-			else
-				x += WordWidth(rows[i]);
-			x += LABEL_GAP;
+				ChoiceWord(rows[i], LABEL_X, y, title_cursor == i ? C_KEY : C_LABEL,
+				           title_list, i, AA_KEY_A);
 		}
-		x = Label("A", "OK", LABEL_X, LABEL2_Y);
-		Label("B", "Back", x, LABEL2_Y);
+		Label("A", "OK", CONTINUE_KEYS_X, LABEL_Y);
+		Label("B", "Back", CONTINUE_KEYS_X, LABEL2_Y);
 	} else if (what == AA_TITLE_MENU_QUESTION) {
 		// The save question and the erase prompt (src/aa_save.c): Yes
 		// and No side by side as the DS's plates are, Left or Right

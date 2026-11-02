@@ -4576,8 +4576,12 @@ static void test_title(void)
 			}
 			TouchFrame(&ctx, &g, &idle);
 		}
-		CHECK(first == 0xC0 && rising && rested && bx == 0x20 && ep == 0);
-		CHECK(shown > 30 && gaps > 0 && !AaTitle_Banner(&g, &ep, &bx, &by));
+		if (AA_CASE_BANNER) {
+			CHECK(first == 0xC0 && rising && rested && bx == 0x20 && ep == 0);
+			CHECK(shown > 30 && gaps > 0 && !AaTitle_Banner(&g, &ep, &bx, &by));
+		} else {
+			CHECK(shown == 0);
+		}
 	}
 	TOUCH_UNTIL(g.state != 1, 400, &idle);
 	CHECK(g.state == 3 && g.sub_state == 0 && g.section == 0);

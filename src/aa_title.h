@@ -91,6 +91,14 @@ int AaTitle_SettingOn(unsigned i);
 #ifndef AA_SELECT_ART_FIT
 #define AA_SELECT_ART_FIT 1
 #endif
+// The case banner when an episode is chosen (AaTitle_Banner). Off by
+// default: its frames cost more than the select's did (about 32 frames of
+// its two seconds from under 13 ms to 17-25 ms on LoopyMSE, LOADTRACE
+// against perf56), and nothing may make a frame slower now (the user,
+// 2026-11-01). 1 draws it (DIFFERENCES.md).
+#ifndef AA_CASE_BANNER
+#define AA_CASE_BANNER 0
+#endif
 // Whether a case's art is up on the episode select with the plates at
 // rest, so Up and Down scroll it (the strip's hint).
 int AaTitle_TopArt(const AaGlobals *g);
