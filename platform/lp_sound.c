@@ -28,6 +28,7 @@
 #include "lp_clock.h"
 #include "lp_input.h"
 #include "lp_port.h"
+#include "lp_scene.h"
 #include "aa_sound.h"
 
 // The music calls in a LOADTRACE capture ('u' marks: the call in the top
@@ -440,12 +441,38 @@ void AaPort_MusicStop(void)
 #endif
 }
 
+// **A shout from the court record waits for its picture.** On the DS the
+// record is on the touch screen: X there puts "Take That!" (or
+// "Objection!") on the top screen and starts its voice in the same frame
+// (sub_02031514). The port's record has the whole view and the room's
+// picture has to come back before the shout can show (platform/lp_game.c,
+// LP_SceneGiveBack), long enough on the console for "Take that!" to have
+// finished first (the user, perf52). So a shout (the voice clips, ids
+// 400-405) started while the record holds the view is held, and starts on
+// the frame the room comes back with the shout drawn over it.
+// DIFFERENCES.md, "A shout from the court record".
+static unsigned shout_held = 0xFFFFu;
+
+void LP_SoundShoutRelease(void)
+{
+	unsigned n = shout_held;
+
+	if (n == 0xFFFFu || LP_SceneLent())
+		return;
+	shout_held = 0xFFFFu;
+	AaPort_EffectStart(n);
+}
+
 // sub_02060BB8 on the effect handle: the effect's gesture -- its big
 // design first, where it has one (above). An id with no design
 // (assets/audio/sfx.toml; 0x6F, which has no sequence either) counts and
 // stays silent.
 void AaPort_EffectStart(unsigned number)
 {
+	if (number >= 400u && number <= 405u && LP_SceneLent()) {
+		shout_held = number;
+		return;
+	}
 	number = EffectId(number);
 #ifdef AA_HAVE_AUDIO
 	if (sound_up) {
@@ -476,6 +503,8 @@ void AaPort_EffectStart(unsigned number)
 // id is not sounding and nothing is done, as on the DS.
 void AaPort_EffectStop(unsigned number)
 {
+	if (number == shout_held)
+		shout_held = 0xFFFFu;
 	number = EffectId(number);
 	if (sound_up && number == effect_last) {
 #ifdef AA_HAVE_AUDIO
@@ -495,6 +524,7 @@ void AaPort_EffectStop(unsigned number)
 // from Start.
 void AaPort_EffectsStop(void)
 {
+	shout_held = 0xFFFFu;
 	if (!sound_up)
 		return;
 #ifdef AA_HAVE_AUDIO

@@ -72,6 +72,7 @@
 
 #include "lp_anim.h"
 #include "lp_clock.h"
+#include "lp_input.h"
 #include "lp_platform.h"
 #include "lp_trace.h"
 #include "lp_fade.h"
@@ -1449,6 +1450,9 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		LP_ChoiceRepalette();
 		LP_Layer2Repalette();
 	}
+	// A shout presented from the record starts with the room it is
+	// drawn over (platform/lp_sound.c).
+	LP_SoundShoutRelease();
 	LP_RecordPrepare(&g);
 	// The frame's clear came before the logic. If the logic changed the
 	// backdrop -- a picture loaded, the slide strip moved, the view

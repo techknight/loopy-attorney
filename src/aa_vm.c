@@ -1407,7 +1407,12 @@ static int Op3F(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	return 1;
 }
 
-// 40, 0x0202BF38: the sprite of ID 0x1F hidden.
+// 40, 0x0202BF38: the sprite of ID 0x1F hidden -- in its record, as the
+// DS does (0x0202BF64: 0x200 into the record's +0x8, its first OAM word),
+// so the sprites' pass (AaSprite_Pass) hides its entry from then on. The
+// evidence examine's mark is that sprite: hiding the entry alone, the
+// pass put it back the next frame, and the mark stayed on screen past
+// the cut away from the photo (case 3's gate, the user, perf52).
 static int Op40(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 {
 	AaSprite *sp = Sprite(g, 0x1F);
@@ -1415,7 +1420,7 @@ static int Op40(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 	(void) pad;
 	ctx->flags &= ~AA_CF_BIT10;
 	if (sp)
-		AaPort_ScriptSpriteHide(sp->oam);
+		sp->attr0 = 0x200u;
 	ctx->pc += 1;
 	return 0;
 }

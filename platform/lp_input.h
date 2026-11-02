@@ -62,5 +62,8 @@ void LP_SoundInit(void);
 // Silent through a sticker print, and the song on again after it.
 void LP_SoundSuspend(void);
 void LP_SoundResume(void);
+// A shout held while the court record had the view, started once the
+// room is back (platform/lp_sound.c); once a frame, after the give-back.
+void LP_SoundShoutRelease(void);
 
 #endif

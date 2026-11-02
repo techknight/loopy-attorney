@@ -662,6 +662,14 @@ synth and dies). They
   stop when the game makes music sound again or stops the effect. Over
   music they play once with the music paused, like the rest. (Decision
   D28. No switch; the one-channel designs remain as the fall-back.)
+- **A shout from the court record waits for the room.** On the DS the
+  record is on the touch screen, so presenting from it puts "Take That!"
+  or "Objection!" on the top screen and starts its voice in the same
+  frame. The port's record has the whole view, and the room's picture
+  has to come back before the shout can be drawn over it: on the
+  console long enough for "Take that!" to finish before it showed. So a
+  shout started while the record has the view starts on the frame the
+  room comes back instead. (No switch.)
 
 ## Cartridge
 

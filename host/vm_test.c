@@ -2651,17 +2651,34 @@ static void test_script_sprites(void)
 	CHECK(port_trace.sprite_arts == 0 && port_trace.sprite_oam_slot == 0x2A);
 	CHECK(!(scene.sprite[0].flags & AA_SPF_HIDDEN));
 
-	// 40 hides the OAM entry of ID 0x1F, if it is there at all.
+	// 40 hides ID 0x1F in its record (0x0202BF64: 0x200 into +0x8), so
+	// the sprites' pass keeps its entry hidden frame after frame. Hiding
+	// the entry alone, the next pass put the evidence examine's mark back.
 	{
 		static const uint16_t t[] = { 0x40, 0x7F };
+		unsigned hidden;
 
 		Start(&ctx, &g, t);
 		scene.sprite[2].id = 0x1F;
-		scene.sprite[2].oam = 0x2B;
+		scene.sprite[2].attr0 = 0x0040;         // shown, at y 0x40
 		ctx.flags = AA_CF_BIT10;
 		AaVm_Run(&ctx, &g, &idle);
-		CHECK(port_trace.sprites_hidden == 1 && port_trace.sprite_hidden == 0x2B);
+		CHECK(scene.sprite[2].attr0 == 0x200);
 		CHECK(!(ctx.flags & AA_CF_BIT10) && ctx.pc == t + 1);
+		// The rest free, so each pass hides all eight entries: sixteen in
+		// two passes only if the mark's stays hidden as well.
+		{
+			unsigned i;
+
+			for (i = 0; i < AA_SCRIPT_SPRITES; ++i)
+				if (i != 2)
+					scene.sprite[i].id = AA_SPRITE_FREE;
+		}
+		hidden = port_trace.sprites_hidden;
+		ctx.flags &= ~AA_CF_FIXED_SPEED;
+		AaSprite_Pass(&ctx, &g);
+		AaSprite_Pass(&ctx, &g);
+		CHECK(port_trace.sprites_hidden == hidden + 2u * AA_SCRIPT_SPRITES);
 	}
 
 	// ID 0x1F (the evidence examine's mark) goes up as any other does

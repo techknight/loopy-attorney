@@ -45,6 +45,7 @@
 #include "lp_anim.h"
 #include "lp_clock.h"
 #include "lp_fade.h"
+#include "lp_input.h"
 #include "lp_icon.h"
 #include "lp_layer2.h"
 #include "lp_choice.h"
@@ -590,6 +591,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 		LP_ChoiceRepalette();
 		LP_Layer2Repalette();
 	}
+	LP_SoundShoutRelease();                 // a held shout, with the room (lp_sound.c)
 	if (!LP_RecordView(&g)) {
 		LP_SpriteUnderCheck(&display);  // before the characters: see lp_sprite.c
 		LP_AnimDraw(&g);
