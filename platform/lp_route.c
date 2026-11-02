@@ -127,9 +127,11 @@ void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 	// section LP_ROUTE_SAVE_SECTION, Start, Yes to "Save game and suspend
 	// play?", and then nothing more. The suspend stays in the battery RAM
 	// (LoopyMSE's <rom>.sav), and Continue resumes at that line. Start
-	// is pressed again after five seconds with no question.
+	// is pressed again after five seconds with no question, three times
+	// at most: a line the game does not take Start on (an examine's
+	// prompt) gives up and lets the route go on rather than hold it.
 	{
-		static unsigned save_phase, save_wait;
+		static unsigned save_phase, save_wait, save_tries;
 
 		if (save_phase == 0 && g->section == LP_ROUTE_SAVE_SECTION
 		    && ctx->message == LP_ROUTE_SAVE_MSG && g->state == 3 && sit == AA_RS_TEXT) {
@@ -148,6 +150,11 @@ void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 				if (g->card_option == 0)
 					save_phase = 2;
 			} else if (--save_wait == 0) {
+				if (++save_tries >= 3) {
+					save_phase = 4;         // the route's again
+					printf("R save refused\n");
+					return;
+				}
 				save_wait = 300;
 				pad->pressed = AA_KEY_START;
 			}
