@@ -208,8 +208,8 @@ static const Step script[] = {
 };
 #elif LP_MOUSE_TOUR == 6
 // **The title's Settings** (the ordinary boot): "Settings" by its word,
-// the skip changed by a click on its row in the view, "B Back", then
-// "New Game".
+// the skip changed by a click on its row in the view and the text box
+// stepped by a click on its own, "B Back", then "New Game".
 static const Step script[] = {
 	{ OP_WAIT, U_TITLE_MENU, 0 },
 	{ OP_PAUSE, 60, 0 },
@@ -217,6 +217,8 @@ static const Step script[] = {
 	{ OP_WAIT, U_SETTINGS, 0 },
 	{ OP_PAUSE, 90, 0 },
 	{ OP_CHOICE, 0, 0 },            /* the skip's row: on */
+	{ OP_PAUSE, 90, 0 },
+	{ OP_CHOICE, 1, 0 },            /* the text box's row: Checker */
 	{ OP_PAUSE, 90, 0 },
 	{ OP_KEY, AA_KEY_B, 0 },        /* "B Back" */
 	{ OP_WAIT, U_TITLE_MENU, 0 },

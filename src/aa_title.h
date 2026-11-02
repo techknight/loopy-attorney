@@ -67,13 +67,10 @@ void AaPort_TitleReset(void);
 #define AA_TITLE_MENU_BLINK    0x80u
 #define AA_TITLE_SETTINGS      2u       // the menu's cursor on Settings
 
-// **The port's settings** (the title's Settings screen): each a switch,
-// listed in the view over the dimmed logo. Whether the screen is up and
-// which row the cursor is on; each row's name and state.
-#define AA_SETTINGS 1u
+// **The port's settings screen** (the list is src/aa_settings.h's), in
+// the view over the dimmed logo: whether it is up, and which row the
+// cursor is on.
 int AaTitle_SettingsUp(const AaGlobals *g, unsigned *cursor);
-const char *AaTitle_SettingName(unsigned i);
-int AaTitle_SettingOn(unsigned i);
 
 // The port's switches on the title and the episode select (their
 // readings are in src/aa_title.c; DIFFERENCES.md): every case offered

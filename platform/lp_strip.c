@@ -62,6 +62,7 @@
 #include "aa_touch.h"
 #include "aa_font_gen.h"
 #include "aa_title.h"
+#include "aa_settings.h"
 #include "aa_save.h"
 #include "aa_touch_inv.h"
 #include "aa_gen/aa_picture_gen.h"
@@ -772,8 +773,8 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 // **The title's Settings screen** (src/aa_title.c, mode 1 phase 5): the
 // list in the view, over the logo the screen has dimmed, in the strip's
 // own inks -- "Settings" and the chosen row's name in the keys' (entry 9
-// is a dark grey at the title), the rest and each state, at the right,
-// in white. A click on a row chooses it and changes it (the list's A).
+// is a dark grey at the title), the rest and each value, at the right,
+// in white. A click on a row chooses it and steps it (the list's A).
 // Kept inside the view's safe area: 32 in from the sides, the first row
 // 72 down.
 #define SET_TITLE_Y 40
@@ -800,9 +801,9 @@ void LP_SettingsDraw(const AaGlobals *g)
 	list = LP_MouseList(SettingsCursor, g, AA_KEY_UP, AA_KEY_DOWN, 1);
 	for (i = 0; i < AA_SETTINGS; ++i) {
 		int y = SET_TOP + (int) i * SET_ROW;
-		const char *v = AaTitle_SettingOn(i) ? "On" : "Off";
+		const char *v = AaSettings_ValueName(i);
 
-		Word(AaTitle_SettingName(i), SET_LEFT, y, i == cur ? C_KEY : C_LABEL);
+		Word(AaSettings_Name(i), SET_LEFT, y, i == cur ? C_KEY : C_LABEL);
 		Word(v, SET_RIGHT - WordWidth(v), y, C_LABEL);
 		LP_MouseTarget(SET_LEFT - 8, y, SET_RIGHT - SET_LEFT + 16, STRIP_ROW_H,
 		               AA_MT_CHOOSE, list, i, AA_KEY_A);

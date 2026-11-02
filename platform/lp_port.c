@@ -54,6 +54,7 @@
 #include "lp_strip.h"
 #include "lp_text.h"
 #include "aa_title.h"
+#include "aa_settings.h"
 #include "aa_pack.h"
 
 // What the backend was asked for and could not do. Counted rather than
@@ -814,14 +815,12 @@ int AaPort_SaveEraseSlot(unsigned n)
 	return 1;
 }
 
-// **The port's settings** (the title's Settings, src/aa_title.c): one
-// byte of its own block, bit 0 skipping unread text. Apart from the
+// **The port's settings** (the title's Settings, src/aa_settings.h): one
+// byte of its own block, as AaSettings_Byte packs them. Apart from the
 // DS's record, so the erase prompt, which clears that, leaves them.
-#define SETTING_SKIP_ALL 0x01u
-
 void AaPort_SettingsSave(void)
 {
-	uint8_t s = AaVm_SkipAll() ? SETTING_SKIP_ALL : 0u;
+	uint8_t s = (uint8_t) AaSettings_Byte();
 
 	LP_SaveWrite(LP_SAVE_OFF_SETTINGS, &s, 1);
 }
@@ -831,7 +830,7 @@ void LP_SettingsLoad(void)
 	uint8_t s;
 
 	if (LP_SaveRead(LP_SAVE_OFF_SETTINGS, &s, 1))
-		AaVm_SetSkipAll((s & SETTING_SKIP_ALL) != 0);
+		AaSettings_FromByte(s);
 }
 
 int AaPort_SaveHeader(uint8_t *progress)

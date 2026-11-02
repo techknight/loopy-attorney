@@ -17,6 +17,7 @@
 #include "aa_touch.h"
 #include "aa_element.h"
 #include "aa_title.h"
+#include "aa_settings.h"
 #include "aa_save.h"
 
 PortSave port_save;
@@ -855,6 +856,7 @@ void AaPort_SettingsSave(void)
 {
 	port_save.settings_writes++;
 	port_save.settings_skip = AaVm_SkipAll();
+	port_save.settings_byte = AaSettings_Byte();
 }
 
 void AaPort_SavePlaces(AaGlobals *g)

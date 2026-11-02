@@ -394,7 +394,7 @@ it stands.
   unblended (WIN0 lines 0-95, the context's +0x39B): a character fading
   then is whole above that line and fading below it. The port cuts the
   whole character at once. (platform/lp_anim.c, FadedOut; no switch.)
-- **The dialogue box is opaque.** On the DS the box's layer is blended
+- **The dialogue box is opaque, by default.** On the DS the box's layer is blended
   with what lies under it: the blend control every fade leaves behind
   (`0x1D42`, alpha `0x071F`; `sub_02016F04`) adds seven sixteenths of
   the scene to the box's dark blue, so the benches and a character's
@@ -406,11 +406,26 @@ it stands.
   Sahwit's breakdown -- and the script's own sprites at priority 2,
   below the box's BG1 at 1: the floor plan's markers) are drawn under
   it here too, and so are hidden where the DS would show them dimly.
-  (No switch.) Two see-through boxes were tried on the console and
+  Two see-through boxes were tried on the console and
   dropped. A mid-frame palette swap was thrown late by the frame copy's
   DMA bursts, leaving snow. The VDP's two-screen blend needed more tile
   uploads than a blank holds, also leaving snow, and it slowed every
   talking scene. In their place, the peek, below.
+  The title's Settings offer three patterns in its place ("Text box":
+  Black, the default, is the solid box). Each puts the box's colour on
+  some of the body's pixels and leaves the scene on the rest, which a
+  television blurs into a tint, as the gavel's burst does: **Checker**
+  every other pixel, the phase turned each row (half the scene, near the
+  DS's seven sixteenths); **Dense** three pixels of each two by two (a
+  quarter of the scene, the text easiest to read); **Lines** every other
+  row. The frame, the name tag and the text are drawn as before, and the
+  pattern keeps to the screen's pixels, so it stands still as the box
+  slides. It costs time: with the scene showing, what lies behind the
+  box (a character's lower half, the benches) is drawn again every frame
+  where the box meets it, instead of being left alone.
+  (platform/lp_window.c, PatternRun; the setting in src/aa_settings.c,
+  and `AA_BOX_STYLE_DEFAULT` sets a fresh cartridge's style for capture
+  builds.)
 - **Hold Down to hide the dialogue box.** The port's own. While
   the box is up and nothing is open over it, holding Down hides the
   box, its name tag, its arrow and its line, and shows the scene whole:
@@ -787,14 +802,15 @@ synth and dies). They
   a third word, Settings, in the place the DS gives a third plate (its
   language switch, which the English cartridge never shows). Up and Down
   go round the three. Settings darkens the logo and lists the settings
-  in the view, each with its state at the right; Up and Down choose
-  one, A, Left or Right change it (a click on its row does both), and B
-  goes back to the title, keeping them in the cartridge's save memory
-  apart from the saved game, so erasing the save leaves them. There is
-  one so far, "Skip unread text": off (as on a new cartridge), B
-  fast-forwards only lines already read, as on the DS; on, every line.
-  (The capture builds that hold B through a case keep it on:
-  AA_SKIP_ALL.)
+  in the view, each with its value at the right; Up and Down choose
+  one, A or Right step it to the next value and Left to the one before
+  (a click on its row chooses it and steps it), and B goes back to the
+  title, keeping them in the cartridge's save memory apart from the
+  saved game, so erasing the save leaves them. There are two. "Skip
+  unread text": off (as on a new cartridge), B fast-forwards only lines
+  already read, as on the DS; on, every line. (The capture builds that
+  hold B through a case keep it on: AA_SKIP_ALL.) "Text box": Black,
+  Checker, Dense or Lines (the dialogue box, above).
 - **The episode select shows every case's art, whole, at 176
   colours.** The DS keeps a sepia courthouse for the case in play and
   reveals a case's 256 x 384 art once it is finished, sliding it down

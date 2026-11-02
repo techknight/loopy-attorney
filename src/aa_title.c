@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "aa_title.h"
+#include "aa_settings.h"
 #include "aa_anim.h"
 #include "aa_element.h"
 #include "aa_render.h"
@@ -354,35 +355,10 @@ static struct {
 } tm;
 
 // **The port's settings** (mode 1 phase 5; DIFFERENCES.md, "Settings on
-// the title"): a list of switches over the logo, dimmed by the banner's
-// dim at this level (sub_0201C088 kind 3 keeps (31 - level) / 32 of each
-// channel). Each is a name, its state and its flip.
+// the title"): the list (src/aa_settings.c) over the logo, dimmed by the
+// banner's dim at this level (sub_0201C088 kind 3 keeps (31 - level) / 32
+// of each channel).
 #define SETTINGS_DIM 0x18u
-
-static const char *const setting_name[AA_SETTINGS] = {
-	"Skip unread text",             // B fast-forwards every line, not only those read
-};
-
-int AaTitle_SettingOn(unsigned i)
-{
-	switch (i) {
-	case 0: return AaVm_SkipAll();
-	default: return 0;
-	}
-}
-
-static void SettingFlip(unsigned i)
-{
-	switch (i) {
-	case 0: AaVm_SetSkipAll(!AaVm_SkipAll()); break;
-	default: break;
-	}
-}
-
-const char *AaTitle_SettingName(unsigned i)
-{
-	return i < AA_SETTINGS ? setting_name[i] : "";
-}
 
 // sub_02025CCC: how many episodes the select offers, the progress byte's
 // case half -- capped at four, since the fifth case is not in the port.
@@ -467,7 +443,8 @@ static void MenuMode(AaGlobals *g, const AaPad *pad)
 			tm.count = 0;
 		}
 		return;
-	case 5:         /* the port's settings: Up and Down a row, A, Left or Right flips, B back */
+	case 5:         /* the port's settings: Up and Down a row, A or Right the next
+			   value, Left the one before, B back */
 		if ((pad->pressed & (AA_KEY_UP | AA_KEY_DOWN)) && AA_SETTINGS > 1u) {
 			AaSound_Effect(EFFECT_MOVE);
 			tm.setting = (pad->pressed & AA_KEY_DOWN) ? (tm.setting + 1u) % AA_SETTINGS
@@ -475,7 +452,7 @@ static void MenuMode(AaGlobals *g, const AaPad *pad)
 			AaPort_TitleMenu(AA_TITLE_MENU_SETTINGS, tm.setting, AA_SETTINGS);
 		} else if (pad->pressed & (AA_KEY_A | AA_KEY_LEFT | AA_KEY_RIGHT)) {
 			AaSound_Effect(EFFECT_MOVE);
-			SettingFlip(tm.setting);
+			AaSettings_Step(tm.setting, (pad->pressed & AA_KEY_LEFT) ? -1 : 1);
 		} else if (pad->pressed & AA_KEY_B) {
 			AaSound_Effect(EFFECT_BACK);
 			AaPort_SettingsSave();

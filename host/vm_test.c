@@ -31,6 +31,7 @@
 
 #include "check.h"
 #include "aa_title.h"
+#include "aa_settings.h"
 #include "aa_save.h"
 #include "port.h"
 
@@ -4610,9 +4611,12 @@ static void test_title(void)
 	{
 		// Down goes round New Game, Continue and the port's Settings,
 		// Up back; A on Settings opens the settings screen, where A
-		// changes the skip and B goes back, writing it.
+		// changes the skip, Down goes to the box, A and Right step it
+		// on and Left back, round, and B goes back, writing them all.
 		static const AaPad up_key = { 0, AA_KEY_UP };
 		static const AaPad b_key = { 0, AA_KEY_B };
+		static const AaPad left_key = { 0, AA_KEY_LEFT };
+		static const AaPad right_key = { 0, AA_KEY_RIGHT };
 
 		TouchFrame(&ctx, &g, &down_key);
 		CHECK(g.card_option == AA_TITLE_SETTINGS);
@@ -4625,16 +4629,49 @@ static void test_title(void)
 
 		TouchFrame(&ctx, &g, &a_key);
 		CHECK(touch.phase[0] == 5 && port_trace.title_menu == AA_TITLE_MENU_SETTINGS);
-		CHECK(AaTitle_SettingsUp(&g, &row) && row == 0 && !AaTitle_SettingOn(0));
+		CHECK(AaTitle_SettingsUp(&g, &row) && row == 0 && AaSettings_Value(AA_SETTING_SKIP) == 0);
+		CHECK(!strcmp(AaSettings_ValueName(AA_SETTING_SKIP), "Off"));
+		CHECK(AaSettings_BoxStyle() == AA_BOX_BLACK);
 		TouchFrame(&ctx, &g, &a_key);
-		CHECK(AaTitle_SettingOn(0));
+		CHECK(AaSettings_Value(AA_SETTING_SKIP) == 1);
+		CHECK(!strcmp(AaSettings_ValueName(AA_SETTING_SKIP), "On"));
 		CHECK(AaVm_SkipAll() && port_save.settings_writes == 0);
+		TouchFrame(&ctx, &g, &down_key);
+		CHECK(AaTitle_SettingsUp(&g, &row) && row == AA_SETTING_BOX);
+		CHECK(port_trace.title_menu == AA_TITLE_MENU_SETTINGS && port_trace.title_count == AA_SETTINGS);
+		TouchFrame(&ctx, &g, &a_key);
+		CHECK(AaSettings_BoxStyle() == AA_BOX_CHECKER);
+		CHECK(!strcmp(AaSettings_ValueName(AA_SETTING_BOX), "Checker"));
+		TouchFrame(&ctx, &g, &right_key);
+		CHECK(AaSettings_BoxStyle() == AA_BOX_DENSE);
+		TouchFrame(&ctx, &g, &right_key);
+		CHECK(AaSettings_BoxStyle() == AA_BOX_LINES);
+		TouchFrame(&ctx, &g, &right_key);
+		CHECK(AaSettings_BoxStyle() == AA_BOX_BLACK);
+		TouchFrame(&ctx, &g, &left_key);
+		CHECK(AaSettings_BoxStyle() == AA_BOX_LINES);
+		TouchFrame(&ctx, &g, &left_key);
+		CHECK(AaSettings_BoxStyle() == AA_BOX_DENSE);
+		CHECK(AaVm_SkipAll());          // the box's keys leave the skip alone
+		TouchFrame(&ctx, &g, &down_key);
+		CHECK(AaTitle_SettingsUp(&g, &row) && row == AA_SETTING_SKIP);
 		TouchFrame(&ctx, &g, &b_key);
 		CHECK(touch.phase[0] == 2 && port_trace.title_menu == AA_TITLE_MENU_NEW);
 		CHECK(port_save.settings_writes == 1 && port_save.settings_skip == 1);
+		CHECK(port_save.settings_byte == (1u | AA_BOX_DENSE << 1));
 		CHECK(!AaTitle_SettingsUp(&g, &row));
 		CHECK(g.card_option == AA_TITLE_SETTINGS);
-		AaVm_SetSkipAll(0);             // the DS's rule for the tests after
+		// The byte read back; one from before the box (bits 1-2 clear)
+		// reads as Black.
+		AaSettings_FromByte(0);
+		CHECK(!AaVm_SkipAll() && AaSettings_BoxStyle() == AA_BOX_BLACK);
+		AaSettings_FromByte(1u | AA_BOX_LINES << 1);
+		CHECK(AaVm_SkipAll() && AaSettings_BoxStyle() == AA_BOX_LINES);
+		CHECK(AaSettings_Byte() == (1u | AA_BOX_LINES << 1));
+		AaSettings_FromByte(1);
+		CHECK(AaVm_SkipAll() && AaSettings_BoxStyle() == AA_BOX_BLACK);
+		CHECK(!strcmp(AaSettings_Name(AA_SETTINGS), ""));
+		AaSettings_FromByte(0);         // the DS's rule, the box solid, for the tests after
 		TouchFrame(&ctx, &g, &down_key);
 		CHECK(g.card_option == 0);
 		TouchFrame(&ctx, &g, &down_key);
