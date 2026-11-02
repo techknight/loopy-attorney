@@ -348,6 +348,8 @@ static const uint8_t episode_part[AA_TITLE_EPISODES] = { 0x00, 0x01, 0x05, 0x0B 
 // select's slide direction. The DS keeps them in the plates' records.
 static struct {
 	unsigned count;
+	int panel_x;                    // the LOAD panel's (plate 2's +0x3C)
+	int loaded;                     // the slot read gave a save
 } tm;
 
 // sub_02025CCC: how many episodes the select offers, the progress byte's
@@ -419,7 +421,8 @@ static void MenuMode(AaGlobals *g, const AaPad *pad)
 		}
 		return;
 	case 4:         /* 0x0204CAD0: the choice blinks, the plates leave */
-		/* sub_02025180(): unread (docs\title.md, Open) */
+		/* sub_02025180(): resident section 36 (mes_all.bin) to
+		   0x020DAD80, which the port keeps loaded throughout */
 		tm.count++;
 		if (tm.count <= MENU_BLINK) {
 			AaPort_TitleMenu(AA_TITLE_MENU_NEW | ((tm.count - 1u) % 10u < 6u
@@ -545,18 +548,23 @@ static void ChooseStep(AaCtx *ctx, AaGlobals *g, AaTouch *t)
 // back at 0x100, 32 frames of 8, after the first: 33.
 #define CONTINUE_TURN_IN    24u
 #define CONTINUE_BACK       33u
+// The LOAD panel: in from 0x100, 12 a frame, until it would reach 0
+// (0x0204A5BC); back out 8 a frame to 0x100 (0x02049CA8).
+#define CONTINUE_PANEL_FROM 0x100
+#define CONTINUE_PANEL_IN   12
+#define CONTINUE_PANEL_OUT  8
+// The slot read done (0x0204A55C, and 0x0204A5A4 after b3 10's rewrite).
+#define CONTINUE_READ_EFFECT 0x31u
 
 #define CONTINUE_TEXT_X 9
 #define CONTINUE_TEXT_Y 0x36
 
-// **Whether the LOAD panel is up** (mode 4's frame routine draws conti2,
-// 0x0204A86C), for the platform to draw it: from the save's read until
-// the choice has blinked and the screen faded, and not while mode 4 goes
-// back (phase 3, where b3 0 hides the text and the panel slides away).
-// The DS slides it in from the right (x 0x100 less 12 a frame,
-// 0x0204A5BC) and starts the details once it rests; the port starts them
-// at once, so the panel is at rest from the first frame (DIFFERENCES.md).
-int AaTitle_ContinuePanel(const AaGlobals *g)
+// **Whether the LOAD panel is up, and where** (mode 4's frame routine
+// draws conti2, 0x0204A86C), for the platform to draw it: from mode 4's
+// first frame, off the screen at 0x100, sliding in, until the choice has
+// blinked and the screen faded, or until mode 4's way back has slid it
+// out again.
+int AaTitle_ContinuePanel(const AaGlobals *g, int *x)
 {
 	const AaTouch *t = g->touch;
 	unsigned d;
@@ -564,8 +572,12 @@ int AaTitle_ContinuePanel(const AaGlobals *g)
 	if (!t)
 		return 0;
 	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
-	return t->state[d] == AA_TS_TITLE && t->mode[d] == T_MODE_CONTINUE
-	       && t->phase[d] <= 2u && (t->phase[d] != 0 || t->state_b3[d] != 0);
+	if (t->state[d] != AA_TS_TITLE || t->mode[d] != T_MODE_CONTINUE
+	    || (t->phase[d] == 0 && t->state_b3[d] == 0) || t->phase[d] > 3u
+	    || tm.panel_x >= CONTINUE_PANEL_FROM)
+		return 0;
+	*x = tm.panel_x;
+	return 1;
 }
 
 static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
@@ -579,9 +591,36 @@ static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		if (t->state_b3[d] == 0) {
 			/* g[0x23] = 1 unless suspended (sub_0204A2EC [0]) */
 			g->card_option = AaPort_SaveSuspended() ? 0u : 1u;
-			if (AaPort_SaveRead(&part, &g->progress) > 0) {
-				g->section = (uint8_t) part;
-				AaTitle_Message(ctx, g, CONTINUE_TITLE + part);
+			tm.panel_x = CONTINUE_PANEL_FROM;       /* plate 2 at x 0x100 */
+			t->state_b3[d] = 1;
+			return;
+		}
+		if (t->state_b3[d] == 1) {
+			// 0x0204A500: sub_02028388's read. A save gives its part; none
+			// goes by b3 10, which rewrites the header (sub_02028634, not
+			// ported: the port's slot is read, never repaired, here) and
+			// then goes on as a read would, a frame later.
+			tm.loaded = AaPort_SaveRead(&part, &g->progress) > 0;
+			if (!tm.loaded) {
+				t->state_b3[d] = 10;
+				return;
+			}
+			g->section = (uint8_t) part;
+		}
+		if (t->state_b3[d] == 1 || t->state_b3[d] == 10) {
+			AaSound_Effect(CONTINUE_READ_EFFECT);
+			t->state_b3[d] = 2;
+			return;
+		}
+		if (t->state_b3[d] == 2) {
+			// 0x0204A5BC: the panel slides in; the frame it would reach
+			// 0 it is put at 0 and the details start on it.
+			tm.panel_x -= CONTINUE_PANEL_IN;
+			if (tm.panel_x > 0)
+				return;
+			tm.panel_x = 0;
+			if (tm.loaded) {                    /* sub_020287E0 */
+				AaTitle_Message(ctx, g, CONTINUE_TITLE + g->section);
 				t->state_b3[d] = 3;
 				tm.count = 0;
 			} else {
@@ -682,6 +721,10 @@ static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		// the panel; the port kept them up, panel-less, to the end.
 		if (tm.count == 0)
 			AaTitle_Message(ctx, g, AA_TITLE_NO_MESSAGE);
+		// b3 1 moves the panel out from its second frame (0x02049CA8).
+		tm.panel_x = (int) tm.count * CONTINUE_PANEL_OUT;
+		if (tm.panel_x > CONTINUE_PANEL_FROM)
+			tm.panel_x = CONTINUE_PANEL_FROM;
 		if (++tm.count < CONTINUE_BACK)
 			return;
 		t->leaving = 0;

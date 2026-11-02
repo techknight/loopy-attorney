@@ -127,10 +127,14 @@ int AaChoice_PlateY(unsigned n);
 int AaRecord_ScreenUp(const AaGlobals *g);
 unsigned AaRecord_CursorItem(const AaGlobals *g);
 int AaRecord_HasCheck(const AaGlobals *g);
-// The Check's picture has the view (the detail's mode 4, phases 2-5),
+// The Check's picture has the view (the detail's mode 4, phases 2-4),
 // and the item's Check has pages to turn.
 int AaRecord_CheckUp(const AaGlobals *g);
 int AaRecord_CheckPaged(const AaGlobals *g);
+// The second screen's level while a Check is on its way up, up or on
+// its way down (mode 4, phases 0-6), and 0 otherwise: the view is that
+// screen then, so it fades with it.
+unsigned AaRecord_CheckLevel(const AaGlobals *g);
 // The list's elements touched (the DS's pen; on the Loopy, the mouse's
 // click): slot `col` of the page (0x02083950), and the page arrows
 // (0x020839DC on, 0x02083A94 back) on their first touch. The list's own

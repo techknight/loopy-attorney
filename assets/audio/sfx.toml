@@ -98,7 +98,7 @@ steps = [
 ]
 
 [sfx.0x31]
-for = "fired from code behind the talk permission test and at the investigation's screens (todo.md): a menu opening"
+for = "fired from code behind the talk permission test, at the investigation's screens, and as Continue's slot read finishes (0x0204A55C): a menu opening"
 why = "64 ms audible of 96, 40 ms attack, 7.4 x, pitch ~73: a short bright tick"
 program = 96
 priority = "ui"

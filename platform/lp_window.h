@@ -44,8 +44,9 @@ int LP_WindowTag(void);
 // box is down or mid-slide.
 // The reveal's and the part card's panel at (x, y) (platform/lp_window.c).
 void LP_WindowPanel(int x, int y);
-// The title's Continue panel (platform/lp_window.c).
-void LP_WindowContinue(void);
+// The title's Continue panel (platform/lp_window.c), with the texture's
+// left edge at x as it slides (AaTitle_ContinuePanel).
+void LP_WindowContinue(int x);
 // The save question's panel, the same box saying SAVE, with the texture's
 // left edge at x (AaSave_PanelX).
 void LP_WindowSavePanel(int x);

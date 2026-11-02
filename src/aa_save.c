@@ -23,9 +23,10 @@
 //     one screen (DIFFERENCES.md, "Saving");
 //   * the hint plate ("Press START at anytime during the game to save
 //     your data.") has no room in the strip and is not shown;
-//   * Start's "Yes" writes what decision D24 keeps -- the part it was
-//     in, the progress, the places -- and ends at the title as the DS's
-//     does; Continue then starts that part over.
+//   * Start's "Yes" writes the slot as the DS's suspend does -- the part
+//     it was in, the progress, the places and the globals -- and ends at
+//     the title as the DS's does; Continue then goes on from the line
+//     (decision D24 B, state 13's sub-state 4: AaSave_Resume).
 
 #include <string.h>
 
@@ -344,7 +345,8 @@ static int Answered(AaTouch *t)
 {
 	switch (t->request) {
 	case REQ_POP:
-		/* sub_020444E0(sl, depth - 1), sub_02043898(): unread */
+		/* sub_020444E0(sl, depth - 1), sub_02043898() (the touch
+		   screen's sprites hidden): the second screen's */
 		t->leaving = 1;
 		t->request = 0;
 		t->busy_word = 0;
@@ -383,9 +385,10 @@ static void Q_Load(AaGlobals *g)           /* mode 0, 0x02047D38 */
 	t->busy_byte = 2;
 	AaTouch_Layout(t, 0x23);
 	g->card_option = (uint8_t) (g->state_b3 == 0 ? 1 : 0);
-	// **Stand-in**: which routine puts the highlight's machine (+0xE29)
-	// back to its start for this screen is unread; mode 1 waits for it
-	// to arrive, which it could never do from 3 (hidden).
+	// The highlight's machine (+0xE29) back to its start: the DS's store
+	// is in the screen's set-up (0x02047948), before this mode, and it
+	// holds the same 0 when mode 1 first reads it, which waits for it to
+	// arrive and could never do so from 3 (hidden).
 	t->highlight = 0;
 	Mode(t, 1);
 }
@@ -1028,7 +1031,7 @@ static void E_Load(AaGlobals *g)           /* mode 0, 0x020459B8 */
 	AaTouch_Layout(t, 0x23);
 	t->byte_698 = 1;
 	g->card_option = 1;                     /* No */
-	t->highlight = 0;                       /* as Q_Load's stand-in */
+	t->highlight = 0;                       /* as Q_Load's (0x02047948) */
 	Mode(t, 1);
 }
 
@@ -1121,7 +1124,8 @@ static void E_End(AaCtx *ctx, AaGlobals *g)
 {
 	AaTouch *t = g->touch;
 
-	/* sub_02043898(), the display's +0xA4 &= ~0x400: unread */
+	/* sub_02043898() hides the touch screen's sprites, and the
+	   display's +0xA4 &= ~0x400: the second screen's alone */
 	t->byte_698 = 0;
 	AaTitle_Message(ctx, g, AA_TITLE_NO_MESSAGE);
 	g->second_ctx = 0;

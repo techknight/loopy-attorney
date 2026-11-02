@@ -53,7 +53,11 @@
 #ifndef TRACE_EVENTS
 #define TRACE_EVENTS 128
 #endif
+// (Fewer for a run through a long stretch of slow frames, which fills
+// the buffer in about forty.)
+#ifndef TRACE_FLUSH_FRAMES
 #define TRACE_FLUSH_FRAMES 300
+#endif
 
 typedef struct {
 	uint32_t ms;

@@ -4578,6 +4578,24 @@ static void test_title(void)
 	TouchFrame(&ctx, &g, &down_key);
 	CHECK(g.card_option == 1);
 	TouchFrame(&ctx, &g, &a_key);
+	{
+		// The LOAD panel (0x0204A2EC): b3 0 puts it at 0x100, b3 1
+		// reads the slot and plays 0x31, b3 2 slides it in twelve a
+		// frame and types the details where it stops (the 22nd).
+		int px;
+		unsigned k;
+
+		TOUCH_UNTIL(touch.mode[0] == 4 && touch.state_b3[0] == 2, 200, &idle);
+		CHECK(touch.state_b3[0] == 2 && port_trace.effects > 0
+		      && port_trace.effect[port_trace.effects - 1] == 0x31);
+		CHECK(!AaTitle_ContinuePanel(&g, &px));
+		TouchFrame(&ctx, &g, &idle);
+		CHECK(AaTitle_ContinuePanel(&g, &px) && px == 0x100 - 12);
+		for (k = 1; k < 40 && touch.state_b3[0] == 2; ++k)
+			TouchFrame(&ctx, &g, &idle);
+		CHECK(k == 22 && touch.state_b3[0] == 3);
+		CHECK(AaTitle_ContinuePanel(&g, &px) && px == 0);
+	}
 	TOUCH_UNTIL(touch.mode[0] == 4 && touch.phase[0] == 1, 200, &idle);
 	CHECK(touch.mode[0] == 4 && touch.phase[0] == 1 && g.section == 5);
 	CHECK(port_trace.title_menu == AA_TITLE_MENU_CONTINUE);
@@ -4604,6 +4622,25 @@ static void test_title(void)
 	TouchFrame(&ctx, &g, &a_key);
 	TOUCH_UNTIL(touch.mode[0] == 4 && touch.phase[0] == 1, 200, &idle);
 	CHECK(touch.mode[0] == 4 && g.section == 2);
+	{
+		// B: the panel slides back out eight a frame from the second
+		// frame (0x02049CA8), off at 0x100 as mode 1 comes back.
+		static const AaPad b_key = { 0, AA_KEY_B };
+		int px;
+
+		TouchFrame(&ctx, &g, &b_key);
+		CHECK(touch.phase[0] == 3 && AaTitle_ContinuePanel(&g, &px) && px == 0);
+		TouchFrame(&ctx, &g, &idle);
+		CHECK(AaTitle_ContinuePanel(&g, &px) && px == 0);
+		TouchFrame(&ctx, &g, &idle);
+		CHECK(AaTitle_ContinuePanel(&g, &px) && px == 8);
+		TOUCH_UNTIL(touch.mode[0] != 4, 60, &idle);
+		CHECK(touch.mode[0] == 1 && !AaTitle_ContinuePanel(&g, &px));
+		TOUCH_UNTIL(touch.mode[0] == 1 && touch.phase[0] == 2, 200, &idle);
+		TouchFrame(&ctx, &g, &a_key);
+		TOUCH_UNTIL(touch.mode[0] == 4 && touch.phase[0] == 1, 200, &idle);
+		CHECK(touch.mode[0] == 4 && g.section == 2);
+	}
 	TouchFrame(&ctx, &g, &a_key);
 	TOUCH_UNTIL(g.state != 1, 400, &idle);
 	CHECK(g.state == 3 && g.sub_state == 0 && g.section == 2);
@@ -5272,6 +5309,11 @@ static void test_record_check(void)
 	port_trace.arrows = 0;
 	TouchFrame(&ctx, &g, &a_key);
 	CHECK(touch.mode[2] == 4 && touch.phase[2] == 0);
+	// The view fades with the second screen: phase 0 starts it, and it
+	// has made one step by the frame's end.
+	CHECK(AaRecord_CheckLevel(&g) == 0);
+	TouchFrame(&ctx, &g, &idle);
+	CHECK(touch.phase[2] == 1 && display.brightness2 == 1 && AaRecord_CheckLevel(&g) == 1);
 	TOUCH_UNTIL(touch.phase[2] == 3, 60, &idle);
 	CHECK(touch.phase[2] == 3 && AaRecord_CheckUp(&g));
 	CHECK(port_trace.pictures_now == 1 && port_trace.picture_now == 45);
@@ -5279,7 +5321,7 @@ static void test_record_check(void)
 	CHECK(touch.scr[2].taken == 1);         // the page element
 	// Phase 3 waits for the second screen's fade in (0x02090A2C).
 	TOUCH_UNTIL(g.fade2_kind == 0, 40, &idle);
-	CHECK(g.fade2_kind == 0 && touch_last > 0);
+	CHECK(g.fade2_kind == 0 && touch_last > 0 && AaRecord_CheckLevel(&g) == 0);
 	TouchFrame(&ctx, &g, &idle);
 	CHECK(port_trace.arrows >= 1 && port_trace.arrow_y == 0xA0);
 	// Right: page 2, picture 46; Right: 48; Right wraps to 45; Left
@@ -5296,9 +5338,14 @@ static void test_record_check(void)
 	// B: down again, the room's picture back, the detail waiting.
 	TouchFrame(&ctx, &g, &b_key);
 	CHECK(touch.phase[2] == 4 && port_trace.effect[port_trace.effects - 1] == 0x2C);
+	CHECK(AaRecord_CheckUp(&g) && AaRecord_CheckLevel(&g) == 1);
+	// The picture goes once the screen is black; the detail fades in.
+	TOUCH_UNTIL(touch.phase[2] == 5, 40, &idle);
+	CHECK(touch.phase[2] == 5 && !AaRecord_CheckUp(&g) && AaRecord_CheckLevel(&g) == 0x10);
 	TOUCH_UNTIL(touch.mode[2] == 1, 80, &idle);
 	CHECK(touch.mode[2] == 1 && touch.phase[2] == 0);
 	CHECK(port_trace.picture_now == 0x1E && !AaRecord_CheckUp(&g));
+	CHECK(AaRecord_CheckLevel(&g) == 0 && display.brightness2 == 0);
 	CHECK(touch.scr[2].taken == 2);         // two items: the arrows again
 	CHECK(!g.state_trap);
 	// The badge has none: Right to it, and A does nothing.

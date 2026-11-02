@@ -205,22 +205,35 @@ void LP_FadeDimDropCharacter(void)
 		dim_level = 0;          // what is left (the fixed sixteen) is only counted
 }
 
-static uint16_t Scale(uint16_t rgb, unsigned level, int white)
+// **One channel at the level in hand, looked up.** The fade is the same
+// sum on each five-bit channel, so it is worked out once for the 32
+// values whenever the level or the way changes, and each entry is three
+// lookups: the whole palette's pass had cost about 7 ms of the console's
+// frame (tools/lp_cost.py), every frame of every fade.
+static uint8_t chan[32];
+static unsigned chan_level;
+static int chan_white;
+
+static void Chan(unsigned level, int white)
 {
-	unsigned r = (rgb >> 10) & 31u, g = (rgb >> 5) & 31u, b = rgb & 31u;
+	unsigned c;
 
-	if (white) {
-		r += ((31u - r) * level) / LEVELS;
-		g += ((31u - g) * level) / LEVELS;
-		b += ((31u - b) * level) / LEVELS;
-	} else {
-		unsigned keep = LEVELS - level;
+	if (level == chan_level && white == chan_white)
+		return;
+	for (c = 0; c < 32u; ++c)
+		chan[c] = (uint8_t) (white ? c + ((31u - c) * level) / LEVELS
+		                           : (c * (LEVELS - level)) / LEVELS);
+	chan_level = level;
+	chan_white = white;
+}
 
-		r = (r * keep) / LEVELS;
-		g = (g * keep) / LEVELS;
-		b = (b * keep) / LEVELS;
-	}
-	return (uint16_t) ((r << 10) | (g << 5) | b);
+//     black:  c' = c * (0x10 - brightness) / 0x10
+//     white:  c' = c + (0x1F - c) * brightness / 0x10
+// through chan[], which Chan() made for this level.
+static uint16_t Scale(uint16_t rgb)
+{
+	return (uint16_t) (chan[(rgb >> 10) & 31u] << 10 | chan[(rgb >> 5) & 31u] << 5
+	                   | chan[rgb & 31u]);
 }
 
 // One entry as this frame's effects leave it: the dim first, because on
@@ -232,8 +245,10 @@ static uint16_t Compose(unsigned idx, unsigned level, int white)
 
 	if (dim_level && Dimmed(idx))
 		c = DimOne(c, dim_level);
-	if (level)
-		c = Scale(c, level, white);
+	if (level) {
+		Chan(level, white);
+		c = Scale(c);
+	}
 	return c;
 }
 
@@ -261,12 +276,16 @@ uint16_t LP_FadeBase(unsigned idx)
 	return (applied || dim_applied) ? base[idx] : LP_PalGet(idx);
 }
 
-void LP_FadeApply(const AaDisplay *d)
+void LP_FadeApply(const AaDisplay *d, unsigned touch)
 {
 	unsigned level = d ? d->brightness : 0u;
 	int white = d && (d->blend_control & 0xE0u) == 0xA0u;
 	unsigned i;
 
+	if (touch) {
+		level = touch;
+		white = 0;
+	}
 	if (level > LEVELS)
 		level = LEVELS;
 	if (!level && !dim_level) {
@@ -298,6 +317,22 @@ void LP_FadeApply(const AaDisplay *d)
 	    && dim_level == dim_applied && DimWhat() == dim_what_applied
 	    && (!dim_level || LP_AnimCharacterBanks() == dim_banks_applied))
 		return;                         // already on the screen
+	if (level)
+		Chan(level, white);
+#ifndef LP_PAL_TRACE
+	if (level && !dim_level) {
+		// A fade alone, which is most of them: the table on the snapshot
+		// straight into the staged palette, with no call an entry.
+		uint16_t *pal = LP_PalShadow();
+
+		for (i = 0; i < 256; ++i) {
+			unsigned c = base[i];
+
+			pal[i] = (uint16_t) (chan[(c >> 10) & 31u] << 10
+			                     | chan[(c >> 5) & 31u] << 5 | chan[c & 31u]);
+		}
+	} else
+#endif
 	for (i = 0; i < 256; ++i)
 		LP_PalSet(i, Compose(i, level, white));
 	// A pixel of 0 shows the VDP's backdrop colour, not entry 0: a black

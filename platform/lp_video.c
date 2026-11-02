@@ -91,6 +91,12 @@ void LP_PalSet(unsigned idx, uint16_t rgb555)
 	pal_dirty = 1;
 }
 
+uint16_t *LP_PalShadow(void)
+{
+	pal_dirty = 1;
+	return pal_shadow;
+}
+
 void LP_BackdropSet(uint16_t rgb555)
 {
 	backdrop_shadow = rgb555;

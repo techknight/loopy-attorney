@@ -1178,20 +1178,34 @@ void LP_PopupDraw(const AaGlobals *g)
 	pal_mode = POPUP_MODE;          // the record's own screens lay theirs afresh
 }
 
+// The scene's load count the Check's view was last put back for.
+static unsigned check_loads;
+static int check_shown;
+
 void LP_RecordDraw(const AaGlobals *g)
 {
 	if (!LP_RecordUp(g))
 		return;
 	// **The Check**: its picture was loaded as the scene's backdrop
 	// (AaPort_PictureNow), so the view is that backdrop and nothing
-	// drawn on it this frame -- the cast belongs to the room, not to a
-	// report page. The record's own palettes go in again afterwards.
+	// drawn on it -- the cast belongs to the room, not to a report page.
+	// The record's own palettes go in again afterwards. **Put back once
+	// for each picture, not every frame**: nothing else draws in the view
+	// under a Check (lp_game.c's scene_hidden) but the page arrow, which
+	// declares itself, and the whole view restored and sent twice a frame
+	// was most of a Check's frame on the console -- and its fades are the
+	// palette's alone.
 	if (AaRecord_CheckUp(g)) {
-		LP_FbRestoreView();
-		LP_FbTouch(0, 0, LP_FB_W, AA_VIEW_H);
+		if (!check_shown || check_loads != LP_SceneLoads()) {
+			LP_FbRestoreView();
+			LP_FbTouch(0, 0, LP_FB_W, AA_VIEW_H);
+			check_loads = LP_SceneLoads();
+			check_shown = 1;
+		}
 		pal_mode = 0;
 		return;
 	}
+	check_shown = 0;
 	// **The view is the record's while it is up**, which is what D12
 	// settled: the DS's touch screen under it is the backdrop, composed
 	// when the screen changes (above). The screens' palettes land in the
@@ -1225,6 +1239,7 @@ void LP_RecordSync(const AaGlobals *g)
 // out afresh, whichever screen it is.
 void LP_RecordAway(void)
 {
+	check_shown = 0;
 	if (pal_mode != 0) {
 		// The scene's colours back in the range the record borrowed --
 		// `m6-record_30.png` is the office in the record's palette

@@ -161,6 +161,9 @@ void LP_PalSet(unsigned idx, uint16_t rgb555);
 // Reads the staged value back, for effects that walk the whole palette
 // a step at a time (the ending's flash and fade).
 uint16_t LP_PalGet(unsigned idx);
+// The staged palette itself, all 256, for a writer of every entry at once
+// (the fade, platform/lp_fade.c): marked to go at the next present.
+uint16_t *LP_PalShadow(void);
 // The colour behind every layer. Index 0 of the bitmap is transparent on
 // the VDP, so this is what a framebuffer pixel of 0 shows: a picture whose
 // palette uses entry 0 as an ordinary colour sets the backdrop to it.

@@ -13,8 +13,10 @@
 struct AaDisplay;
 
 // Put this frame's fade on the palette. After every other writer, before
-// LP_VideoPresent().
-void LP_FadeApply(const struct AaDisplay *d);
+// LP_VideoPresent(). `touch` is the second screen's level where the view
+// is that screen (a Check, AaRecord_CheckLevel): a fade to black that
+// stands in for the top screen's while it is not 0.
+void LP_FadeApply(const struct AaDisplay *d, unsigned touch);
 
 // The palette as its writers left it is the truth again: a background
 // load, a fade starting. Free when no fade is running.

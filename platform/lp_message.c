@@ -797,7 +797,7 @@ void LP_MessageStep(unsigned held, unsigned pressed)
 	// ...and the fade the core has just stepped, put on the palette: the
 	// Loopy has no brightness register (platform/lp_fade.c). Last, after
 	// every other palette writer this frame.
-	LP_FadeApply(&display);
+	LP_FadeApply(&display, AaRecord_CheckLevel(&g));
 
 	LP_TextStepEnd();
 	LP_TextMark();

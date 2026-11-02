@@ -13,8 +13,8 @@
 //   sub_0202513C   the script, then its sprites        (AaVm_Frame)
 //   sub_0201C5EC   the window's slide                  (AaFrame_Window)
 //   sub_02030290   the item icon window                (AaFrame_IconWindow)
-//   sub_0202FBE4   (untraced, counted nowhere: it moves nothing the port
-//                  models)
+//   sub_0202FBE4   opcode 7B's six-sprite banner (+0x5C), which only
+//                  sections 17 and up use: not here
 //   sub_02019490   the shake, then the game state      (AaFrame_Shake,
 //                                                       AaState_Run)
 //   sub_0203C250   the touch machine's frame           (AaTouch_Frame)
@@ -1574,8 +1574,8 @@ void LP_GameStep(unsigned held, unsigned pressed)
 			LP_WindowPanel(px, AA_PANEL_Y);
 		else if (AaState_CardPanel(&g, &px, &py))
 			LP_WindowPanel(px, py);
-		if (AaTitle_ContinuePanel(&g))
-			LP_WindowContinue();
+		if (AaTitle_ContinuePanel(&g, &px))
+			LP_WindowContinue(px);
 		// The save question's and the erase prompt's, their line on it.
 		if (AaSave_PanelX(&g, &px))
 			LP_WindowSavePanel(px);
@@ -1605,8 +1605,9 @@ void LP_GameStep(unsigned held, unsigned pressed)
 	LP_RecordSync(&g);
 	// The fade the core stepped, on the palette: last, after every other
 	// palette writer this frame (the Loopy has no brightness register).
+	// A Check fades with the second screen, which is what it is.
 	LP_WHERE(0x25);
-	LP_FadeApply(&display);
+	LP_FadeApply(&display, AaRecord_CheckLevel(&g));
 	LP_WHERE(0x26);
 #ifdef LP_LOADTRACE
 	LP_TraceSplit(4);

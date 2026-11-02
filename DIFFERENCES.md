@@ -98,8 +98,9 @@ it stands.
   Check, the cross-examination's card, game state 12. The port has one
   screen, so nothing shows that fade, but it keeps its count frame for
   frame and every one of those waits lasts as long as the DS's. Where
-  the save screens fade the DS's touch screen, the port fades its own
-  view with it, since that is where those screens are. The status
+  the save screens and the record's Check fade the DS's touch screen,
+  the port fades its own view with it, since that is where those
+  screens are. The status
   strip shares the view's palette, so it fades and flashes with the
   view: a white flash whitens the strip too.
 - **The touch screen's functions** -- advancing text, the court record,
@@ -179,8 +180,11 @@ it stands.
   On the DS that picture takes the touch screen; here it takes the
   view, with the scene's cast off it, and the room comes back when B
   or the Back plate takes it down. The DS fades its touch screen out
-  and in round it (`sub_02017AA8`); the port has no second screen to
-  fade and shows the picture the frame it is loaded. Six pictures the
+  and in round it (`sub_02017AA8`), and the view fades with it: the
+  detail to black, the picture in, and the same on the way back. The
+  DS leaves the touch screen's second background and its sprites (the
+  page arrow) out of those fades; the port's fade is its palette's, so
+  it takes in everything, the strip as well. Six pictures the
   pages need are in the pack for this alone (tools/aa_census.py,
   `check_pictures`). The fifth case's models (kinds 1 and 2, touch
   state `0D`) are not ported.
@@ -823,8 +827,3 @@ synth and dies). They
   offers. The port stops the music as that reveal does, holds the closing
   card's logo for three seconds, and goes on to the save question and the
   episode select with no walk, no turn and no message. (No switch.)
-- **Continue's LOAD panel is there at once.** The DS slides its dark red
-  "LOAD" panel in from the right, twelve pixels a frame, and types the
-  save's details on it once it rests; the port types them from the first
-  frame, so the panel is drawn at rest from the first frame too, at the
-  DS's place and with the details at the DS's origin. (No switch.)

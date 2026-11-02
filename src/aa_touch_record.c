@@ -1937,10 +1937,10 @@ static void DetailSlideIn(AaCtx *ctx, AaGlobals *g)
 
 // Mode 4, sub_020905B8: **the Check.** The item's picture from the table
 // at 0x020B1390 takes the touch screen -- here the view -- behind a
-// fade of that screen (sub_02017AA8, which the port has no second
-// screen to fade; the waits on +0x4E pass at once); a paged entry turns
-// its pages on A and the directions (0xF1: A, Right and Down forward,
-// Left and Up back, wrapping), the pages being the rows after the
+// fade of that screen (sub_02017AA8; the port's view fades with it,
+// AaRecord_CheckLevel); a paged entry turns its pages on A and the
+// directions (0xF1: A, Right and Down forward, Left and Up back,
+// wrapping), the pages being the rows after the
 // first *other* row with the same picture; B or the Back plate takes
 // it down and the room's picture comes back. The fifth case's models
 // (kind 1 and 2, phases 7-10, touch state 0D) are not here.
@@ -2102,14 +2102,29 @@ static void DetailCheck(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 }
 
 // Whether the Check has the view: its picture is up from the frame it
-// is loaded to the frame the room's comes back.
+// is loaded to the frame the detail's art is laid again (phase 5), which
+// is what the second screen fades back in on.
 int AaRecord_CheckUp(const AaGlobals *g)
 {
 	const AaTouch *t = g->touch;
 	unsigned d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0;
 
 	return t->state[d] == AA_TS_DETAIL && t->mode[d] == 4
-	       && t->phase[d] >= 2 && t->phase[d] <= 5;
+	       && t->phase[d] >= 2 && t->phase[d] <= 4;
+}
+
+// The four sub_02017AA8 fades above are the second screen's, which is
+// where the DS has the record and the Check; the port has both in the
+// view, so the view takes that screen's level (display + 0xA0) while
+// they run. They are all to and from black (kinds 1 and 2).
+unsigned AaRecord_CheckLevel(const AaGlobals *g)
+{
+	const AaTouch *t = g->touch;
+	unsigned d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0;
+
+	if (t->state[d] != AA_TS_DETAIL || t->mode[d] != 4 || t->phase[d] > 6)
+		return 0;
+	return g->display->brightness2;
 }
 
 int AaRecord_CheckPaged(const AaGlobals *g)

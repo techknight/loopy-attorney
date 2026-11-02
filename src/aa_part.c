@@ -279,8 +279,9 @@ void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g)
 //      0x022747D4, sub_020437CC, sub_020444E0, the pad cleared, the
 //      music from +0x32 rising over 0x14, the slide group by +0x240,
 //      the banner, the character's palette, sub_02025CE4, a fade in on
-//      both screens, the scene's byte 0 |= 4. **M9**: the port has no
-//      backup to read, so 4, 9 and 8 trap here.
+//      both screens, the scene's byte 0 |= 4. The port reads its own
+//      slot (decision D24 B) and does 8 in AaSave_Resume
+//      (src/aa_save.c).
 //   5  (0x020269B8) the fade done: parts 0x12 and up (the fifth case,
 //      out of scope) map to their first section (0x11; 0x13; 0x16;
 //      0x19; 0x1C; 0x1F); then the game state the part table gives
@@ -292,8 +293,8 @@ void AaState_SceneEnd(AaCtx *ctx, AaGlobals *g)
 //      0x4062 + row * 0x20, 0x4462 for the row not chosen; attr1
 //      0xC038 + column * 0x40; tile 0x91A0 or 0xA1A0 + column * 0x20 +
 //      row * 0x40), and the level runs up to 0x10 as 3 ran it down.
-//      Only reached with a suspended game: the plates and their art
-//      are M9's, and the port draws none yet.
+//      Only reached with a suspended game, and the port's Continue
+//      offers only the first row (src/aa_title.c): not drawn.
 //   0x1E (0x02026184) "Load failed." halted and A: the script off, the
 //      window shown, a fade out; 6.
 #define CARD_PICTURE        0x43u
@@ -380,7 +381,7 @@ void AaState_PartStart(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		if (g->fade_kind != 0)
 			return;
 		// [0x02273600 + 0x69], the backup's copy of the part: the
-		// port's globals are that copy until the backup exists (M9).
+		// port's globals carry it, put there by Continue's slot read.
 		AaPort_PictureNow(CARD_PICTURE);
 		AaScene_PictureShow(g, CARD_PICTURE);
 		g->scene->picture = CARD_PICTURE;

@@ -324,7 +324,7 @@ void LP_WindowPanel(int x, int y)
 
 // One of the boxes (tools/aa_conti_gen.py: runs, a row at a time) at the
 // texture's (left, top), its columns past the screen's right edge left
-// out (the save panel slides in from there).
+// out (the LOAD and SAVE panels slide in from there).
 static void ContiPanel(const uint8_t *src, int left, int top)
 {
 	uint8_t *fb = LP_Fb();
@@ -356,9 +356,9 @@ static void ContiPanel(const uint8_t *src, int left, int top)
 	LP_FbTouch(x0, top + AA_CONTI_Y, w, AA_CONTI_H);
 }
 
-void LP_WindowContinue(void)
+void LP_WindowContinue(int x)
 {
-	ContiPanel(aa_conti_runs, 0, 0);
+	ContiPanel(aa_conti_runs, x, 0);
 }
 
 // **The save question's "SAVE" panel** (0F's and 1C's plate 3, their own
