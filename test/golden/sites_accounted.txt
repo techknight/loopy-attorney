@@ -9,6 +9,9 @@ P 02007404 copy by halfwords (source, destination, bytes)
 P 0200744C fill by words (value, destination, bytes)
 P 02007498 copy by words (source, destination, bytes)
 P 020074EC fill by bytes (destination, value, bytes)
+# -- the effect player: the effect is the argument, so every call
+# needs its own account (below), and a missing one fails here
+P 020258F4 play an effect (id)
 
 # -- the blocks the title's reset clears (sub_02018A84; notes on its
 # table are the reader's own): an address inside counts as cited when
@@ -1070,3 +1073,132 @@ L 020B4824 PORTED state 03's mode table, the same switch
 L 020AABA4 PORTED the sprite table's attr1 column (aa_vm.c Op39, cited as 0x020AABA2/A4)
 S 0208FE68 SKIP the fifth case's guided detail: an item's model number
 S 02092144 SKIP an item's model number, only for parts 0x11 and up (0x02092100): the fifth case's
+
+# -- every effect call in a cited routine, each matched to the port's
+# call under the same condition, or why it has none (2026-11-02)
+S 02021ABC PORTED a frame record's effect (flag bit 1): aa_anim.c
+S 02021D2C PORTED a frame record's effect (flag bit 1): aa_anim.c
+S 02024D0C PORTED text blip, voice 2: aa_text.c
+S 02024D20 PORTED text blip, voice 1: aa_text.c
+S 02024D2C PORTED text blip, other voices: aa_text.c
+S 02026040 PORTED 0x31 part card sub-state 1 (fade done): card picture up, slide started: aa_part.c
+S 02026214 PORTED 0x2A part card sub-state 3, halted: Up/Down with a suspended game toggles the option: aa_part.c
+S 02026FAC PORTED 0x31 case closing card, sub-state 1, unconditional: aa_part.c
+S 02028B0C PORTED 0x31 opcode 3F armed (flag 0x80) with flag 0x200 due; effect once, 0x200 cleared: aa_vm.c
+S 020299F0 PORTED 0x4C opcode 2B penalty, unconditional: aa_vm.c
+S 02029EB4 PORTED 0x31 opcode 21 over to the court record, unconditional: aa_vm.c
+S 0202A664 PORTED 0x0F opcode 18 remove item, argument bit 14 (whether or not found): aa_vm.c
+S 0202A8A8 PORTED 0x33 opcode 14 first frame (counter low byte 0): icon window away: aa_vm.c
+S 0202A928 PORTED 0x33 opcode 13 first frame: icon window grows: aa_vm.c
+S 0202AD44 PORTED 0x2A three-way choice: Up (shared Choice(), Op09): aa_vm.c
+S 0202AD74 PORTED 0x2A three-way choice: Down: aa_vm.c
+S 0202ADA4 PORTED 0x2B three-way choice: A, request 8: aa_vm.c
+S 0202AE94 PORTED 0x2A two-way choice: Up (shared Choice(), Op08): aa_vm.c
+S 0202AEC4 PORTED 0x2A two-way choice: Down: aa_vm.c
+S 0202AEF4 PORTED 0x2B two-way choice: A, request 8: aa_vm.c
+S 0202AFAC PORTED opcode 06's effect: aa_vm.c
+S 0202B2AC PORTED 0x2F message wait ended by A, skip, advance flags or token 07: aa_vm.c
+S 0202D334 SKIP 0x56 verdict letter lands, JAPANESE body: globals+4 == 0 falls through at 0x0202D254, English branches to 0x0202D818; not reached in cases 1-4
+S 0202D59C SKIP 0x56 verdict second-letter land, JAPANESE body (same split; English slam is the var site 0x0202DDCC); not reached in cases 1-4
+S 0202DDCC PORTED the verdict's slam (English): aa_state.c VERDICT_SLAM_EFFECT
+S 0202DFA0 PORTED 0x66 verdict tail sub-state 6 (0x0202DF40, shared by both bodies): confetti seeded: aa_state.c
+S 0202E5F8 PORTED 0x31 testimony Start, touch top is 04 mode 3 and phase not <=1 or 5: suspend: aa_trial.c
+S 0202E60C PORTED 0x31 testimony Start, touch top not 04/mode 3: suspend (port merges both via !refused): aa_trial.c
+S 0202E67C PORTED 0x2B halted: A/Right next statement, or B/Left previous unless at the head (one DS site, two port calls): aa_trial.c
+S 0202E6BC PORTED 0x47 halted: L (or shout) with +0x58 non-zero: Hold it!: aa_trial.c
+S 0202E768 PORTED 0x31 halted: R with Y not held: record to present (XeRecord(g,1), line 570): aa_trial.c
+S 0202E7B8 PORTED 0x31 not halted: R while waiting, sub_0202F9BC: record (XeRecord(g,0), line 577): aa_trial.c
+S 0202EA84 PORTED 0x53 cross-examination title card b2 0, touch top state 04: aa_trial.c
+S 0202EDC0 PORTED 0x31 testimony banner state, Start (flags 1|4, sub_0202FA04): suspend: aa_trial.c
+S 0202EDF8 PORTED 0x31 same, R (sub_0202F9BC): court record: aa_trial.c
+S 0202EF44 PORTED 0x53 testimony card b2 0: halves 0x16/0x17 made: aa_trial.c
+S 0202F5F4 PORTED 0x31 talk state, Start while waiting: suspend: aa_state.c
+S 0202F62C PORTED 0x31 talk state, R while waiting: court record: aa_state.c
+S 0203117C PORTED 0x0F pop-up goes up (state 8 sub 0), unconditional: aa_state.c
+S 02031200 PORTED 0x37 record presents the item itself, b2 0: Take That: aa_trial.c
+S 020315DC PORTED 0x37 trial present b3 1, X: flags1 bit 9 clear, bit 8 set (Take That): aa_trial.c
+S 02031634 PORTED 0x51 trial present b3 1, X: flags1 bits 9 and 8 clear (object 2): aa_trial.c
+S 02031910 PORTED 0x2B b3 2, X: present from the investigation; port runs it inline in the record detail/list input, the DS's two callers of sub_02031514: aa_touch_record.c
+S 020357AC PORTED 0x31 invest [8], b2 3, Start while waiting (InvMenu, line 541): aa_invest.c
+S 020357E0 PORTED 0x31 invest [8], b2 3, R while waiting (InvRecord, line 546): aa_invest.c
+S 020358D4 PORTED 0x31 invest [6], Start, idle or waiting (InvMenu, line 517): aa_invest.c
+S 02035920 PORTED 0x31 invest [6], R, idle or waiting (InvRecord, line 526): aa_invest.c
+S 02035DCC PORTED 0x31 invest [1], Start: both DS passes branch to this one site (InvMenu, lines 323 and 344): aa_invest.c
+S 02035DF4 PORTED 0x31 invest [1], R: both passes to this one site (InvRecord, lines 328 and 349): aa_invest.c
+S 02035EA0 PORTED 0x2B invest [1] idle, L on a wide room at rest (not the barred room): pan: aa_invest.c
+S 020365F8 PORTED 0x56 game over, sub-state 1: doors shut after 16 columns: aa_state.c
+S 0203A4A8 PORTED 0x2B choice confirmed (request 8): the A in aa_vm.c Choice, which a click also presses
+S 0203A568 PORTED a tap on another answer: a click presses Up/Down, aa_vm.c Choice's 0x2A
+S 0204532C PORTED 0x2A erase prompt input, Left/Right toggles: aa_save.c
+S 020453D8 PORTED 0x2B erase prompt phase 1: answered: aa_save.c
+S 020474D8 PORTED 0x2A save question, Left/Right toggles: aa_save.c
+S 020474F8 PORTED 0x2C save question, B with globals+0xB == 0: aa_save.c
+S 0204754C PORTED 0x40 save question, A on Yes: aa_save.c
+S 02047564 PORTED 0x2C save question, A on No: aa_save.c
+S 0204761C PORTED a tap on the save question's plate: the click's key, aa_save.c
+S 02047644 PORTED a tap on the save question's plate: the click's key, aa_save.c
+S 02047FB8 SKIP 0x2B reveal phase 3 (after case 4's fifth-plate announcement), message halted + A/B/Select/Start or plate tap; default build enters phase 3 at b3 1 (RevealSkip), DIFFERENCES "After case 4, no announcement"; left out on purpose (DIFFERENCES)
+S 02048238 SKIP 0x47 case 4's reveal phase 2 start; default build runs RevealSkip instead, DIFFERENCES "After case 4, no announcement"; left out on purpose (DIFFERENCES)
+S 0204894C SKIP 0x0E case 4's reveal, the fifth plate's turn done (angle 0x168); not run by default, same entry; left out on purpose (DIFFERENCES)
+S 02048CF8 PORTED 0x2B reveal phase 1 (cases 1-3), "new Episode" message halted + key or plate; reached only with AA_ALL_EPISODES=0 (default 1 skips the message: DIFFERENCES "All four cases"): aa_title.c
+S 0204A160 SKIP 0x2A Continue input: Up/Down with a suspended save (sub_02028798) that loaded toggles to the second plate; not offered, DIFFERENCES.md:747; left out on purpose (DIFFERENCES)
+S 0204A18C PORTED 0x2B Continue input: A: aa_title.c
+S 0204A1C8 PORTED 0x2C Continue input: B: aa_title.c
+S 0204A24C PORTED a tap on Continue's plate: the click's key, aa_title.c
+S 0204A7A0 PORTED 0x2B Continue b3 4: "Load failed." halted, A or B: aa_title.c
+S 0204BF74 PORTED 0x36 episode select: Left (or left tap) with cursor above 0: aa_title.c
+S 0204BFF8 PORTED 0x36 episode select: Right (or right tap) with a next episode: aa_title.c
+S 0204C058 PORTED 0x2B episode select: A (or plate tap): aa_title.c
+S 0204C08C PORTED 0x2C episode select: B: aa_title.c
+S 0204C32C PORTED 0x31 episode select phase 0: the plates' countdown runs out (arrival): aa_title.c
+S 0204D1A8 PORTED 0x2A title menu: Up/Down with a save (sub_020287E0): aa_title.c
+S 0204D1D0 PORTED 0x3A title menu: A: aa_title.c
+S 0204D278 PORTED a tap on a title plate: the click's key, aa_title.c
+S 0204F6FC PORTED 0x37 trial evidence examine, the check (mode 4) phase 0: aa_touch_xexam.c
+S 02055A1C PORTED 0x31 Talk list: Start, flags1 bit 4 clear (AaInv_KeyMenu from aa_touch_menu.c:162): aa_touch_inv.c
+S 02055A54 PORTED 0x31 Talk list: R, flags1 bit 4 clear: aa_touch_menu.c
+S 02055AD4 PORTED 0x2B Talk list: A on a live topic: aa_touch_menu.c
+S 02055B58 PORTED 0x2A Talk list: Up/Down with more than one topic: aa_touch_menu.c
+S 02055BCC PORTED 0x2C Talk list: B or the Back plate (request 0x16): aa_touch_menu.c
+S 02055CAC PORTED 0x2B Talk list: a topic plate tapped, topic live: aa_touch_menu.c
+S 02057220 PORTED 0x31 Move list: Start, flags1 bit 4 clear (AaInv_KeyMenu from aa_touch_menu.c:672): aa_touch_inv.c
+S 02057244 PORTED 0x31 Move list: R: aa_touch_menu.c
+S 020572DC PORTED 0x2B Move list: A on a live place: aa_touch_menu.c
+S 02057354 PORTED 0x2A Move list: Up/Down with more than one place: aa_touch_menu.c
+S 02057438 PORTED 0x2C Move list: B or the Back plate (request 0x14): aa_touch_menu.c
+S 0205750C PORTED 0x2B Move list: a plate tapped, cursor's place live: aa_touch_menu.c
+S 020583D8 PORTED 0x2B Examine mode 5 phase 0: the examine starts: aa_touch_inv.c
+S 02058F14 PORTED 0x2C Examine cursor: B: aa_touch_inv.c
+S 02059010 PORTED 0x2B Examine cursor: L on a wide room at rest, not barred (AaInv_StartPan from aa_touch_inv.c:1235): aa_touch_inv.c
+S 02059F2C PORTED 0x2B command plates: A: aa_touch_inv.c
+S 02059F98 SKIP 0x2A command plates: Up/Down (other row of the 2x2); port takes no Up/Down, DIFFERENCES.md:547; left out on purpose (DIFFERENCES)
+S 02059FDC PORTED 0x2A command plates: Left/Right: aa_touch_inv.c
+S 0205A084 PORTED 0x2B command plates: a plate tapped: aa_touch_inv.c
+S 0205B520 PORTED 0x6F gavel, opcode 6B's word nonzero: aa_fx.c
+S 0205B52C PORTED 0x3A gavel: aa_fx.c
+S 0205B7D4 PORTED 0x6F gavel, opcode 6B's word nonzero: aa_fx.c
+S 0205B7E0 PORTED 0x3A gavel: aa_fx.c
+S 0205B960 PORTED 0x6F gavel, opcode 6B's word nonzero: aa_fx.c
+S 0205B96C PORTED 0x3A gavel: aa_fx.c
+S 0205BAC0 PORTED 0x6F gavel, opcode 6B's word nonzero: aa_fx.c
+S 0205BACC PORTED 0x3A gavel: aa_fx.c
+S 02084F7C PORTED 0x2A record grid: a direction that moves the cursor: aa_touch_record.c
+S 02085458 PORTED 0x2A record grid: the pen's verdict (+0xE33 non-zero): aa_touch_record.c
+S 0208FEB8 SKIP 0x2B detail mode 8, guided detail: entered only with +0xE9D set (request 0x2E), never in cases 1-4 (notes/trap-audit.md:98); port traps (aa_touch_record.c:2152); not reached in cases 1-4
+S 02090A8C PORTED 0x2B Check with pages: A or a direction turns the page: aa_touch_record.c
+S 02090B94 SKIP 0x2B Check: L on a row with a model (0x020B1398 column non-zero), fifth case's models; cases 1-4 rows are kind 0 (notes/trap-audit.md:99); not reached in cases 1-4
+S 02090C18 PORTED 0x2C Check: B or the Back plate (request 0x1F): aa_touch_record.c
+S 02091D50 PORTED 0x36 detail: Left/Right (or drag) steps to another item: aa_touch_record.c
+S 02091F28 PORTED 0x2C detail: the Back plate (request 0x1F): aa_touch_record.c
+S 02092050 PORTED 0x2B detail: A with +0xE44 bit 0 (the Check); port's A stands for the Check plate, only where the item has one: aa_touch_record.c
+S 02092200 PORTED 0x2C detail: B: aa_touch_record.c
+S 02092288 PORTED 0x31 detail: R flips the tab, b3 not 1 or 2: aa_touch_record.c
+S 020922D0 PORTED 0x2B detail: X with +0xE4E bit 0 (fifth case's screen 0x10; never set in cases 1-4): aa_touch_record.c
+S 02093A1C SKIP 0x2A list mode 10, guided walk case 2: entered only with +0xE9D set (request 0x2E), never in cases 1-4 (notes/trap-audit.md:98); port traps (aa_touch_record.c:1421); not reached in cases 1-4
+S 02093AE0 SKIP 0x2A list mode 10, guided walk case 3: same; not reached in cases 1-4
+S 02093B58 SKIP 0x33 list mode 10, guided walk case 4 (opens the detail): same; not reached in cases 1-4
+S 02094B5C PORTED 0x2B forced show phase 3: slide parked, script waiting, A/B (or tap): aa_touch_record.c
+S 0209572C PORTED 0x33 list: request 0x1A, the detail opens: aa_touch_record.c
+S 020957E0 PORTED 0x2C list: Back plate (0x19) or B (not flags1 bit 8; DS also not in Present mode +0xE9E, port's B is the plate there: DIFFERENCES): aa_touch_record.c
+S 02095820 PORTED 0x31 list: R flips the tab, b3 not 1 or 2: aa_touch_record.c
+S 020958A8 PORTED 0x2B list: X with +0xE4E bit 0 (fifth case's screen 0x10; never set in cases 1-4): aa_touch_record.c
