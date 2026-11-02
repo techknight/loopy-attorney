@@ -743,10 +743,10 @@ synth and dies). They
   context and where it stood, the display, the objects, the scene, the
   touch machine, the box's text, the sprites -- and Continue reads it
   back and goes on from the line, the screen rebuilt from it and the
-  music restarted, as the DS's state 13 does. The differences: **the
-  DS's second choice on Continue, restarting a suspended part, is not
-  offered** (its plates are the touch screen's; New Game and the
-  episode select reach any part); and **a suspended game written by a
+  music restarted, as the DS's state 13 does; with a suspended game,
+  Continue offers the DS's two rows, "From save point." and "From chapter
+  start." (the part over from its start), as words on the strip. The
+  difference: **a suspended game written by a
   build whose records had another shape is not read** -- Continue then
   starts its part over. A game saved under a choice's darkened scene comes
   back darkened, the character with it: the DS keeps that dim only in
@@ -761,7 +761,8 @@ synth and dies). They
   the panel over it where the touch screen has it, sliding in as the
   DS's does, types the line on it at the DS's place, and shows Yes, No
   and "Saving..." as the strip's words, the chosen one in the key's
-  colour; the hint has no room and is not shown. The DS fades its touch
+  colour; the hint goes under the panel where the DS has it, sliding in
+  with it, over the top screen the view shows. The DS fades its touch
   screen in and out around the question; the port runs those fades on
   its one screen. The erase prompt at power-on (B and R held) is shown
   the same way. (No switch.)

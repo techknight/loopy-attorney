@@ -1582,6 +1582,8 @@ void LP_GameStep(unsigned held, unsigned pressed)
 		// The save question's and the erase prompt's, their line on it.
 		if (AaSave_PanelX(&g, &px))
 			LP_WindowSavePanel(px);
+		if (AaSave_HintX(&g, &px))
+			LP_WindowSaveHint(px);
 	}
 	// The item icon window, on the same layer -- and not under the save
 	// question, whose sub-state 1 (0x02027958) hides every OAM entry and

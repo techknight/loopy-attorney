@@ -373,6 +373,45 @@ void LP_WindowSavePanel(int x)
 	ContiPanel(aa_save_runs, x, SAVE_PANEL_Y);
 }
 
+// **The save question's hint** (0F's plate 0, sai_0a, at (x, 0x9C):
+// tools/aa_conti_gen.py), under the panel where the DS's touch screen
+// has it, sliding in with it; its three colours in the panel's bank
+// past the panel's own. The port had left it out for want of room in
+// the strip (the user asked for it back, 2026-11-02).
+#define SAVE_HINT_Y 0x9C
+
+void LP_WindowSaveHint(int x)
+{
+	uint8_t *fb = LP_Fb();
+	const uint8_t *src = aa_hint_runs;
+	int x0 = x + AA_HINT_X, w = AA_HINT_W;
+	unsigned i;
+	int y;
+
+	if (x0 + w > LP_FB_W)
+		w = LP_FB_W - x0;
+	if (w <= 0)
+		return;
+	for (i = 0; i < AA_HINT_COLOURS; ++i)
+		LP_PalSetFaded(CONTI_BASE + AA_HINT_FIRST + i, aa_hint_palette[i]);
+	for (y = 0; y < AA_HINT_H; ++y) {
+		uint8_t *dst = fb + (SAVE_HINT_Y + AA_HINT_Y + y) * LP_FB_W + x0;
+		int col = 0;
+
+		while (col < AA_HINT_W) {
+			unsigned b = *src++;
+			int n = (int) (b >> 4) + 1;
+			uint8_t c = (uint8_t) (CONTI_BASE + (b & 15u));
+
+			if (b & 15u)
+				for (; n > 0 && col < w; --n)
+					dst[col++] = c;
+			col += n;
+		}
+	}
+	LP_FbTouch(x0, SAVE_HINT_Y + AA_HINT_Y, w, AA_HINT_H);
+}
+
 // A run of `n` cells of one flat colour. The box's body is most of the
 // box and is filled every frame, so this runs from work RAM and fills a
 // longword at a time where the row allows (cells are eight pixels, so a

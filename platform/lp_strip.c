@@ -441,12 +441,22 @@ static void TitleDraw(const AaGlobals *g)
 			KeyWord("Down", x + 4, LABEL2_Y, C_KEY, AA_KEY_DOWN);
 		}
 	} else if (what == AA_TITLE_MENU_CONTINUE) {
-		if (!blink)
-			x = Word("Continue", x, LABEL_Y, C_KEY);
-		else
-			x += WordWidth("Continue");
-		x = Label("A", "OK", x + LABEL_GAP, LABEL_Y);
-		Label("B", "Back", x, LABEL_Y);
+		// Continue's plates (conti0, conti1): with a suspended game both,
+		// "From save point." and "From chapter start.", Up and Down
+		// between them; otherwise the second alone, the DS's one plate.
+		static const char *const rows[2] = { "From save point.", "From chapter start." };
+		unsigned i;
+
+		for (i = title_count > 1u ? 0u : 1u; i < 2u; ++i) {
+			if (!(blink && title_cursor == i))
+				x = ChoiceWord(rows[i], x, LABEL_Y, title_cursor == i ? C_KEY : C_LABEL,
+				               title_list, i, AA_KEY_A);
+			else
+				x += WordWidth(rows[i]);
+			x += LABEL_GAP;
+		}
+		x = Label("A", "OK", LABEL_X, LABEL2_Y);
+		Label("B", "Back", x, LABEL2_Y);
 	} else if (what == AA_TITLE_MENU_QUESTION) {
 		// The save question and the erase prompt (src/aa_save.c): Yes
 		// and No side by side as the DS's plates are, Left or Right
@@ -512,12 +522,14 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		// words, or nothing. Their list is the shared cursor, moved by
 		// Up and Down on the title's menu and Left and Right on Yes /
 		// No -- both toggles, so one key goes round.
-		title_list = LP_MouseList(CardOption, g,
-		                          (title_what & 0x7Fu) == AA_TITLE_MENU_NEW ? AA_KEY_DOWN
-		                                                                   : AA_KEY_RIGHT,
-		                          (title_what & 0x7Fu) == AA_TITLE_MENU_NEW ? AA_KEY_DOWN
-		                                                                   : AA_KEY_RIGHT,
-		                          1);
+		// (Continue's two rows toggle on Up and Down, as the menu's do.)
+		{
+			unsigned w = title_what & 0x7Fu;
+			unsigned k = (w == AA_TITLE_MENU_NEW || w == AA_TITLE_MENU_CONTINUE)
+			             ? AA_KEY_DOWN : AA_KEY_RIGHT;
+
+			title_list = LP_MouseList(CardOption, g, k, k, 1);
+		}
 		if (title_what != AA_TITLE_MENU_OFF)
 			TitleDraw(g);
 		return;

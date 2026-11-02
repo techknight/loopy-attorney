@@ -50,6 +50,9 @@ void LP_WindowContinue(int x);
 // The save question's panel, the same box saying SAVE, with the texture's
 // left edge at x (AaSave_PanelX).
 void LP_WindowSavePanel(int x);
+// The save question's hint under it, its plate's left edge at x
+// (AaSave_HintX).
+void LP_WindowSaveHint(int x);
 int LP_WindowSolid(const struct AaDisplay *d, int *top, int *bottom,
                    int *left, int *right);
 

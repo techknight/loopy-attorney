@@ -601,8 +601,9 @@ static void ChooseStep(AaCtx *ctx, AaGlobals *g, AaTouch *t)
 // a suspended one (decision D24 B) goes on from the line: the cursor
 // starts at 0 (row 0, "resume") and the choice jumps to state 13's
 // sub-state 4 (g[8] = 0x0000040D), whose sub-state 8 reads the slot back.
-// The DS's second row, restarting a suspended game's part, is not
-// offered: its plates are the touch screen's.
+// With a suspended game Up and Down choose between the DS's two rows,
+// "From save point." (0) and "From chapter start." (1, the part from its
+// start, sub_02049DEC's "suspended, row 1"); the strip shows their words.
 #define CONTINUE_TITLE      8u          // resident message 8 + part
 #define CONTINUE_FAILED     7u          // "Load failed."
 #define CONTINUE_BLINK      20u
@@ -716,7 +717,8 @@ static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		if (t->state_b3[d] == 3) {                  /* the plates turn in */
 			// Up at once on the strip; the input waits for them
 			// (CONTINUE_TURN_IN) -- taken at once until 2026-10-26.
-			AaPort_TitleMenu(AA_TITLE_MENU_CONTINUE, 0, 1);
+			AaPort_TitleMenu(AA_TITLE_MENU_CONTINUE, g->card_option,
+			                 AaPort_SaveSuspended() ? 2u : 1u);
 			if (++tm.count < CONTINUE_TURN_IN)
 				return;
 			t->phase[d] = 1;
@@ -749,6 +751,15 @@ static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		}
 		return;
 	case 1:         /* 0x0204A118: the input */
+		// Up or Down chooses between the two rows -- "From save point."
+		// and "From chapter start." -- only when the game is suspended
+		// and the save exists (sub_02028798, sub_020287E0), and goes on
+		// to A's test in the same frame.
+		if ((pad->pressed & (AA_KEY_UP | AA_KEY_DOWN)) && AaPort_SaveSuspended() && tm.loaded) {
+			AaSound_Effect(EFFECT_MOVE);
+			g->card_option = (uint8_t) (1u - g->card_option);
+			AaPort_TitleMenu(AA_TITLE_MENU_CONTINUE, g->card_option, 2u);
+		}
 		if (pad->pressed & AA_KEY_A) {
 			AaSound_Effect(EFFECT_OK);
 			t->phase[d] = 2;
@@ -764,7 +775,8 @@ static void ContinueMode(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 		tm.count++;
 		if (tm.count <= CONTINUE_BLINK) {
 			AaPort_TitleMenu(AA_TITLE_MENU_CONTINUE | ((tm.count - 1u) % 10u < 6u
-			                 ? AA_TITLE_MENU_BLINK : 0u), 0, 1);
+			                 ? AA_TITLE_MENU_BLINK : 0u), g->card_option,
+			                 AaPort_SaveSuspended() ? 2u : 1u);
 			if (tm.count == CONTINUE_BLINK) {
 				Fade(g, 2, 1, BOOT_FADE_LAYERS);
 				AaFrame_Fade2Start(g, 2, 1, 1, 0x1F);   /* 0x02049F34 */

@@ -2,8 +2,8 @@
 # Loopy Attorney
 # Copyright (C) 2026 Derek Quenneville
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Write src/aa_gen/aa_conti_gen.h: the Continue screen's "LOAD" panel and
-the save question's "SAVE" one.
+"""Write src/aa_gen/aa_conti_gen.h: the Continue screen's "LOAD" panel, the
+save question's "SAVE" one, and the save question's hint under it.
 
     python3 tools/aa_conti_gen.py
 
@@ -72,20 +72,65 @@ def texture(data, at, name):
     return px, pals
 
 
-def runs(px):
+def runs(px, box=(BOX_X, BOX_Y, BOX_W, BOX_H)):
+    bx, by, bw, bh = box
     out = bytearray()
     used = set()
-    for y in range(BOX_Y, BOX_Y + BOX_H):
-        x = BOX_X
-        while x < BOX_X + BOX_W:
+    for y in range(by, by + bh):
+        x = bx
+        while x < bx + bw:
             c = px(x, y)
             n = 1
-            while n < 16 and x + n < BOX_X + BOX_W and px(x + n, y) == c:
+            while n < 16 and x + n < bx + bw and px(x + n, y) == c:
                 n += 1
             out.append(c | (n - 1) << 4)
             used.add(c)
             x += n
     return bytes(out), used
+
+
+# **The save question's hint** (0F's plate 0, piece 0x8D at (x, 0x9C):
+# "Press START at anytime during the game to save your data."): slot +2 of
+# its table, sai_0a, English at 0x0254D57C (notes\\docs\\menu.md), 256 x 32
+# at 4 bits. Three colours (an outline, white, a light blue), carried in
+# the panel's own bank at HINT_FIRST.. (the panels use none of them,
+# checked here); its pixels inside HINT_BOX, checked too.
+SAI_0A = 0x0254D57C
+SAI_0A_LEN = 0x1034
+HINT_BOX = (4, 1, 179, 28)
+HINT_FIRST = 9
+
+
+def hint(data, panel_used):
+    blob = data[SAI_0A:SAI_0A + SAI_0A_LEN]
+    if len(blob) != SAI_0A_LEN:
+        raise RomError('sai_0a runs off the end of /data.bin')
+    fmt, w, h, bits, texels, pals = container(blob)
+    if (w, h, bits) != (256, 32, 4):
+        raise RomError(f'sai_0a is {w} x {h} at {bits} bits, not 256 x 32 at 4')
+
+    def raw(x, y):
+        b = texels[y * (w // 2) + x // 2]
+        return (b >> 4) if x & 1 else (b & 15)
+
+    bx, by, bw, bh = HINT_BOX
+    colours = set()
+    for y in range(h):
+        for x in range(w):
+            if raw(x, y):
+                colours.add(raw(x, y))
+                if not (bx <= x < bx + bw and by <= y < by + bh):
+                    raise RomError(f'sai_0a has a pixel at ({x}, {y}) outside its box')
+    top = max(colours)
+    if set(range(HINT_FIRST, HINT_FIRST + top)) & set(panel_used):
+        raise RomError('the hint\'s colours would land on the panels\'')
+
+    def px(x, y):
+        v = raw(x, y)
+        return HINT_FIRST - 1 + v if v else 0
+
+    out, _ = runs(px, HINT_BOX)
+    return out, palette(pals)[1:top + 1]
 
 
 def palette(pals):
@@ -119,7 +164,9 @@ def main(argv):
         print(__doc__.strip().split('\n\n')[1], file=sys.stderr)
         return 2
     try:
-        load_runs, save_runs, pal, used = panels(Rom.open().file('/data.bin'))
+        data = Rom.open().file('/data.bin')
+        load_runs, save_runs, pal, used = panels(data)
+        hint_runs, hint_pal = hint(data, used)
     except RomError as e:
         print(f'aa_conti_gen: {e}', file=sys.stderr)
         return 1
@@ -147,13 +194,25 @@ def main(argv):
     lines += [f'// Their sixteen colours in the Loopy\'s order; used: {used}.',
               'static const uint16_t aa_conti_palette[16] = {',
               '\t' + ' '.join(f'0x{v:04X}u,' for v in pal),
+              '};', '',
+              '// The save question\'s hint (sai_0a): its box in the plate, its runs',
+              f'// (the colours at {HINT_FIRST}.. of the same bank) and those colours.',
+              f'#define AA_HINT_X {HINT_BOX[0]}',
+              f'#define AA_HINT_Y {HINT_BOX[1]}',
+              f'#define AA_HINT_W {HINT_BOX[2]}',
+              f'#define AA_HINT_H {HINT_BOX[3]}',
+              f'#define AA_HINT_FIRST {HINT_FIRST}',
+              f'#define AA_HINT_COLOURS {len(hint_pal)}']
+    lines += array('aa_hint_runs', hint_runs)
+    lines += [f'static const uint16_t aa_hint_palette[{len(hint_pal)}] = {{',
+              '\t' + ' '.join(f'0x{v:04X}u,' for v in hint_pal),
               '};', '', '#endif', '']
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write('\n'.join(lines))
     print(f'wrote {OUT}: LOAD {len(load_runs)} bytes, SAVE {len(save_runs)}, '
-          f'colours {used}')
+          f'hint {len(hint_runs)}, colours {used}')
     return 0
 
 

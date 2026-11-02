@@ -22,7 +22,8 @@
 //     (AaPort_MenuScreen), and the second screen's fades are run on the
 //     one screen (DIFFERENCES.md, "Saving");
 //   * the hint plate ("Press START at anytime during the game to save
-//     your data.") has no room in the strip and is not shown;
+//     your data.") is drawn under the panel where the DS has it, sliding
+//     in with it (AaSave_HintX, platform/lp_window.c);
 //   * Start's "Yes" writes the slot as the DS's suspend does -- the part
 //     it was in, the progress, the places and the globals -- and ends at
 //     the title as the DS's does; Continue then goes on from the line
@@ -268,6 +269,18 @@ int AaSave_PanelX(const AaGlobals *g, int *x)
 	    || (mode == 1u && t->phase[d] == 0))
 		return 0;
 	*x = sv.p[P_PANEL].x;
+	return 1;
+}
+
+// The hint plate (plate 0, piece 0x8D, 256 x 32 at (x, 0x9C): "Press
+// START at anytime during the game to save your data."): up with the
+// panel, wherever its own plate is not hidden (the erase prompt's mode 1,
+// 0x02045574, hides it in its phase 0), at its own x as it slides.
+int AaSave_HintX(const AaGlobals *g, int *x)
+{
+	if (sv.p[P_HINT].hidden || !AaSave_PanelX(g, x))
+		return 0;
+	*x = sv.p[P_HINT].x;
 	return 1;
 }
 

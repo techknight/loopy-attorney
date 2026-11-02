@@ -4681,6 +4681,39 @@ static void test_title(void)
 	CHECK(g.state == 3 && g.sub_state == 0 && g.section == 2);
 	memset(&port_save, 0, sizeof port_save);
 
+	// A suspended game: Continue offers both rows, "From save point."
+	// (0, the cursor's start) and "From chapter start." (1); Down toggles
+	// (0x0204A15C, effect 0x2A), and row 1 starts the part over, its
+	// state from the part table rather than state 13's resume.
+	StartBig(&ctx, &g);
+	memset(&port_trace, 0, sizeof port_trace);
+	AaTouch_Reset(&touch);
+	port_trace.save_suspended = 1;
+	port_save.valid = 1;
+	port_save.part = 2;
+	port_save.progress = 0x11;
+	g.state = 1;
+	g.sub_state = 0;
+	g.fade_kind = 0;
+	TOUCH_UNTIL(touch.state[0] == AA_TS_TITLE && touch.mode[0] == 1
+	            && touch.phase[0] == 2, 400, &idle);
+	CHECK(g.card_option == 1);
+	TouchFrame(&ctx, &g, &a_key);
+	TOUCH_UNTIL(touch.mode[0] == 4 && touch.phase[0] == 1, 200, &idle);
+	CHECK(touch.mode[0] == 4 && g.card_option == 0);
+	CHECK(port_trace.title_menu == AA_TITLE_MENU_CONTINUE && port_trace.title_count == 2);
+	TouchFrame(&ctx, &g, &down_key);
+	CHECK(g.card_option == 1 && port_trace.effect[port_trace.effects - 1] == 0x2A);
+	TouchFrame(&ctx, &g, &down_key);
+	CHECK(g.card_option == 0);
+	TouchFrame(&ctx, &g, &down_key);
+	CHECK(g.card_option == 1);
+	TouchFrame(&ctx, &g, &a_key);
+	TOUCH_UNTIL(g.state != 1, 400, &idle);
+	CHECK(g.state == 3 && g.sub_state == 0 && g.section == 2);
+	memset(&port_save, 0, sizeof port_save);
+	port_trace.save_suspended = 0;
+
 	// And the episode select's count: case 3 reached offers three.
 	g.progress = 0x30;
 	CHECK(AaTitle_Episodes(&g) == (AA_ALL_EPISODES ? 4u : 3u));
