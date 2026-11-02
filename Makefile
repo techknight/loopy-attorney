@@ -106,8 +106,11 @@ endif
 # for a timed screenshot; the strip carries the readout. For a capture
 # of the whole game; nothing of it is in a shipping build.
 ROUTE ?= 0
+# ROUTE_INSTRUMENTS=0 leaves the strip's bars off, for a run whose shots
+# read the readout (LP_ROUTE_MARK).
+ROUTE_INSTRUMENTS ?= 1
 ifneq ($(ROUTE),0)
-CFLAGS += -DLP_GAME_ROUTE=1 -DLP_ROUTE_CASE=$(ROUTE) -DLP_INSTRUMENTS=1
+CFLAGS += -DLP_GAME_ROUTE=1 -DLP_ROUTE_CASE=$(ROUTE) -DLP_INSTRUMENTS=$(ROUTE_INSTRUMENTS)
 GEN_ROUTE = src/aa_gen/aa_route_gen.h
 endif
 # DIRTYTEST=1: after every LP_FbClear() the framebuffer must equal the

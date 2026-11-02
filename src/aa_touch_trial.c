@@ -201,8 +201,9 @@ static int RequestCode(AaCtx *ctx, AaGlobals *g, AaTouch *t, AaTouchScreen *s, u
 		// (0x02052FB4-0x02052FBC: 0x402), so that the return lays its
 		// pieces out again -- pushed as it stood until 2026-10-26, the
 		// strip's pieces stayed off after the record closed. In message
-		// 0x81 (case 1's guided first look) the record's own demo byte
-		// is set.
+		// 0x81 the record's own demo byte (+0xE9D, the guided record) is
+		// set. Nothing in cases 1-4 posts 0x2E: no call passes it, and
+		// opcode 74's request carries only 0x48 in them.
 		ParkAtReturn(t, d, 0);
 		PushOver(t, d, AA_TS_RECORD, 0);
 		if (ctx->message == TRIAL_DEMO_MESSAGE)

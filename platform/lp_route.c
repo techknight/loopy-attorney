@@ -82,9 +82,55 @@ static void Say(const AaRouteEvent *e)
 	       (unsigned) e->code, (unsigned long) e->frame);
 }
 
+#ifdef LP_ROUTE_MARK
+// LP_ROUTE_MARK=n: at the first wait of every message the script shows,
+// `R M <mark> <section> <message>` on the serial port and the pad let go
+// for n frames, with the mark in the strip's readout, so a run of timed
+// shots holds each message's first screen still and says which it is:
+// one side of the screen-by-screen comparison with the DS
+// (notes/audit-2026-11.md, S5), whose own side jumps to the same
+// messages in the same order.
+// A new message arms it: the pad let go (no B to fast-forward the text
+// past its wait) until the text waits for the player or halts, or for
+// MARK_ARMED frames if it does neither.
+#define MARK_ARMED 600u
+static unsigned mark_n, mark_hold, mark_armed, mark_msg = 0xFFFFu, mark_sec = 0xFFu;
+
+static int MarkHold(const AaCtx *ctx, const AaGlobals *g)
+{
+	if (mark_hold) {
+		mark_hold--;
+		return 1;
+	}
+	if (g->script_on && (ctx->message != mark_msg || g->section != mark_sec)) {
+		mark_msg = ctx->message;
+		mark_sec = g->section;
+		mark_armed = MARK_ARMED;
+	}
+	if (!mark_armed)
+		return 0;
+	if (!(ctx->flags & (AA_CF_IN_WAIT | AA_CF_HALTED))) {
+		mark_armed--;
+		return mark_armed != 0;
+	}
+	mark_armed = 0;
+	printf("R M %u %u %x\n", ++mark_n, (unsigned) g->section, (unsigned) ctx->message);
+	mark_hold = LP_ROUTE_MARK;
+	return 1;
+}
+#endif
+
 void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 {
 	unsigned sit, n;
+
+#ifdef LP_ROUTE_MARK
+	if (MarkHold(ctx, g)) {
+		pad->held = 0;
+		pad->pressed = 0;
+		return;
+	}
+#endif
 
 #ifdef LP_ROUTE_PARK_MSG
 	// For a capture of one stretch of a case: once the script reaches
@@ -277,6 +323,22 @@ void LP_RouteReadout(char *db)
 	unsigned step = AaRoute_Step(), taken = AaRoute_Taken();
 	unsigned skipped = AaRoute_Skipped(), pen = AaRoute_Penalties();
 
+#ifdef LP_ROUTE_MARK
+	if (mark_hold) {
+		// "M<mark> <section> <message>": the mark in decimal, whose
+		// digits are all one width in the strip's font, so a shot reads
+		// it from fixed places; the rest in hex.
+		db[0] = 'M';
+		db[1] = (char) ('0' + mark_n / 1000u % 10u); db[2] = (char) ('0' + mark_n / 100u % 10u);
+		db[3] = (char) ('0' + mark_n / 10u % 10u); db[4] = (char) ('0' + mark_n % 10u);
+		db[5] = ' ';
+		db[6] = hex[(mark_sec >> 4) & 15]; db[7] = hex[mark_sec & 15];
+		db[8] = ' ';
+		db[9] = hex[(mark_msg >> 8) & 15]; db[10] = hex[(mark_msg >> 4) & 15]; db[11] = hex[mark_msg & 15];
+		db[12] = 0;
+		return;
+	}
+#endif
 	db[0] = 'R';
 	db[1] = hex[(step >> 8) & 15]; db[2] = hex[(step >> 4) & 15]; db[3] = hex[step & 15];
 	db[4] = ' ';
