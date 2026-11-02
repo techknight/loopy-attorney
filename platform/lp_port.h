@@ -48,6 +48,10 @@ void LP_PortTrap(unsigned which);
 // and saying so needs somebody to have said which. Unset until it is.
 void LP_PortSectionLoaded(unsigned section);
 
+// The title's settings read back from the save RAM, once at power-on
+// (AaPort_SettingsSave writes them).
+void LP_SettingsLoad(void);
+
 // The last art transfer the game asked for, and a bit a slot for every
 // distinct slot asked for since boot. A scene asks for four before it
 // draws anything, and knowing *which* is what tells the next person

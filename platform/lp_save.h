@@ -17,6 +17,9 @@
 // The suspended game's image (platform/lp_game.c, decision D24 B): its
 // blocks one after another from here; about 15 KB of the 128.
 #define LP_SAVE_OFF_SUSPEND 0x0100
+// The port's settings (the title's Settings, platform/lp_port.c): past
+// the suspended image's end, before the staging block.
+#define LP_SAVE_OFF_SETTINGS 0x7F00
 // Scratch for what Start takes that the image is written from later (the
 // sprites' state): its own place, so a Start answered No leaves a saved
 // image whole. RAM has not got the room.

@@ -4529,6 +4529,12 @@ static void test_title(void)
 	CHECK(g.progress == 0x10 && port_trace.title_art == AA_TITLE_ART_LOGO);
 	CHECK(port_trace.title_menu == AA_TITLE_MENU_NEW && port_trace.title_count == 1);
 	CHECK(g.card_option == 0);
+	// No save: Down goes from New Game to Settings and back, past no
+	// Continue.
+	TouchFrame(&ctx, &g, &down_key);
+	CHECK(g.card_option == AA_TITLE_SETTINGS);
+	TouchFrame(&ctx, &g, &down_key);
+	CHECK(g.card_option == 0);
 	TouchFrame(&ctx, &g, &a_key);
 	TOUCH_UNTIL(touch.mode[0] == 3 && touch.phase[0] == 1, 200, &idle);
 	CHECK(touch.mode[0] == 3 && touch.phase[0] == 1);
@@ -4573,10 +4579,39 @@ static void test_title(void)
 	CHECK(!(g.display->flags & AA_DF_TEXT_LAYER));
 	CHECK(g.progress == 0x21 && g.card_option == 1);
 	CHECK(port_trace.title_count == 2);
-	TouchFrame(&ctx, &g, &down_key);
-	CHECK(g.card_option == 0);
-	TouchFrame(&ctx, &g, &down_key);
-	CHECK(g.card_option == 1);
+	{
+		// Down goes round New Game, Continue and the port's Settings,
+		// Up back; A on Settings opens the settings screen, where A
+		// changes the skip and B goes back, writing it.
+		static const AaPad up_key = { 0, AA_KEY_UP };
+		static const AaPad b_key = { 0, AA_KEY_B };
+
+		TouchFrame(&ctx, &g, &down_key);
+		CHECK(g.card_option == AA_TITLE_SETTINGS);
+		TouchFrame(&ctx, &g, &down_key);
+		CHECK(g.card_option == 0);
+		TouchFrame(&ctx, &g, &up_key);
+		CHECK(g.card_option == AA_TITLE_SETTINGS);
+		CHECK(!AaVm_SkipAll());
+		unsigned row = 9;
+
+		TouchFrame(&ctx, &g, &a_key);
+		CHECK(touch.phase[0] == 5 && port_trace.title_menu == AA_TITLE_MENU_SETTINGS);
+		CHECK(AaTitle_SettingsUp(&g, &row) && row == 0 && !AaTitle_SettingOn(0));
+		TouchFrame(&ctx, &g, &a_key);
+		CHECK(AaTitle_SettingOn(0));
+		CHECK(AaVm_SkipAll() && port_save.settings_writes == 0);
+		TouchFrame(&ctx, &g, &b_key);
+		CHECK(touch.phase[0] == 2 && port_trace.title_menu == AA_TITLE_MENU_NEW);
+		CHECK(port_save.settings_writes == 1 && port_save.settings_skip == 1);
+		CHECK(!AaTitle_SettingsUp(&g, &row));
+		CHECK(g.card_option == AA_TITLE_SETTINGS);
+		AaVm_SetSkipAll(0);             // the DS's rule for the tests after
+		TouchFrame(&ctx, &g, &down_key);
+		CHECK(g.card_option == 0);
+		TouchFrame(&ctx, &g, &down_key);
+		CHECK(g.card_option == 1);
+	}
 	TouchFrame(&ctx, &g, &a_key);
 	{
 		// The LOAD panel (0x0204A2EC): b3 0 puts it at 0x100, b3 1

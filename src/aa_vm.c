@@ -61,18 +61,33 @@ static void FadeStart(AaGlobals *g, unsigned kind, unsigned period, unsigned ste
 	g->fade_counter = 0;
 }
 
-// AA_SKIP_ALL: B fast-forwards every message, read before or not. The DS
-// allows it only for a message already read (a second playthrough). A
-// play-testing aid: on in the Loopy build until the release, which sets
-// AA_SKIP_ALL=0. The host keeps the DS's rule, so its tests and the walk
-// goldens go on checking it.
+// **Skipping unread text.** The DS lets B fast-forward a message only
+// once it has been read (a second playthrough), and so does the game by
+// default. The title's Settings (src/aa_title.c) turn on skipping every
+// message, read or not, which the platform keeps in the save RAM
+// (AaVm_SetSkipAll). AA_SKIP_ALL=1 forces it on for the capture builds
+// that hold B to get through a case: the route player's and
+// LP_GAME_AUTO_SKIP's. The host keeps the DS's rule, so its tests and
+// the walk goldens go on checking it.
 #ifndef AA_SKIP_ALL
-#ifdef CASIO_LOOPY
+#if (defined(LP_GAME_ROUTE) && LP_GAME_ROUTE) || defined(LP_GAME_AUTO_SKIP)
 #define AA_SKIP_ALL 1
 #else
 #define AA_SKIP_ALL 0
 #endif
 #endif
+
+static uint8_t skip_all = AA_SKIP_ALL;
+
+void AaVm_SetSkipAll(int on)
+{
+	skip_all = (uint8_t) (on || AA_SKIP_ALL);
+}
+
+int AaVm_SkipAll(void)
+{
+	return skip_all;
+}
 
 // The read-message bits. 0xFFFF is never marked or found (the original's
 // literal at 0x020237C0); nor is a resident message (below 0x80).
@@ -190,7 +205,7 @@ void AaVm_GoTo(AaCtx *ctx, AaGlobals *g, unsigned message)
 	ctx->message = (uint16_t) message;
 	MessageStart(ctx, g);
 	ctx->pc += 1;                           // over the message's first token
-	if (AA_SKIP_ALL || AaGlobals_WasRead(g, ctx->message + ctx->message_bank))
+	if (skip_all || AaGlobals_WasRead(g, ctx->message + ctx->message_bank))
 		ctx->flags |= AA_CF_SKIP_OK;
 	else
 		ctx->flags &= ~AA_CF_SKIP_OK;
@@ -212,7 +227,7 @@ static void FarJump(AaCtx *ctx, AaGlobals *g, unsigned label)
 	ctx->msg = (const uint16_t *) (const void *)
 	        AaPort_ScriptBody(1, AaPort_ScriptWord(1, w >> 16));
 	ctx->pc = (const uint16_t *) (const void *) ((const uint8_t *) ctx->msg + (w & 0xFFFEu));
-	if (AA_SKIP_ALL || AaGlobals_WasRead(g, ctx->message))
+	if (skip_all || AaGlobals_WasRead(g, ctx->message))
 		ctx->flags |= AA_CF_SKIP_OK;
 	else
 		ctx->flags &= ~AA_CF_SKIP_OK;

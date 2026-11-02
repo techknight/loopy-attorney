@@ -365,8 +365,8 @@ static int KeyOffered(const AaCtx *ctx, const AaGlobals *g, uint32_t off_flag)
 // **The title's plates** (touch state 01, src/aa_title.c): the DS's
 // touch screen shows them as art; the strip shows their words, the
 // highlighted one in the key's ink, as the investigation's menu (D18).
-// The menu: New Game, and Continue when a save exists, Up and Down
-// between them, A to take one. The episode select: the case's number
+// The menu: New Game, Continue when a save exists, and the port's
+// Settings, Up and Down between them, A to take one. The episode select: the case's number
 // and name with arrows where Left or Right leads, A to start it, B
 // back. Continue: its one plate. BLINK hides the chosen word, as the
 // DS blinks its plate.
@@ -391,18 +391,34 @@ static void TitleDraw(const AaGlobals *g)
 	int x = LABEL_X;
 
 	if (what == AA_TITLE_MENU_NEW) {
-		// Blinked off, the word's place is kept (WordWidth): a guess at
-		// it moved Continue left and right with the blink (the user,
-		// perf21).
-		if (!(blink && title_cursor == 0))
-			x = ChoiceWord("New Game", x, LABEL_Y, title_cursor == 0 ? C_KEY : C_LABEL,
-			               title_list, 0, AA_KEY_A);
-		else
-			x += WordWidth("New Game");
-		if (title_count > 1 && !(blink && title_cursor == 1))
-			ChoiceWord("Continue", x + LABEL_GAP, LABEL_Y,
-			           title_cursor == 1 ? C_KEY : C_LABEL, title_list, 1, AA_KEY_A);
+		// New Game, Continue with a save, and the port's Settings. Blinked
+		// off, a word's place is kept (WordWidth): a guess at it moved
+		// Continue left and right with the blink (the user, perf21).
+		static const char *const words[3] = { "New Game", "Continue", "Settings" };
+		unsigned i;
+
+		for (i = 0; i < 3u; ++i) {
+			if (i == 1u && title_count < 2u)
+				continue;
+			if (i != 0)
+				x += LABEL_GAP;
+			if (!(blink && title_cursor == i))
+				x = ChoiceWord(words[i], x, LABEL_Y, title_cursor == i ? C_KEY : C_LABEL,
+				               title_list, i, AA_KEY_A);
+			else
+				x += WordWidth(words[i]);
+		}
 		Label("A", "OK", LABEL_X, LABEL2_Y);
+	} else if (what == AA_TITLE_MENU_SETTINGS) {
+		// The port's settings screen (src/aa_title.c, mode 1 phase 5):
+		// the list is in the view (LP_SettingsDraw); here, its keys.
+		if (title_count > 1u) {
+			x = KeyWord("Up", x, LABEL_Y, C_KEY, AA_KEY_UP);
+			x = KeyWord("Down", x + 4, LABEL_Y, C_KEY, AA_KEY_DOWN);
+			x = Word("Choose", x + KEY_GAP, LABEL_Y, C_LABEL) + LABEL_GAP;
+		}
+		x = Label("A", "Change", x, LABEL_Y);
+		Label("B", "Back", x, LABEL_Y);
 	} else if (what == AA_TITLE_MENU_EPISODE) {
 		char num[12] = "Episode ";
 
@@ -739,6 +755,47 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 
 // A bring-up readout on the second row's right half, in the game's own
 // digits: what a capture cannot otherwise say about the machine.
+// **The title's Settings screen** (src/aa_title.c, mode 1 phase 5): the
+// list in the view, over the logo the screen has dimmed, in the strip's
+// own inks -- "Settings" and the chosen row's name in the keys' (entry 9
+// is a dark grey at the title), the rest and each state, at the right,
+// in white. A click on a row chooses it and changes it (the list's A).
+// Kept inside the view's safe area: 32 in from the sides, the first row
+// 72 down.
+#define SET_TITLE_Y 40
+#define SET_TOP     72
+#define SET_ROW     24
+#define SET_LEFT    32
+#define SET_RIGHT   (LP_FB_W - 32)
+
+static unsigned SettingsCursor(const void *arg)
+{
+	unsigned c = 0;
+
+	AaTitle_SettingsUp((const AaGlobals *) arg, &c);
+	return c;
+}
+
+void LP_SettingsDraw(const AaGlobals *g)
+{
+	unsigned cur, i, list;
+
+	if (!AaTitle_SettingsUp(g, &cur))
+		return;
+	Word("Settings", (LP_FB_W - WordWidth("Settings")) / 2, SET_TITLE_Y, C_KEY);
+	list = LP_MouseList(SettingsCursor, g, AA_KEY_UP, AA_KEY_DOWN, 1);
+	for (i = 0; i < AA_SETTINGS; ++i) {
+		int y = SET_TOP + (int) i * SET_ROW;
+		const char *v = AaTitle_SettingOn(i) ? "On" : "Off";
+
+		Word(AaTitle_SettingName(i), SET_LEFT, y, i == cur ? C_KEY : C_LABEL);
+		Word(v, SET_RIGHT - WordWidth(v), y, C_LABEL);
+		LP_MouseTarget(SET_LEFT - 8, y, SET_RIGHT - SET_LEFT + 16, STRIP_ROW_H,
+		               AA_MT_CHOOSE, list, i, AA_KEY_A);
+	}
+	LP_FbTouch(0, SET_TITLE_Y, LP_FB_W, SET_TOP + (int) AA_SETTINGS * SET_ROW - SET_TITLE_Y);
+}
+
 void LP_StripDebug(const char *s)
 {
 	Word(s, LABEL_X + 150, LABEL2_Y, C_KEY);   /* the second row's tail: clear of the commands */

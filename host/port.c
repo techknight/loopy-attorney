@@ -851,6 +851,12 @@ int AaPort_SaveRead(unsigned *part, uint8_t *progress)
 	return 1;
 }
 
+void AaPort_SettingsSave(void)
+{
+	port_save.settings_writes++;
+	port_save.settings_skip = AaVm_SkipAll();
+}
+
 void AaPort_SavePlaces(AaGlobals *g)
 {
 	unsigned i;

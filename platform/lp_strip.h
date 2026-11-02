@@ -19,6 +19,8 @@ void LP_StripDraw(const struct AaCtx *ctx, const struct AaGlobals *g);
 unsigned LP_StripDraws(void);
 // A word on the second row's right half (a bring-up readout).
 void LP_StripDebug(const char *s);
+// The title's Settings screen, its list in the view (when it is up).
+void LP_SettingsDraw(const struct AaGlobals *g);
 
 // The title's plates as words (AaPort_TitleMenu, src/aa_title.h).
 void LP_StripTitle(unsigned what, unsigned cursor, unsigned count);

@@ -48,15 +48,28 @@ void AaPort_TitleArt(unsigned art);
 void AaPort_TitleReset(void);
 
 // What the touch screen's plates offer, for the strip: the menu (New
-// Game, and Continue when a save exists), the episode select (`cursor`
-// of `count`), Continue's one plate; BLINK while the chosen one blinks.
+// Game, Continue when a save exists, and the port's Settings: `cursor`
+// is the shared cursor, AA_TITLE_SETTINGS on Settings, `count` 2 with a
+// save and 1 without), the episode select (`cursor` of `count`),
+// Continue's one plate; BLINK while the chosen one blinks. SETTINGS is
+// the port's settings screen (`count` the settings), for the strip's keys.
 #define AA_TITLE_MENU_OFF      0u
 #define AA_TITLE_MENU_NEW      1u
 #define AA_TITLE_MENU_EPISODE  2u
 #define AA_TITLE_MENU_CONTINUE 3u
 #define AA_TITLE_MENU_QUESTION 4u       // 0F and 1C: count is AA_SAVE_SHOW_* (src/aa_save.h)
 #define AA_TITLE_MENU_REVEAL   5u       // the case-end reveal: count 1 once the name is turned
+#define AA_TITLE_MENU_SETTINGS 6u
 #define AA_TITLE_MENU_BLINK    0x80u
+#define AA_TITLE_SETTINGS      2u       // the menu's cursor on Settings
+
+// **The port's settings** (the title's Settings screen): each a switch,
+// listed in the view over the dimmed logo. Whether the screen is up and
+// which row the cursor is on; each row's name and state.
+#define AA_SETTINGS 1u
+int AaTitle_SettingsUp(const AaGlobals *g, unsigned *cursor);
+const char *AaTitle_SettingName(unsigned i);
+int AaTitle_SettingOn(unsigned i);
 
 // The port's switches on the title and the episode select (their
 // readings are in src/aa_title.c; DIFFERENCES.md): every case offered
@@ -88,5 +101,8 @@ int AaPort_SaveHeader(uint8_t *progress);
 int AaPort_SaveExists(void);
 int AaPort_SaveRead(unsigned *part, uint8_t *progress);
 void AaPort_SavePlaces(AaGlobals *g);
+// The port's settings, kept in the save RAM apart from the DS's slot:
+// written when the settings screen is left (AaVm_SkipAll's setting).
+void AaPort_SettingsSave(void);
 
 #endif

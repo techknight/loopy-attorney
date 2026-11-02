@@ -922,6 +922,11 @@ void AaVm_GoTo(AaCtx *ctx, AaGlobals *g, unsigned message);
 // sub_0202376C / sub_02023720: the read-message bits.
 void AaGlobals_MarkRead(AaGlobals *g, unsigned message);
 int AaGlobals_WasRead(const AaGlobals *g, unsigned message);
+// The title's setting (src/aa_vm.c): B fast-forwards every message, read
+// or not, when on; only the read ones (the DS's rule) when off. A capture
+// build's AA_SKIP_ALL keeps it on whatever is set.
+void AaVm_SetSkipAll(int on);
+int AaVm_SkipAll(void);
 
 // The last step of the touch screen's choice state (sub_0203A070, step 3):
 // take the outcome the selection names. Call when the confirmed choice's

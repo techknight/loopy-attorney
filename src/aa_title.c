@@ -350,7 +350,39 @@ static struct {
 	unsigned count;
 	int panel_x;                    // the LOAD panel's (plate 2's +0x3C)
 	int loaded;                     // the slot read gave a save
+	unsigned setting;               // the settings screen's cursor
 } tm;
+
+// **The port's settings** (mode 1 phase 5; DIFFERENCES.md, "Settings on
+// the title"): a list of switches over the logo, dimmed by the banner's
+// dim at this level (sub_0201C088 kind 3 keeps (31 - level) / 32 of each
+// channel). Each is a name, its state and its flip.
+#define SETTINGS_DIM 0x18u
+
+static const char *const setting_name[AA_SETTINGS] = {
+	"Skip unread text",             // B fast-forwards every line, not only those read
+};
+
+int AaTitle_SettingOn(unsigned i)
+{
+	switch (i) {
+	case 0: return AaVm_SkipAll();
+	default: return 0;
+	}
+}
+
+static void SettingFlip(unsigned i)
+{
+	switch (i) {
+	case 0: AaVm_SetSkipAll(!AaVm_SkipAll()); break;
+	default: break;
+	}
+}
+
+const char *AaTitle_SettingName(unsigned i)
+{
+	return i < AA_SETTINGS ? setting_name[i] : "";
+}
 
 // sub_02025CCC: how many episodes the select offers, the progress byte's
 // case half -- capped at four, since the fifth case is not in the port.
@@ -410,14 +442,46 @@ static void MenuMode(AaGlobals *g, const AaPad *pad)
 		AaPort_TitleMenu(AA_TITLE_MENU_NEW, g->card_option, save ? 2u : 1u);
 		return;
 	case 2:         /* 0x0204D16C: the input; B does nothing */
-		if ((pad->pressed & (AA_KEY_UP | AA_KEY_DOWN)) && save) {
+		// The DS toggles its two plates; the port's Settings is a third
+		// (where the DS's language plate was, phase 3), so Down goes
+		// round New Game, Continue (with a save) and Settings, and Up
+		// back (DIFFERENCES.md, "Settings on the title").
+		if (pad->pressed & (AA_KEY_UP | AA_KEY_DOWN)) {
+			unsigned n = g->card_option;
+
+			do
+				n = (pad->pressed & AA_KEY_DOWN) ? (n + 1u) % 3u : (n + 2u) % 3u;
+			while (n == 1u && !save);
 			AaSound_Effect(EFFECT_MOVE);
-			g->card_option ^= 1u;
-			AaPort_TitleMenu(AA_TITLE_MENU_NEW, g->card_option, 2u);
+			g->card_option = (uint8_t) n;
+			AaPort_TitleMenu(AA_TITLE_MENU_NEW, g->card_option, save ? 2u : 1u);
+		} else if ((pad->pressed & AA_KEY_A) && g->card_option == AA_TITLE_SETTINGS) {
+			AaSound_Effect(EFFECT_OK);
+			t->phase[d] = 5;
+			tm.setting = 0;
+			AaPort_Dim(SETTINGS_DIM, AA_DIM_PICTURE);
+			AaPort_TitleMenu(AA_TITLE_MENU_SETTINGS, 0, AA_SETTINGS);
 		} else if (pad->pressed & AA_KEY_A) {
 			AaSound_Effect(EFFECT_TITLE_A);
 			t->phase[d] = 4;
 			tm.count = 0;
+		}
+		return;
+	case 5:         /* the port's settings: Up and Down a row, A, Left or Right flips, B back */
+		if ((pad->pressed & (AA_KEY_UP | AA_KEY_DOWN)) && AA_SETTINGS > 1u) {
+			AaSound_Effect(EFFECT_MOVE);
+			tm.setting = (pad->pressed & AA_KEY_DOWN) ? (tm.setting + 1u) % AA_SETTINGS
+			                                          : (tm.setting + AA_SETTINGS - 1u) % AA_SETTINGS;
+			AaPort_TitleMenu(AA_TITLE_MENU_SETTINGS, tm.setting, AA_SETTINGS);
+		} else if (pad->pressed & (AA_KEY_A | AA_KEY_LEFT | AA_KEY_RIGHT)) {
+			AaSound_Effect(EFFECT_MOVE);
+			SettingFlip(tm.setting);
+		} else if (pad->pressed & AA_KEY_B) {
+			AaSound_Effect(EFFECT_BACK);
+			AaPort_SettingsSave();
+			AaPort_Dim(0, 0);
+			t->phase[d] = 2;
+			AaPort_TitleMenu(AA_TITLE_MENU_NEW, g->card_option, save ? 2u : 1u);
 		}
 		return;
 	case 4:         /* 0x0204CAD0: the choice blinks, the plates leave */
@@ -577,6 +641,21 @@ int AaTitle_ContinuePanel(const AaGlobals *g, int *x)
 	    || tm.panel_x >= CONTINUE_PANEL_FROM)
 		return 0;
 	*x = tm.panel_x;
+	return 1;
+}
+
+// The settings screen is mode 1's phase 5.
+int AaTitle_SettingsUp(const AaGlobals *g, unsigned *cursor)
+{
+	const AaTouch *t = g->touch;
+	unsigned d;
+
+	if (!t)
+		return 0;
+	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
+	if (t->state[d] != AA_TS_TITLE || t->mode[d] != T_MODE_MENU || t->phase[d] != 5u)
+		return 0;
+	*cursor = tm.setting;
 	return 1;
 }
 

@@ -782,6 +782,18 @@ synth and dies). They
   Game and Continue side by side -- Left and Right on the select, A and
   B), the same timings and the same sounds. The CAPCOM logo, the title's
   Ace Attorney logo and "Load failed." are the DS's own. (No switch.)
+- **Settings on the title.** After New Game and Continue the title offers
+  a third word, Settings, in the place the DS gives a third plate (its
+  language switch, which the English cartridge never shows). Up and Down
+  go round the three. Settings darkens the logo and lists the settings
+  in the view, each with its state at the right; Up and Down choose
+  one, A, Left or Right change it (a click on its row does both), and B
+  goes back to the title, keeping them in the cartridge's save memory
+  apart from the saved game, so erasing the save leaves them. There is
+  one so far, "Skip unread text": off (as on a new cartridge), B
+  fast-forwards only lines already read, as on the DS; on, every line.
+  (The capture builds that hold B through a case keep it on:
+  AA_SKIP_ALL.)
 - **The episode select shows every case's art, whole, at 176
   colours.** The DS keeps a sepia courthouse for the case in play and
   reveals a case's 256 x 384 art once it is finished, sliding it down

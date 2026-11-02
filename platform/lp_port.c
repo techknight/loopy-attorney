@@ -814,6 +814,26 @@ int AaPort_SaveEraseSlot(unsigned n)
 	return 1;
 }
 
+// **The port's settings** (the title's Settings, src/aa_title.c): one
+// byte of its own block, bit 0 skipping unread text. Apart from the
+// DS's record, so the erase prompt, which clears that, leaves them.
+#define SETTING_SKIP_ALL 0x01u
+
+void AaPort_SettingsSave(void)
+{
+	uint8_t s = AaVm_SkipAll() ? SETTING_SKIP_ALL : 0u;
+
+	LP_SaveWrite(LP_SAVE_OFF_SETTINGS, &s, 1);
+}
+
+void LP_SettingsLoad(void)
+{
+	uint8_t s;
+
+	if (LP_SaveRead(LP_SAVE_OFF_SETTINGS, &s, 1))
+		AaVm_SetSkipAll((s & SETTING_SKIP_ALL) != 0);
+}
+
 int AaPort_SaveHeader(uint8_t *progress)
 {
 	PortSaveBlock b;

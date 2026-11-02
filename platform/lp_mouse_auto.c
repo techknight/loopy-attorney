@@ -58,7 +58,7 @@ enum { X_COL, X_ROW, X_TAB, X_CHECK_PAGE };
 
 enum { U_NONE, U_MENU, U_EXAMINE, U_MOVE, U_RECORD, U_DETAIL, U_NOT_MENU,
        U_QUESTION, U_SELECT, U_PLAYING, U_TITLE_MENU, U_STATEMENT, U_RKEY,
-       U_NO_RECORD };
+       U_NO_RECORD, U_SETTINGS };
 
 typedef struct {
 	uint8_t op;
@@ -206,6 +206,25 @@ static const Step script[] = {
 	{ OP_WAIT, U_STATEMENT, 0 },
 	{ OP_END, 0, 0 },
 };
+#elif LP_MOUSE_TOUR == 6
+// **The title's Settings** (the ordinary boot): "Settings" by its word,
+// the skip changed by a click on its row in the view, "B Back", then
+// "New Game".
+static const Step script[] = {
+	{ OP_WAIT, U_TITLE_MENU, 0 },
+	{ OP_PAUSE, 60, 0 },
+	{ OP_CHOICE, 2, 0 },            /* "Settings" */
+	{ OP_WAIT, U_SETTINGS, 0 },
+	{ OP_PAUSE, 90, 0 },
+	{ OP_CHOICE, 0, 0 },            /* the skip's row: on */
+	{ OP_PAUSE, 90, 0 },
+	{ OP_KEY, AA_KEY_B, 0 },        /* "B Back" */
+	{ OP_WAIT, U_TITLE_MENU, 0 },
+	{ OP_PAUSE, 90, 0 },
+	{ OP_CHOICE, 0, 0 },            /* "New Game" */
+	{ OP_WAIT, U_SELECT, 0 },
+	{ OP_END, 0, 0 },
+};
 #else
 // **A case's end** (boot LP_GAME_REVEAL=1): the reveal, the save
 // question answered No with a click on the word, the episode select by
@@ -294,6 +313,8 @@ static int Holds(unsigned u)
 		return g->state == 3 || g->state == 4;
 	case U_TITLE_MENU:
 		return top == AA_TS_TITLE && mode == 1 && t->phase[d] == 2;
+	case U_SETTINGS:
+		return top == AA_TS_TITLE && mode == 1 && t->phase[d] == 5;
 	case U_NO_RECORD:
 		return top != AA_TS_RECORD && top != AA_TS_DETAIL;
 	case U_RKEY: {

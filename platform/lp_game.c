@@ -683,6 +683,7 @@ void LP_GameInit(void)
 	}
 	if (LP_GAME_ROUTE)
 		LP_RouteInit();
+	LP_SettingsLoad();              // the title's Settings, as last left
 
 	ctx.message = 0xFFFF;
 	// The typing speed is the script's own: every message starts at 3
@@ -1576,6 +1577,8 @@ void LP_GameStep(unsigned held, unsigned pressed)
 			LP_WindowPanel(px, py);
 		if (AaTitle_ContinuePanel(&g, &px))
 			LP_WindowContinue(px);
+		// The port's Settings, over the dimmed logo.
+		LP_SettingsDraw(&g);
 		// The save question's and the erase prompt's, their line on it.
 		if (AaSave_PanelX(&g, &px))
 			LP_WindowSavePanel(px);
