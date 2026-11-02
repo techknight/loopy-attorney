@@ -762,6 +762,85 @@ def sound(rom):
     return sorted(tracks), sorted(effects)
 
 
+def sound_sources(rom):
+    """-> (effects, cues, flag_bits): every effect cases 1-4 can make, by
+    source.
+
+    effects: {id: {'script': firings, 'sections': {section}, 'code': bool,
+    'frames': [(who, slot, frame, uses)]}}, where who is 'char 0xNN'
+    (opcode 1E's character) or 'object 0xNN' (opcode 2F's animation) and
+    uses how many times the script puts that slot up. cues: {cue value:
+    frames} and flag_bits: {bit: frames}, over every frame of every slot
+    the script can put up.
+    """
+    import aa_anim
+
+    script = Script(rom.file('/mes_all.bin'))
+    data = rom.file('/data.bin')
+    effects = {}
+
+    def entry(e):
+        return effects.setdefault(e, {'script': 0, 'sections': set(),
+                                      'code': False, 'frames': []})
+
+    for e in CODE_EFFECTS:
+        entry(e)['code'] = True
+    users = {}                  # slot -> {who: uses}
+    records = aa_anim.records(rom)
+    for s in range(CASES_1_TO_4[0], CASES_1_TO_4[1] + 1):
+        msgs, _ = script.section(s)
+        for i in msgs:
+            for _off, op, a in aa_script.decode(msgs[i])[0]:
+                if op == 0x06 and a[1] & 1:
+                    entry(a[0])['script'] += 1
+                    entry(a[0])['sections'].add(s)
+                elif op == 0x1E:
+                    for slot in a[1:3]:
+                        who = users.setdefault(slot, {})
+                        who[f'char 0x{a[0]:02X}'] = who.get(f'char 0x{a[0]:02X}', 0) + 1
+                elif op == 0x2F and a[1] and a[0] < len(records):
+                    slot = records[a[0]][0]
+                    who = users.setdefault(slot, {})
+                    who[f'object 0x{a[0]:02X}'] = who.get(f'object 0x{a[0]:02X}', 0) + 1
+    for i in GENERAL_OBJECTS:
+        if i < len(records):
+            users.setdefault(records[i][0], {}).setdefault(f'object 0x{i:02X}', 0)
+
+    table = aa_anim.slots(rom)
+    arc = Archive(data, PAIR_ARCHIVE)
+    cues, flag_bits = {}, {}
+    for slot, who in sorted(users.items()):
+        if slot >= len(table):
+            continue
+        pair, header = table[slot]
+        if 2 * pair + 1 >= len(arc):
+            continue
+        for n, (_layout, _dur, flags, effect, cue) in enumerate(aa_anim.frames(
+                arc.entry(2 * pair + 1), header)[0]):
+            for b in range(8):
+                if flags & (1 << b):
+                    flag_bits[b] = flag_bits.get(b, 0) + 1
+            if flags & 4:
+                cues[cue] = cues.get(cue, 0) + 1
+            if flags & 2:
+                for w, uses in who.items():
+                    entry(effect)['frames'].append((w, slot, n, uses))
+    return effects, cues, flag_bits
+
+
+def sounds_report(rom):
+    effects, cues, flag_bits = sound_sources(rom)
+    print('effect  script  code  frames (who, slot, frame, the slot\'s uses)')
+    for e in sorted(effects):
+        v = effects[e]
+        fr = ', '.join(f'{w} {s:#05x} f{n} x{u}' for w, s, n, u in v['frames'])
+        secs = (' s' + ','.join(str(s) for s in sorted(v['sections']))) if v['sections'] else ''
+        print(f'0x{e:02X}    {v["script"]:6d}  {"yes" if v["code"] else "   "}  {fr}{secs}')
+    print('frame cues (flag 4):', ' '.join(f'{c}:{n}' for c, n in sorted(cues.items())))
+    print('frame flag bits:', ' '.join(f'bit{b}:{n}' for b, n in sorted(flag_bits.items())))
+    return 0
+
+
 def sound_report(rom):
     tracks, effects = sound(rom)
     sdat = Sdat(rom.file('/sound_data.sdat'))
@@ -784,6 +863,12 @@ def sound_report(rom):
 
 
 def main(argv):
+    if argv[:1] == ['--sounds']:
+        try:
+            return sounds_report(Rom.open())
+        except RomError as e:
+            print(f'aa_census: {e}', file=sys.stderr)
+            return 1
     if argv[:1] == ['--sound']:
         try:
             return sound_report(Rom.open())

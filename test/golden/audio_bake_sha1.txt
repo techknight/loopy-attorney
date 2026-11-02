@@ -1,4 +1,4 @@
-2481e137ac46e2a6e4c3c43376965158f5993ea5  sfx_bank  71 gestures 267 notes 15 progsets 15 big
+af36dc13cecd3bc20574d4019aafa3dfae1c505d  sfx_bank  71 gestures 267 notes 15 progsets 15 big
 81b7a5fa6486ce2dc3203ace9b028da7ceb3c6e3  song00  768 events
 5e95adc21ee5b313f30b76e92d96afd17330bb24  song01  2199 events
 2f5a78a8ae53435dd893ab8982b915874d45b819  song02  3777 events

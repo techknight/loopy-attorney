@@ -1036,6 +1036,40 @@ def audition_playlist(songs, smap):
     return out + ['};', '']
 
 
+# Effects cases 1-4 can name but never fire, with the evidence: no design
+# is wanted for them.
+UNREACHABLE_EFFECTS = {
+    # the gavel's other blow (src/aa_fx.c, EFFECT_GAVEL_OTHER): opcode
+    # 6B's first argument is 0 before every one of the 203 gavels
+    0x6F: 'the gavel with opcode 6B\'s first argument not 0: never in cases 1-4',
+}
+# What the sources check found (check() reports it).
+SOURCE_BAD = []
+
+
+def check_sources(rom, smap):
+    """Every effect cases 1-4 can fire, by every source (aa_census
+    .sound_sources: the script, the code, animation frames), against the
+    designs: each has one, and each animation slot that fires it is named
+    in its `for` -- Phoenix's slam (0x46) was a frame's, and its design,
+    drawn from the script's firings alone, never knew."""
+    bad = []
+    effects, _cues, _bits = aa_census.sound_sources(rom)
+    for e, v in sorted(effects.items()):
+        if e in UNREACHABLE_EFFECTS:
+            continue
+        d = smap.sfx.get(e) or smap.big.get(e)
+        if d is None:
+            bad.append(f'effect 0x{e:02X}: fired in cases 1-4 and has no design')
+            continue
+        text = ' '.join(x['for'] for x in (smap.sfx.get(e), smap.big.get(e)) if x)
+        for slot in sorted({s for _w, s, _n, _u in v['frames']}):
+            if f'0x{slot:03X}' not in text:
+                bad.append(f'effect 0x{e:02X}: animation slot 0x{slot:03X} fires it; '
+                           f'its for does not say so')
+    return bad
+
+
 def bake(report=None):
     """-> (header text, songs, gestures, parts, resolver)."""
     if report is None:
@@ -1048,6 +1082,7 @@ def bake(report=None):
     res = Resolver(banks, seqs)
     imap = InstMap()
     smap = SfxMap()
+    SOURCE_BAD[:] = check_sources(rom, smap)
     layered = load_layered()
     songs = [make_song(seqs[n], imap, res, layered, report, bass=n in GAME_BASS_TRACKS)
              for n in sorted(tracks) if n in seqs]
@@ -1112,7 +1147,7 @@ def sha1_of(text):
 # --- checks ----------------------------------------------------------------------
 
 def check(songs, gestures, tick_ms=2):
-    bad = []
+    bad = list(SOURCE_BAD)
     for s in songs:
         bad += check_song_static(s)
     for g in gestures:

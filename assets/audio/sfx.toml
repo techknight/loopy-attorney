@@ -198,7 +198,7 @@ steps = [
 ]
 
 [sfx.0x4F]
-for = "26 script firings with a shake (sections 11-12): a low thud"
+for = "26 script firings with a shake (sections 11-16), and object 0x41's first frame (slot 0x241, 6 uses): a low thud"
 why = "320 ms, instant, pitch 56 -> 52 -> 51 (low), 12 x: the kick, doubled"
 program = 39
 priority = "ui"
@@ -218,7 +218,7 @@ steps = [
 ]
 
 [sfx.0x4B]
-for = "12 script firings with a shake, or at a cut to black: a bell"
+for = "12 script firings with a shake, or at a cut to black; and with a shake cue in Sahwit's animation (slot 0x0E8, frame 35) and Yogi's (slot 0x157, frame 14), one use each: a bell"
 why = "480 ms audible of 827, 16 ms attack, B5 (83), dull 1.7 x: one struck note that rings"
 program = 1
 priority = "ui"
@@ -257,7 +257,7 @@ steps = [
 ]
 
 [sfx.0x66]
-for = "the gavel (sub-command 11 with the burst; docs render.md)"
+for = "the confetti after \"Not Guilty\" (from code; big.0x66 is what plays): the one-channel fall-back"
 why = "two notes 21 ms apart on a 1.9 s bright hit (8.9 x), instant: the kick struck twice, hard"
 program = 39
 priority = "pickup"
@@ -306,14 +306,14 @@ priority = "ui"
 steps = [{at = 0, note = 80, gate = 450}]
 
 [sfx.0x3A]
-for = "3 script firings at a picture (1B 31) and from code: a soft sting"
+for = "the gavel's blow (from code, sub-commands 11 and 13; big.0x3A is what plays), 3 script firings at a picture (1B 31), and Yogi's animation (slot 0x14E, frame 13, 14 uses): the one-channel fall-back"
 why = "200 ms audible, instant, G#5 (80.6), 2.2 x: a pluck"
 program = 96
 priority = "ui"
 steps = [{at = 0, note = 81, gate = 160}]
 
 [sfx.0x52]
-for = "1 script firing (section 13, a picture change): a crash"
+for = "1 script firing (section 13, a picture change), and object 0x40's first frame (slot 0x240, 5 uses): a crash"
 why = "1.3 s, 48 ms attack, very noisy (16 x): the crash slot, long"
 program = 39
 priority = "ui"
@@ -337,7 +337,7 @@ steps = [
 ]
 
 [sfx.0x57]
-for = "75 script firings between pictures in message 0x65 and its like: the flashback's photo change"
+for = "75 script firings between pictures in message 0x65 and its like: the flashback's photo change; and April's animation (slot 0x0BC, frame 48, with the white flash, 1 use)"
 why = "two notes, 1.0 s, 32 ms attack, pitch 57 -> 74 -> 57, dull 1.5 x: a low pad note lifting an octave and back"
 program = 90
 priority = "ui"
@@ -362,7 +362,7 @@ priority = "ui"
 steps = [{at = 0, note = 80, gate = 250}]
 
 [sfx.0x5F]
-for = "1 script firing (section 13): a ring"
+for = "von Karma's animation (slot 0x169, frame 5, with the white flash; 49 uses in sections 12-16: his finger snap?) and 1 script firing (section 13): a ring"
 why = "two notes 10 ms apart, 680 ms, instant, pitch 74-77 (conf 0.76), 5.9 x: a pluck, doubled"
 program = 96
 priority = "ui"
@@ -382,7 +382,7 @@ steps = [
 ]
 
 [sfx.0x62]
-for = "2 notes a semitone apart in the SDAT; a script effect with animations: a soft hit"
+for = "5 script firings (sections 5, 7, 14), Sahwit's animation (slot 0x0EA, frame 6, 1 use) and object 0x3F's (slot 0x236, frame 2, 1 use); 2 notes a semitone apart in the SDAT: a soft hit"
 why = "440 ms, 24 ms attack, pitch unsettled (52 / 83 / 62), 3.1 x: two plucks"
 program = 96
 priority = "ui"
@@ -392,14 +392,14 @@ steps = [
 ]
 
 [sfx.0x63]
-for = "a script effect with a 304 ms swell: a rise"
+for = "Vasquez's animation only (slot 0x11C, frame 37, 1 use), a 304 ms swell: a rise"
 why = "472 ms audible, 304 ms attack, bright (5.7 x), pitch ~83: strings swelling on B5"
 program = 100
 priority = "ui"
 steps = [{at = 0, note = 83, gate = 450}]
 
 [sfx.0x64]
-for = "a script effect: a fall"
+for = "von Karma's animations (slot 0x172, frames 4, 9, 17, 23, 12 uses; slot 0x173, frames 6, 22, 2 uses) and 14 script firings (sections 15-16): a fall"
 why = "512 ms, instant, pitch 83 -> 73 -> 34 falling, 7.3 x: three plucks stepping down"
 program = 96
 priority = "ui"
@@ -420,7 +420,7 @@ steps = [
 ]
 
 [sfx.0x68]
-for = "a script effect with a 392 ms swell: a rising drone"
+for = "White's animation only (slot 0x0A7, frame 2, 9 uses), a 392 ms swell: a rising drone"
 why = "2.3 s, 392 ms attack, noisy-bright (15 x), pitch ~66-71: strings swelling on A4"
 program = 100
 priority = "ui"
