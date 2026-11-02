@@ -308,3 +308,73 @@ def slide_strip(data):
     out = loopy_words(colours) + strip[0x20:]
     assert len(out) == STRIP_LEN
     return out
+
+
+# -- the episode select's case banners -------------------------------------
+#
+# When an episode is chosen the DS raises a plate with the case's name onto
+# the top screen behind the "now" plate and blinks it (touch 01 mode 3,
+# phase 3; notes\docs\title.md): sub_0204AA94, three 64 x 64 sprites side
+# by side, tiles in row order, palette 3. The art is row cursor + 5 of the
+# plate table 0x020BBC9C, English at /data.bin 0x02526C68 + case * 0x2000
+# (block 3 empty), its sixteen colours at 0x0251CA68. The port carries each
+# case's box (BANNER_BOX of the 192 x 64, checked to hold every pixel that
+# is not colour 0) run-length coded a row at a time, as the Continue
+# panels are (tools/aa_conti_gen.py: a byte a run, the colour in the low
+# nibble, the length less one in the high, a run of 16 or more as 15 there
+# and a second byte, no run past its row), read in place: a 0x20-byte
+# palette in the Loopy's words, then the four cases.
+BANNER_ART, BANNER_STRIDE, BANNER_PAL = 0x02526C68, 0x2000, 0x0251CA68
+BANNER_W, BANNER_H, BANNER_CASES = 192, 64, 4
+BANNER_BOX = (8, 3, 176, 58)
+
+
+def _banner_pixels(data, case):
+    base = BANNER_ART + case * BANNER_STRIDE
+    px = [0] * (BANNER_W * BANNER_H)
+    for block in range(3):
+        for t in range(64):
+            tile = data[base + block * 0x800 + t * 32:][:32]
+            if len(tile) != 32:
+                raise ValueError(f'case {case + 1}\'s banner runs off /data.bin')
+            tx, ty = t % 8, t // 8
+            for row in range(8):
+                for col in range(8):
+                    b = tile[row * 4 + col // 2]
+                    px[(ty * 8 + row) * BANNER_W + block * 64 + tx * 8 + col] = \
+                        (b >> 4) if col & 1 else (b & 15)
+    return px
+
+
+def case_banners(data):
+    """/data.bin -> (blob, offsets): the palette and the four cases' runs,
+    each case's offset into the blob."""
+    pal = data[BANNER_PAL:BANNER_PAL + 0x20]
+    if len(pal) != 0x20:
+        raise ValueError('the banners\' palette runs off /data.bin')
+    colours = [(w & 31, (w >> 5) & 31, (w >> 10) & 31)
+               for w in struct.unpack('<16H', pal)]
+    blob = bytearray(loopy_words(colours))
+    bx, by, bw, bh = BANNER_BOX
+    offsets = []
+    for case in range(BANNER_CASES):
+        px = _banner_pixels(data, case)
+        for i, v in enumerate(px):
+            x, y = i % BANNER_W, i // BANNER_W
+            if v and not (bx <= x < bx + bw and by <= y < by + bh):
+                raise ValueError(f'case {case + 1}\'s banner has a pixel at '
+                                 f'({x}, {y}) outside its box')
+        offsets.append(len(blob))
+        for y in range(by, by + bh):
+            x = bx
+            while x < bx + bw:
+                c = px[y * BANNER_W + x]
+                n = 1
+                while n < 16 + 255 and x + n < bx + bw and px[y * BANNER_W + x + n] == c:
+                    n += 1
+                if n < 16:              # the panels' coding (aa_conti_gen.run_bytes)
+                    blob.append(c | (n - 1) << 4)
+                else:
+                    blob += bytes((c | 15 << 4, n - 16))
+                x += n
+    return bytes(blob), offsets

@@ -53,6 +53,9 @@ void LP_WindowSavePanel(int x);
 // The save question's hint under it, its plate's left edge at x
 // (AaSave_HintX).
 void LP_WindowSaveHint(int x);
+// The episode select's case banner, the 192 x 64 plate's top left at
+// (x, y) (AaTitle_Banner).
+void LP_WindowBanner(unsigned episode, int x, int y);
 int LP_WindowSolid(const struct AaDisplay *d, int *top, int *bottom,
                    int *left, int *right);
 

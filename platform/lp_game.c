@@ -1579,6 +1579,14 @@ void LP_GameStep(unsigned held, unsigned pressed)
 			LP_WindowContinue(px);
 		// The port's Settings, over the dimmed logo.
 		LP_SettingsDraw(&g);
+		// The episode select's case banner, once a case is chosen.
+		{
+			unsigned ep;
+			int bx, by;
+
+			if (AaTitle_Banner(&g, &ep, &bx, &by))
+				LP_WindowBanner(ep, bx, by);
+		}
 		// The save question's and the erase prompt's, their line on it.
 		if (AaSave_PanelX(&g, &px))
 			LP_WindowSavePanel(px);

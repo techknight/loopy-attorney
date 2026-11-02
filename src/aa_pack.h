@@ -134,6 +134,13 @@ int AaPack_ClosingCard(uint8_t *dst, unsigned cap);
 const uint8_t *AaPack_SlideStrip(void);
 #define AA_STRIP_COLS 81u
 #define AA_STRIP_ROWS 24u
+// The episode select's case banners, in place: their sixteen colours
+// (the Loopy's words, big-endian), episode 0-3's runs (a byte a run: the
+// colour in the low nibble, the length less one in the high, a row of
+// the box at a time; 0 past the four), and the box in the 192 x 64 plate.
+const uint8_t *AaPack_BannerPalette(void);
+const uint8_t *AaPack_Banner(unsigned episode);
+void AaPack_BannerBox(int *x, int *y, unsigned *w, unsigned *h);
 unsigned AaPack_RecordPanelRaw(void);
 unsigned AaPack_RecordPanelWidth(void);
 unsigned AaPack_RecordPanelHeight(void);

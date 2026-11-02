@@ -808,14 +808,19 @@ synth and dies). They
   form that scrolled the full-width art with Up and Down and wants the
   art baked unhalved.) The sepia courthouse is carried for
   `AA_SELECT_ART_ALL` 0, at sixteen colours.
-- **No case banner when a case is chosen.** When an episode is picked,
-  the DS raises a plate with the case's name in brown onto the top
-  screen behind the "now" plate and blinks it for a second
-  (sub_0204AA94: three 64 x 64 sprites, OAM 55-57). The art is 6 KB a
-  case uncompressed, 24 KB for the four, and the port has no work RAM
-  to unpack it into; the case's name is already on the strip's plate,
-  so the port leaves the banner out and blinks the strip's plate in its
-  place, for the same 60 frames, before the same fade. (No switch.)
+- **The case banner, drawn from the cartridge.** When an episode is
+  picked, the DS raises a plate with the case's name in brown onto the
+  top screen behind the "now" plate and blinks it for a second
+  (sub_0204AA94: three 64 x 64 sprites, OAM 55-57), while the select's
+  art fades out under it. The port draws the same plate where the DS has
+  it, rising and blinking on the same frames, from the plate's box
+  run-length coded in the cartridge (about 8 KB for the four) rather
+  than from art unpacked into work RAM, which has no room for it; the
+  strip's words go as the DS's touch-screen plates leave. The fade is
+  the select's art's alone, as the DS's BG3 fade is: the port's fade is
+  its palette's, and a fade of BG3 alone takes only the picture's
+  colours, so the banner and the strip stay lit. (Switch:
+  `AA_CASE_BANNER` in src/aa_title.c, 1; 0 leaves it out.)
 - **All four cases are offered from the start.** The DS opens a case
   once the one before it is finished. Nobody meets this game for the
   first time on a Loopy, so the port's episode select offers all four

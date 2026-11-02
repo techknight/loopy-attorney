@@ -295,6 +295,28 @@ const uint8_t *AaPack_SlideStrip(void)
 	return &aa_pack[AA_PACK_STRIP_AT];
 }
 
+// -- the episode select's case banners -----------------------------------
+
+const uint8_t *AaPack_BannerPalette(void)
+{
+	return &aa_pack[AA_PACK_BANNER_AT];
+}
+
+const uint8_t *AaPack_Banner(unsigned episode)
+{
+	if (episode >= 4u)
+		return 0;
+	return &aa_pack[AA_PACK_BANNER_AT + aa_pack_banner_at[episode]];
+}
+
+void AaPack_BannerBox(int *x, int *y, unsigned *w, unsigned *h)
+{
+	*x = AA_PACK_BANNER_X;
+	*y = AA_PACK_BANNER_Y;
+	*w = AA_PACK_BANNER_W;
+	*h = AA_PACK_BANNER_H;
+}
+
 // -- the court record's panel -------------------------------------------
 
 unsigned AaPack_RecordPanelRaw(void) { return AA_PACK_RECORD_PANEL_RAW; }

@@ -27,8 +27,9 @@ BOX_Y..BOX_Y + BOX_H - 1 of the texture, checked here to hold every
 pixel that is not colour 0 -- run-length coded a row at a time, since it
 is drawn straight from the cartridge (the RAM has no room to unpack it
 into) and is mostly one flat red: a byte a run, the colour in the low
-nibble and the run's length less one in the high, no run past its row's
-end.
+nibble and the run's length less one in the high (1 to 15), a run of 16
+or more as the high nibble 15 and a second byte with the length less 16,
+no run past its row's end.
 
 The output is the game's data: it is written under src/aa_gen/, which is
 never committed, and carries the stamp the commit guard refuses.
@@ -72,6 +73,19 @@ def texture(data, at, name):
     return px, pals
 
 
+RUN_LONG = 16                   # a run this long or longer takes a second byte
+RUN_MAX = RUN_LONG + 255
+
+
+def run_bytes(c, n):
+    """A run's bytes: the colour in the low nibble and the length less one
+    in the high, 1 to 15; 16 and up as the high nibble 15 and a second byte,
+    the length less 16 (platform/lp_window.c, Runs)."""
+    if n < RUN_LONG:
+        return bytes((c | (n - 1) << 4,))
+    return bytes((c | 15 << 4, n - RUN_LONG))
+
+
 def runs(px, box=(BOX_X, BOX_Y, BOX_W, BOX_H)):
     bx, by, bw, bh = box
     out = bytearray()
@@ -81,9 +95,9 @@ def runs(px, box=(BOX_X, BOX_Y, BOX_W, BOX_H)):
         while x < bx + bw:
             c = px(x, y)
             n = 1
-            while n < 16 and x + n < bx + bw and px(x + n, y) == c:
+            while n < RUN_MAX and x + n < bx + bw and px(x + n, y) == c:
                 n += 1
-            out.append(c | (n - 1) << 4)
+            out += run_bytes(c, n)
             used.add(c)
             x += n
     return bytes(out), used

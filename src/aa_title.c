@@ -541,6 +541,56 @@ static void StartPart(AaGlobals *g, unsigned part)
 // picture out (BG3 alone) and sends the banner up; 1 the plate rises;
 // 2 waits; 3 blinks the banner for 60 frames; 4 waits; 5, the fade
 // done, starts the part.
+//
+// **The banner** (sub_0204AA94: the case's name on a plate, three 64 x 64
+// sprites at (x, y)) follows the "now" plate up the top screen 0xC0 below
+// it and 8 to its left: "now" rests at (0x28, 0x38) and rises 8 a frame,
+// the banner shown once "now"'s y is 0 or less and at rest when its own y
+// would pass 0x41 -- y 0x40, the 23rd frame (SELECT_RISE). The DS's plates
+// leave the touch screen meanwhile, so the strip's words go off.
+#ifndef AA_CASE_BANNER
+#define AA_CASE_BANNER  1               // 0 leaves the banner out (DIFFERENCES.md)
+#endif
+#define BANNER_X        (0x28 - 8)
+#define BANNER_FROM     (0x38 + 0xC0)
+#define BANNER_STEP     8
+#define BANNER_SHOWN    0xC0            // "now"'s y 0: the banner first shown
+#define BANNER_REST     0x40
+
+int AaTitle_Banner(const AaGlobals *g, unsigned *episode, int *x, int *y)
+{
+	const AaTouch *t = g->touch;
+	unsigned d;
+	int by;
+
+	if (!t || !AA_CASE_BANNER)
+		return 0;
+	d = t->depth < AA_TOUCH_DEPTH ? t->depth : 0u;
+	if (t->state[d] != AA_TS_TITLE || t->mode[d] != T_MODE_SELECT || t->phase[d] != 3u)
+		return 0;
+	switch (t->state_b3[d]) {
+	case 1:
+		by = BANNER_FROM - BANNER_STEP * (int) tm.count;
+		if (by > BANNER_SHOWN)
+			return 0;
+		break;
+	case 2:
+		by = BANNER_REST;
+		break;
+	case 3:                                 /* shown and hidden every 4 frames */
+		if ((tm.count / 4u) & 1u)
+			return 0;
+		by = BANNER_REST;
+		break;
+	default:                                /* 4: left hidden by the blink's end; 5 hidden */
+		return 0;
+	}
+	*episode = g->card_option;
+	*x = BANNER_X;
+	*y = by;
+	return 1;
+}
+
 static void ChooseStep(AaCtx *ctx, AaGlobals *g, AaTouch *t)
 {
 	unsigned d = t->depth;
@@ -550,7 +600,10 @@ static void ChooseStep(AaCtx *ctx, AaGlobals *g, AaTouch *t)
 	case 0:
 		Fade(g, 2, 2, SELECT_FADE_LAYERS);
 		AaFrame_Fade2Start(g, 2, 1, 2, 8);      /* 0x0204B708 */
-		SelectShow(g, 0);
+		if (AA_CASE_BANNER)
+			AaPort_TitleMenu(AA_TITLE_MENU_OFF, 0, 0);
+		else
+			SelectShow(g, 0);
 		t->state_b3[d] = 1;
 		tm.count = 0;
 		return;
@@ -567,11 +620,11 @@ static void ChooseStep(AaCtx *ctx, AaGlobals *g, AaTouch *t)
 		t->state_b3[d]++;
 		tm.count = 0;
 		return;
-	case 3:         /* the banner shown and hidden every 4 frames (sub_0204AA94):
-			   the strip's plate stands in for it (DIFFERENCES.md, "No
-			   case banner when a case is chosen") */
+	case 3:         /* the banner shown and hidden every 4 frames (AaTitle_Banner);
+			   without it, the strip's plate blinks in its place */
 		tm.count++;
-		SelectShow(g, (tm.count / 4u) & 1u ? AA_TITLE_MENU_BLINK : 0u);
+		if (!AA_CASE_BANNER)
+			SelectShow(g, (tm.count / 4u) & 1u ? AA_TITLE_MENU_BLINK : 0u);
 		if (tm.count < SELECT_BLINK)
 			return;
 		t->state_b3[d] = 4;

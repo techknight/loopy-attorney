@@ -87,9 +87,9 @@ from aa_pack_util import (PAL_BASE, PAL_COLOURS, bake,   # noqa: E402,F401
 # The three screens whose art is assembled rather than copied. Two of
 # their constants are named in the header this writes, so they come
 # across with the functions.
-from aa_pack_screens import (RECORD_PANEL_X, VERDICT_PALS,  # noqa: E402
-                             record_marks, record_panel, slide_strip,
-                             verdict_word)
+from aa_pack_screens import (BANNER_BOX, RECORD_PANEL_X,  # noqa: E402
+                             VERDICT_PALS, case_banners, record_marks,
+                             record_panel, slide_strip, verdict_word)
 from aa_facts import facts                   # noqa: E402
 from aa_mes import Script                    # noqa: E402
 from aa_rom import Rom, RomError             # noqa: E402
@@ -902,6 +902,17 @@ def main(argv):
     strip_entry = (len(blob), len(strip))
     blob += strip
 
+    # The episode select's case banners (tools/aa_pack_screens.py), in
+    # place: their palette, then each case's runs.
+    try:
+        banners, banner_offsets = case_banners(data)
+    except ValueError as e:
+        print(f'aa_pack_gen: {e}', file=sys.stderr)
+        return 1
+    blob += bytes(-len(blob) % 2)
+    banner_at = len(blob)
+    blob += banners
+
     # The record screen's four marks, beside the panel.
     try:
         mark_payload, mark_side, mark_count, mark_names = record_marks(rom)
@@ -1324,6 +1335,19 @@ def main(argv):
         f'#define AA_PACK_STRIP_LEN    {strip_entry[1]}u',
         '#define AA_PACK_STRIP_COLS   81u',
         '#define AA_PACK_STRIP_ROWS   24u',
+        '',
+        '// The episode select\'s case banners: a 0x20-byte palette in the',
+        '// Loopy\'s words, then each case\'s box run-length coded a row at a',
+        '// time (a byte a run: the colour in the low nibble, the length less',
+        '// one in the high), read in place; the box in the 192 x 64 plate.',
+        f'#define AA_PACK_BANNER_AT    {banner_at}u',
+        f'#define AA_PACK_BANNER_LEN   {len(banners)}u',
+        f'#define AA_PACK_BANNER_X     {BANNER_BOX[0]}',
+        f'#define AA_PACK_BANNER_Y     {BANNER_BOX[1]}',
+        f'#define AA_PACK_BANNER_W     {BANNER_BOX[2]}',
+        f'#define AA_PACK_BANNER_H     {BANNER_BOX[3]}',
+        'static const uint16_t aa_pack_banner_at[4] = { '
+        + ', '.join(f'{o}u' for o in banner_offsets) + ' };',
         '',
     ]
 

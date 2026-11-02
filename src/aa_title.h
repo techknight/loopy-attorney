@@ -34,6 +34,10 @@ int AaTitle_Panel(const AaGlobals *g, int *x);
 // The Continue screen's LOAD panel: its x as it slides, and whether it
 // is up.
 int AaTitle_ContinuePanel(const AaGlobals *g, int *x);
+// The episode select's case banner, once an episode is chosen: which
+// episode (0-3), the 192 x 64 plate's top left in the view, and whether
+// it is shown this frame.
+int AaTitle_Banner(const AaGlobals *g, unsigned *episode, int *x, int *y);
 
 // -- the platform's side -------------------------------------------------
 

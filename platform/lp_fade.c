@@ -107,13 +107,23 @@ void LP_FadeResync(void)
 	resyncs++;
 }
 
+// **Which colours a fade takes.** The DS's fade is its blend unit's,
+// layer by layer (`layers`, BLDCNT's first-target bits); the port's is
+// the palette's, so it takes everything -- except for a fade of BG3
+// alone (8: the episode select's art, sub_02017E54(2, 1, 2, 8)), where
+// the picture's range is BG3's and the rest (the strip, the case banner)
+// stays lit, as the DS's sprites do. Set as each fade starts.
+#define FADE_LAYERS_BG3 0x08u
+static unsigned fade_first;             // the first entry this fade takes
+static unsigned first_applied;
+
 // sub_02017E54(kind, ...). The core keeps the kind, the counter and the
 // step; all the port needs from the call is that the palette in hand is
-// the one to fade from.
+// the one to fade from, and which colours it takes.
 void AaPort_Fade(unsigned kind, unsigned layers)
 {
 	(void) kind;
-	(void) layers;
+	fade_first = layers == FADE_LAYERS_BG3 ? AaPack_PaletteBase() : 0u;
 	// **Only when nothing is on the palette.** A fade that starts while
 	// another is applied -- the office's entry message fades out and in
 	// again five times over (section 1, message 0xB4) -- would snapshot
@@ -245,7 +255,7 @@ static uint16_t Compose(unsigned idx, unsigned level, int white)
 
 	if (dim_level && Dimmed(idx))
 		c = DimOne(c, dim_level);
-	if (level) {
+	if (level && idx >= first_applied) {
 		Chan(level, white);
 		c = Scale(c);
 	}
@@ -313,19 +323,23 @@ void LP_FadeApply(const AaDisplay *d, unsigned touch)
 			       LP_AnimCharacterBanks(), applied);
 	}
 #endif
-	if (level == applied && white == white_applied
+	if (level == applied && white == white_applied && fade_first == first_applied
 	    && dim_level == dim_applied && DimWhat() == dim_what_applied
 	    && (!dim_level || LP_AnimCharacterBanks() == dim_banks_applied))
 		return;                         // already on the screen
+	first_applied = fade_first;
 	if (level)
 		Chan(level, white);
 #ifndef LP_PAL_TRACE
 	if (level && !dim_level) {
 		// A fade alone, which is most of them: the table on the snapshot
-		// straight into the staged palette, with no call an entry.
+		// straight into the staged palette, with no call an entry (and
+		// the entries below a BG3 fade's first as they are).
 		uint16_t *pal = LP_PalShadow();
 
-		for (i = 0; i < 256; ++i) {
+		for (i = 0; i < first_applied; ++i)
+			pal[i] = base[i];
+		for (; i < 256; ++i) {
 			unsigned c = base[i];
 
 			pal[i] = (uint16_t) (chan[(c >> 10) & 31u] << 10

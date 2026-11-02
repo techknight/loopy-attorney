@@ -35,6 +35,8 @@
 
 #include "aa_vm.h"
 #include "aa_inflate.h"
+#include "aa_pack.h"
+#include "aa_screen.h"
 
 #include "lp_fade.h"
 #include "lp_platform.h"
@@ -322,15 +324,56 @@ void LP_WindowPanel(int x, int y)
 // (the user, perf11).
 #define CONTI_BASE (16u + 32u)
 
+// **A run-coded box into the frame** (tools/aa_conti_gen.py's coding: a
+// byte a run, the colour in the low nibble -- 0 leaves the frame -- and the
+// length less one in the high, 1 to 15; 16 or more as 15 there and a
+// second byte, the length less 16; `box_w` a row): `rows` rows from
+// `dst`, the columns from `vis_w` on left out, the colours at `base` up.
+// The LOAD and SAVE panels, the hint and the case banner. Every frame
+// each is up, so a flat stretch is one run, its length clipped once and
+// filled a longword at a time: the byte loop over runs of 16 at most that
+// this replaced cost the panel 45 ms of the console's frame
+// (tools/lp_cost.py).
+static void Runs(const uint8_t *src, uint8_t *dst, int box_w, int rows, int vis_w,
+                 unsigned base)
+{
+	for (; rows > 0; --rows, dst += LP_FB_W) {
+		int x = 0;
+
+		while (x < box_w) {
+			unsigned b = *src++;
+			int n = (int) (b >> 4) + 1;
+
+			if (n == 16)
+				n += *src++;
+			if ((b & 15u) && x < vis_w) {
+				uint8_t *p = dst + x;
+				int m = x + n > vis_w ? vis_w - x : n;
+				uint32_t c = base + (b & 15u);
+
+				if (m >= 8) {
+					c |= c << 8;
+					c |= c << 16;
+					for (; (uintptr_t) p & 3u; --m)
+						*p++ = (uint8_t) c;
+					for (; m >= 4; m -= 4, p += 4)
+						*(uint32_t *) (void *) p = c;
+				}
+				for (; m > 0; --m)
+					*p++ = (uint8_t) c;
+			}
+			x += n;
+		}
+	}
+}
+
 // One of the boxes (tools/aa_conti_gen.py: runs, a row at a time) at the
 // texture's (left, top), its columns past the screen's right edge left
 // out (the LOAD and SAVE panels slide in from there).
 static void ContiPanel(const uint8_t *src, int left, int top)
 {
-	uint8_t *fb = LP_Fb();
 	int x0 = left + AA_CONTI_X, w = AA_CONTI_W;
 	unsigned i;
-	int y;
 
 	if (x0 + w > LP_FB_W)
 		w = LP_FB_W - x0;
@@ -338,21 +381,8 @@ static void ContiPanel(const uint8_t *src, int left, int top)
 		return;
 	for (i = 1; i < 16u; ++i)
 		LP_PalSetFaded(CONTI_BASE + i, aa_conti_palette[i]);
-	for (y = 0; y < AA_CONTI_H; ++y) {
-		uint8_t *dst = fb + (top + AA_CONTI_Y + y) * LP_FB_W + x0;
-		int x = 0;
-
-		while (x < AA_CONTI_W) {
-			unsigned b = *src++;
-			int n = (int) (b >> 4) + 1;
-			uint8_t c = (uint8_t) (CONTI_BASE + (b & 15u));
-
-			if (b & 15u)
-				for (; n > 0 && x < w; --n)
-					dst[x++] = c;
-			x += n;
-		}
-	}
+	Runs(src, LP_Fb() + (top + AA_CONTI_Y) * LP_FB_W + x0, AA_CONTI_W, AA_CONTI_H, w,
+	     CONTI_BASE);
 	LP_FbTouch(x0, top + AA_CONTI_Y, w, AA_CONTI_H);
 }
 
@@ -373,6 +403,34 @@ void LP_WindowSavePanel(int x)
 	ContiPanel(aa_save_runs, x, SAVE_PANEL_Y);
 }
 
+// **The episode select's case banner** (sub_0204AA94; AaTitle_Banner):
+// the plate with the case's name, its box drawn from the pack's runs in
+// place (tools/aa_pack_screens.py), in the panels' bank -- the select
+// shows neither panel -- and cut off at the view's foot as it rises from
+// below. The user asked to try it (2026-11-02); DIFFERENCES.md has had
+// it left out for want of RAM to unpack it into.
+void LP_WindowBanner(unsigned episode, int x, int y)
+{
+	const uint8_t *src = AaPack_Banner(episode);
+	const uint8_t *pal = AaPack_BannerPalette();
+	int bx, by, rows, top;
+	unsigned bw, bh, i;
+
+	if (!src)
+		return;
+	AaPack_BannerBox(&bx, &by, &bw, &bh);
+	top = y + by;
+	rows = (int) bh;
+	if (top + rows > AA_VIEW_H)
+		rows = AA_VIEW_H - top;
+	if (rows <= 0)
+		return;
+	for (i = 1; i < 16u; ++i)
+		LP_PalSetFaded(CONTI_BASE + i, (uint16_t) ((pal[2 * i] << 8) | pal[2 * i + 1]));
+	Runs(src, LP_Fb() + top * LP_FB_W + x + bx, (int) bw, rows, (int) bw, CONTI_BASE);
+	LP_FbTouch(x + bx, top, (int) bw, rows);
+}
+
 // **The save question's hint** (0F's plate 0, sai_0a, at (x, 0x9C):
 // tools/aa_conti_gen.py), under the panel where the DS's touch screen
 // has it, sliding in with it; its three colours in the panel's bank
@@ -382,11 +440,8 @@ void LP_WindowSavePanel(int x)
 
 void LP_WindowSaveHint(int x)
 {
-	uint8_t *fb = LP_Fb();
-	const uint8_t *src = aa_hint_runs;
 	int x0 = x + AA_HINT_X, w = AA_HINT_W;
 	unsigned i;
-	int y;
 
 	if (x0 + w > LP_FB_W)
 		w = LP_FB_W - x0;
@@ -394,21 +449,8 @@ void LP_WindowSaveHint(int x)
 		return;
 	for (i = 0; i < AA_HINT_COLOURS; ++i)
 		LP_PalSetFaded(CONTI_BASE + AA_HINT_FIRST + i, aa_hint_palette[i]);
-	for (y = 0; y < AA_HINT_H; ++y) {
-		uint8_t *dst = fb + (SAVE_HINT_Y + AA_HINT_Y + y) * LP_FB_W + x0;
-		int col = 0;
-
-		while (col < AA_HINT_W) {
-			unsigned b = *src++;
-			int n = (int) (b >> 4) + 1;
-			uint8_t c = (uint8_t) (CONTI_BASE + (b & 15u));
-
-			if (b & 15u)
-				for (; n > 0 && col < w; --n)
-					dst[col++] = c;
-			col += n;
-		}
-	}
+	Runs(aa_hint_runs, LP_Fb() + (SAVE_HINT_Y + AA_HINT_Y) * LP_FB_W + x0, AA_HINT_W,
+	     AA_HINT_H, w, CONTI_BASE);
 	LP_FbTouch(x0, SAVE_HINT_Y + AA_HINT_Y, w, AA_HINT_H);
 }
 

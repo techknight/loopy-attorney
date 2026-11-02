@@ -4555,6 +4555,30 @@ static void test_title(void)
 	TouchFrame(&ctx, &g, &down_key);
 	CHECK(g.scene->scroll_y == 0 && g.scene->scrolling == 0);
 	TouchFrame(&ctx, &g, &a_key);
+	{
+		// The case banner (AaTitle_Banner): first shown as "now" reaches
+		// y 0 (the banner at 0xC0), rising 8 a frame to rest at 0x40,
+		// x 0x20, then blinking; gone before the part starts.
+		unsigned ep = 9, shown = 0, gaps = 0, n;
+		int bx = 0, by = 0, first = -1, last = 0x100, rising = 1, rested = 0;
+
+		for (n = 0; n < 400 && g.state == 1; ++n) {
+			if (AaTitle_Banner(&g, &ep, &bx, &by)) {
+				if (first < 0)
+					first = by;
+				if (by > last || (by < last && by != last - 8 && last != 0x100))
+					rising = 0;
+				rested |= by == 0x40;
+				last = by;
+				shown++;
+			} else if (shown) {
+				gaps++;
+			}
+			TouchFrame(&ctx, &g, &idle);
+		}
+		CHECK(first == 0xC0 && rising && rested && bx == 0x20 && ep == 0);
+		CHECK(shown > 30 && gaps > 0 && !AaTitle_Banner(&g, &ep, &bx, &by));
+	}
 	TOUCH_UNTIL(g.state != 1, 400, &idle);
 	CHECK(g.state == 3 && g.sub_state == 0 && g.section == 0);
 	CHECK(touch.state[0] == AA_TS_REST2 && touch.mode[0] == 0);
