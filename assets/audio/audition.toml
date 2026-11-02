@@ -31,3 +31,40 @@
 #
 # [big.0xE7]
 # for = "candidate E for effect 37, ..."
+#
+# ---- Round four: the effects a character's own animation fires (the
+# 2026-11 audit, S2). Their designs were drawn from the wave alone, as
+# Phoenix's slam's was; each is played as the game has it now, named by
+# who makes it, for the user to say whether it is that sound.
+
+[[question]]
+title = "Q23 von Karma, a flash"
+items = ["T04 music to hear it over", "E5F his, with a white flash"]
+
+[[question]]
+title = "Q24 von Karma, again"
+items = ["T04 music to hear it over", "E64 his, 14 times"]
+
+[[question]]
+title = "Q25 White"
+items = ["T04 music to hear it over", "E68 White's animation"]
+
+[[question]]
+title = "Q26 April, the flashback"
+items = ["T04 music to hear it over", "E57 the photo change"]
+
+[[question]]
+title = "Q27 Vasquez"
+items = ["T04 music to hear it over", "E63 Vasquez's animation"]
+
+[[question]]
+title = "Q28 Sahwit and Yogi"
+items = ["T04 music to hear it over", "E4B with a shake"]
+
+[[question]]
+title = "Q29 Sahwit, a soft hit"
+items = ["T04 music to hear it over", "E62 Sahwit's animation"]
+
+[[question]]
+title = "Q30 Yogi and the gavel"
+items = ["T04 music to hear it over", "E3A the gavel's sound", "E43 the desk thud"]
