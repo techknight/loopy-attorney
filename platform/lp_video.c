@@ -246,13 +246,15 @@ uint8_t LP_Entropy(void)
 // FbRestore().
 static uint8_t framebuffer[LP_FB_W * LP_FB_H] __attribute__((aligned(4)));
 static int back_page;
-// A whole-screen vertical offset applied at the flip (the bitmap's scroll
-// register, free): the picture bounce of the stage clear. Rows past the
-// page wrap into the other page's, which holds the same scene then.
-static int fb_display_shift;
+// A whole-screen offset applied at the flip (the bitmap's scroll
+// registers, free): the shake. Rows past the page wrap into the other
+// page's, which holds the same scene then; columns wrap within the
+// 256-wide canvas, as the ring layer's do (BM1 below).
+static int fb_display_shift, fb_display_shift_x;
 
-void LP_FbDisplayShift(int dy)
+void LP_FbDisplayShift(int dx, int dy)
 {
+	fb_display_shift_x = dx & 255;
 	fb_display_shift = dy & 511;
 }
 
@@ -1952,7 +1954,7 @@ void LP_VideoScanMouse(int mouse_only)
 	             LP_FB_H == 240 ? VIDEO_HEIGHT_240P : VIDEO_HEIGHT_224P);
 	VDP.BG_CTRL = (uint16_t) ((3u << 1) | BG_TILESIZE(0, 0));
 	VDP.CHARBASE = 0;
-	VDP.BM_SCROLLX[0] = 0;
+	VDP.BM_SCROLLX[0] = (uint16_t) fb_display_shift_x;
 	VDP.BM_SCROLLY[0] = (uint16_t) ((PAGE_SCROLLY(back_page ^ 1u) + fb_display_shift) & 511);
 	VDP.BM_SCREENX[0] = 0;
 	VDP.BM_SCREENY[0] = 0;
@@ -2092,6 +2094,7 @@ void LP_VideoFlip(void)
 	// case is 2 KB of map rows + 512 B palette + 512 B OAM + one 16-bit
 	// page-flip store.
 	VDP.BM_SCROLLY[0] = (uint16_t) ((PAGE_SCROLLY(back_page) + fb_display_shift) & 511);
+	VDP.BM_SCROLLX[0] = (uint16_t) fb_display_shift_x;
 	if (!aux_on)
 		back_page ^= 1;
 	if (aux_dirty) {

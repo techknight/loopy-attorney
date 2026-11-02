@@ -324,7 +324,10 @@ void AaState_Title(AaCtx *ctx, AaGlobals *g)
 // plate's spacing (0xF9 - 0x28) at 8 a frame, 27, and a frame: 29
 // (0x0204BB08-0x0204BE60). Phase 3: "now" rises 8 a frame from y 0x38
 // until the banner below it (y + 0xC0) is above 0x41 -- y < -0x7F, 23
-// frames -- then 20, 60 of the banner's blink, 20, and the fade. Phase 4
+// frames -- then 21, 61 of the banner's blink, 21, and the fade: the
+// counters are set to 0x14, 0x3C and 0x14 and post-decremented, so each
+// holds one frame more than its number (0x0204B7FC/0x0204B81C,
+// 0x0204B868/0x0204B888, 0x0204B914/0x0204B974). Phase 4
 // (back): a frame, four turns of 0x18, and 0x14 post-decremented: 26
 // (0x0204B448-0x0204B5C8). The port had 4 + 32, 27 and 20 until
 // 2026-10-26, against DIFFERENCES' "the same timings".
@@ -332,8 +335,8 @@ void AaState_Title(AaCtx *ctx, AaGlobals *g)
 #define SELECT_SLIDE_IN 32u
 #define SELECT_STEP     29u
 #define SELECT_RISE     23u
-#define SELECT_WAIT     20u
-#define SELECT_BLINK    60u
+#define SELECT_WAIT     21u
+#define SELECT_BLINK    61u
 #define SELECT_BACK     26u
 #define SELECT_FADE_LAYERS 0x08u        // sub_02017E54(2, 1, 2, 8): BG3 alone
 

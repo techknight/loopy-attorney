@@ -546,11 +546,15 @@ void LP_MenuSync(const AaGlobals *g)
 		unsigned i;
 
 		int record = talk ? AaTalk_Find(g, g->character ? g->character->character : 0) : -1;
+		// The talked tick only while the plates are at rest: the DS
+		// draws it in the Talk record's mode 2 alone (0x02056970-
+		// 0x02056978), not while they come in, leave or rise.
+		int at_rest = talk && g->touch->mode[g->touch->depth] == 2u;
 
 		for (i = 0; i < loaded && i < AA_SLOTS_MAX; ++i) {
 			plate_pressed[i] = s->slot[i].pressed;
 			plate_hidden[i] = s->slot[i].hidden;
-			talked[i] = (uint8_t) (record >= 0
+			talked[i] = (uint8_t) (at_rest && record >= 0
 			                       && AaGlobals_Flag(g, 2, g->scene->talk[record][8 + i]));
 		}
 	}

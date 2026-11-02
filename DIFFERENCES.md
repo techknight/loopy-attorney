@@ -8,8 +8,7 @@ The reference is Phoenix Wright: Ace Attorney (USA), Nintendo DS, game code
 
 One entry still waits for its numbers, the loading pauses under
 **Cartridge**, which are to be measured on the console; it says so where
-it stands. What has not been measured on the original yet is under
-**Still being measured** at the end.
+it stands.
 
 ## Content
 
@@ -42,16 +41,15 @@ it stands. What has not been measured on the original yet is under
 - **The benches under the answer banner.** When a choice's banner rises,
   the DS darkens the scene, the character and the benches' own sixteen
   colours (`sub_0201BC30`). The port's benches have no sixteen colours of
-  their own to darken: they are drawn in the live palette's nearest
-  colours (above), so they darken where those colours belong to the
-  picture and stay bright where they do not. Doing it the DS's way would
-  mean giving the benches a palette bank of their own, which the
-  picture, the characters and the text already share between them.
-  (No switch.)
+  their own to darken: they are drawn in the nearest of the picture's own
+  colours, so they darken with the picture, by the picture's nearest
+  colours rather than their own. Doing it the DS's way would mean giving
+  the benches a palette bank of their own, which the picture, the
+  characters and the text already share between them. (No switch.)
 - **The status strip.** Lines 192-223 are a status strip that does not exist
   in the original. It shows only what the DS touch screen's functions
-  expose in the current mode (button hints, the court record tab, the
-  penalty state), and nothing else. (No switch. The alternative,
+  expose in the current mode, as button hints, and nothing else. (No
+  switch. The alternative,
   centring the view with blank borders, would leave the spare lines
   unused.)
 
@@ -72,18 +70,16 @@ it stands. What has not been measured on the original yet is under
   shared palette has them. The one being taken away plays its ten frames
   but does not turn, which the DS does through an affine sprite. (No
   switch.)
-- **The screen shake is vertical.** Opcode 27 shudders the screen by up to
-  1, 3 or 7 pixels in both axes, a fresh offset every frame. The Loopy's
-  bitmap layer has a display shift register for rows, so the vertical half
-  costs nothing at all; it has none for columns, and the only way to move
-  the picture sideways is to redraw the whole 57,344-byte surface every
-  frame -- about 25 ms on the console, half again the frame it is shaking.
-  So the port shakes up and down, at the original's own sizes, timing and
-  random offsets. The shift moves the whole display, the status strip
-  with the view (the DS's touch screen, which the strip stands for, does
-  not shake), and the rows pushed past the bottom come round at the top:
-  a few lines of strip blue over the picture's top edge for the frames
-  of a shake, in the overscan on most sets. The DS jitters each layer on
+- **The screen shake moves the whole screen.** Opcode 27 shudders the
+  screen by up to 1, 3 or 7 pixels in both axes, a fresh offset every
+  frame. The port does the same, at the original's own sizes, timing and
+  random offsets, through the bitmap layer's scroll registers, which cost
+  nothing. The shift moves the whole display, the status strip with the
+  view (the DS's touch screen, which the strip stands for, does not
+  shake), and what is pushed past one edge comes round at the other: a
+  few lines of strip blue over the picture's top edge, or a few columns
+  of the far side, for the frames of a shake, in the overscan on most
+  sets. The DS jitters each layer on
   its own (the dialogue box's layer takes the horizontal offset as its
   vertical one); the port's one offset moves them all together. What the
   DS's shake also does, the port does: the layers' offsets are held where
@@ -619,7 +615,10 @@ it stands. What has not been measured on the original yet is under
   phrase of one to three notes in `assets/audio/sfx.toml`, drawn from
   the original wave's measured length, attack, pitch and brightness,
   with the reasoning beside each. Effect 0x6F has no sequence in the
-  original either and stays silent. None has been listened to yet.
+  original either and stays silent (no gavel in cases 1-4 asks for it).
+  Every one fired by a character's own animation was checked by ear
+  against the DS (all right), and those the user chose between are
+  below.
 - **One effect at a time, blips included.** The DS plays its effects on
   several players at once; the synth's effects share one channel, and a
   gesture in flight keeps it for its length: the text's typing blips
@@ -829,12 +828,3 @@ synth and dies). They
   save's details on it once it rests; the port types them from the first
   frame, so the panel is drawn at rest from the first frame too, at the
   DS's place and with the details at the DS's origin. (No switch.)
-
-## Still being measured
-
-- **How long the gavel's burst stays up.** The port draws it exactly while
-  the game's own layer-2 flag is set, which is what the original does; the
-  DS's blend makes a burst that outstays its moment far less obtrusive
-  than an opaque one. Whether any of cases 1-4 leaves it up long enough
-  for that to matter has not been measured on the original yet, and this
-  entry says so rather than the port quietly shortening it.

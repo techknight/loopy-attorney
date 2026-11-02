@@ -968,6 +968,11 @@ void AaState_Menu(AaCtx *ctx, AaGlobals *g, const AaPad *pad)
 			return;
 		}
 		ctx->message = NEXT_MESSAGE;
+		// Its text with it. The DS's line is on the touch screen, which
+		// the next part's picture replaces; the port's is the box's
+		// canvas on the view, and it stayed over the next part's card a
+		// moment after the save's panel had gone (the user, perf53).
+		AaPort_TextClear();
 		next = AaSection_PartState(g->section);
 		if (next == 0) {
 			g->state_trap = 1;      // past the table: not a part

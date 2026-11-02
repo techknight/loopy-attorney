@@ -120,17 +120,15 @@ const uint8_t *LP_SceneBackdrop(void) { return backdrop; }
 // The shake (opcode 27), which the core has already worked out for this
 // frame: `shake_dx` and `shake_dy`, up to 1, 3 or 7 pixels by the size.
 //
-// **The vertical half is free** -- the Loopy's bitmap has a display shift
-// register, so nothing is drawn twice and no pixel moves. The horizontal
-// half has no register behind it: the only way to shift the bitmap
-// sideways is `LP_FbBackdropScroll`, which restores the whole 57,344-byte
-// surface every frame (about 25 ms on the console) and would cost more
-// than the shake is worth. So **the port's shake is vertical**, and
-// DIFFERENCES.md says so.
+// **Both halves are free**: the bitmap layer's scroll registers move the
+// displayed page by whole rows and columns at the flip, so nothing is
+// drawn twice and no pixel moves (the port's ring layer scrolls its
+// columns the same way, platform/lp_video.c). The page wraps: the rows
+// and columns pushed off one edge come round at the other for the frames
+// of a shake (DIFFERENCES.md).
 void LP_SceneShake(int dx, int dy)
 {
-	(void) dx;
-	LP_FbDisplayShift(dy);
+	LP_FbDisplayShift(dx, dy);
 }
 
 // The palette sits immediately after the pixels, in the Loopy's own colour

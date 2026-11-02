@@ -358,10 +358,10 @@ void LP_FbBackdropWrap(const uint8_t *image, unsigned rows);
 void LP_FbBackdropView(const uint8_t *image, unsigned stride, unsigned height,
                        unsigned x, unsigned y);
 
-// Shift the whole displayed page vertically by dy rows at the next
-// present (the bitmap scroll register: no framebuffer work). Rows past
-// the page's end wrap into the other page.
-void LP_FbDisplayShift(int dy);
+// Shift the whole displayed page by dx columns and dy rows at the next
+// present (the bitmap's scroll registers: no framebuffer work). Rows past
+// the page's end wrap into the other page; columns wrap within the page.
+void LP_FbDisplayShift(int dx, int dy);
 
 // An auxiliary bitmap layer (BM1) UNDER the framebuffer, for a scene that
 // pans an image wider than the screen: the map. The 8bpp canvas is 256
