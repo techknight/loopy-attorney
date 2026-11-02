@@ -503,7 +503,7 @@ LP_RAMLEAF static void FlatRun(uint8_t c, int x, int y, unsigned n)
 // holds still while the box slides. A full mask is a fill, an empty one
 // leaves the row.
 static const uint32_t pattern_mask[AA_BOX_STYLES][2] = {
-	{ 0xFFFFFFFFu, 0xFFFFFFFFu },           // Black: solid
+	{ 0xFFFFFFFFu, 0xFFFFFFFFu },           // Solid
 	{ 0xFF00FF00u, 0x00FF00FFu },           // Checker: (x + y) even
 	{ 0xFFFFFFFFu, 0xFF00FF00u },           // Dense: all but (odd, odd)
 	{ 0xFFFFFFFFu, 0x00000000u },           // Lines: the even rows
@@ -593,7 +593,7 @@ int LP_WindowPeekOffered(void)
 // was drawn over them: witnesses cut off at the box's top edge in court
 // (screenshots\m9-mousetour3_100.png).
 //
-// **See-through, never solid**: in any style but Black the scene shows
+// **See-through, never solid**: in any style but Solid the scene shows
 // through the body, so what lies behind the box is drawn -- and, the box
 // touched every frame, drawn again every frame where it meets the box.
 int LP_WindowSolid(const AaDisplay *d, int *top, int *bottom, int *left,
@@ -602,7 +602,7 @@ int LP_WindowSolid(const AaDisplay *d, int *top, int *bottom, int *left,
 	int dy = ScrollDy(d);
 
 	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER) || peek
-	    || AaSettings_BoxStyle() != AA_BOX_BLACK)
+	    || AaSettings_BoxStyle() != AA_BOX_SOLID)
 		return 0;
 	// **The whole box**, edges and corners too: none of its tiles has a
 	// transparent pixel (tools/aa_window_gen.py's nine-patch, every cell
@@ -774,7 +774,7 @@ void LP_WindowDraw(const AaDisplay *d)
 				while (c + run < AA_WINDOW_COLS
 				       && aa_window_map[r][c + run] == tile)
 					++run;
-				if (style == AA_BOX_BLACK)
+				if (style == AA_BOX_SOLID)
 					FlatRun(flat[tile], (int) c * 8, y, run);
 				else
 					PatternRun(flat[tile], (int) c * 8, y, run, style);

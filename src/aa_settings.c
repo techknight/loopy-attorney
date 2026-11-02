@@ -8,7 +8,7 @@
 #include "aa_vm.h"
 
 // AA_BOX_STYLE_DEFAULT: the style a fresh cartridge starts in, for a
-// capture or timing build; 0, Black, otherwise.
+// capture or timing build; 0, Solid, otherwise.
 #ifndef AA_BOX_STYLE_DEFAULT
 #define AA_BOX_STYLE_DEFAULT 0
 #endif
@@ -20,7 +20,7 @@ static const char *const names[AA_SETTINGS] = {
 	"Text box",                     // the box's body solid or see-through
 };
 static const char *const skip_values[2] = { "Off", "On" };
-static const char *const box_values[AA_BOX_STYLES] = { "Black", "Checker", "Dense", "Lines" };
+static const char *const box_values[AA_BOX_STYLES] = { "Solid", "Checker", "Dense", "Lines" };
 
 static unsigned Count(unsigned i)
 {

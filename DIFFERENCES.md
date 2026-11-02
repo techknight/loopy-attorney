@@ -412,7 +412,7 @@ it stands.
   uploads than a blank holds, also leaving snow, and it slowed every
   talking scene. In their place, the peek, below.
   The title's Settings offer three patterns in its place ("Text box":
-  Black, the default, is the solid box). Each puts the box's colour on
+  Solid, the default, is the box as before). Each puts the box's colour on
   some of the body's pixels and leaves the scene on the rest, which a
   television blurs into a tint, as the gavel's burst does: **Checker**
   every other pixel, the phase turned each row (half the scene, near the
@@ -809,7 +809,7 @@ synth and dies). They
   saved game, so erasing the save leaves them. There are two. "Skip
   unread text": off (as on a new cartridge), B fast-forwards only lines
   already read, as on the DS; on, every line. (The capture builds that
-  hold B through a case keep it on: AA_SKIP_ALL.) "Text box": Black,
+  hold B through a case keep it on: AA_SKIP_ALL.) "Text box": Solid,
   Checker, Dense or Lines (the dialogue box, above).
 - **The episode select shows every case's art, whole, at 176
   colours.** The DS keeps a sepia courthouse for the case in play and

@@ -4631,7 +4631,8 @@ static void test_title(void)
 		CHECK(touch.phase[0] == 5 && port_trace.title_menu == AA_TITLE_MENU_SETTINGS);
 		CHECK(AaTitle_SettingsUp(&g, &row) && row == 0 && AaSettings_Value(AA_SETTING_SKIP) == 0);
 		CHECK(!strcmp(AaSettings_ValueName(AA_SETTING_SKIP), "Off"));
-		CHECK(AaSettings_BoxStyle() == AA_BOX_BLACK);
+		CHECK(AaSettings_BoxStyle() == AA_BOX_SOLID);
+		CHECK(!strcmp(AaSettings_ValueName(AA_SETTING_BOX), "Solid"));
 		TouchFrame(&ctx, &g, &a_key);
 		CHECK(AaSettings_Value(AA_SETTING_SKIP) == 1);
 		CHECK(!strcmp(AaSettings_ValueName(AA_SETTING_SKIP), "On"));
@@ -4647,7 +4648,7 @@ static void test_title(void)
 		TouchFrame(&ctx, &g, &right_key);
 		CHECK(AaSettings_BoxStyle() == AA_BOX_LINES);
 		TouchFrame(&ctx, &g, &right_key);
-		CHECK(AaSettings_BoxStyle() == AA_BOX_BLACK);
+		CHECK(AaSettings_BoxStyle() == AA_BOX_SOLID);
 		TouchFrame(&ctx, &g, &left_key);
 		CHECK(AaSettings_BoxStyle() == AA_BOX_LINES);
 		TouchFrame(&ctx, &g, &left_key);
@@ -4662,14 +4663,14 @@ static void test_title(void)
 		CHECK(!AaTitle_SettingsUp(&g, &row));
 		CHECK(g.card_option == AA_TITLE_SETTINGS);
 		// The byte read back; one from before the box (bits 1-2 clear)
-		// reads as Black.
+		// reads as Solid.
 		AaSettings_FromByte(0);
-		CHECK(!AaVm_SkipAll() && AaSettings_BoxStyle() == AA_BOX_BLACK);
+		CHECK(!AaVm_SkipAll() && AaSettings_BoxStyle() == AA_BOX_SOLID);
 		AaSettings_FromByte(1u | AA_BOX_LINES << 1);
 		CHECK(AaVm_SkipAll() && AaSettings_BoxStyle() == AA_BOX_LINES);
 		CHECK(AaSettings_Byte() == (1u | AA_BOX_LINES << 1));
 		AaSettings_FromByte(1);
-		CHECK(AaVm_SkipAll() && AaSettings_BoxStyle() == AA_BOX_BLACK);
+		CHECK(AaVm_SkipAll() && AaSettings_BoxStyle() == AA_BOX_SOLID);
 		CHECK(!strcmp(AaSettings_Name(AA_SETTINGS), ""));
 		AaSettings_FromByte(0);         // the DS's rule, the box solid, for the tests after
 		TouchFrame(&ctx, &g, &down_key);
