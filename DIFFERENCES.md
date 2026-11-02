@@ -365,20 +365,21 @@ it stands. What has not been measured on the original yet is under
   colours side by side are not tellable apart. It also makes the cartridge
   smaller -- **42 KB** at 192 and **20 KB** more at 176 -- because a
   picture with fewer colours compresses better. (No switch.)
-- **The gavel's flash is added colour by colour, and does not fade.** When the judge's gavel
-  lands, a full-screen radial burst goes over the scene (203 times in
-  cases 1-4, every one over the gavel's glow and hammer). The DS
-  **alpha-blends** it: its layer at full weight plus the scene at 15/16,
-  clamped -- so the dark spokes barely show, the light ones clip toward
-  white, and the burst's teal is not drawn at all.
+- **The gavel's flash is a checkerboard, and does not fade.** When the
+  judge's gavel lands, a full-screen radial burst goes over the scene
+  (203 times in cases 1-4, every one over the gavel's glow and hammer).
+  The DS **alpha-blends** it: its layer at full weight plus the scene at
+  15/16, clamped -- so the dark spokes barely show, the light ones clip
+  toward white, and the burst's teal is not drawn at all.
 
   Two indexed pixels cannot be added on this hardware: the sum is not a
-  palette index. So for each of the burst's greys over each colour under
-  it, the port works out the DS's sum once and draws the nearest colour
-  the glow or the hammer already has. The result is the DS's, rounded to
-  the colours on the screen. The DS then fades the burst out over 24
-  frames; the port leaves it whole until it goes, as each step of a fade
-  would cost a full redraw. (No switch.)
+  palette index. Working out the nearest colours as the game ran held
+  the first blow for a fifth of a second on the emulator, which the user
+  judged not good enough. So the port draws each spoke on every other
+  pixel, in its own greys, and leaves the rest to the scene: on a
+  television the two blend into a see-through spoke, at the cost of the
+  plain draw. The DS then fades the burst out over 24 frames; the port
+  leaves it whole until it goes. (No switch.)
 - **A character's fade is a cut at its midpoint.** The script fades a
   character in or out over a few frames (opcode 31), and the DS blends
   it with the scene from nothing to whole or back. The port has no

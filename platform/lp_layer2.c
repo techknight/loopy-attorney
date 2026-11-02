@@ -46,9 +46,9 @@
 // behind, so the port fills the transparent parts with black rather than
 // showing a background the original has just taken away.
 //
-// The gavel's burst is the exception: the DS adds it to the scene
-// (GAVEL_BLEND 0x1946 / 0x0F18, src/aa_fx.c), and the port draws that
-// sum through a table baked for the gavel picture (BlitBlend).
+// The gavel's burst is the exception: the DS adds it to the scene, and
+// the port draws it on a checkerboard so the scene shows through it
+// (DIFFERENCES.md, the user's choice).
 //
 
 #include <stdint.h>
@@ -65,7 +65,6 @@
 #include "lp_layer2.h"
 #include "lp_platform.h"
 #include "lp_port.h"
-#include "lp_scene.h"
 #include "lp_video.h"
 #include "lp_trace.h"
 #include "lp_clock.h"
@@ -79,7 +78,6 @@
 static uint8_t picture[W * H / 2 + 32] __attribute__((aligned(4)));
 static int loaded;
 static int gavel;                       // the picture is the gavel's burst
-static void BlendForget(void);
 // Case 3's opening grass (AaPort_DriftLayer): the picture slides by
 // layer2_x, and only its rows with something in them are drawn.
 static int drift, drift_y0, drift_y1;
@@ -123,7 +121,6 @@ void AaPort_GavelLoad(void)
 	last_result = AaPack_Gavel(picture, (unsigned) sizeof picture);
 	loaded = last_result >= 0;
 	gavel = loaded;
-	BlendForget();
 	if (!loaded)
 		return;
 	loads++;
@@ -439,290 +436,44 @@ LP_RAMLEAF static void Blit(unsigned base, int below, int x0, int y0, int x1,
 	}
 }
 
-// **The gavel's burst is added to the scene**, as the DS blends it
-// (GAVEL_BLEND 0x1946 / 0x0F18, src/aa_fx.c): on each 5-bit channel the
-// burst's grey at 16/16 plus the pixel under it at 15/16, clamped. Two
-// indexed pixels cannot be added, so each grey over each colour on the
-// screen becomes the nearest colour already there: the picture's own
-// (picture 0x1B, the glow, under every gavel of cases 1-4) or, for a
-// pixel of an object's (the hammer, object 0x95), its bank's or the
-// picture's. A colour's fifteen are worked out the first time it is seen
-// under the burst and kept until the next gavel. The fade-out the DS
-// runs after it (sub-command 0F) is not followed: the burst stays whole
-// until the layer goes (the user's choice).
-#define BLEND_SCENE 16u                 // the picture's colours, at its base
-#define BLEND_KEYS  (BLEND_SCENE + LP_PAL_BANKS * LP_PAL_BANK_SIZE)
-#define BLEND_NONE  0xFFu
-// A palette entry's key (the picture's colour, or an object bank's
-// entry), BLEND_NONE for the rest; each grey's row of results by key, 0
-// where not worked out yet (a result is never entry 0, the text's); the
-// candidates' channels, read once a scan.
-static uint8_t blend_key[256];
-static uint8_t blend_row[15][BLEND_KEYS];
-static uint8_t blend_rgb[BLEND_KEYS][3];
-static uint8_t blend_want[BLEND_KEYS];
-static unsigned blend_sb, blend_sn;
-// Whether the next draw first looks for colours not worked out: after a
-// new burst, and after a draw met one. The hammer under the burst moves
-// every frame, so its rectangle is blended again every frame, and a scan
-// each time would double that.
-static int blend_scan;
-// The work ahead of the first blow: 0, the scan is due; then one more
-// than the next key to look at; BLEND_DONE when all are worked out. The
-// burst is loaded 22 frames before it shows (sub-command 11's first step,
-// src/aa_fx.c), and done all at the blow the colours held that frame for
-// a third of a second.
-static unsigned blend_next;
-#define BLEND_DONE  (BLEND_KEYS + 1u)
-#define BLEND_AHEAD 12u                 // colours worked out a frame
-// The scan ahead goes a band of rows a frame: the next band's first row.
-static int blend_scan_y;
-#define BLEND_BAND  96
-// d * d for a channel's difference: the SH-1 multiplies 32 bits only
-// through a library call.
-static const uint16_t blend_sq[32] = {
-	0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225,
-	256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841,
-	900, 961
-};
-
-static void BlendForget(void)
+// **The gavel's burst on a checkerboard.** The DS adds it to the scene
+// (GAVEL_BLEND 0x1946 / 0x0F18, src/aa_fx.c), so the scene shows through
+// every spoke. Indexed pixels cannot be added; the port draws each spoke
+// on every other pixel, (x + y) even, and leaves the rest to the scene,
+// which a television blends into a see-through spoke. The teal, colour
+// 0, is the layer's transparent colour as on the DS. The parity is the
+// screen's, so a stretch drawn again matches the rest.
+LP_RAMLEAF static void BlitChecker(unsigned base, int x0, int y0, int x1, int y1)
 {
-	memset(blend_row, 0, sizeof blend_row);
-	blend_sn = ~0u;
-	blend_scan = 1;
-	blend_next = 0;
-	blend_scan_y = 0;
-}
-
-// The keys for the picture at `sb` (`sn` colours) and the object banks,
-// and every candidate's channels as the palette has them now.
-static void BlendKeys(unsigned sb, unsigned sn)
-{
-	unsigned k, s;
-
-	memset(blend_key, BLEND_NONE, sizeof blend_key);
-	for (k = 0; k < BLEND_KEYS; ++k) {
-		unsigned p = k < BLEND_SCENE ? sb + k : LP_PAL_BANK_FIRST + k - BLEND_SCENE;
-		uint16_t c = LP_FadeBase(p);
-
-		if (k >= sn && k < BLEND_SCENE)
-			continue;               // past the picture's colours
-		blend_key[p & 0xFFu] = (uint8_t) k;
-		for (s = 0; s < 3; ++s)
-			blend_rgb[k][s] = (uint8_t) ((c >> (s * 5u)) & 31u);
-	}
-	blend_sb = sb;
-	blend_sn = sn;
-}
-
-// The colours under the burst's grey pixels whose fifteen are not known.
-LP_RAMLEAF static unsigned BlendScan(int x0, int y0, int x1, int y1)
-{
-	const uint8_t *fb = LP_Fb();
-	unsigned wanted = 0;
+	uint8_t *fb = LP_Fb();
 	int y;
 
-	x0 &= ~1;                               // whole pairs: a wider stretch only
-	x1 = (x1 + 1) & ~1;                     // looks at more
+	x0 &= ~1;                               // whole pairs: the pair's other
+	x1 = (x1 + 1) & ~1;                     // pixel is the scene's
 	for (y = y0; y < y1; ++y) {
 		const uint8_t *s = &picture[y * (W / 2) + (x0 >> 1)];
 		const uint8_t *e = &picture[y * (W / 2) + (x1 >> 1)];
-		const uint8_t *d = &fb[y * LP_FB_W + x0];
+		uint8_t *d = &fb[y * LP_FB_W + x0];
 
-		for (; s < e; ++s, d += 2) {
-			unsigned b = *s, k;
-
-			if (!b)
-				continue;
-			if (b & 15u) {
-				k = blend_key[d[0]];
-				if (k != BLEND_NONE && !blend_row[0][k] && !blend_want[k]) {
-					blend_want[k] = 1;
-					wanted++;
-				}
-			}
-			if (b >> 4) {
-				k = blend_key[d[1]];
-				if (k != BLEND_NONE && !blend_row[0][k] && !blend_want[k]) {
-					blend_want[k] = 1;
-					wanted++;
-				}
-			}
+		if (y & 1) {                    // the pair's right pixel
+			for (; s < e; ++s, d += 2)
+				if (*s >> 4)
+					d[1] = (uint8_t) (base + (*s >> 4));
+		} else {                        // its left
+			for (; s < e; ++s, d += 2)
+				if (*s & 15u)
+					d[0] = (uint8_t) (base + (*s & 15u));
 		}
-	}
-	return wanted;
-}
-
-// One colour's fifteen: the burst's greys over key k, each the nearest of
-// the picture's colours and, for an object's entry, its own bank's. The
-// greys add the same to every channel, so the order of the Loopy's three
-// does not matter.
-static void BlendColumn(unsigned k)
-{
-	const uint8_t *pal = picture + W * H / 2;
-	unsigned bank = k >= BLEND_SCENE ? BLEND_SCENE + ((k - BLEND_SCENE) & ~(LP_PAL_BANK_SIZE - 1u))
-	                                 : BLEND_KEYS;
-	unsigned g;
-
-	const uint8_t *c = blend_rgb[k];
-	unsigned n = blend_sn + (bank < BLEND_KEYS ? LP_PAL_BANK_SIZE : 0u);
-
-	for (g = 1; g < 16u; ++g) {
-		unsigned grey = (unsigned) ((pal[2 * g] << 8) | pal[2 * g + 1]) & 31u;
-		// x * 15 >> 4, the DS's, as x - ceil(x / 16): no multiply
-		unsigned t0 = grey + c[0] - ((c[0] + 15u) >> 4);
-		unsigned t1 = grey + c[1] - ((c[1] + 15u) >> 4);
-		unsigned t2 = grey + c[2] - ((c[2] + 15u) >> 4);
-		int w0 = (int) (t0 > 31u ? 31u : t0), w1 = (int) (t1 > 31u ? 31u : t1);
-		int w2 = (int) (t2 > 31u ? 31u : t2);
-		unsigned best = k, best_d = ~0u, i;
-
-		for (i = 0; i < n; ++i) {
-			unsigned q = i < blend_sn ? i : bank + (i - blend_sn);
-			const uint8_t *o = blend_rgb[q];
-			int e0 = (int) o[0] - w0, e1 = (int) o[1] - w1, e2 = (int) o[2] - w2;
-			unsigned d = (unsigned) blend_sq[e0 < 0 ? -e0 : e0]
-			             + blend_sq[e1 < 0 ? -e1 : e1] + blend_sq[e2 < 0 ? -e2 : e2];
-
-			if (d < best_d) {
-				best_d = d;
-				best = q;
-			}
-		}
-		blend_row[g - 1u][k] = (uint8_t) (best < BLEND_SCENE ? blend_sb + best
-		                                  : LP_PAL_BANK_FIRST + best - BLEND_SCENE);
 	}
 }
 
-// While the burst waits for its blow: first the colours the screen has
-// under its grey pixels (the glow's and the hammer's, a few dozen), a
-// band of rows a frame; then a few of them worked out a frame. The game
-// may run up to four of its frames to one drawn, so the 22 give six or
-// seven draws; what is left when the blow comes is finished then.
-static void BlendAhead(unsigned limit)
-{
-	unsigned sb = LP_ScenePaletteBase(), sn = LP_ScenePaletteEnd() - sb;
-	unsigned n = 0;
-
-	if (sn > BLEND_SCENE)
-		sn = BLEND_SCENE;
-	if (blend_next == 0) {
-		if (blend_scan_y == 0)
-			BlendKeys(sb, sn);
-		BlendScan(0, blend_scan_y, W, blend_scan_y + BLEND_BAND);
-		blend_scan_y += BLEND_BAND;
-		if (blend_scan_y >= H)
-			blend_next = 1;
-		return;
-	}
-	for (; blend_next < BLEND_DONE && n < limit; ++blend_next)
-		if (blend_want[blend_next - 1u]) {
-			blend_want[blend_next - 1u] = 0;
-			BlendColumn(blend_next - 1u);
-			n++;
-		}
-	if (blend_next >= BLEND_DONE)
-		blend_scan = 0;
-}
-
-// One pixel: the burst's grey v over what the screen has; a colour not
-// worked out yet is left as it is and counted.
-#define BLEND_ONE(d, v, miss)                                               \
-	do {                                                                \
-		unsigned k_ = blend_key[*(d)];                              \
-		if (k_ != BLEND_NONE) {                                     \
-			unsigned c_ = blend_row[(v) - 1u][k_];              \
-			if (c_)                                             \
-				*(d) = (uint8_t) c_;                        \
-			else                                                \
-				(miss)++;                                   \
-		}                                                           \
-	} while (0)
-
-// Each grey pixel of the burst to its colour over what the screen has; how
-// many met a colour not worked out yet. A pair at a time, and a pair with
-// nothing in it passed over in one test, as Blit does.
-LP_RAMLEAF static unsigned BlitBlend(int x0, int y0, int x1, int y1)
-{
-	uint8_t *fb = LP_Fb();
-	unsigned miss = 0;
-	int y;
-
-	for (y = y0; y < y1; ++y) {
-		const uint8_t *src = &picture[y * (W / 2)];
-		uint8_t *dst = &fb[y * LP_FB_W];
-		int x;
-
-		if (!((x0 | x1) & 1)) {
-			const uint8_t *s = src + (x0 >> 1), *e = src + (x1 >> 1);
-			uint8_t *d = dst + x0;
-
-			for (; s < e; ++s, d += 2) {
-				unsigned b = *s;
-
-				if (!b)
-					continue;
-				if (b & 15u)
-					BLEND_ONE(d, b & 15u, miss);
-				if (b >> 4)
-					BLEND_ONE(d + 1, b >> 4, miss);
-			}
-			continue;
-		}
-		for (x = x0; x < x1; ++x) {
-			unsigned v = src[x >> 1];
-
-			v = (x & 1) ? v >> 4 : v & 15u;
-			if (v)
-				BLEND_ONE(dst + x, v, miss);
-		}
-	}
-	return miss;
-}
-
-// The gavel's burst blended; the overlays and the grass drawn masked.
-// LP_GAVEL_MASKED=1, for measuring against: the burst masked too, as it
-// was before the blend.
-#ifndef LP_GAVEL_MASKED
-#define LP_GAVEL_MASKED 0
-#endif
+// The gavel's burst on its checkerboard; the overlays and the grass whole.
 static void Draw(unsigned base, int below, int x0, int y0, int x1, int y1)
 {
-	unsigned sb = LP_ScenePaletteBase(), sn = LP_ScenePaletteEnd() - sb;
-
-	if (!gavel || LP_SceneLent() || LP_GAVEL_MASKED) {
+	if (gavel)
+		BlitChecker(base, x0, y0, x1, y1);
+	else
 		Blit(base, below, x0, y0, x1, y1);
-		return;
-	}
-	if (sn > BLEND_SCENE)
-		sn = BLEND_SCENE;
-	if (sb != blend_sb || sn != blend_sn) {
-		BlendForget();
-		BlendKeys(sb, sn);
-	}
-	if (blend_next != 0 && blend_next < BLEND_DONE)
-		BlendAhead(BLEND_KEYS);         // the rest of what the scan ahead found
-	if (blend_scan) {
-		blend_scan = 0;
-		blend_next = BLEND_DONE;
-		if (BlendScan(x0, y0, x1, y1)) {
-			unsigned k;
-
-			BlendKeys(sb, sn);      // the candidates as the palette has them now
-			for (k = 0; k < BLEND_KEYS; ++k)
-				if (blend_want[k]) {
-					blend_want[k] = 0;
-					BlendColumn(k);
-				}
-		}
-	}
-	// A colour met for the first time is left unblended this frame; the
-	// stretch is put back and drawn again on the next, after a scan.
-	if (BlitBlend(x0, y0, x1, y1)) {
-		blend_scan = 1;
-		LP_FbTouch(x0, y0, x1 - x0, y1 - y0);
-	}
 }
 
 // **Held**, as the character's other layers are (platform/lp_anim.c): the
@@ -754,9 +505,6 @@ void LP_Layer2Draw(const AaDisplay *d)
 	int below = d && (d->flags & AA_DF_LAYER_1);
 	int gx, gy, gw, gh;
 
-	if (gavel && loaded && blend_next < BLEND_DONE && !LP_GAVEL_MASKED && !LP_SceneLent()
-	    && !(d && (d->flags & AA_DF_LAYER_2)))
-		BlendAhead(BLEND_AHEAD);
 	if (!d || !(d->flags & AA_DF_LAYER_2) || !loaded) {
 		LetGo();
 		if (shown) {
@@ -788,17 +536,7 @@ void LP_Layer2Draw(const AaDisplay *d)
 	}
 	if ((held && held_gen == LP_FbGen()) || !LP_FbBackdropPlain()) {
 		// Changed in place, or no backdrop to hold it against.
-		int again = held && held_gen == LP_FbGen();
-
 		LetGo();
-		if (gavel && again) {
-			// The burst blended is still on the screen: added again,
-			// it would be twice as bright. Put back first, drawn on
-			// the next frame.
-			LP_FbTouch(0, 0, W, H);
-			shown = 1;
-			return;
-		}
 		Draw(base, below, 0, 0, W, H);
 		LP_FbTouch(0, 0, W, H);
 		shown = 1;
