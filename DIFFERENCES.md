@@ -781,6 +781,13 @@ synth and dies). They
 
 ## The title
 
+- **A Sticker Shock screen before the game.** The port's own: before the
+  CAPCOM logo, the screen fades in to the Sticker Shock event's mark, its
+  name and its address (loopystickershock.com), with the build's version
+  at the lower right, holds two seconds and fades out. The version is the
+  newest `vX.Y` tag in the repository's history (`tools/aa_version.py`;
+  v0.0 before the first). (platform/lp_splash.c; `LP_SPLASH=0` in
+  CFLAGS_EXTRA leaves it out.)
 - **The title's plates are the strip's words.** New Game and Continue,
   the episode select's case plates and its arrows, and Continue's plate
   are drawn by the DS on its touch screen; the port shows the same

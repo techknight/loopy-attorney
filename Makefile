@@ -356,11 +356,23 @@ src/aa_gen/aa_sprite_gen.h: tools/aa_sprite_gen.py tools/aa_rom.py
 src/aa_gen/aa_bench.h: tools/aa_bench_gen.py tools/aa_rom.py tools/aa_arc.py tools/aa_codec.py tools/aa_gfx.py tools/aa_census.py tools/aa_lz.py $(OBJDIR)/.flags
 	python3 tools/aa_bench_gen.py
 
-.PHONY: all clean distclean rom dump gen
+.PHONY: all clean distclean rom dump gen version
 
 all: rom
 
-gen: $(GEN_HEADERS) $(GEN_ROUTE)
+# The version the splash shows (platform/lp_splash.c): the newest v* tag in
+# the git history, by tools/aa_version.py, which rewrites the header only
+# when it changes. Taken in gen, in the source tree: the work copy
+# scripts/build.sh builds in has no .git, and there the header already
+# exists, so the rule below (for a tree that never ran gen) does not run.
+GEN_VERSION = src/aa_gen/aa_version.h
+version:
+	python3 tools/aa_version.py $(GEN_VERSION)
+$(GEN_VERSION):
+	python3 tools/aa_version.py $@
+GEN_HEADERS += $(GEN_VERSION)
+
+gen: version $(GEN_HEADERS) $(GEN_ROUTE)
 
 rom: $(ROM) $(ROMSWP)
 

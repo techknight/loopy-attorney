@@ -29,6 +29,7 @@
 #include "lp_input.h"
 #include "lp_trace.h"
 #include "lp_video.h"
+#include "lp_splash.h"
 
 #include "lps.h"
 
@@ -410,6 +411,13 @@ int main(void)
 	// both buttons would otherwise be read as a pad holding nothing.
 	while (LP_ClockMS() < 150u)
 		;
+	// **The Sticker Shock splash**, before anything of the game's
+	// (platform/lp_splash.c). LP_SPLASH=0 leaves it out.
+#ifndef LP_SPLASH
+#define LP_SPLASH 1
+#endif
+	if (LP_SPLASH)
+		LP_Splash();
 #endif
 
 #ifdef LP_BENCH_INFLATE
