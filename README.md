@@ -33,8 +33,9 @@ Two things the Loopy can do that the DS cannot:
 
 - **Stickers.** The Loopy's built-in sticker printer prints from the game:
   any piece of evidence or any profile from the court record (Press Start
-  on a record screen), or a whole screen of the game, the scene alone without the text box (hold Down to hide the box,
-  then press Start). ([DIFFERENCES.md](DIFFERENCES.md), "Stickers".)
+  on a record screen), or a whole screen of the game, the scene alone
+  without the text box (hold Down to hide the box, then press Start).
+  ([DIFFERENCES.md](DIFFERENCES.md), "Stickers".)
 
   <img src="docs/stickers.jpg" width="480" alt="Two stickers printed by the port on a Loopy: Gumshoe's profile picture and a scene of a boat on a lake">
 
