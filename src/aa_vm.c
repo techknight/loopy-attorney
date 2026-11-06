@@ -89,6 +89,14 @@ unsigned AaVm_FastForward(void)
 	return fast_forward;
 }
 
+void AaVm_FastForwardApply(AaCtx *ctx)
+{
+	if (fast_forward == AA_FF_ALL)
+		ctx->flags |= AA_CF_SKIP_OK;
+	else if (fast_forward == AA_FF_OFF)
+		ctx->flags &= ~(AA_CF_SKIP_OK | AA_CF_SKIPPING);
+}
+
 // Whether B may fast-forward `message` (AA_CF_SKIP_OK), by the setting.
 static int SkipOk(const AaGlobals *g, unsigned message)
 {

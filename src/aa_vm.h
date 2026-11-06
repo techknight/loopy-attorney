@@ -931,6 +931,11 @@ int AaGlobals_WasRead(const AaGlobals *g, unsigned message);
 #define AA_FF_MODES 3u
 void AaVm_SetFastForward(unsigned mode);
 unsigned AaVm_FastForward(void);
+// The setting put on a context whose flags came from elsewhere -- a
+// suspended game's, saved under another setting: All Text lets B take its
+// message, Off does not, and Read Only leaves the flag the save carried
+// (it was worked out from the read marks the save carries too).
+void AaVm_FastForwardApply(AaCtx *ctx);
 
 // The last step of the touch screen's choice state (sub_0203A070, step 3):
 // take the outcome the selection names. Call when the confirmed choice's

@@ -528,6 +528,11 @@ int LP_GameSuspendRead(void)
 	body = AaPort_ScriptBody(h.msg_current, h.msg_at);
 	ctx.msg = (const uint16_t *) (const void *) body;
 	ctx.pc = ctx.msg + h.pc_off;
+	// "Fast Forward Text" as it is now, not as it was at the save: the
+	// context's flags came back with it, and the message it stands in
+	// would go on letting B take it (the user, perf60: saved under All
+	// Text, resumed under Off, and still skipping).
+	AaVm_FastForwardApply(&ctx);
 	// The characters: the arena emptied and the pool made again from
 	// what was put by, every animation from its start (sub_02021DE8,
 	// 0x02026400; the set that was resident fits, so nothing is evicted

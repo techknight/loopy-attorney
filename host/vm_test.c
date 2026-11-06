@@ -6053,7 +6053,23 @@ static void test_game_state(void)
 		memset(g.read_msgs, 0, sizeof g.read_msgs);
 		AaVm_GoTo(&ctx, &g, 0x82);
 		CHECK(ctx.flags & AA_CF_SKIP_OK);
+		// A context whose flags came from a save made under another
+		// setting (the resume): the setting now decides. Saved under All
+		// Text and skipping, resumed under Off: neither flag stays; under
+		// All Text it is taken; under Read Only the saved flag stands.
+		ctx.flags |= AA_CF_SKIP_OK | AA_CF_SKIPPING;
+		AaVm_SetFastForward(AA_FF_OFF);
+		AaVm_FastForwardApply(&ctx);
+		CHECK(!(ctx.flags & (AA_CF_SKIP_OK | AA_CF_SKIPPING)));
+		AaVm_SetFastForward(AA_FF_ALL);
+		AaVm_FastForwardApply(&ctx);
+		CHECK(ctx.flags & AA_CF_SKIP_OK);
 		AaVm_SetFastForward(AA_FF_READ);
+		AaVm_FastForwardApply(&ctx);
+		CHECK(ctx.flags & AA_CF_SKIP_OK);
+		ctx.flags &= ~AA_CF_SKIP_OK;
+		AaVm_FastForwardApply(&ctx);
+		CHECK(!(ctx.flags & AA_CF_SKIP_OK));
 		// A part reached for the first time marks nothing.
 		StartSection(&ctx, &g);
 		g.progress = 0x10;
