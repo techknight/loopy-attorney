@@ -54,7 +54,7 @@ tables. Everything is extracted at build time from a ROM image you supply.
 produces
 
 - `LoopyAttorney.bin`: native byte order, for LoopyMSE and the Floopy Drive
-- `LoopyAttorney-byteswapped.bin`: for flashers that expect swapped words
+- `LoopyAttorney-byteswapped.bin`: for MAME
 - `LoopyAttorney.elf`: the same with DWARF, for debugging
 
 Arguments go on to make (`scripts/build.sh PROFILE=1`; the switches are
