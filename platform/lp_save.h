@@ -11,9 +11,9 @@
 #include <stdint.h>
 
 // The cartridge's save RAM the header declares (the Makefile's SRAMSIZE,
-// 32 KB: what the blocks below need, and the Floopy Drive programs a
-// smaller one faster). Every block's end is checked against it when the
-// game is built (platform/lp_port.c, platform/lp_game.c).
+// 32 KB: what the blocks below need). Every block's end is checked
+// against it when the game is built (platform/lp_port.c,
+// platform/lp_game.c).
 #ifndef LP_SRAM_BYTES
 #define LP_SRAM_BYTES (32 * 1024)
 #endif

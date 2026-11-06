@@ -17,9 +17,8 @@
 
 # Cart battery-backed save RAM, as the header declares it: 32 KB, what the
 # port's blocks need (platform/lp_save.h, which a game build checks every
-# block's end against), of the Floopy Drive's 128 KB; a smaller one is
-# quicker for the Floopy to program. The 8K this line once carried came
-# with the template, not from any cartridge.
+# block's end against), of the Floopy Drive's 128 KB. The 8K this line once
+# carried came with the template, not from any cartridge.
 SRAMSIZE  = 32K
 STACKSIZE = 8K
 # The SH7021's cartridge window. The whole game has to fit it.
