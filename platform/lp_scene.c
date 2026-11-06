@@ -126,9 +126,15 @@ const uint8_t *LP_SceneBackdrop(void) { return backdrop; }
 // columns the same way, platform/lp_video.c). The page wraps: the rows
 // and columns pushed off one edge come round at the other for the frames
 // of a shake (DIFFERENCES.md).
+//
+// **Up and down only, by choice**: the user judged the DS's sideways
+// jitter worse on the console (perf54). LP_SHAKE_SIDEWAYS=1 keeps it.
+#ifndef LP_SHAKE_SIDEWAYS
+#define LP_SHAKE_SIDEWAYS 0
+#endif
 void LP_SceneShake(int dx, int dy)
 {
-	LP_FbDisplayShift(dx, dy);
+	LP_FbDisplayShift(LP_SHAKE_SIDEWAYS ? dx : 0, dy);
 }
 
 // The palette sits immediately after the pixels, in the Loopy's own colour

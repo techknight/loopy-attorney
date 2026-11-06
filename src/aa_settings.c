@@ -2,29 +2,33 @@
 // Copyright (C) 2026 Derek Quenneville
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The port's settings (src/aa_settings.h). Skipping is the script's
-// (AaVm_SetSkipAll); the box's style is read by the platform's draw.
+// The port's settings (src/aa_settings.h). Fast-forwarding is the
+// script's (AaVm_SetFastForward).
 #include "aa_settings.h"
 #include "aa_vm.h"
 
-// AA_BOX_STYLE_DEFAULT: the style a fresh cartridge starts in, for a
-// capture or timing build; 0, Solid, otherwise.
-#ifndef AA_BOX_STYLE_DEFAULT
-#define AA_BOX_STYLE_DEFAULT 0
-#endif
-
-static unsigned box_style = AA_BOX_STYLE_DEFAULT % AA_BOX_STYLES;
-
 static const char *const names[AA_SETTINGS] = {
-	"Skip unread text",             // B fast-forwards every line, not only those read
-	"Text box",                     // the box's body solid or see-through
+	"Fast Forward Text",            // what B fast-forwards
 };
-static const char *const skip_values[2] = { "Off", "On" };
-static const char *const box_values[AA_BOX_STYLES] = { "Solid", "Checker", "Dense", "Lines" };
+static const char *const helps[AA_SETTINGS] = {
+	"If enabled, use B to quickly skip through text sequences",
+};
+// In AA_FF_* order (src/aa_vm.h).
+static const char *const ff_values[AA_FF_MODES] = { "Previously Read Only", "All Text", "Off" };
 
-static unsigned Count(unsigned i)
+#define BYTE_FF_ALL   0x01u
+#define BYTE_FF_OFF   0x08u
+
+unsigned AaSettings_Count(unsigned i)
 {
-	return i == AA_SETTING_SKIP ? 2u : i == AA_SETTING_BOX ? AA_BOX_STYLES : 0u;
+	return i == AA_SETTING_FF ? AA_FF_MODES : 0u;
+}
+
+const char *AaSettings_ValueNameOf(unsigned i, unsigned v)
+{
+	if (v >= AaSettings_Count(i))
+		return "";
+	return ff_values[v];
 }
 
 const char *AaSettings_Name(unsigned i)
@@ -32,51 +36,41 @@ const char *AaSettings_Name(unsigned i)
 	return i < AA_SETTINGS ? names[i] : "";
 }
 
+const char *AaSettings_Help(unsigned i)
+{
+	return i < AA_SETTINGS ? helps[i] : "";
+}
+
 unsigned AaSettings_Value(unsigned i)
 {
-	switch (i) {
-	case AA_SETTING_SKIP: return AaVm_SkipAll() ? 1u : 0u;
-	case AA_SETTING_BOX: return box_style;
-	default: return 0;
-	}
+	return i == AA_SETTING_FF ? AaVm_FastForward() : 0u;
 }
 
 const char *AaSettings_ValueName(unsigned i)
 {
-	switch (i) {
-	case AA_SETTING_SKIP: return skip_values[AaSettings_Value(i)];
-	case AA_SETTING_BOX: return box_values[box_style];
-	default: return "";
-	}
+	return AaSettings_ValueNameOf(i, AaSettings_Value(i));
 }
 
 void AaSettings_Step(unsigned i, int dir)
 {
-	unsigned n = Count(i), v;
+	unsigned n = AaSettings_Count(i), v;
 
 	if (!n)
 		return;
 	v = AaSettings_Value(i);
 	v = dir > 0 ? (v + 1u) % n : (v + n - 1u) % n;
-	switch (i) {
-	case AA_SETTING_SKIP: AaVm_SetSkipAll((int) v); break;
-	case AA_SETTING_BOX: box_style = v; break;
-	default: break;
-	}
-}
-
-unsigned AaSettings_BoxStyle(void)
-{
-	return box_style;
+	if (i == AA_SETTING_FF)
+		AaVm_SetFastForward(v);
 }
 
 unsigned AaSettings_Byte(void)
 {
-	return (AaVm_SkipAll() ? 1u : 0u) | box_style << 1;
+	unsigned ff = AaVm_FastForward();
+
+	return ff == AA_FF_ALL ? BYTE_FF_ALL : ff == AA_FF_OFF ? BYTE_FF_OFF : 0u;
 }
 
 void AaSettings_FromByte(unsigned b)
 {
-	AaVm_SetSkipAll((b & 1u) != 0);
-	box_style = (b >> 1) & 3u;
+	AaVm_SetFastForward((b & BYTE_FF_OFF) ? AA_FF_OFF : (b & BYTE_FF_ALL) ? AA_FF_ALL : AA_FF_READ);
 }

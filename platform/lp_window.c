@@ -37,7 +37,6 @@
 #include "aa_inflate.h"
 #include "aa_pack.h"
 #include "aa_screen.h"
-#include "aa_settings.h"
 
 #include "lp_fade.h"
 #include "lp_platform.h"
@@ -490,64 +489,6 @@ LP_RAMLEAF static void FlatRun(uint8_t c, int x, int y, unsigned n)
 	}
 }
 
-// **The see-through body** (the port's Settings, "Text box";
-// DIFFERENCES.md, "The dialogue box is opaque"): the DS adds seven
-// sixteenths of the scene to its box (the blend sub_02016F04 leaves,
-// 0x1D42 / 0x071F), which indexed pixels cannot do, so the box's colour
-// goes on some pixels of each cell and the
-// scene, drawn before the box this frame, is left on the rest -- the
-// gavel's burst's way (platform/lp_layer2.c, BlitChecker), which a
-// television's blur turns into a tint. Each style is a mask a row of four
-// pixels, one for the even rows and one for the odd, big-endian (the
-// first pixel the high byte), on the screen's own (x, y), so the pattern
-// holds still while the box slides. A full mask is a fill, an empty one
-// leaves the row.
-static const uint32_t pattern_mask[AA_BOX_STYLES][2] = {
-	{ 0xFFFFFFFFu, 0xFFFFFFFFu },           // Solid
-	{ 0xFF00FF00u, 0x00FF00FFu },           // Checker: (x + y) even
-	{ 0xFFFFFFFFu, 0xFF00FF00u },           // Dense: all but (odd, odd)
-	{ 0xFFFFFFFFu, 0x00000000u },           // Lines: the even rows
-};
-
-// A run of `n` body cells in a see-through style: FlatRun's run with each
-// row put through its mask, a longword at a time. The box's cells are at
-// multiples of eight, so every run starts and ends on a longword.
-LP_RAMLEAF static void PatternRun(uint8_t c, int x, int y, unsigned n,
-                                  unsigned style)
-{
-	uint8_t *fb = LP_Fb();
-	unsigned row;
-	int w = (int) n * 8;
-	uint32_t word = (uint32_t) c * 0x01010101u;
-	uint32_t even = pattern_mask[style][0], odd = pattern_mask[style][1];
-
-	if (x < 0) { w += x; x = 0; }
-	if (x + w > LP_FB_W) w = LP_FB_W - x;
-	if (w <= 0)
-		return;
-	for (row = 0; row < 8; ++row) {
-		int yy = y + (int) row;
-		uint32_t mask, keep, put, *p, *e;
-
-		if (yy < 0 || yy >= LP_FB_H)
-			continue;
-		mask = (yy & 1) ? odd : even;
-		if (!mask)
-			continue;
-		p = (uint32_t *) (void *) (fb + (unsigned) yy * LP_FB_W + (unsigned) x);
-		e = p + (unsigned) w / 4u;
-		if (mask == 0xFFFFFFFFu) {
-			for (; p < e; ++p)
-				*p = word;
-			continue;
-		}
-		keep = ~mask;
-		put = word & mask;
-		for (; p < e; ++p)
-			*p = (*p & keep) | put;
-	}
-}
-
 static int ScrollDy(const AaDisplay *d);
 
 // Whether the box is up this frame, peek or not: shown, the text layer
@@ -592,17 +533,12 @@ int LP_WindowPeekOffered(void)
 // the characters' pieces behind the box's body were skipped while no box
 // was drawn over them: witnesses cut off at the box's top edge in court
 // (screenshots\m9-mousetour3_100.png).
-//
-// **See-through, never solid**: in any style but Solid the scene shows
-// through the body, so what lies behind the box is drawn -- and, the box
-// touched every frame, drawn again every frame where it meets the box.
 int LP_WindowSolid(const AaDisplay *d, int *top, int *bottom, int *left,
                    int *right)
 {
 	int dy = ScrollDy(d);
 
-	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER) || peek
-	    || AaSettings_BoxStyle() != AA_BOX_SOLID)
+	if (!shown || !d || !(d->flags & AA_DF_TEXT_LAYER) || peek)
 		return 0;
 	// **The whole box**, edges and corners too: none of its tiles has a
 	// transparent pixel (tools/aa_window_gen.py's nine-patch, every cell
@@ -703,7 +639,7 @@ static void TagArt(int x, int y)
 void LP_WindowDraw(const AaDisplay *d)
 {
 	int dy = ScrollDy(d);
-	unsigned r, c, style;
+	unsigned r, c;
 	int top;
 
 	// The text goes with the box **while there is a box**: on the DS the
@@ -755,7 +691,6 @@ void LP_WindowDraw(const AaDisplay *d)
 
 	if (!flat_known)
 		Flat();
-	style = AaSettings_BoxStyle();
 	for (r = 0; r < AA_WINDOW_ROWS; ++r) {
 		int y = top + (int) r * 8;
 
@@ -774,10 +709,7 @@ void LP_WindowDraw(const AaDisplay *d)
 				while (c + run < AA_WINDOW_COLS
 				       && aa_window_map[r][c + run] == tile)
 					++run;
-				if (style == AA_BOX_SOLID)
-					FlatRun(flat[tile], (int) c * 8, y, run);
-				else
-					PatternRun(flat[tile], (int) c * 8, y, run, style);
+				FlatRun(flat[tile], (int) c * 8, y, run);
 				c += run;
 				continue;
 			}

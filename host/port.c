@@ -855,7 +855,7 @@ int AaPort_SaveRead(unsigned *part, uint8_t *progress)
 void AaPort_SettingsSave(void)
 {
 	port_save.settings_writes++;
-	port_save.settings_skip = AaVm_SkipAll();
+	port_save.settings_skip = (int) AaVm_FastForward();
 	port_save.settings_byte = AaSettings_Byte();
 }
 

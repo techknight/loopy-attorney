@@ -61,14 +61,14 @@ static void FadeStart(AaGlobals *g, unsigned kind, unsigned period, unsigned ste
 	g->fade_counter = 0;
 }
 
-// **Skipping unread text.** The DS lets B fast-forward a message only
-// once it has been read (a second playthrough), and so does the game by
-// default. The title's Settings (src/aa_title.c) turn on skipping every
-// message, read or not, which the platform keeps in the save RAM
-// (AaVm_SetSkipAll). AA_SKIP_ALL=1 forces it on for the capture builds
-// that hold B to get through a case: the route player's and
-// LP_GAME_AUTO_SKIP's. The host keeps the DS's rule, so its tests and
-// the walk goldens go on checking it.
+// **Fast-forwarding.** The DS lets B fast-forward a message only once it
+// has been read (a second playthrough), and so does the game by default.
+// The title's Settings ("Fast Forward Text", src/aa_settings.c) can let
+// B take every message, read or not, or none, which the platform keeps
+// in the save RAM (AaVm_SetFastForward). AA_SKIP_ALL=1 forces every
+// message for the capture builds that hold B to get through a case: the
+// route player's and LP_GAME_AUTO_SKIP's. The host keeps the DS's rule,
+// so its tests and the walk goldens go on checking it.
 #ifndef AA_SKIP_ALL
 #if (defined(LP_GAME_ROUTE) && LP_GAME_ROUTE) || defined(LP_GAME_AUTO_SKIP)
 #define AA_SKIP_ALL 1
@@ -77,16 +77,24 @@ static void FadeStart(AaGlobals *g, unsigned kind, unsigned period, unsigned ste
 #endif
 #endif
 
-static uint8_t skip_all = AA_SKIP_ALL;
+static uint8_t fast_forward = AA_SKIP_ALL ? AA_FF_ALL : AA_FF_READ;
 
-void AaVm_SetSkipAll(int on)
+void AaVm_SetFastForward(unsigned mode)
 {
-	skip_all = (uint8_t) (on || AA_SKIP_ALL);
+	fast_forward = (uint8_t) (AA_SKIP_ALL ? AA_FF_ALL : mode < AA_FF_MODES ? mode : AA_FF_READ);
 }
 
-int AaVm_SkipAll(void)
+unsigned AaVm_FastForward(void)
 {
-	return skip_all;
+	return fast_forward;
+}
+
+// Whether B may fast-forward `message` (AA_CF_SKIP_OK), by the setting.
+static int SkipOk(const AaGlobals *g, unsigned message)
+{
+	if (fast_forward == AA_FF_OFF)
+		return 0;
+	return fast_forward == AA_FF_ALL || AaGlobals_WasRead(g, message);
 }
 
 // The read-message bits. 0xFFFF is never marked or found (the original's
@@ -205,7 +213,7 @@ void AaVm_GoTo(AaCtx *ctx, AaGlobals *g, unsigned message)
 	ctx->message = (uint16_t) message;
 	MessageStart(ctx, g);
 	ctx->pc += 1;                           // over the message's first token
-	if (skip_all || AaGlobals_WasRead(g, ctx->message + ctx->message_bank))
+	if (SkipOk(g, ctx->message + ctx->message_bank))
 		ctx->flags |= AA_CF_SKIP_OK;
 	else
 		ctx->flags &= ~AA_CF_SKIP_OK;
@@ -227,7 +235,7 @@ static void FarJump(AaCtx *ctx, AaGlobals *g, unsigned label)
 	ctx->msg = (const uint16_t *) (const void *)
 	        AaPort_ScriptBody(1, AaPort_ScriptWord(1, w >> 16));
 	ctx->pc = (const uint16_t *) (const void *) ((const uint8_t *) ctx->msg + (w & 0xFFFEu));
-	if (skip_all || AaGlobals_WasRead(g, ctx->message))
+	if (SkipOk(g, ctx->message))
 		ctx->flags |= AA_CF_SKIP_OK;
 	else
 		ctx->flags &= ~AA_CF_SKIP_OK;

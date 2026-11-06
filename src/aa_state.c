@@ -268,7 +268,8 @@ void AaState_PartReached(AaCtx *ctx, AaGlobals *g)
 		return;
 	for (i = 0; i < 12u; ++i)
 		g->read_msgs[i] = 0xFFFFFFFFu;
-	if (ctx->message > 0x7Fu)
+	// (Unless the port's "Fast Forward Text" is Off: then B takes nothing.)
+	if (ctx->message > 0x7Fu && AaVm_FastForward() != AA_FF_OFF)
 		ctx->flags |= AA_CF_SKIP_OK;
 }
 

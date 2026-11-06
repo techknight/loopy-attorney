@@ -3,36 +3,31 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // The port's settings (the title's Settings screen, src/aa_title.c): a short
-// list, each setting a name and a few named values, kept in one byte of the
-// save RAM (AaPort_SettingsSave). The DS has none; DIFFERENCES.md, "Settings
-// on the title".
+// list, each setting a name, a few named values and a line of help, kept in
+// one byte of the save RAM (AaPort_SettingsSave). The DS has none;
+// DIFFERENCES.md, "Settings on the title".
 #ifndef AA_SETTINGS_H
 #define AA_SETTINGS_H
 
-#define AA_SETTING_SKIP   0u            // "Skip unread text": Off, On
-#define AA_SETTING_BOX    1u            // "Text box": Solid, Checker, Dense, Lines
-#define AA_SETTINGS       2u
-
-// The text box's body (platform/lp_window.c): the DS's is see-through,
-// seven sixteenths of the scene added to it (sub_02016F04's blend); the
-// port's is solid unless one of these patterns of the box's colour over
-// the scene is chosen.
-#define AA_BOX_SOLID      0u            // as the port has always drawn it
-#define AA_BOX_CHECKER    1u            // every other pixel, the phase flipped each row
-#define AA_BOX_DENSE      2u            // three of each 2 x 2, the scene at the fourth
-#define AA_BOX_LINES      3u            // every other row
-#define AA_BOX_STYLES     4u
+#define AA_SETTING_FF     0u            // "Fast Forward Text": AA_FF_* (src/aa_vm.h)
+#define AA_SETTINGS       1u
 
 const char *AaSettings_Name(unsigned i);
 // The setting's current value, and its name ("" past the list).
 unsigned AaSettings_Value(unsigned i);
 const char *AaSettings_ValueName(unsigned i);
+// How many values it has, and the name of each ("" past them): for a
+// layout that holds still as the value changes.
+unsigned AaSettings_Count(unsigned i);
+const char *AaSettings_ValueNameOf(unsigned i, unsigned v);
+// A line of help under the setting, or "".
+const char *AaSettings_Help(unsigned i);
 // The next value (dir > 0) or the one before, round.
 void AaSettings_Step(unsigned i, int dir);
-// The text box's style, for the platform's draw.
-unsigned AaSettings_BoxStyle(void);
-// All of them as the save RAM keeps them: bit 0 the skip, bits 1-2 the
-// box. A byte from before the box setting (bits 1-2 clear) reads as Solid.
+// All of them as the save RAM keeps them: bit 0 fast-forwarding every
+// message and bit 3 none (bit 0 alone was perf56's and 57's "Skip unread
+// text"). Bits 1-2 and 4-5 were perf58's and later test builds' text box
+// and are passed over.
 unsigned AaSettings_Byte(void);
 void AaSettings_FromByte(unsigned b);
 

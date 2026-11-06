@@ -922,11 +922,15 @@ void AaVm_GoTo(AaCtx *ctx, AaGlobals *g, unsigned message);
 // sub_0202376C / sub_02023720: the read-message bits.
 void AaGlobals_MarkRead(AaGlobals *g, unsigned message);
 int AaGlobals_WasRead(const AaGlobals *g, unsigned message);
-// The title's setting (src/aa_vm.c): B fast-forwards every message, read
-// or not, when on; only the read ones (the DS's rule) when off. A capture
-// build's AA_SKIP_ALL keeps it on whatever is set.
-void AaVm_SetSkipAll(int on);
-int AaVm_SkipAll(void);
+// The title's "Fast Forward Text" (src/aa_vm.c): what B fast-forwards --
+// only the messages read before (the DS's rule), every message, or none.
+// A capture build's AA_SKIP_ALL keeps it at every message whatever is set.
+#define AA_FF_READ  0u
+#define AA_FF_ALL   1u
+#define AA_FF_OFF   2u
+#define AA_FF_MODES 3u
+void AaVm_SetFastForward(unsigned mode);
+unsigned AaVm_FastForward(void);
 
 // The last step of the touch screen's choice state (sub_0203A070, step 3):
 // take the outcome the selection names. Call when the confirmed choice's

@@ -523,13 +523,12 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 	if (TitleStrip(g)) {
 		// The boot, the title and the save's questions: the plates'
 		// words, or nothing. Their list is the shared cursor, moved by
-		// Up and Down on the title's menu and Left and Right on Yes /
-		// No -- both toggles, so one key goes round.
-		// (Continue's two rows toggle on Up and Down, as the menu's do.)
+		// Right on the title's menu (platform/lp_game.c turns it into
+		// the core's Down) and on Yes / No -- one key goes round.
+		// (Continue's two rows toggle on Up and Down.)
 		{
 			unsigned w = title_what & 0x7Fu;
-			unsigned k = (w == AA_TITLE_MENU_NEW || w == AA_TITLE_MENU_CONTINUE)
-			             ? AA_KEY_DOWN : AA_KEY_RIGHT;
+			unsigned k = w == AA_TITLE_MENU_CONTINUE ? AA_KEY_DOWN : AA_KEY_RIGHT;
 
 			title_list = LP_MouseList(CardOption, g, k, k, 1);
 		}
@@ -774,14 +773,20 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 // list in the view, over the logo the screen has dimmed, in the strip's
 // own inks -- "Settings" and the chosen row's name in the keys' (entry 9
 // is a dark grey at the title), the rest and each value, at the right,
-// in white. A click on a row chooses it and steps it (the list's A).
-// Kept inside the view's safe area: 32 in from the sides, the first row
-// 72 down.
+// in white: on the name's line when the name and its longest value fit
+// there, on the line under it when not ("Fast Forward Text" / "Previously
+// Read Only"), so nothing moves as the value is stepped; and the setting's
+// help under that, wrapped at the spaces. A click anywhere on a setting
+// chooses it and steps it (the list's A). Kept inside the view's safe
+// area: 24 in from the sides (the help's two lines need the width), the
+// first setting 64 down, the last well above the logo's copyright line.
 #define SET_TITLE_Y 40
-#define SET_TOP     72
-#define SET_ROW     24
-#define SET_LEFT    32
-#define SET_RIGHT   (LP_FB_W - 32)
+#define SET_TOP     64
+#define SET_LINE    16          // a line of the font
+#define SET_GAP     8           // between one setting and the next
+#define SET_LEFT    24
+#define SET_RIGHT   (LP_FB_W - 24)
+#define SET_SPACE   12          // the least room between a name and its value
 
 static unsigned SettingsCursor(const void *arg)
 {
@@ -791,24 +796,71 @@ static unsigned SettingsCursor(const void *arg)
 	return c;
 }
 
+// `s` from SET_LEFT, broken at its spaces so no line passes SET_RIGHT,
+// a line each SET_LINE from y -> the y past the last line.
+static int Wrapped(const char *s, int y)
+{
+	char line[64];
+
+	while (*s) {
+		unsigned n = 0, fit = 0;
+
+		// The most words that fit, or the first alone if it is too wide.
+		for (;;) {
+			unsigned end = n;
+
+			while (s[end] && s[end] != ' ' && end < sizeof line - 1u)
+				++end;
+			memcpy(line, s, end);
+			line[end] = '\0';
+			if (fit && WordWidth(line) > SET_RIGHT - SET_LEFT)
+				break;
+			fit = end;
+			if (!s[end] || end >= sizeof line - 1u)
+				break;
+			n = end + 1u;
+		}
+		line[fit] = '\0';
+		memcpy(line, s, fit);
+		Word(line, SET_LEFT, y, C_LABEL);
+		y += SET_LINE;
+		s += fit;
+		while (*s == ' ')
+			++s;
+	}
+	return y;
+}
+
 void LP_SettingsDraw(const AaGlobals *g)
 {
 	unsigned cur, i, list;
+	int y = SET_TOP;
 
 	if (!AaTitle_SettingsUp(g, &cur))
 		return;
 	Word("Settings", (LP_FB_W - WordWidth("Settings")) / 2, SET_TITLE_Y, C_KEY);
 	list = LP_MouseList(SettingsCursor, g, AA_KEY_UP, AA_KEY_DOWN, 1);
 	for (i = 0; i < AA_SETTINGS; ++i) {
-		int y = SET_TOP + (int) i * SET_ROW;
-		const char *v = AaSettings_ValueName(i);
+		const char *name = AaSettings_Name(i), *v = AaSettings_ValueName(i);
+		int top = y, vy = y, widest = 0;
+		unsigned k;
 
-		Word(AaSettings_Name(i), SET_LEFT, y, i == cur ? C_KEY : C_LABEL);
-		Word(v, SET_RIGHT - WordWidth(v), y, C_LABEL);
-		LP_MouseTarget(SET_LEFT - 8, y, SET_RIGHT - SET_LEFT + 16, STRIP_ROW_H,
+		for (k = 0; k < AaSettings_Count(i); ++k) {
+			int w = WordWidth(AaSettings_ValueNameOf(i, k));
+
+			if (w > widest)
+				widest = w;
+		}
+		Word(name, SET_LEFT, y, i == cur ? C_KEY : C_LABEL);
+		if (WordWidth(name) + SET_SPACE + widest > SET_RIGHT - SET_LEFT)
+			vy = y += SET_LINE;
+		Word(v, SET_RIGHT - WordWidth(v), vy, C_LABEL);
+		y = Wrapped(AaSettings_Help(i), y + SET_LINE);
+		LP_MouseTarget(SET_LEFT - 8, top, SET_RIGHT - SET_LEFT + 16, y - top,
 		               AA_MT_CHOOSE, list, i, AA_KEY_A);
+		y += SET_GAP;
 	}
-	LP_FbTouch(0, SET_TITLE_Y, LP_FB_W, SET_TOP + (int) AA_SETTINGS * SET_ROW - SET_TITLE_Y);
+	LP_FbTouch(0, SET_TITLE_Y, LP_FB_W, y - SET_TITLE_Y);
 }
 
 void LP_StripDebug(const char *s)

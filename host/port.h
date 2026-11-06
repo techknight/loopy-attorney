@@ -117,7 +117,7 @@ typedef struct PortSave {
 	unsigned slot_writes, header_writes, erases;
 	unsigned menu_screen, restores;
 	unsigned settings_writes;       // AaPort_SettingsSave
-	int settings_skip;              // the skip setting it wrote
+	int settings_skip;              // the fast-forward setting it wrote (AA_FF_*)
 	unsigned settings_byte;         // and the whole byte (AaSettings_Byte)
 } PortSave;
 extern PortSave port_save;

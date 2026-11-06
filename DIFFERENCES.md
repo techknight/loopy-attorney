@@ -70,16 +70,19 @@ it stands.
   shared palette has them. The one being taken away plays its ten frames
   but does not turn, which the DS does through an affine sprite. (No
   switch.)
-- **The screen shake moves the whole screen.** Opcode 27 shudders the
-  screen by up to 1, 3 or 7 pixels in both axes, a fresh offset every
-  frame. The port does the same, at the original's own sizes, timing and
-  random offsets, through the bitmap layer's scroll registers, which cost
-  nothing. The shift moves the whole display, the status strip with the
+- **The screen shake moves the whole screen, up and down only.** Opcode
+  27 shudders the screen by up to 1, 3 or 7 pixels in both axes, a fresh
+  offset every frame. The port takes the original's own sizes, timing
+  and random offsets, and applies the vertical one through the bitmap
+  layer's scroll register, which costs nothing. The horizontal one is
+  left out on purpose: the user tried both on the console and judged the
+  shake better up and down only (perf54; the register for columns is
+  there, and `LP_SHAKE_SIDEWAYS=1` in platform/lp_scene.c puts it back).
+  The shift moves the whole display, the status strip with the
   view (the DS's touch screen, which the strip stands for, does not
   shake), and what is pushed past one edge comes round at the other: a
-  few lines of strip blue over the picture's top edge, or a few columns
-  of the far side, for the frames of a shake, in the overscan on most
-  sets. The DS jitters each layer on
+  few lines of strip blue over the picture's top edge, for the frames of
+  a shake, in the overscan on most sets. The DS jitters each layer on
   its own (the dialogue box's layer takes the horizontal offset as its
   vertical one); the port's one offset moves them all together. What the
   DS's shake also does, the port does: the layers' offsets are held where
@@ -394,7 +397,7 @@ it stands.
   unblended (WIN0 lines 0-95, the context's +0x39B): a character fading
   then is whole above that line and fading below it. The port cuts the
   whole character at once. (platform/lp_anim.c, FadedOut; no switch.)
-- **The dialogue box is opaque, by default.** On the DS the box's layer is blended
+- **The dialogue box is opaque.** On the DS the box's layer is blended
   with what lies under it: the blend control every fade leaves behind
   (`0x1D42`, alpha `0x071F`; `sub_02016F04`) adds seven sixteenths of
   the scene to the box's dark blue, so the benches and a character's
@@ -410,22 +413,10 @@ it stands.
   dropped. A mid-frame palette swap was thrown late by the frame copy's
   DMA bursts, leaving snow. The VDP's two-screen blend needed more tile
   uploads than a blank holds, also leaving snow, and it slowed every
-  talking scene. In their place, the peek, below.
-  The title's Settings offer three patterns in its place ("Text box":
-  Solid, the default, is the box as before). Each puts the box's colour on
-  some of the body's pixels and leaves the scene on the rest, which a
-  television blurs into a tint, as the gavel's burst does: **Checker**
-  every other pixel, the phase turned each row (half the scene, near the
-  DS's seven sixteenths); **Dense** three pixels of each two by two (a
-  quarter of the scene, the text easiest to read); **Lines** every other
-  row. The frame, the name tag and the text are drawn as before, and the
-  pattern keeps to the screen's pixels, so it stands still as the box
-  slides. It costs time: with the scene showing, what lies behind the
-  box (a character's lower half, the benches) is drawn again every frame
-  where the box meets it, instead of being left alone.
-  (platform/lp_window.c, PatternRun; the setting in src/aa_settings.c,
-  and `AA_BOX_STYLE_DEFAULT` sets a fresh cartridge's style for capture
-  builds.)
+  talking scene. Patterns of the box's colour over the scene (single
+  pixels, every other row, three or four rows in five) were tried after
+  them and dropped too: on a television they made the text hard to read
+  and looked worse than the solid box. In their place, the peek, below.
 - **Hold Down to hide the dialogue box.** The port's own. While
   the box is up and nothing is open over it, holding Down hides the
   box, its name tag, its arrow and its line, and shows the scene whole:
@@ -793,24 +784,28 @@ synth and dies). They
 - **The title's plates are the strip's words.** New Game and Continue,
   the episode select's case plates and its arrows, and Continue's plate
   are drawn by the DS on its touch screen; the port shows the same
-  choices as words on the status strip, with the same keys (Up and Down
-  on the title -- and Left and Right as well, since the strip sets New
-  Game and Continue side by side -- Left and Right on the select, A and
-  B), the same timings and the same sounds. The CAPCOM logo, the title's
+  choices as words on the status strip, with the same keys but on the
+  title (Left and Right there, since the strip sets New Game, Continue
+  and Settings side by side where the DS stacks its plates and takes Up
+  and Down; Up and Down do nothing), Left and Right on the select, A and
+  B, the same timings and the same sounds. The CAPCOM logo, the title's
   Ace Attorney logo and "Load failed." are the DS's own. (No switch.)
 - **Settings on the title.** After New Game and Continue the title offers
   a third word, Settings, in the place the DS gives a third plate (its
-  language switch, which the English cartridge never shows). Up and Down
-  go round the three. Settings darkens the logo and lists the settings
-  in the view, each with its value at the right; Up and Down choose
-  one, A or Right step it to the next value and Left to the one before
-  (a click on its row chooses it and steps it), and B goes back to the
-  title, keeping them in the cartridge's save memory apart from the
-  saved game, so erasing the save leaves them. There are two. "Skip
-  unread text": off (as on a new cartridge), B fast-forwards only lines
-  already read, as on the DS; on, every line. (The capture builds that
-  hold B through a case keep it on: AA_SKIP_ALL.) "Text box": Solid,
-  Checker, Dense or Lines (the dialogue box, above).
+  language switch, which the English cartridge never shows). Left and
+  Right go round the three. Settings darkens the logo and lists the
+  settings in the view, each with its value at the right (under its
+  name when both do not fit on one line) and a line of help under it
+  where it has one; Up and Down choose one, A or Right step it to the
+  next value and Left to the one before (a click on it chooses it and
+  steps it), and B goes back to the title, keeping them in the
+  cartridge's save memory apart from the saved game, so erasing the save
+  leaves them. There is one, "Fast Forward Text": Previously Read Only
+  (as on a new cartridge: B fast-forwards only lines already read, as on
+  the DS), All Text (every line), or Off (B fast-forwards nothing), with
+  "If enabled, use B to quickly skip through text sequences" under it.
+  (The capture builds that hold B through a case keep it at All Text:
+  AA_SKIP_ALL.)
 - **The episode select shows every case's art, whole, at 176
   colours.** The DS keeps a sepia courthouse for the case in play and
   reveals a case's 256 x 384 art once it is finished, sliding it down
@@ -824,19 +819,19 @@ synth and dies). They
   form that scrolled the full-width art with Up and Down and wants the
   art baked unhalved.) The sepia courthouse is carried for
   `AA_SELECT_ART_ALL` 0, at sixteen colours.
-- **No case banner when a case is chosen, by default.** When an episode
-  is picked, the DS raises a plate with the case's name in brown onto
-  the top screen behind the "now" plate and blinks it for a second
-  (sub_0204AA94: three 64 x 64 sprites, OAM 55-57), while the select's
-  art fades out under it. The port can draw the same plate where the DS
-  has it, rising and blinking on the same frames, from the plate's box
-  run-length coded in the cartridge (about 8 KB for the four), but those
-  frames cost more than the select's do without it, so by default the
-  port blinks the strip's plate in its place, for the same 60 frames.
-  Either way the fade is the select's art's alone, as the DS's BG3 fade
-  is: the port's fade is its palette's, and a fade of BG3 alone takes
-  only the picture's colours, so the strip stays lit. (Switch:
-  `AA_CASE_BANNER` in src/aa_title.c, 0; 1 draws the banner.)
+- **The case banner's two seconds run slower than the select's.** When
+  an episode is picked, the DS raises a plate with the case's name in
+  brown onto the top screen behind the "now" plate and blinks it for a
+  second (sub_0204AA94: three 64 x 64 sprites, OAM 55-57), while the
+  select's art fades out under it. The port draws the same plate where
+  the DS has it, rising and blinking on the same frames, from the
+  plate's box run-length coded in the cartridge (about 8 KB for the
+  four). Its frames cost more than the select's do without it; the user
+  tried it on the console and kept it. The fade is the select's art's
+  alone, as the DS's BG3 fade is: the port's fade is its palette's, and
+  a fade of BG3 alone takes only the picture's colours, so the strip
+  stays lit. (Switch: `AA_CASE_BANNER` in src/aa_title.h, 1; 0 blinks
+  the strip's plate in the banner's place, for the same 60 frames.)
 - **All four cases are offered from the start.** The DS opens a case
   once the one before it is finished. Nobody meets this game for the
   first time on a Loopy, so the port's episode select offers all four

@@ -88,13 +88,13 @@ int AaTitle_SettingsUp(const AaGlobals *g, unsigned *cursor);
 #ifndef AA_SELECT_ART_FIT
 #define AA_SELECT_ART_FIT 1
 #endif
-// The case banner when an episode is chosen (AaTitle_Banner). Off by
-// default: its frames cost more than the select's did (about 32 frames of
-// its two seconds from under 13 ms to 17-25 ms on LoopyMSE, LOADTRACE
-// against perf56), and nothing may make a frame slower now (the user,
-// 2026-11-01). 1 draws it (DIFFERENCES.md).
+// The case banner when an episode is chosen (AaTitle_Banner). On: its
+// frames cost more than the select's did (about 32 frames of its two
+// seconds from under 13 ms to 17-25 ms on LoopyMSE, LOADTRACE against
+// perf56), and the user, having tried it on the console (perf57-banner),
+// chose to keep it. 0 leaves it out (DIFFERENCES.md).
 #ifndef AA_CASE_BANNER
-#define AA_CASE_BANNER 0
+#define AA_CASE_BANNER 1
 #endif
 // Whether a case's art is up on the episode select with the plates at
 // rest, so Up and Down scroll it (the strip's hint).
@@ -111,7 +111,7 @@ int AaPort_SaveExists(void);
 int AaPort_SaveRead(unsigned *part, uint8_t *progress);
 void AaPort_SavePlaces(AaGlobals *g);
 // The port's settings, kept in the save RAM apart from the DS's slot:
-// written when the settings screen is left (AaVm_SkipAll's setting).
+// written when the settings screen is left (AaSettings_Byte).
 void AaPort_SettingsSave(void);
 
 #endif

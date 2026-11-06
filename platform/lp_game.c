@@ -893,12 +893,20 @@ void LP_GamePrint(void)
 static void Logic(unsigned held, unsigned pressed)
 {
 	LP_VerdictFrame();              // this frame's letters replace the last's
-	// The title's New Game and Continue: the DS stacks them and toggles
-	// on Up or Down; the strip sets them side by side, so Left and
-	// Right toggle too (DIFFERENCES.md, the title).
-	if (LP_StripTitleWhat() == AA_TITLE_MENU_NEW
-	    && (pressed & (AA_KEY_LEFT | AA_KEY_RIGHT)))
-		pressed |= AA_KEY_DOWN;
+	// The title's New Game, Continue and Settings: the DS stacks its
+	// plates and moves on Up or Down; the strip sets the words side by
+	// side, so Left and Right move instead, Left to the one before and
+	// Right to the next, and Up and Down do nothing (the user, perf58;
+	// DIFFERENCES.md, "Settings on the title").
+	if (LP_StripTitleWhat() == AA_TITLE_MENU_NEW) {
+		unsigned lr = pressed & (AA_KEY_LEFT | AA_KEY_RIGHT);
+
+		pressed &= ~(unsigned) (AA_KEY_UP | AA_KEY_DOWN | AA_KEY_LEFT | AA_KEY_RIGHT);
+		if (lr & AA_KEY_LEFT)
+			pressed |= AA_KEY_UP;
+		else if (lr & AA_KEY_RIGHT)
+			pressed |= AA_KEY_DOWN;
+	}
 	// A sticker asked for (above): Start is the print's, and until it is
 	// done no key reaches the game.
 #ifdef LP_PRINT_AUTO

@@ -4610,9 +4610,10 @@ static void test_title(void)
 	CHECK(port_trace.title_count == 2);
 	{
 		// Down goes round New Game, Continue and the port's Settings,
-		// Up back; A on Settings opens the settings screen, where A
-		// changes the skip, Down goes to the box, A and Right step it
-		// on and Left back, round, and B goes back, writing them all.
+		// Up back (the core's keys: the platform hands it Left and
+		// Right as Up and Down); A on Settings opens the settings
+		// screen, where A and Right step "Fast Forward Text" on and
+		// Left back, round, and B goes back, writing it.
 		static const AaPad up_key = { 0, AA_KEY_UP };
 		static const AaPad b_key = { 0, AA_KEY_B };
 		static const AaPad left_key = { 0, AA_KEY_LEFT };
@@ -4624,55 +4625,52 @@ static void test_title(void)
 		CHECK(g.card_option == 0);
 		TouchFrame(&ctx, &g, &up_key);
 		CHECK(g.card_option == AA_TITLE_SETTINGS);
-		CHECK(!AaVm_SkipAll());
+		CHECK(AaVm_FastForward() == AA_FF_READ);
 		unsigned row = 9;
 
 		TouchFrame(&ctx, &g, &a_key);
 		CHECK(touch.phase[0] == 5 && port_trace.title_menu == AA_TITLE_MENU_SETTINGS);
-		CHECK(AaTitle_SettingsUp(&g, &row) && row == 0 && AaSettings_Value(AA_SETTING_SKIP) == 0);
-		CHECK(!strcmp(AaSettings_ValueName(AA_SETTING_SKIP), "Off"));
-		CHECK(AaSettings_BoxStyle() == AA_BOX_SOLID);
-		CHECK(!strcmp(AaSettings_ValueName(AA_SETTING_BOX), "Solid"));
+		CHECK(AaTitle_SettingsUp(&g, &row) && row == 0 && AaSettings_Value(AA_SETTING_FF) == AA_FF_READ);
+		CHECK(!strcmp(AaSettings_Name(AA_SETTING_FF), "Fast Forward Text"));
+		CHECK(!strcmp(AaSettings_ValueName(AA_SETTING_FF), "Previously Read Only"));
+		CHECK(!strcmp(AaSettings_Help(AA_SETTING_FF),
+		              "If enabled, use B to quickly skip through text sequences"));
+		CHECK(!strcmp(AaSettings_Help(AA_SETTINGS), ""));
+		CHECK(AaSettings_Count(AA_SETTING_FF) == 3 && AaSettings_Count(AA_SETTINGS) == 0);
+		CHECK(!strcmp(AaSettings_ValueNameOf(AA_SETTING_FF, AA_FF_OFF), "Off"));
+		CHECK(!strcmp(AaSettings_ValueNameOf(AA_SETTING_FF, 3), ""));
 		TouchFrame(&ctx, &g, &a_key);
-		CHECK(AaSettings_Value(AA_SETTING_SKIP) == 1);
-		CHECK(!strcmp(AaSettings_ValueName(AA_SETTING_SKIP), "On"));
-		CHECK(AaVm_SkipAll() && port_save.settings_writes == 0);
-		TouchFrame(&ctx, &g, &down_key);
-		CHECK(AaTitle_SettingsUp(&g, &row) && row == AA_SETTING_BOX);
-		CHECK(port_trace.title_menu == AA_TITLE_MENU_SETTINGS && port_trace.title_count == AA_SETTINGS);
-		TouchFrame(&ctx, &g, &a_key);
-		CHECK(AaSettings_BoxStyle() == AA_BOX_CHECKER);
-		CHECK(!strcmp(AaSettings_ValueName(AA_SETTING_BOX), "Checker"));
+		CHECK(AaVm_FastForward() == AA_FF_ALL);
+		CHECK(!strcmp(AaSettings_ValueName(AA_SETTING_FF), "All Text"));
 		TouchFrame(&ctx, &g, &right_key);
-		CHECK(AaSettings_BoxStyle() == AA_BOX_DENSE);
+		CHECK(AaVm_FastForward() == AA_FF_OFF);
+		CHECK(!strcmp(AaSettings_ValueName(AA_SETTING_FF), "Off"));
 		TouchFrame(&ctx, &g, &right_key);
-		CHECK(AaSettings_BoxStyle() == AA_BOX_LINES);
-		TouchFrame(&ctx, &g, &right_key);
-		CHECK(AaSettings_BoxStyle() == AA_BOX_SOLID);
+		CHECK(AaVm_FastForward() == AA_FF_READ);
 		TouchFrame(&ctx, &g, &left_key);
-		CHECK(AaSettings_BoxStyle() == AA_BOX_LINES);
+		CHECK(AaVm_FastForward() == AA_FF_OFF);
 		TouchFrame(&ctx, &g, &left_key);
-		CHECK(AaSettings_BoxStyle() == AA_BOX_DENSE);
-		CHECK(AaVm_SkipAll());          // the box's keys leave the skip alone
-		TouchFrame(&ctx, &g, &down_key);
-		CHECK(AaTitle_SettingsUp(&g, &row) && row == AA_SETTING_SKIP);
+		CHECK(AaVm_FastForward() == AA_FF_ALL && port_save.settings_writes == 0);
+		TouchFrame(&ctx, &g, &down_key);        // one setting: Down stays on it
+		CHECK(AaTitle_SettingsUp(&g, &row) && row == AA_SETTING_FF);
+		CHECK(AaVm_FastForward() == AA_FF_ALL);
 		TouchFrame(&ctx, &g, &b_key);
 		CHECK(touch.phase[0] == 2 && port_trace.title_menu == AA_TITLE_MENU_NEW);
-		CHECK(port_save.settings_writes == 1 && port_save.settings_skip == 1);
-		CHECK(port_save.settings_byte == (1u | AA_BOX_DENSE << 1));
+		CHECK(port_save.settings_writes == 1 && port_save.settings_skip == (int) AA_FF_ALL);
+		CHECK(port_save.settings_byte == 0x01u);
 		CHECK(!AaTitle_SettingsUp(&g, &row));
 		CHECK(g.card_option == AA_TITLE_SETTINGS);
-		// The byte read back; one from before the box (bits 1-2 clear)
-		// reads as Solid.
+		// The byte read back. perf56's and 57's (bit 0 the skip) read
+		// as they were; perf58's box bits (1-2, and 4-5 after) are
+		// passed over.
 		AaSettings_FromByte(0);
-		CHECK(!AaVm_SkipAll() && AaSettings_BoxStyle() == AA_BOX_SOLID);
-		AaSettings_FromByte(1u | AA_BOX_LINES << 1);
-		CHECK(AaVm_SkipAll() && AaSettings_BoxStyle() == AA_BOX_LINES);
-		CHECK(AaSettings_Byte() == (1u | AA_BOX_LINES << 1));
-		AaSettings_FromByte(1);
-		CHECK(AaVm_SkipAll() && AaSettings_BoxStyle() == AA_BOX_SOLID);
+		CHECK(AaVm_FastForward() == AA_FF_READ && AaSettings_Byte() == 0);
+		AaSettings_FromByte(1u | 3u << 1);
+		CHECK(AaVm_FastForward() == AA_FF_ALL && AaSettings_Byte() == 0x01u);
+		AaSettings_FromByte(0x08u | 2u << 4);
+		CHECK(AaVm_FastForward() == AA_FF_OFF && AaSettings_Byte() == 0x08u);
 		CHECK(!strcmp(AaSettings_Name(AA_SETTINGS), ""));
-		AaSettings_FromByte(0);         // the DS's rule, the box solid, for the tests after
+		AaSettings_FromByte(0);         // the DS's rule for the tests after
 		TouchFrame(&ctx, &g, &down_key);
 		CHECK(g.card_option == 0);
 		TouchFrame(&ctx, &g, &down_key);
@@ -6037,6 +6035,25 @@ static void test_game_state(void)
 		CHECK(g.progress == 0x42);
 		CHECK(g.read_msgs[0] == 0xFFFFFFFFu && g.read_msgs[11] == 0xFFFFFFFFu);
 		CHECK(ctx.flags & AA_CF_SKIP_OK);
+		// The port's "Fast Forward Text" Off: the replay marks them read
+		// all the same, and B takes none, not the running message and
+		// not one gone to.
+		AaVm_SetFastForward(AA_FF_OFF);
+		StartSection(&ctx, &g);
+		g.progress = 0x42;
+		g.section = 0;
+		ctx.message = 0x80;
+		ctx.flags &= ~AA_CF_SKIP_OK;
+		AaState_PartReached(&ctx, &g);
+		CHECK(g.read_msgs[0] == 0xFFFFFFFFu && !(ctx.flags & AA_CF_SKIP_OK));
+		AaVm_GoTo(&ctx, &g, 0x81);
+		CHECK(!(ctx.flags & AA_CF_SKIP_OK));
+		// All Text: a message never read is taken.
+		AaVm_SetFastForward(AA_FF_ALL);
+		memset(g.read_msgs, 0, sizeof g.read_msgs);
+		AaVm_GoTo(&ctx, &g, 0x82);
+		CHECK(ctx.flags & AA_CF_SKIP_OK);
+		AaVm_SetFastForward(AA_FF_READ);
 		// A part reached for the first time marks nothing.
 		StartSection(&ctx, &g);
 		g.progress = 0x10;
