@@ -100,10 +100,10 @@ repository.
 ## Playing
 
 Write `LoopyAttorney.bin` to a Floopy Drive, or open it in LoopyMSE
-(`scripts/run-emu.sh LoopyAttorney.bin`; LoopyMSE and the Loopy BIOS
-images it needs are not part of this repository). The game saves to the
-cartridge's battery RAM; the ROM's header declares 32 KB of it, which is
-all the game uses (the Floopy Drive has 128).
+(LoopyMSE and the Loopy BIOS images it needs are not part of this 
+repository). The game saves to the cartridge's battery RAM; the 
+ROM's header declares 32 KB of it, which is all the game uses 
+(the Floopy Drive has 128).
 
 The pad plays the whole game, and so does the XN-110 mouse with its two
 buttons. The DS's touch-screen controls become pad keys, named on the
