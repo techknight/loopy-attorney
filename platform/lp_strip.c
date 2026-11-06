@@ -774,18 +774,19 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 // own inks -- "Settings" and the chosen row's name in the keys' (entry 9
 // is a dark grey at the title), the rest and each value, at the right,
 // in white: on the name's line when the name and its longest value fit
-// there, on the line under it when not ("Fast Forward Text" / "Previously
-// Read Only"), so nothing moves as the value is stepped; and the setting's
-// help under that, wrapped at the spaces. A click anywhere on a setting
-// chooses it and steps it (the list's A). Kept inside the view's safe
-// area: 24 in from the sides (the help's two lines need the width), the
-// first setting 64 down, the last well above the logo's copyright line.
+// there ("Fast Forward Text" and "Read Only", 220 of the 224 pixels), on
+// the line under it when not, so nothing moves as the value is stepped;
+// and after a blank line the setting's help, wrapped at the spaces. A
+// click anywhere on a setting chooses it and steps it (the list's A).
+// Kept inside the view's safe area: 16 in from the sides (the user's
+// television hides 5-8 at the left, 1-4 at the right), the first setting
+// 64 down, the last well above the logo's copyright line.
 #define SET_TITLE_Y 40
 #define SET_TOP     64
 #define SET_LINE    16          // a line of the font
 #define SET_GAP     8           // between one setting and the next
-#define SET_LEFT    24
-#define SET_RIGHT   (LP_FB_W - 24)
+#define SET_LEFT    16
+#define SET_RIGHT   (LP_FB_W - 16)
 #define SET_SPACE   12          // the least room between a name and its value
 
 static unsigned SettingsCursor(const void *arg)
@@ -855,7 +856,9 @@ void LP_SettingsDraw(const AaGlobals *g)
 		if (WordWidth(name) + SET_SPACE + widest > SET_RIGHT - SET_LEFT)
 			vy = y += SET_LINE;
 		Word(v, SET_RIGHT - WordWidth(v), vy, C_LABEL);
-		y = Wrapped(AaSettings_Help(i), y + SET_LINE);
+		y += SET_LINE;
+		if (*AaSettings_Help(i))
+			y = Wrapped(AaSettings_Help(i), y + SET_LINE);   // a blank line first
 		LP_MouseTarget(SET_LEFT - 8, top, SET_RIGHT - SET_LEFT + 16, y - top,
 		               AA_MT_CHOOSE, list, i, AA_KEY_A);
 		y += SET_GAP;

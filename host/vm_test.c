@@ -4632,7 +4632,7 @@ static void test_title(void)
 		CHECK(touch.phase[0] == 5 && port_trace.title_menu == AA_TITLE_MENU_SETTINGS);
 		CHECK(AaTitle_SettingsUp(&g, &row) && row == 0 && AaSettings_Value(AA_SETTING_FF) == AA_FF_READ);
 		CHECK(!strcmp(AaSettings_Name(AA_SETTING_FF), "Fast Forward Text"));
-		CHECK(!strcmp(AaSettings_ValueName(AA_SETTING_FF), "Previously Read Only"));
+		CHECK(!strcmp(AaSettings_ValueName(AA_SETTING_FF), "Read Only"));
 		CHECK(!strcmp(AaSettings_Help(AA_SETTING_FF),
 		              "If enabled, use B to quickly skip through text sequences"));
 		CHECK(!strcmp(AaSettings_Help(AA_SETTINGS), ""));

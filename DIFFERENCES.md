@@ -795,14 +795,14 @@ synth and dies). They
   language switch, which the English cartridge never shows). Left and
   Right go round the three. Settings darkens the logo and lists the
   settings in the view, each with its value at the right (under its
-  name when both do not fit on one line) and a line of help under it
-  where it has one; Up and Down choose one, A or Right step it to the
+  name when both do not fit on one line) and, after a blank line, its
+  help where it has some; Up and Down choose one, A or Right step it to the
   next value and Left to the one before (a click on it chooses it and
   steps it), and B goes back to the title, keeping them in the
   cartridge's save memory apart from the saved game, so erasing the save
-  leaves them. There is one, "Fast Forward Text": Previously Read Only
-  (as on a new cartridge: B fast-forwards only lines already read, as on
-  the DS), All Text (every line), or Off (B fast-forwards nothing), with
+  leaves them. There is one, "Fast Forward Text": Read Only (as on a new
+  cartridge: B fast-forwards only lines already read, as on the DS), All
+  Text (every line), or Off (B fast-forwards nothing), with
   "If enabled, use B to quickly skip through text sequences" under it.
   (The capture builds that hold B through a case keep it at All Text:
   AA_SKIP_ALL.)

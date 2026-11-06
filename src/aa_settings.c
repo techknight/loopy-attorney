@@ -14,7 +14,7 @@ static const char *const helps[AA_SETTINGS] = {
 	"If enabled, use B to quickly skip through text sequences",
 };
 // In AA_FF_* order (src/aa_vm.h).
-static const char *const ff_values[AA_FF_MODES] = { "Previously Read Only", "All Text", "Off" };
+static const char *const ff_values[AA_FF_MODES] = { "Read Only", "All Text", "Off" };
 
 #define BYTE_FF_ALL   0x01u
 #define BYTE_FF_OFF   0x08u
