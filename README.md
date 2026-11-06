@@ -13,8 +13,11 @@ the DS's save question at each section's end and from Start. On the
 host, every part of cases 1-4 is walked to its case's end by the tests.
 What is not yet there is listed under "State of the port" below.
 
-Nothing from the game is in this repository: no code, art, script, music or
-tables. Everything is extracted at build time from a ROM image you supply.
+![The title screen](docs/title.png) ![Phoenix in court](docs/gameplay.png)
+
+Nothing from the game is in this repository but those two screenshots: no
+code, art, script, music or tables. Everything is extracted at build time
+from a ROM image you supply.
 
 ## What you need
 
@@ -66,7 +69,8 @@ compiling on the Windows drive is slow; the ROMs are copied back.
 
 `scripts/check.sh` runs everything that must pass before a commit.
 `scripts/setup-hooks.sh` installs the pre-commit guard that keeps
-ROM-derived bytes and screenshots out of the repository.
+ROM-derived bytes and screenshots (all but the two above) out of the
+repository.
 
 ## Playing
 
