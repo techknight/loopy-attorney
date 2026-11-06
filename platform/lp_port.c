@@ -724,6 +724,10 @@ typedef struct PortSaveBlock {
 	uint8_t suspended;
 	uint8_t pad1;
 } PortSaveBlock;
+// The record ends before the suspended image (platform/lp_save.h; the
+// image's own end is checked in platform/lp_game.c).
+_Static_assert(LP_SAVE_OFF_RECORD + LP_SAVE_BLOCK_HEAD + sizeof(PortSaveBlock)
+               <= LP_SAVE_OFF_SUSPEND, "the save record runs into the suspended image");
 
 static uint32_t SaveSum(const PortSaveBlock *b)
 {

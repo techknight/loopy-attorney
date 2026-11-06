@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include "lp_platform.h"
+#include "lp_text.h"
 #include "lp_video.h"
 #include "aa_screen.h"
 #define AA_FONT_GEN_DEFINE     /* the font's one definition */
@@ -270,6 +271,7 @@ LP_RAMFUNC void LP_TextBlit(void)
 // holds 0 and the ink numbers 3, 6, 9, 12 only, so two pixels go in a
 // byte: 6 KB rather than 12.
 static uint8_t kept[CANVAS_W * CANVAS_H / 2];
+_Static_assert(sizeof kept == LP_TEXT_KEPT_BYTES, "lp_text.h's LP_TEXT_KEPT_BYTES");
 static unsigned kept_x, kept_y;
 static int kept_dy;
 

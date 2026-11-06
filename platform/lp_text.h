@@ -45,6 +45,9 @@ void LP_TextRestore(void);
 // The kept text for a suspended game: the packed canvas (writable, to
 // read a saved one back into) and where it sat.
 uint8_t *LP_TextKeptBuffer(unsigned *size);
+// Its size, a constant (the 256 x 48 canvas at four bits a pixel), for the
+// suspended image's sum (platform/lp_game.c).
+#define LP_TEXT_KEPT_BYTES (256u * 48u / 2u)
 void LP_TextKeptWhere(unsigned *x, unsigned *y, int *dy);
 void LP_TextKeptPut(unsigned x, unsigned y, int dy);
 

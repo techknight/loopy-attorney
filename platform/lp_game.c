@@ -329,6 +329,30 @@ void LP_GameSuspendMark(void)
 #endif
 }
 
+// **Where the image ends**, LP_GameSuspendWrite's blocks summed, each
+// with its header: before the staging block, which must end before the
+// settings, which must end inside the save RAM the header declares
+// (platform/lp_save.h). A record grown past its room fails the build
+// rather than a player's save. (The game's builds alone: the sound test's
+// ROM declares 8 KB and never saves.)
+#define SAVE_BLOCK(n) (LP_SAVE_BLOCK_HEAD + (n))
+#define SUSPEND_END (LP_SAVE_OFF_SUSPEND + SAVE_BLOCK(sizeof(SuspendHead))                  \
+	+ SAVE_BLOCK(sizeof(AaGlobals)) + SAVE_BLOCK(sizeof(AaCtx))                         \
+	+ SAVE_BLOCK(sizeof(AaDisplay)) + SAVE_BLOCK(sizeof(AaObjectKept) * AA_KEPT_OBJECTS) \
+	+ SAVE_BLOCK(sizeof(AaScene)) + SAVE_BLOCK(sizeof(AaSlide))                         \
+	+ SAVE_BLOCK(sizeof(AaSound)) + SAVE_BLOCK(sizeof(AaTouch))                         \
+	+ SAVE_BLOCK(sizeof(AaElements)) + SAVE_BLOCK(sizeof(AaMove))                       \
+	+ SAVE_BLOCK(sizeof(AaScreen)) + SAVE_BLOCK(LP_TEXT_KEPT_BYTES)                     \
+	+ SAVE_BLOCK(sizeof(LP_SpriteState)))
+#ifdef LP_SCENE_game
+_Static_assert(SUSPEND_END <= LP_SAVE_OFF_STAGING,
+               "the suspended image runs into the staging block (platform/lp_save.h)");
+_Static_assert(LP_SAVE_OFF_STAGING + SAVE_BLOCK(sizeof(LP_SpriteState)) <= LP_SAVE_OFF_SETTINGS,
+               "the staging block runs into the settings (platform/lp_save.h)");
+_Static_assert(LP_SAVE_OFF_SETTINGS + SAVE_BLOCK(1) <= LP_SRAM_BYTES,
+               "the settings run past the save RAM SRAMSIZE declares (Makefile)");
+#endif
+
 // The blocks in order, each where the one before ended (LP_SaveWrite's
 // own header in front of each).
 typedef struct {

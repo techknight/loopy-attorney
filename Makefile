@@ -15,10 +15,12 @@
 # the same sources natively for debugging and regression testing
 # (Makefile.host).
 
-# Cart battery-backed save RAM: the Floopy Drive's 128 KB. The 8K this
-# line carried came with the template, not from any cartridge; the port's
-# one record (platform/lp_save.c) sits at the start whichever it is.
-SRAMSIZE  = 128K
+# Cart battery-backed save RAM, as the header declares it: 32 KB, what the
+# port's blocks need (platform/lp_save.h, which a game build checks every
+# block's end against), of the Floopy Drive's 128 KB; a smaller one is
+# quicker for the Floopy to program. The 8K this line once carried came
+# with the template, not from any cartridge.
+SRAMSIZE  = 32K
 STACKSIZE = 8K
 # The SH7021's cartridge window. The whole game has to fit it.
 ROMSIZE   = 4M
@@ -60,6 +62,9 @@ OPTIMIZE = -O2
 INCLUDES = -Iinclude -Iplatform -Iplatform/lps -Isrc -Isrc/aa_gen
 
 CFLAGS  = $(OPTIMIZE) -g -gdwarf-4
+# The save RAM's size for the code's own checks (platform/lp_save.h):
+# SRAMSIZE as bytes, "32K" becoming (32*1024).
+CFLAGS += '-DLP_SRAM_BYTES=($(subst K,*1024,$(SRAMSIZE)))'
 # Extra flags from the command line, for a diagnostic build.
 CFLAGS += $(CFLAGS_EXTRA)
 # -m1 selects the SH-1 ISA. -mrenesas is not optional: without it,
