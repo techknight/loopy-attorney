@@ -11,7 +11,6 @@ script, states and screens from there (`platform/lp_game.c`), with the
 music and effects baked for the Loopy's synth (`tools/aa_audio.py`) and
 the DS's save question at each section's end and from Start. On the
 host, every part of cases 1-4 is walked to its case's end by the tests.
-What is not yet there is listed under "State of the port" below.
 
 ![The title screen](docs/title.png) ![Phoenix in court](docs/gameplay.png)
 
@@ -158,16 +157,6 @@ save.
     assets/     hand-made inputs only (instrument and effect maps)
     test/       goldens: hashes only
     scripts/    build, check, emulator capture, hooks
-
-## State of the port
-
-Cases 1-4 are ported whole: every part is walked to its case's end on
-the host, and the four cases fit the 4 MB cartridge. Not yet there:
-
-- the lengths of the loading pauses on the console, which
-  DIFFERENCES.md is to list;
-- the sound effects are designed from measurements of the original's
-  waves (`assets/audio/sfx.toml`) and have not yet been checked by ear.
 
 ## Licence
 
