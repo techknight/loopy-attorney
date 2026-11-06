@@ -1,6 +1,6 @@
 # Loopy Attorney
 
-[![Part of Sticker Shock](https://loopystickershock.com/assets/img/brand/badge-event.svg)](https://loopystickershock.com/)
+[![Part of Sticker Shock](docs/badge-event.svg)](https://loopystickershock.com/)
 
 A port of the first Ace Attorney game to the Casio Loopy: the English script
 of the Nintendo DS release, cases 1 to 4.
