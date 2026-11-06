@@ -15,9 +15,35 @@ What is not yet there is listed under "State of the port" below.
 
 ![The title screen](docs/title.png) ![Phoenix in court](docs/gameplay.png)
 
-Nothing from the game is in this repository but those two screenshots: no
-code, art, script, music or tables. Everything is extracted at build time
-from a ROM image you supply.
+Nothing from the game is in this repository but those two screenshots and
+the photo of printed stickers below: no code, art, script, music or
+tables. Everything is extracted at build time from a ROM image you supply.
+
+## New features
+
+Two things the Loopy can do that the DS cannot:
+
+- **Optional mouse support.** Casio's XN-110 mouse plays the whole game,
+  every screen from the title to the credits, with its two buttons: click
+  an answer, a court-record item, a spot to examine or a key named on the
+  status strip; the right button is B. The pad stays fully supported: the
+  two share the controller port, and the game follows whichever is
+  plugged in. ([DIFFERENCES.md](DIFFERENCES.md), "Input".)
+
+  <img src="docs/mouse.jpg" width="240" alt="The Casio Loopy mouse, XN-110">
+
+- **Stickers.** The Loopy's built-in sticker printer prints from the game:
+  any piece of evidence or any profile from the court record ("S Print" on
+  its page, the picture at three times its size), or a whole screen of the
+  game, the scene alone without the text box (hold Down to hide the box,
+  then press Start). ([DIFFERENCES.md](DIFFERENCES.md), "Stickers".)
+
+  <img src="docs/stickers.jpg" width="480" alt="Two stickers printed by the port on a Loopy: Gumshoe's profile picture and a scene of a boat on a lake">
+
+The rest of the port's own additions -- the settings on the title, the
+peek under the text box, the Sticker Shock screen -- are in
+[DIFFERENCES.md](DIFFERENCES.md) with everything else that differs from
+the DS.
 
 ## What you need
 
@@ -77,8 +103,8 @@ repository.
 Write `LoopyAttorney.bin` to a Floopy Drive, or open it in LoopyMSE
 (`scripts/run-emu.sh LoopyAttorney.bin`; LoopyMSE and the Loopy BIOS
 images it needs are not part of this repository). The game saves to the
-cartridge's battery RAM; the ROM's header declares the Floopy Drive's
-128 KB.
+cartridge's battery RAM; the ROM's header declares 32 KB of it, which is
+all the game uses (the Floopy Drive has 128).
 
 The pad plays the whole game, and so does the XN-110 mouse with its two
 buttons. The DS's touch-screen controls become pad keys, named on the

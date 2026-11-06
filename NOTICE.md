@@ -4,7 +4,8 @@ This port is licensed **GPL-2.0-or-later**; the full text is in `LICENSE`.
 
 Nothing from Ace Attorney -- code, art, script, tables, music or sound -- is
 in this repository, apart from two screenshots of the port running
-(`docs/title.png`, `docs/gameplay.png`), shown to illustrate it. Every
+(`docs/title.png`, `docs/gameplay.png`) and a photo of two stickers it
+printed (`docs/stickers.jpg`), shown to illustrate it. Every
 such thing is extracted at build time from a ROM image the user supplies
 (see README.md).
 
@@ -22,6 +23,7 @@ any of them.
 | the sticker print's sequence and recovery in `platform/lp_print.c`, and the head-temperature poll's address in `tools/loopy.ld` | [LoopyDOOM](https://github.com/ThroatyMumbo/LoopyDOOM)'s printing, by way of the author's loopy-photo-cart | GPL-2.0-or-later |
 | the splash's lettering in `platform/lp_splash_art.h` | [Home Video](https://ggbot.itch.io/home-video-font) and [Public Pixel](https://ggbot.itch.io/public-pixel-font) by GGBotNet, from the author's loopy-photo-cart's tables of them | CC0 1.0 |
 | the Sticker Shock mark (`platform/lp_splash_art.h`) and badge (`docs/badge-event.svg`) | the author's Sticker Shock event (loopystickershock.com) | the author's own |
+| the photo of the Loopy mouse (`docs/mouse.jpg`) | [Casio-Loopy-Mouse.jpg](https://commons.wikimedia.org/wiki/File:Casio-Loopy-Mouse.jpg), photo by Evan-Amos, Wikimedia Commons (500 px copy) | public domain |
 
 The Loopy backend (`platform/lp_*`), the build scripts, the capture and
 Ghidra tooling and the sound library (`platform/lps/`, `tools/lps_*.py`,
