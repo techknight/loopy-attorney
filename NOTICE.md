@@ -3,9 +3,10 @@
 This port is licensed **GPL-2.0-or-later**; the full text is in `LICENSE`.
 
 Nothing from Ace Attorney -- code, art, script, tables, music or sound -- is
-in this repository, apart from two screenshots of the port running
-(`docs/title.png`, `docs/gameplay.png`) and a photo of two stickers it
-printed (`docs/stickers.jpg`), shown to illustrate it. Every
+in this repository, apart from three screenshots of the port running
+(`docs/title.png`, `docs/lobby.png`, `docs/gameplay.png`) and a photo
+of two stickers it printed (`docs/stickers.jpg`), shown to illustrate
+it. Every
 such thing is extracted at build time from a ROM image the user supplies
 (see README.md).
 

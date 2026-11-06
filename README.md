@@ -12,11 +12,11 @@ music and effects baked for the Loopy's synth (`tools/aa_audio.py`) and
 the DS's save question at each section's end and from Start. On the
 host, every part of cases 1-4 is walked to its case's end by the tests.
 
-![The title screen](docs/title.png) ![Phoenix in court](docs/gameplay.png)
+![Mia and Phoenix outside the courtroom](docs/lobby.png) ![Phoenix in court](docs/gameplay.png)
 
-Nothing from the game is in this repository but those two screenshots and
-the photo of printed stickers below: no code, art, script, music or
-tables. Everything is extracted at build time from a ROM image you supply.
+Nothing from the game is in this repository but a few screenshots in
+`docs/` and the photo of printed stickers below: no code, art, script,
+music or tables. Everything is extracted at build time from a ROM image you supply.
 
 ## New features
 
@@ -94,8 +94,8 @@ compiling on the Windows drive is slow; the ROMs are copied back.
 
 `scripts/check.sh` runs everything that must pass before a commit.
 `scripts/setup-hooks.sh` installs the pre-commit guard that keeps
-ROM-derived bytes and screenshots (all but the two above) out of the
-repository.
+ROM-derived bytes and screenshots (all but the few in `docs/`) out of
+the repository.
 
 ## Playing
 
