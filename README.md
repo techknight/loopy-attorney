@@ -32,9 +32,8 @@ Two things the Loopy can do that the DS cannot:
   <img src="docs/mouse.jpg" width="240" alt="The Casio Loopy mouse, XN-110">
 
 - **Stickers.** The Loopy's built-in sticker printer prints from the game:
-  any piece of evidence or any profile from the court record ("S Print" on
-  its page, the picture at three times its size), or a whole screen of the
-  game, the scene alone without the text box (hold Down to hide the box,
+  any piece of evidence or any profile from the court record (Press Start
+  on a record screen), or a whole screen of the game, the scene alone without the text box (hold Down to hide the box,
   then press Start). ([DIFFERENCES.md](DIFFERENCES.md), "Stickers".)
 
   <img src="docs/stickers.jpg" width="480" alt="Two stickers printed by the port on a Loopy: Gumshoe's profile picture and a scene of a boat on a lake">
