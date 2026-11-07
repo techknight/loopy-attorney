@@ -423,10 +423,14 @@ it stands.
   the floor plan's window and the shards in case 2, or a witness's
   hands. The strip offers it as "Down Hide", and while the box is
   hidden as "Down+S Print" (Start then prints the scene as a sticker,
-  below; "Menu" is not offered meanwhile). A mouse click on "Down"
-  turns the hide on, a click on "+S Print" prints, and any other key or
-  click turns it off. It stands in for the DS's see-through box
-  (above), whose dim view of the scene the player gets on demand
+  below). While the box is hidden no other key reaches the game, held
+  or pressed, and the strip offers no other: the story cannot be moved
+  on unseen (the user found a cross-examination that would no longer
+  advance after A was pressed with Down held). Once Down has hidden the
+  box, the keys stay held back until Down is let go. A mouse click on
+  "Down" turns the hide on, a click on "+S Print" prints, and any other
+  key or click only turns it off. It stands in for the DS's see-through
+  box (above), whose dim view of the scene the player gets on demand
   instead.
   In the trial's evidence examine ("Show the judge where the murder
   took place!") the directions move the cursor, so there **B** hides

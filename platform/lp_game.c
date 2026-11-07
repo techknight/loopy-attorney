@@ -789,6 +789,8 @@ int LP_GameHoldPresent(void)
 
 // One frame of the game's logic, in the loop's own order.
 static int peek_held, peek_latch;
+// The pad's Down has hidden the box, and is still held (Logic).
+static int peek_hold;
 // **The evidence examine's prompt, hidden on B** (the user, perf32:
 // "Show the judge where the murder took place!" over Studio Two). On the
 // DS the prompt is on the top screen and the picture to point at on the
@@ -921,6 +923,8 @@ void LP_GamePrint(void)
 
 static void Logic(unsigned held, unsigned pressed)
 {
+	unsigned others;                // the keys besides Down, before the peek's mask
+
 	LP_VerdictFrame();              // this frame's letters replace the last's
 	// The title's New Game, Continue and Settings: the DS stacks its
 	// plates and moves on Up or Down; the strip sets the words side by
@@ -962,6 +966,20 @@ static void Logic(unsigned held, unsigned pressed)
 	PrintAsk(&pressed);
 	if (print_want)
 		pressed = 0;
+	// **Nothing but the print while the box is hidden** (the user, after
+	// 1.0: with Down held, A went on advancing a cross-examination unseen,
+	// until it would not advance at all). From the frame the pad's Down
+	// hides the box until it is let go, and while the mouse's click keeps
+	// it hidden, no other key reaches the game, held or pressed: Start
+	// has been taken for the print above, and the mouse's next key only
+	// shows the box again (below).
+	if (!(held & AA_KEY_DOWN))
+		peek_hold = 0;
+	others = pressed & ~(unsigned) AA_KEY_DOWN;
+	if (peek_hold || (peek_latch && LP_WindowPeeking())) {
+		held &= AA_KEY_DOWN;
+		pressed &= AA_KEY_DOWN;
+	}
 	// A click's tap on the court record's list, before the list's step
 	// reads it (platform/lp_record.c).
 	LP_RecordTap(&g, LP_MouseTap());
@@ -985,7 +1003,7 @@ static void Logic(unsigned held, unsigned pressed)
 	peek_held = (held & AA_KEY_DOWN) != 0;
 	if ((pressed & AA_KEY_DOWN) && LP_MouseOn())
 		peek_latch = !peek_latch;
-	else if (pressed & ~(unsigned) AA_KEY_DOWN)
+	else if (others)
 		peek_latch = 0;
 	// The box stays hidden for the frame that is printed, whether or not
 	// Down is still held.
@@ -1534,8 +1552,11 @@ void LP_GameStep(unsigned held, unsigned pressed)
 			peek_latch = 0;
 		if (XexamWaiting() && !scene_hidden && LP_WindowUp(&display))
 			LP_WindowPeek(1, xexam_hide);   // B, not Down: the cursor's
-		else
+		else {
 			LP_WindowPeek(offered, peek_held || peek_latch);
+			if (LP_WindowPeeking() && peek_held)
+				peek_hold = 1;          // the keys held back (Logic)
+		}
 	}
 	if (!LP_MenuBlank() && !scene_hidden) {
 #ifdef LP_LOADTRACE

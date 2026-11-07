@@ -289,6 +289,16 @@ static int Label(const char *key, const char *name, int x, int y)
 	return x + LABEL_GAP;
 }
 
+// A label left out while the peek hides the box, when no key but the
+// print's reaches the game (platform/lp_game.c): its place is kept, so
+// "Down+S Print" after it does not move.
+static int LabelUnlessPeek(const char *key, const char *name, int x, int y)
+{
+	if (!LP_WindowPeeking())
+		return Label(key, name, x, y);
+	return x + WordWidth(key) + KEY_GAP + WordWidth(name) + LABEL_GAP;
+}
+
 // "Down Hide" (the port's peek, platform/lp_window.c): a click on either
 // word presses Down, which a click turns into the peek's toggle. While
 // the box is hidden, Start prints the view (platform/lp_game.c,
@@ -714,12 +724,12 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		// usual flag.
 		int x2 = LABEL_X;
 
-		x = Label("A", "Next", x, LABEL_Y);
+		x = LabelUnlessPeek("A", "Next", x, LABEL_Y);
 		if ((unsigned) (ctx->message - 1u) != g->testimony_first)
-			x = Label("B", "Back", x, LABEL_Y);
+			x = LabelUnlessPeek("B", "Back", x, LABEL_Y);
 		if (ctx->word58 != 0)
-			x = Label("L", "Press", x, LABEL_Y);
-		x2 = Label("R", "Present", x2, LABEL2_Y);
+			x = LabelUnlessPeek("L", "Press", x, LABEL_Y);
+		x2 = LabelUnlessPeek("R", "Present", x2, LABEL2_Y);
 		// (Start prints while the box is hidden: "Down+S Print".)
 		if (!(g->flags1 & AA_GF1_BIT11) && !LP_WindowPeeking())
 			x2 = Label("S", "Menu", x2, LABEL2_Y);
@@ -731,9 +741,9 @@ void LP_StripDraw(const AaCtx *ctx, const AaGlobals *g)
 		// are only ever offered while it is, so this is the first
 		// test either way.
 		if (ctx->flags & AA_CF_IN_WAIT)
-			x = Label("A", "Next", x, LABEL_Y);
+			x = LabelUnlessPeek("A", "Next", x, LABEL_Y);
 		if (KeyOffered(ctx, g, AA_GF1_BIT4))
-			x = Label("R", "Record", x, LABEL_Y);
+			x = LabelUnlessPeek("R", "Record", x, LABEL_Y);
 		if (KeyOffered(ctx, g, AA_GF1_BIT11) && !LP_WindowPeeking())
 			x = Label("S", "Menu", x, LABEL_Y);
 		// The peek, on the second row (its own; lp_window.c).

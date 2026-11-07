@@ -322,10 +322,20 @@ void LP_SoundInit(void)
 // print takes. A big effect is ended first (its song resumed and its
 // kept calls made), the song then paused where it is, every effect
 // stopped; after the print the song goes on if it was sounding.
+//
+// **And the releases sent before the print starts.** They are only
+// queued here; the clock's tick sends the queue a byte at a time, and
+// the print stops that timer (lp_print.c), so whatever was still queued
+// waited out the whole print with its note sounding (the user, after
+// 1.0: a Down+Start print mid-trial). The queue is drained first: at most
+// LPS_QUEUE_SIZE ticks, 128 ms, bounded in case the tick is not running.
+#define PRINT_DRAIN_MS (LPS_QUEUE_SIZE * LP_CLOCK_TICK_MS * 2u)
 static uint8_t print_paused;
 
 void LP_SoundSuspend(void)
 {
+	uint32_t t0;
+
 	if (!sound_up)
 		return;
 #ifdef AA_HAVE_AUDIO
@@ -336,6 +346,9 @@ void LP_SoundSuspend(void)
 		SOUND_CALL(LPS_MusicPause(1));
 	SOUND_CALL(LPS_SfxSilence());
 	effect_last = 0xFFFFu;
+	t0 = LP_ClockMS();
+	while (LPS_MidiFree() < LPS_QUEUE_SIZE - 1 && LP_ClockMS() - t0 < PRINT_DRAIN_MS)
+		;
 }
 
 void LP_SoundResume(void)

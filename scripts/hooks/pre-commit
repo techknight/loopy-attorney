@@ -51,9 +51,13 @@ stamp="$stamp COMMIT:"
 # (tools/aa_coverage.py); it passed 64 KB when the routine-by-routine
 # review's 1,032 lines went in. No game bytes, and the rest of the guard
 # still reads it.
+#
+# platform/lp_game.c, the game's frame on the Loopy, passed 64 KB when
+# the peek came to hold the other keys back (after 1.0). Hand-written
+# code and its comments; the rest of the guard still reads it.
 big_ok() {
     case "$1" in
-        LICENSE|tools/programs.json|host/vm_test.c|test/golden/sites_accounted.txt) return 0;;
+        LICENSE|tools/programs.json|host/vm_test.c|test/golden/sites_accounted.txt|platform/lp_game.c) return 0;;
     esac
     return 1
 }
