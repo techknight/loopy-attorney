@@ -46,7 +46,7 @@ REPO = os.path.dirname(HERE)
 
 # -- what the built ROM actually holds -------------------------------------
 
-ELF = 'LoopyAttorney.elf'
+ELF = os.path.join('obj', 'LoopyAttorney.elf')
 # The two blobs in .rodata that are counted elsewhere in this table: the
 # asset pack is the pictures and pairs, and the packed script is the
 # "script sections" line.

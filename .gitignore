@@ -3,8 +3,8 @@
 /build/
 /LoopyAttorney.bin
 /LoopyAttorney-byteswapped.bin
-/LoopyAttorney.elf
 /LoopyAttorney*.sav
+/release/
 
 # ROM images, saves, BIOS dumps and anything read from them. None of it may
 # ever be committed: the build extracts from the user's own copy.

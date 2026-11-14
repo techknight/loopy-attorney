@@ -29,7 +29,7 @@ reached from the title) are compared by number.
 
 A differing work-RAM chunk is named by the symbols it overlaps, from the
 ELF's symbol table: NM is the output of `sh-elf-nm -S -l
-LoopyAttorney.elf` (from the build that made the log). Symbols that
+obj/LoopyAttorney.elf` (from the build that made the log). Symbols that
 differ for a known reason -- counters, caches keyed by what they hold,
 this check's own -- are listed in test/golden/statecrc_allow.txt as
 `file:symbol` with the reason, and reported apart. Exit 1 when anything not allowed

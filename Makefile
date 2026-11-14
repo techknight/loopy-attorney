@@ -7,7 +7,8 @@
 #
 # Produces:
 #   LoopyAttorney.bin             - native big-endian (LoopyMSE, Floopy Drive)
-#   LoopyAttorney-byteswapped.bin - byteswapped (mask-ROM / some flashers)
+#   LoopyAttorney-byteswapped.bin - byteswapped (MAME)
+#   obj/LoopyAttorney.elf         - the same with its debug info
 #
 # Layout follows Kasami's loopy-homebrew-template: boot/ is the SH-1
 # startup and vector table, platform/ is the Casio Loopy backend, and src/
@@ -38,7 +39,8 @@ FIXROM = /usr/bin/env python3 ./tools/fixrom.py
 OBJDIR = ./obj
 ROM    = ./LoopyAttorney.bin
 ROMSWP = ./LoopyAttorney-byteswapped.bin
-ELF    = ./LoopyAttorney.elf
+# Carries the DWARF info for debugging; kept in obj/, out of players' way.
+ELF    = $(OBJDIR)/LoopyAttorney.elf
 
 LDSCRIPT = ./tools/loopy.ld
 

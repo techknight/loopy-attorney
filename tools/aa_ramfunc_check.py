@@ -22,7 +22,7 @@ ELF's symbol table and says so.
   * the shift and multiply helpers (`___ashlsi3`, `___ashrsi3`,
     `___lshrsi3`, `___mulsi3`), where linked, are in work RAM.
 
-Reads LoopyAttorney.elf (scripts/build.sh); skipped when there is none.
+Reads obj/LoopyAttorney.elf (scripts/build.sh); skipped when there is none.
 Standard library only.
 """
 import glob
@@ -33,7 +33,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-ELF = os.path.join(REPO, 'LoopyAttorney.elf')
+ELF = os.path.join(REPO, 'obj', 'LoopyAttorney.elf')
 RAM_LO, RAM_HI = 0x09000000, 0x09080000
 ONCHIP_LO, ONCHIP_HI = 0x0F000000, 0x0F0003F0
 HELPERS = ('___ashlsi3', '___ashrsi3', '___lshrsi3', '___mulsi3')
@@ -103,7 +103,7 @@ def main(argv):
         print(__doc__.strip().split('\n\n')[1], file=sys.stderr)
         return 2
     if not os.path.exists(ELF):
-        print('aa_ramfunc_check: no LoopyAttorney.elf (scripts/build.sh); skipped')
+        print('aa_ramfunc_check: no obj/LoopyAttorney.elf (scripts/build.sh); skipped')
         return 0
     syms = symbols(ELF)
     names, texts, onchip = marked_routines()
