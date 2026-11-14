@@ -7,7 +7,9 @@
 Every tool that reads anything from the game imports this module; nothing
 else opens the ROM.  The image is identified by its SHA-1 -- filenames are
 irrelevant -- and refused, naming what was found and what was expected, if
-it is not the known one.
+it is not the known one.  It may be a .nds of any name (in any case), or a
+.nds inside a .zip, and may be trimmed: a trimmed dump is padded back to
+full size before the SHA-1 is taken (untrim()).
 
     from aa_rom import Rom
     rom = Rom.open()                 # ATTORNEY_ROM_DIR, default ../resources
@@ -35,7 +37,6 @@ IDs).  The ARM9 segment carries a table of "autoload" blocks that its
 startup code copies elsewhere (here: into ITCM and DTCM); the table is found
 through the module parameters, whose offset follows the segment in the ROM.
 """
-import glob
 import hashlib
 import os
 import struct
@@ -67,15 +68,9 @@ class RomError(Exception):
     """A problem with the ROM image; the message says exactly what."""
 
 
-def sha1_file(path, block=1 << 20):
-    h = hashlib.sha1()
-    with open(path, 'rb') as fh:
-        while True:
-            b = fh.read(block)
-            if not b:
-                break
-            h.update(b)
-    return h.hexdigest()
+# Archives the build cannot open with the standard library: named in the
+# refusal, so that a dump left packed is not simply "not found".
+UNREAD_ARCHIVES = ('.7z', '.rar', '.gz', '.xz', '.bz2', '.tar')
 
 
 def find_dir():
@@ -85,24 +80,92 @@ def find_dir():
     return os.path.abspath(d)
 
 
+def untrim(data):
+    """The image as a full-size dump has it.  Many .nds files are trimmed:
+    cut short after the bytes the header says the game uses (0x80), or
+    padded out again some other way.  On the full-size cartridge image
+    everything past that point is 0xFF up to the capacity the header gives
+    (0x14), so a trimmed dump is put back exactly by padding its used part
+    with 0xFF, and the SHA-1 below still checks the whole thing.  Anything
+    that does not look like a DS header is returned as it is."""
+    if len(data) < 0x200 or data[0x14] > 15:
+        return data
+    used = struct.unpack_from('<I', data, 0x80)[0]
+    full = (128 * 1024) << data[0x14]
+    if not 0x4000 <= used <= full or used > len(data) or len(data) > full:
+        return data
+    if len(data) == full and data[used:].count(0xFF) == full - used:
+        return data
+    return data[:used] + b'\xff' * (full - used)
+
+
+def read_file(path):
+    with open(path, 'rb') as fh:
+        return fh.read()
+
+
+def candidates(dirpath):
+    """-> [(label, read)] for every DS image in dirpath: .nds files whatever
+    the case of the name, and .nds files inside .zip archives; read() gives
+    the bytes.  Also -> [names of archives the build cannot open]."""
+    import zipfile
+    found, unread = [], []
+    for name in sorted(os.listdir(dirpath)):
+        path = os.path.join(dirpath, name)
+        if not os.path.isfile(path):
+            continue
+        low = name.lower()
+        if low.endswith('.nds'):
+            found.append((name, lambda p=path: read_file(p)))
+        elif low.endswith('.zip'):
+            try:
+                with zipfile.ZipFile(path) as z:
+                    members = [m for m in z.namelist()
+                               if m.lower().endswith('.nds')]
+            except (zipfile.BadZipFile, OSError):
+                unread.append(name)
+                continue
+            for m in members:
+                def read(p=path, m=m):
+                    with zipfile.ZipFile(p) as z:
+                        return z.read(m)
+                found.append((f'{name}:{m}', read))
+        elif low.endswith(UNREAD_ARCHIVES):
+            unread.append(name)
+    return found, unread
+
+
 def find_image(dirpath):
-    """The path of the known image in dirpath, whatever it is called."""
+    """-> (label, sha1, bytes) of the known image in dirpath, whatever it is
+    called, trimmed or not, loose or in a .zip."""
     if not os.path.isdir(dirpath):
         raise RomError(
             f'{dirpath} is not a directory\n'
-            f'  Point ATTORNEY_ROM_DIR at the directory holding your dump of\n'
-            f'  Phoenix Wright - Ace Attorney (USA) for the Nintendo DS.')
+            f'  Put your dump of Phoenix Wright - Ace Attorney (USA) for the\n'
+            f'  Nintendo DS (or of the Japanese release, which carries the same\n'
+            f'  English script) in ../resources beside the repository, or point\n'
+            f'  ATTORNEY_ROM_DIR at the directory that holds it.')
     want = os.environ.get('ATTORNEY_ROM_SHA1', '').strip().lower()
+    images, unread = candidates(dirpath)
     found, known = [], {}
-    for path in sorted(glob.glob(os.path.join(dirpath, '*.nds'))):
-        digest = sha1_file(path)
+    for label, read in images:
+        try:
+            raw = read()
+        except (OSError, RuntimeError, ValueError) as e:
+            found.append((label, f'could not be read ({e})'))
+            continue
+        data = untrim(raw)
+        digest = hashlib.sha1(data).hexdigest()
         if digest in KNOWN:
-            known.setdefault(digest, path)
+            if digest not in known:
+                if len(data) != len(raw):
+                    label += f' (trimmed to {len(raw)} bytes; restored)'
+                known[digest] = (label, digest, data)
         else:
-            found.append((os.path.basename(path), digest))
+            found.append((label, describe_unknown(raw, digest)))
     if want:
         if want in known:
-            return known[want], want
+            return known[want]
         if want in KNOWN:
             raise RomError(f'ATTORNEY_ROM_SHA1 asks for {want}\n'
                            f'  ({KNOWN[want]})\n'
@@ -111,12 +174,26 @@ def find_image(dirpath):
                        f'knows')
     for digest in KNOWN:                    # best first
         if digest in known:
-            return known[digest], digest
-    lines = [f'no known ROM image in {dirpath}', '  expected:']
+            return known[digest]
+    lines = [f'no known ROM image in {dirpath}', '  expected one of:']
     lines += [f'    {d}  {name}' for d, name in KNOWN.items()]
-    lines.append('  found:' if found else '  found: no .nds files')
-    lines += [f'    {d}  {name}' for name, d in found]
+    lines.append('  found:' if found else
+                 '  found: no .nds files (nor .nds files in a .zip)')
+    lines += [f'    {name}: {what}' for name, what in found]
+    if unread:
+        lines.append('  archives the build cannot open (extract the .nds '
+                     'from them first):')
+        lines += [f'    {name}' for name in unread]
     raise RomError('\n'.join(lines))
+
+
+def describe_unknown(data, digest):
+    """What an image the port does not know seems to be, for the refusal."""
+    code = data[0x0C:0x10] if len(data) >= 0x10 else b''
+    if code in (b'AGYE', b'AGYJ'):
+        return (f'sha1 {digest}: this game ({code.decode()}), but not a clean '
+                f'dump of it -- a patched, translated or bad copy?')
+    return f'sha1 {digest}: not this game'
 
 
 class Rom:
@@ -129,9 +206,7 @@ class Rom:
 
     @classmethod
     def open(cls, dirpath=None):
-        path, digest = find_image(dirpath or find_dir())
-        with open(path, 'rb') as fh:
-            return cls(path, digest, fh.read())
+        return cls(*find_image(dirpath or find_dir()))
 
     # -- header ----------------------------------------------------------
 
@@ -255,7 +330,7 @@ class Rom:
     def info(self):
         mp = self.module_params()
         lines = [
-            f'{os.path.basename(self.path)}',
+            f'{self.path}',
             f'  {KNOWN[self.sha1]}',
             f'  sha1 {self.sha1}',
             f'  title {self.title!r} code {self.code} maker {self.maker} '

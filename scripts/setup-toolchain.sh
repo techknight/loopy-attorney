@@ -91,9 +91,10 @@ fi
 # zopfli, the DEFLATE encoder the build packs the game's data with
 # (tools/aa_deflate.py): ordinary DEFLATE streams, about 6 % smaller than
 # zlib's -- some 200 KB on a 4 MB cartridge that needs them. Built from
-# source into ~/tools/zopfli at the commit the port was measured with; the
-# build still runs without it, packing with zlib, but the ROM comes out
-# larger. Needs git, a C compiler and make.
+# source into ~/tools/zopfli at the commit the releases were packed with
+# (another commit packs differently, so the ROM would not match a release
+# byte for byte). scripts/build.sh will not start without it: packed with
+# zlib, the game overflows the cartridge. Needs git, a C compiler and make.
 ZOPFLI_DIR="$HOME/tools/zopfli"
 ZOPFLI_COMMIT=34db040b59e371d5191608de85f73521643934ec
 if [ ! -x "$ZOPFLI_DIR/zopfli" ]; then

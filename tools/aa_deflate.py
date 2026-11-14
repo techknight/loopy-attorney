@@ -13,7 +13,9 @@ smaller on this game's data: 209 KB across the pack and the script when
 it was measured (2026-09-26), room the 4 MB cartridge did not have.
 It is not part of the repository and not a Python module: scripts/
 setup-toolchain.sh builds it into ~/tools/zopfli, ATTORNEY_ZOPFLI names
-another copy, and without it the build still runs, bigger.
+another copy. Without it the tools still run, bigger, but the game no
+longer fits the cartridge (by some 160 KB, 2026-11-14), so scripts/
+build.sh refuses to start without it.
 
 zopfli is slow -- five CPU-minutes over the whole game at 15 iterations
 -- so every result is kept in ~/.cache/loopy-attorney-deflate under the

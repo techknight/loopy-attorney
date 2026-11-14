@@ -1,0 +1,5 @@
+# The released ROMs, by the SHA-1 of the native (big-endian) image. A
+# release build (scripts/build.sh with no arguments) says when the ROM it
+# made is byte-identical to one of them. A line is added for each tag.
+# version  sha1 of LoopyAttorney.bin
+v1.0  925068f830a84ea9bd8146ce59dcf212f5f68031

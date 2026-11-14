@@ -42,6 +42,27 @@ if [ -d "$ROMDIR" ]; then
 fi
 export ATTORNEY_ROM_DIR="$ROMDIR"
 
+# zopfli packs the game's data into the 4 MB the cartridge has: with
+# zlib's packing (tools/aa_deflate.py's fallback) the ROM overflows by
+# some 160 KB, and the linker's message for it says nothing of why.
+ZOPFLI="${ATTORNEY_ZOPFLI:-$HOME/tools/zopfli/zopfli}"
+if [ ! -f "$ZOPFLI" ] || [ ! -x "$ZOPFLI" ]; then
+    echo "zopfli not found at $ZOPFLI." >&2
+    echo "The game only fits the 4 MB cartridge packed with zopfli. Run" >&2
+    echo "scripts/setup-toolchain.sh, which builds it there, or point" >&2
+    echo "ATTORNEY_ZOPFLI at a zopfli executable." >&2
+    exit 1
+fi
+
+# Its results are cached, so only a first build pays for it: say so, or it
+# looks hung.
+DEFLATE_CACHE="$HOME/.cache/loopy-attorney-deflate"
+if [ -z "$(ls -A "$DEFLATE_CACHE" 2>/dev/null)" ]; then
+    echo "First build: packing the game's data with zopfli takes a few minutes"
+    echo "(about five CPU-minutes, spread over every core). Later builds reuse"
+    echo "the results from $DEFLATE_CACHE."
+fi
+
 # Extract the ROM's assets first, here in the source tree. The make args go
 # to this step too, so a switch that changes extraction is not silently
 # ignored.
@@ -92,3 +113,15 @@ done
 cp "$SRC/LoopyAttorney.bin" "$SRC/release/$NAME"
 cp "$SRC/LoopyAttorney-little-endian.bin" "$LE/$NAME"
 echo "release/$NAME (and release/LittleEndian-for-MAME/)"
+
+# Whether this is the released ROM, byte for byte (tools/aa_releases.txt).
+SUM="$(sha1sum "$SRC/LoopyAttorney.bin" | cut -d' ' -f1)"
+REL="$(awk -v s="$SUM" '$2 == s { print $1; exit }' "$SRC/tools/aa_releases.txt")"
+if [ -n "$REL" ]; then
+    echo "Identical to the released $REL ROM (sha1 $SUM)."
+elif grep -q "^$VER " "$SRC/tools/aa_releases.txt"; then
+    echo "Not identical to the released $VER ROM (sha1 $SUM). That is expected"
+    echo "if the source has changed since $VER. If it has not, the likely"
+    echo "cause is another zopfli: scripts/setup-toolchain.sh builds the one"
+    echo "the release was packed with."
+fi

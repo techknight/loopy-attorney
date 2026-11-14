@@ -62,8 +62,11 @@ the DS.
   is used; `ATTORNEY_ROM_SHA1` picks the other. Put the image in
   `../resources` (beside this repository), or point `ATTORNEY_ROM_DIR` at
   the directory that holds it.
-  Any `.nds` file name will do: the build looks at every `.nds` file in
-  that directory and takes the one whose SHA-1 it knows.
+  Any file name will do: the build looks at every `.nds` file in that
+  directory, and at every `.nds` inside a `.zip` there, and takes the one
+  whose SHA-1 it knows. A trimmed dump is fine too: the build pads it back
+  to full size before checking it. If nothing matches, it says what it
+  found and why it was refused.
 - Linux, macOS or WSL2 with GNU make 4.3+, python3, git, rsync, dd, and a
   native C compiler (`cc`; it builds zopfli, and `scripts/check.sh`
   builds the host tests with it under the address and undefined-behaviour
@@ -74,7 +77,9 @@ the DS.
 - [zopfli](https://github.com/google/zopfli), which packs the game's data
   about 6 % tighter than zlib -- some 200 KB, which the 4 MB cartridge
   needs. `scripts/setup-toolchain.sh` builds it into `~/tools/zopfli`
-  (`ATTORNEY_ZOPFLI` names another copy). Its results are cached in
+  (`ATTORNEY_ZOPFLI` names another copy); the build stops at once if it
+  is missing, since packed with zlib the game overflows the cartridge by
+  some 160 KB. Its results are cached in
   `~/.cache/loopy-attorney-deflate`, so only a first build is slow.
 
 ## Building
@@ -93,6 +98,10 @@ convention with the version from the newest `v*` tag:
 `Phoenix Wright - Ace Attorney (USA) (v1.0) (Aftermarket) (Unl).bin`, with
 the little-endian copy of the same name in `release/LittleEndian-for-MAME/`.
 A build given any argument is a test build and leaves `release/` alone.
+A release build ends by saying whether its ROM is byte-identical to the
+released one of that version (`tools/aa_releases.txt` lists their
+SHA-1s). The version comes from git, or, in a copy downloaded as a zip
+from GitHub, from `tools/aa_version_archive.txt`, which GitHub fills in.
 
 Arguments go on to make (`scripts/build.sh PROFILE=1`; the switches are
 in [docs/perf.md](docs/perf.md)). A tree on a Windows drive (`/mnt/...`)

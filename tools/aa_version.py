@@ -7,8 +7,9 @@
     python3 tools/aa_version.py OUT_H
 
 The version is the newest tag of the form vX.Y (vX.Y.Z and the like too)
-reachable from HEAD, as GitHub's releases are tagged; "v0.0" when there is
-none or git cannot say. The file is written only when its text changes,
+reachable from HEAD, as GitHub's releases are tagged; in a tree with no
+git history, the tag `git archive` wrote into tools/aa_version_archive.txt;
+"v0.0" when neither can say. The file is written only when its text changes,
 so the build recompiles the splash alone, and only then. Standard library
 only.
 """
@@ -21,19 +22,38 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FALLBACK = "v0.0"
 
 
-def version():
+# Only what the splash's glyphs can draw: v, digits and dots.
+VALID = re.compile(r"v[0-9]+(\.[0-9]+)*")
+
+# A tree with no git history -- GitHub's "Download ZIP", a release's source
+# archive -- comes from `git archive`, which writes the same tag into this
+# file (export-subst in .gitattributes). In a clone it holds the
+# placeholder, which never passes VALID.
+ARCHIVE = os.path.join(HERE, "tools", "aa_version_archive.txt")
+
+
+def from_git():
     try:
         out = subprocess.run(
             ["git", "-c", "safe.directory=*", "describe", "--tags", "--abbrev=0",
              "--match", "v[0-9]*"],
             cwd=HERE, capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
-        return FALLBACK
+        return None
     tag = out.stdout.strip()
-    # Only what the splash's glyphs can draw: v, digits and dots.
-    if out.returncode != 0 or not re.fullmatch(r"v[0-9]+(\.[0-9]+)*", tag):
-        return FALLBACK
-    return tag
+    return tag if out.returncode == 0 and VALID.fullmatch(tag) else None
+
+
+def from_archive():
+    try:
+        tag = open(ARCHIVE, encoding="utf-8").read().strip()
+    except OSError:
+        return None
+    return tag if VALID.fullmatch(tag) else None
+
+
+def version():
+    return from_git() or from_archive() or FALLBACK
 
 
 def main():
