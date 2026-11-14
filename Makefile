@@ -6,9 +6,9 @@
 # nothing from the game lives in this repository.
 #
 # Produces:
-#   LoopyAttorney.bin             - native big-endian (LoopyMSE, Floopy Drive)
-#   LoopyAttorney-byteswapped.bin - byteswapped (MAME)
-#   obj/LoopyAttorney.elf         - the same with its debug info
+#   LoopyAttorney.bin               - native big-endian (LoopyMSE, Floopy Drive)
+#   LoopyAttorney-little-endian.bin - little-endian 16-bit words (MAME)
+#   obj/LoopyAttorney.elf           - the same with its debug info
 #
 # Layout follows Kasami's loopy-homebrew-template: boot/ is the SH-1
 # startup and vector table, platform/ is the Casio Loopy backend, and src/
@@ -38,7 +38,7 @@ FIXROM = /usr/bin/env python3 ./tools/fixrom.py
 
 OBJDIR = ./obj
 ROM    = ./LoopyAttorney.bin
-ROMSWP = ./LoopyAttorney-byteswapped.bin
+ROMSWP = ./LoopyAttorney-little-endian.bin
 # Carries the DWARF info for debugging; kept in obj/, out of players' way.
 ELF    = $(OBJDIR)/LoopyAttorney.elf
 
@@ -391,6 +391,8 @@ $(ROM): $(ELF)
 	$(OBJ) -O binary $< $@
 	$(FIXROM) $@
 
+# The little-endian image MAME takes: each 16-bit word's two bytes
+# swapped (the cartridge bus is 16 bits wide).
 $(ROMSWP): $(ROM)
 	dd if=$< of=$@ conv=swab 2>/dev/null
 

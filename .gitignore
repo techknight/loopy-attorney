@@ -2,7 +2,7 @@
 /obj/
 /build/
 /LoopyAttorney.bin
-/LoopyAttorney-byteswapped.bin
+/LoopyAttorney-little-endian.bin
 /LoopyAttorney*.sav
 /release/
 

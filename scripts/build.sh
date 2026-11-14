@@ -61,7 +61,7 @@ case "$SRC" in
               "$SRC/" "$WORK/"
         "$MAKE" -C "$WORK" WONDERFUL_TOOLCHAIN="$WF" "$@"
         mkdir -p "$SRC/obj"
-        for f in LoopyAttorney.bin LoopyAttorney-byteswapped.bin obj/LoopyAttorney.elf; do
+        for f in LoopyAttorney.bin LoopyAttorney-little-endian.bin obj/LoopyAttorney.elf; do
             [ -f "$WORK/$f" ] && cp "$WORK/$f" "$SRC/$f"
         done
         ;;
@@ -72,7 +72,7 @@ esac
 
 # A plain release build (no arguments) also files its ROM under release/
 # by the No-Intro convention, the version from the newest v* tag (the one
-# the splash shows): the native image, and the byteswapped one of the
+# the splash shows): the native image, and the little-endian one of the
 # same name in release/LittleEndian-for-MAME/. Builds with any switch are
 # test builds and leave release/ alone.
 [ "$#" -eq 0 ] || exit 0
@@ -90,5 +90,5 @@ for f in "$SRC/release/$TITLE (v"*") (Aftermarket) (Unl).bin" \
     fi
 done
 cp "$SRC/LoopyAttorney.bin" "$SRC/release/$NAME"
-cp "$SRC/LoopyAttorney-byteswapped.bin" "$LE/$NAME"
+cp "$SRC/LoopyAttorney-little-endian.bin" "$LE/$NAME"
 echo "release/$NAME (and release/LittleEndian-for-MAME/)"

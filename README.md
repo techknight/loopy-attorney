@@ -84,14 +84,14 @@ the DS.
 produces
 
 - `LoopyAttorney.bin`: native byte order, for LoopyMSE and the Floopy Drive
-- `LoopyAttorney-byteswapped.bin`: for MAME
+- `LoopyAttorney-little-endian.bin`: little endian, for MAME
 - `obj/LoopyAttorney.elf`: the same with DWARF, for debugging
 
 and files the same ROM under `release/`, named by the
 [No-Intro](https://wiki.no-intro.org/index.php?title=Naming_Convention)
 convention with the version from the newest `v*` tag:
 `Phoenix Wright - Ace Attorney (USA) (v1.0) (Aftermarket) (Unl).bin`, with
-the byteswapped copy of the same name in `release/LittleEndian-for-MAME/`.
+the little-endian copy of the same name in `release/LittleEndian-for-MAME/`.
 A build given any argument is a test build and leaves `release/` alone.
 
 Arguments go on to make (`scripts/build.sh PROFILE=1`; the switches are
