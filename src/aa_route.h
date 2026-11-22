@@ -122,6 +122,14 @@ void AaRoute_Begin(const AaRouteCase *c, unsigned case_index, unsigned flags,
 void AaRoute_SuspendEvery(unsigned steps);
 unsigned AaRoute_Suspends(void);        // round trips completed
 
+// A player's pace, for footage (make FOOTAGE=): a line that has typed
+// out is left up `read_frames`, and a frame more for every four it took
+// to type, before A; a card, a statement, the reveal and the record's
+// pop-up likewise; and `gap` frames after any other key instead of the
+// walker's two. 0 read_frames (the default) is the walker's pace: A
+// every other frame. Call after AaRoute_Begin.
+void AaRoute_Pace(unsigned read_frames, unsigned gap);
+
 // One frame: the pad filled in (pressed and held), the situation
 // answered. Call before AaVm_Frame, as the walker and the platform
 // read their pads.

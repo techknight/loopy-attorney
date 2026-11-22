@@ -319,6 +319,10 @@ int Walk(const char *resident_path, const char *section_path, unsigned first_mes
 		// this is for is the way *into* the question.
 		if (getenv("ROUTE_SUSPEND"))
 			AaRoute_SuspendEvery((unsigned) atoi(getenv("ROUTE_SUSPEND")));
+		// ROUTE_FOOTAGE: the footage cartridge's pace (make FOOTAGE=,
+		// platform/lp_route.c), which must still reach the closing card.
+		if (getenv("ROUTE_FOOTAGE"))
+			AaRoute_Pace(45, 12);
 	}
 
 	ctx.message = 0xFFFF;

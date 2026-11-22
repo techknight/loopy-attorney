@@ -119,6 +119,20 @@ ifneq ($(ROUTE),0)
 CFLAGS += -DLP_GAME_ROUTE=1 -DLP_ROUTE_CASE=$(ROUTE) -DLP_INSTRUMENTS=$(ROUTE_INSTRUMENTS)
 GEN_ROUTE = src/aa_gen/aa_route_gen.h
 endif
+# FOOTAGE=<case 1-4>: the same route played as a player plays it, for
+# recording the console: from the title through New Game and the episode
+# select, each line typed at the script's speed and left up to be read,
+# no fast-forward, no readout, nothing on the serial port; it stops at
+# the case's closing card (platform/lp_route.c).
+FOOTAGE ?= 0
+ifneq ($(FOOTAGE),0)
+ifneq ($(ROUTE),0)
+$(error FOOTAGE= and ROUTE= are separate builds)
+endif
+CFLAGS += -DLP_GAME_ROUTE=1 -DLP_ROUTE_CASE=$(FOOTAGE) -DLP_ROUTE_FROM_TITLE=1 \
+          -DLP_ROUTE_FOOTAGE=1 -DLP_INSTRUMENTS=0
+GEN_ROUTE = src/aa_gen/aa_route_gen.h
+endif
 # DIRTYTEST=1: after every LP_FbClear() the framebuffer must equal the
 # backdrop; a writer that did not declare its touch reddens the top rows.
 DIRTYTEST ?= 0
@@ -180,7 +194,7 @@ endif
 # a sentinel every object depends on; its mtime bumps only when the set
 # changes. (Pattern from LoopyDOOM.)
 .DEFAULT_GOAL := all
-FLAGSIG := SRAMSIZE=$(SRAMSIZE) BENCH=$(BENCH) TRACE=$(TRACE) PROFILE=$(PROFILE) DIRTYTEST=$(DIRTYTEST) PAGETEST=$(PAGETEST) BLITALL=$(BLITALL) LOADTRACE=$(LOADTRACE) OPTIMIZE=$(OPTIMIZE) SCENE=$(SCENE) FROM=$(FROM) ROUTE=$(ROUTE) EXTRA=$(CFLAGS_EXTRA)
+FLAGSIG := SRAMSIZE=$(SRAMSIZE) BENCH=$(BENCH) TRACE=$(TRACE) PROFILE=$(PROFILE) DIRTYTEST=$(DIRTYTEST) PAGETEST=$(PAGETEST) BLITALL=$(BLITALL) LOADTRACE=$(LOADTRACE) OPTIMIZE=$(OPTIMIZE) SCENE=$(SCENE) FROM=$(FROM) ROUTE=$(ROUTE) FOOTAGE=$(FOOTAGE) EXTRA=$(CFLAGS_EXTRA)
 .PHONY: force
 force:
 $(OBJDIR)/.flags: force

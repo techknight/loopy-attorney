@@ -176,3 +176,11 @@ still for a timed screenshot -- from the case's first card to its
 closing card. `platform/lp_route.c` prints each step to the serial
 port and the strip. It is a test driver, with one stand-in (the
 penalty count kept at five); nothing of it is in a shipping build.
+
+`make FOOTAGE=<case>` plays the same steps as a player would, for
+recording a console: it starts at the title and goes through New Game
+and the episode select, types each line at the script's speed and
+leaves it up to be read (`AaRoute_Pace`), with no fast-forward, no
+readout, no serial output and the penalties left standing, and stops
+at the case's closing card. `ROUTE_FOOTAGE=1` in the environment gives
+`aahost route` the same pace.

@@ -724,7 +724,7 @@ int main(void)
 			db[17] = 0;
 			LP_StripDebug(db);
 		}
-#elif defined(LP_GAME_ROUTE) && LP_GAME_ROUTE
+#elif defined(LP_GAME_ROUTE) && LP_GAME_ROUTE && !defined(LP_ROUTE_FOOTAGE)
 		{
 			// The route player's step, situation, steps taken and
 			// skipped, penalties, and H while a screen is held

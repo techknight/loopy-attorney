@@ -31,7 +31,10 @@
 #include "aa_anim.h"
 #include "aa_drive.h"
 
-#define GAP             2u      // frames of nothing after a key (the walker's KEY_HOLD)
+#define KEY_GAP         2u      // frames of nothing after a key (the walker's KEY_HOLD)
+#define GAP             rt.gap_frames   // KEY_GAP, or AaRoute_Pace's
+#define READ_TYPED_MAX  90u     // the pace's most added for a long line's typing
+#define NUDGE_FRAMES    600u    // the pace's A for text that waits without the flag
 #define MENU_GAP        30u     // after A on a plate: the flip (the walker's MENU_FLIP_HOLD)
 #define STUCK_MAX       4u      // list steps that moved the cursor nowhere
 #define XX_STUCK_MAX    8u      // frames the evidence examine's cursor would not move
@@ -53,6 +56,8 @@ static struct {
 	uint8_t done[AA_ROUTE_MAX_STEPS / 8];
 	unsigned first;                 // the first step not taken or skipped
 	unsigned gap, hold;
+	unsigned gap_frames, read_frames;       // AaRoute_Pace
+	unsigned rest, typed, idle;             // the pace's counts (ReadOn)
 	unsigned sit, last_sit;
 	unsigned last_picture, last_state;
 	int in_testimony;
@@ -311,6 +316,7 @@ void AaRoute_Begin(const AaRouteCase *c, unsigned case_index, unsigned flags,
 	rt.case_index = case_index;
 	rt.flags = flags;
 	rt.hold_frames = hold_frames;
+	rt.gap_frames = KEY_GAP;
 	rt.travel = NO_ROOM;
 	rt.pending = NO_STEP;
 	rt.unmet_step = NO_STEP;
@@ -330,6 +336,41 @@ void AaRoute_SuspendEvery(unsigned steps)
 }
 
 unsigned AaRoute_Suspends(void) { return rt.suspends; }
+
+void AaRoute_Pace(unsigned read_frames, unsigned gap)
+{
+	rt.read_frames = read_frames;
+	rt.gap_frames = gap;
+}
+
+// The pace's gate (AaRoute_Pace): 1 when the screen's key may go this
+// frame. A line still typing is counted, not answered; once it waits
+// (or the screen is a card, a statement, the reveal or the pop-up) it
+// is left up the reading time first. Text that runs NUDGE_FRAMES with
+// no wait gets an A all the same, as the walker's pace would have given
+// it: a screen that takes A without the wait opcode must not park.
+static int ReadOn(const AaCtx *ctx, unsigned sit)
+{
+	unsigned more;
+
+	if (sit == AA_RS_TEXT && !(ctx->flags & (AA_CF_IN_WAIT | AA_CF_HALTED))) {
+		rt.rest = 0;
+		rt.typed++;
+		if (++rt.idle < NUDGE_FRAMES)
+			return 0;
+		rt.idle = 0;
+		return 1;
+	}
+	rt.idle = 0;
+	more = rt.typed / 4u;
+	if (more > READ_TYPED_MAX)
+		more = READ_TYPED_MAX;
+	if (++rt.rest < rt.read_frames + more)
+		return 0;
+	rt.rest = 0;
+	rt.typed = 0;
+	return 1;
+}
 
 // At a line, the command menu, the examine or a statement at rest: Start,
 // when a round trip is due and the game is in a state whose Start can ask
@@ -909,6 +950,8 @@ void AaRoute_Pad(AaCtx *ctx, AaGlobals *g, AaPad *pad, unsigned *situation)
 		rt.in_testimony = 1;
 		new_hold = 1;
 	}
+	if (sit != rt.last_sit)
+		rt.rest = 0;
 	rt.last_sit = sit;
 	rt.last_picture = g->scene->picture;
 	rt.last_state = g->state;
@@ -941,6 +984,11 @@ void AaRoute_Pad(AaCtx *ctx, AaGlobals *g, AaPad *pad, unsigned *situation)
 	case AA_RS_POPUP:
 		if (sit == AA_RS_TEXT && SuspendStart(g, pad))
 			return;
+		if (rt.read_frames) {
+			if (ReadOn(ctx, sit))
+				pad->pressed = AA_KEY_A;
+			return;
+		}
 		if (rt.frame & 1u)
 			pad->pressed = AA_KEY_A;
 		return;
@@ -979,6 +1027,8 @@ void AaRoute_Pad(AaCtx *ctx, AaGlobals *g, AaPad *pad, unsigned *situation)
 		return;
 	case AA_RS_STATEMENT:
 		if (SuspendStart(g, pad))
+			return;
+		if (rt.read_frames && !ReadOn(ctx, sit))
 			return;
 		Statement(ctx, g, pad);
 		return;

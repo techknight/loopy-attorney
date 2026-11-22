@@ -17,6 +17,15 @@
 // port, which LoopyMSE logs under --verbose (tools/aa_serial.py --route
 // reads it back); and the strip's readout. Nothing here is in a
 // shipping build: LP_GAME_ROUTE is 0 unless ROUTE= is given.
+//
+// **Footage** (make FOOTAGE=<case>, LP_ROUTE_FOOTAGE): the same steps
+// played as a player plays them, for recording the console: from the
+// title, the text typed at its own speed and each line left up to be
+// read (AaRoute_Pace), no B, no holds for a camera, no readout and
+// nothing on the serial port (a millisecond a character inside the
+// frame on the console). The penalties stand, as a player's would; the
+// routes take two at most in a case. At the case's closing card the pad
+// lets go for good, so the case ends as it ends for a player.
 #include <stdint.h>
 #include <stdio.h>
 
@@ -37,7 +46,19 @@
 #endif
 // How long a new screen of the hold set is left alone (frames).
 #ifndef LP_ROUTE_HOLD
+#ifdef LP_ROUTE_FOOTAGE
+#define LP_ROUTE_HOLD 45                // a look at a new screen before acting
+#else
 #define LP_ROUTE_HOLD 180
+#endif
+#endif
+// The footage's pace (AaRoute_Pace): frames a typed line stays up, and
+// frames between a menu's keys.
+#ifndef LP_FOOTAGE_READ
+#define LP_FOOTAGE_READ 45
+#endif
+#ifndef LP_FOOTAGE_GAP
+#define LP_FOOTAGE_GAP 12
 #endif
 
 #define CASE_INDEX ((unsigned) (LP_ROUTE_CASE - 1))
@@ -59,6 +80,10 @@ unsigned LP_RouteFirstPart(void)
 
 void LP_RouteInit(void)
 {
+#ifdef LP_ROUTE_FOOTAGE
+	AaRoute_Begin(&aa_route_cases[CASE_INDEX], CASE_INDEX, 0, LP_ROUTE_HOLD);
+	AaRoute_Pace(LP_FOOTAGE_READ, LP_FOOTAGE_GAP);
+#else
 	AaRoute_Begin(&aa_route_cases[CASE_INDEX], CASE_INDEX, AA_ROUTE_LIVES,
 	              LP_ROUTE_HOLD);
 	// LP_ROUTE_SUSPEND=n: suspend and Continue every n steps
@@ -69,6 +94,7 @@ void LP_RouteInit(void)
 	printf("R begin case %u part %u steps %u %s\n", (unsigned) LP_ROUTE_CASE,
 	       LP_RouteFirstPart(), aa_route_cases[CASE_INDEX].count,
 	       aa_route_cases[CASE_INDEX].pruned ? "pruned" : "full");
+#endif
 }
 
 // One line an event, short: the serial port is a millisecond a
@@ -124,6 +150,20 @@ void LP_RoutePad(AaCtx *ctx, AaGlobals *g, AaPad *pad)
 {
 	unsigned sit, n;
 
+#ifdef LP_ROUTE_FOOTAGE
+	{
+		static int over;
+
+		if (over || AaRoute_Done(g)) {
+			over = 1;
+			pad->held = 0;
+			pad->pressed = 0;
+			return;
+		}
+		AaRoute_Pad(ctx, g, pad, &sit);
+		return;
+	}
+#endif
 #ifdef LP_ROUTE_MARK
 	if (MarkHold(ctx, g)) {
 		pad->held = 0;
