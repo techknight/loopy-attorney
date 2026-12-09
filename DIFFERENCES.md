@@ -711,8 +711,9 @@ synth and dies). They
   looks for a *Gyakuten Saiban* Game Boy Advance cartridge in the console's
   second slot and, finding one, offers to unlock every episode from the
   start. The Loopy has no second cartridge slot, so neither screen can ever
-  be reached; they are dropped, saving **55,040 bytes**. Nothing else
-  changes, and the episodes unlock by being played as they always did.
+  be reached; they are dropped, saving **55,040 bytes**. Nothing is lost
+  by it: the port offers every case from the start anyway (**All four
+  cases are offered from the start**, below).
 - **Music is stored as notes, not as a reserve.** The original's sequence
   data for the four cases -- 28 tracks and 56 effects -- is re-baked for a
   synth that stores notes rather than samples, and measures **99,833
