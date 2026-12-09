@@ -11,9 +11,8 @@
 #   - generated files (src/aa_gen/) and their DO NOT COMMIT stamp anywhere
 #   - ROM images, saves, BIOS dumps, ROM builds, unpacked game files,
 #     listings, decompiler output
-#   - screenshots, but for the README's and the event site's three
-#     (docs/title.png, docs/lobby.png, docs/gameplay.png; the user's
-#     choice, 2026-11-05)
+#   - screenshots, but for the README's two, the event site's own
+#     (docs/studio.png, docs/gameplay.png; the user's choice)
 #   - any file over 64 KB that is not on the allowlist below: nothing
 #     hand-written here is that big, and extracted data usually is
 #
@@ -68,8 +67,8 @@ while IFS= read -r f; do
     case "$f" in
         src/aa_gen/*|build/*|*.nds|*.gba|*.sav|*.bin|*.elf|*.lz|*.sdat|*.sseq|*.sbnk|*.swar|*.swav|*.wav|*.mid|*.lst|*_routines.txt|*.gpr|*.rep/*)
             echo "refused: $f (ROM-derived or build output)"; bad=1;;
-        docs/title.png|docs/lobby.png|docs/gameplay.png)
-            ;;                  # the three pictures, and no others
+        docs/studio.png|docs/gameplay.png)
+            ;;                  # the two pictures, and no others
         *.png)
             echo "refused: $f (screenshots are not committed)"; bad=1;;
     esac

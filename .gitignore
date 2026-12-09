@@ -41,8 +41,7 @@ __pycache__/
 /aahost.exe
 /aahost.dSYM/
 
-# Dev screenshots (none are committed but the three in docs/)
+# Dev screenshots (none are committed but the two in docs/)
 *.png
-!/docs/title.png
-!/docs/lobby.png
+!/docs/studio.png
 !/docs/gameplay.png

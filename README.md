@@ -12,7 +12,7 @@ music and effects baked for the Loopy's synth (`tools/aa_audio.py`) and
 the DS's save question at each section's end and from Start. On the
 host, every part of cases 1-4 is walked to its case's end by the tests.
 
-![Mia and Phoenix outside the courtroom](docs/lobby.png) ![Phoenix in court](docs/gameplay.png)
+![Investigating the Global Studios main gate, the security guard waving](docs/studio.png) ![Phoenix in court](docs/gameplay.png)
 
 Nothing from the game is in this repository but a few screenshots in
 `docs/` and the photo of printed stickers below: no code, art, script,
